@@ -22,6 +22,7 @@ import {
   MeshStandardMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
+  SrcAlphaFactor,
   RepeatWrapping,
   RGBADepthPacking,
   SRGBColorSpace,
@@ -1363,12 +1364,14 @@ function contactTexture(): CanvasTexture | null {
 
 /** How rough each floor and furniture material is: the plan's materials, given a finish. A hall's
  *  tiles are polished (they mirror the chandeliers), marble is honed, timber oiled, a lawn not at all. */
-const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: number; metalness?: number; env?: number }>> = {
+const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: number; metalness?: number; env?: number; polished?: true }>> = {
   // Polished, but reflecting the studio environment only faintly: its bright ceiling panel mirrored
   // in the tile as a white pool at grazing angles (headless, 2026-10-23); the room's own lights and
-  // the sheen of the grid are what a polished hall floor shows.
-  tile: { roughness: 0.27, env: 0.3 },
-  marble: { roughness: 0.22, env: 0.6 },
+  // the sheen of the grid are what a polished hall floor shows. Faint was not enough: seen low along a dark
+  // floor the panel is still ten times white. So what a `polished` surface mirrors is held under
+  // SHEEN_CEILING (`calmSheen`, 2026-12-30).
+  tile: { roughness: 0.27, env: 0.3, polished: true },
+  marble: { roughness: 0.22, env: 0.6, polished: true },
   wood: { roughness: 0.55 },
   timber: { roughness: 0.6 },
   deck: { roughness: 0.7 },
@@ -1377,6 +1380,18 @@ const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: n
   gravel: { roughness: 1 },
   sand: { roughness: 1 },
   soil: { roughness: 1 },
+};
+
+/** The most light a polished floor gives back from the environment, however bright what it mirrors. */
+const SHEEN_CEILING = 0.4;
+/** The mirrored light bent under SHEEN_CEILING: dim things as they were, a lamp panel a soft gleam. */
+export const SHEEN_ANCHOR = "#include <lights_fragment_maps>";
+const calmSheen: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
+  if (!shader.fragmentShader.includes(SHEEN_ANCHOR)) {
+    if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: the physical shader has no "${SHEEN_ANCHOR}" - a polished floor mirrors the lamps as a white pool`);
+    return;
+  }
+  shader.fragmentShader = shader.fragmentShader.replace(SHEEN_ANCHOR, `${SHEEN_ANCHOR}\n#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )\n  radiance = radiance / ( 1.0 + radiance / ${SHEEN_CEILING.toFixed(2)} );\n#endif`);
 };
 
 /** The warmth of a bulb on the cloth it shines through: the glow is the cloth's colour times this —
@@ -1540,6 +1555,10 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
     mat.roughness = finish.roughness;
     if (finish.metalness !== undefined) mat.metalness = finish.metalness;
     if (finish.env !== undefined) mat.envMapIntensity = finish.env;
+    if (finish.polished) {
+      mat.onBeforeCompile = calmSheen;
+      mat.customProgramCacheKey = () => "polished";
+    }
   }
   if (ref.grain && ref.texture === "timber") mat.roughness = GRAIN_ROUGHNESS[ref.grain];
   // The finish's shine (מט · סאטן · מבריק) over the kind's roughness and a texture's own finish —
@@ -2073,7 +2092,7 @@ export class MaterialCache {
    *  same tint may be the ground under one venue and a zone's floor in the next. */
   /** What a body's mesh wears: `get`'s material, or for a contact shadow the one unlit contact sheet. */
   forBody(ref: MaterialRef, mirrored: boolean, floorRank = 0, detail: SurfaceDetail | null = null): MeshStandardMaterial | MeshBasicMaterial {
-    if (ref.kind === "contact") return ref.laid ? this.laidContact() : this.contactMaterial();
+    if (ref.kind === "contact") return ref.floor ? this.floorContact() : ref.laid ? this.laidContact() : this.contactMaterial();
     if (isCutVessel(ref)) return this.vesselMaterial(ref);
     return ref.cut ? this.cutMaterial(ref.colour) : this.get(ref, mirrored, floorRank, detail);
   }
@@ -2359,13 +2378,30 @@ export class MaterialCache {
     return this.laid;
   }
 
+  /** The one on the room's floor: in the OPAQUE pass (not `transparent`, blended all the same), where its
+   *  mesh's CONTACT_ORDER puts it between the floors and what stands on them. */
+  private floored: MeshBasicMaterial | null = null;
+  private floorContact(): MeshBasicMaterial {
+    if (this.floored) return this.floored;
+    const mat = (this.floored = this.contactMaterial().clone());
+    mat.transparent = false;
+    mat.blending = CustomBlending;
+    mat.blendEquation = AddEquation;
+    mat.blendSrc = SrcAlphaFactor;
+    mat.blendDst = OneMinusSrcAlphaFactor;
+    // The canvas stays opaque under it (the note on `cutOut`).
+    mat.blendSrcAlpha = ZeroFactor;
+    mat.blendDstAlpha = OneFactor;
+    return mat;
+  }
+
   /** How dark every contact shadow is (scene-rules.ts CONTACT_BY_MOOD) — written in place, no
    *  recompile. True when it changed and there is a contact to show it. */
   setContact(level: number): boolean {
     if (level === this.contactLevel) return false;
     this.contactLevel = level;
     // No map = Node (the smoke check): the sheet stays pinned at opacity 0, so the level is only kept.
-    for (const mat of [this.contact, this.laid]) if (mat?.map) mat.opacity = level;
+    for (const mat of [this.contact, this.laid, this.floored]) if (mat?.map) mat.opacity = level;
     return this.contact !== null;
   }
 

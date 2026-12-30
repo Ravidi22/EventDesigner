@@ -51,7 +51,7 @@ import { type DrawnBody, SET_MIRROR, instanceMatrixIn, instanceQuaternion, merge
 import { GeometryCache, outlineGeometry } from "./scene-geometry";
 import { MaterialCache, refsOf } from "./scene-materials";
 import { BOUNCE_BY_MOOD, CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, splitMirrored } from "./scene-rules";
-import { HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, surfaceDetailOf } from "./scene-rules";
+import { CONTACT_ORDER, HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, surfaceDetailOf } from "./scene-rules";
 import { DealtMesh, FormDealer, hasForms, judgedHeight, stretchOf, trianglesOf } from "./scene-forms";
 import { useCameraSettle } from "./scene-settle";
 
@@ -332,7 +332,7 @@ const BodyView = memo(function BodyView({
   const roof = body.tag.type === "ceiling" && castShadow;
   const receiveShadow = RECEIVES.has(body.tag.type);
   const rank = floorRank(body);
-  const renderOrder = rank === null ? undefined : renderOrderOf(rank);
+  const renderOrder = body.material.kind === "contact" && body.material.floor ? CONTACT_ORDER : rank === null ? undefined : renderOrderOf(rank);
   const offsetRank = rank ?? 0;
   const proxy = n > 0 && built.length > 0 && hasFarBox(body) ? caches.geometry.proxy(body) : null;
   const tracked = n > 0 && built.length > 0 && lodMatters(body);

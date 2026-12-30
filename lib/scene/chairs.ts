@@ -4,6 +4,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
 import type { ChairStyle } from "@/lib/catalog/symbols";
 import type { Material } from "@/lib/catalog/material";
+import { partBox } from "@/lib/build-sheet/solids";
 import { chairDesignKey, chairDesignOf, cushionOf, seatZOf, type ChairCushion, type ChairDesign, type ChairModel } from "@/lib/catalog/chair";
 import { chairPatternOf, resolveIn, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
@@ -154,6 +155,88 @@ export function chairMaterialOf(material: Material, colour?: string): MaterialRe
   return ref.texture === "wood" ? { ...ref, texture: "timber" } : ref;
 }
 
+/** The measured model a STYLE's plain chair is drawn as (2026-12-30): Eve's own chiavari stands beside a
+ *  supplier's in one hall, and the two were a turned chair and a drawing of one. A row's own model comes
+ *  first; a design the models do not read (a round or skirted seat, folding legs) keeps the style's recipe,
+ *  which reads all of it. */
+const FILLED_MODEL: Partial<Record<ChairStyle, ChairModel>> = { chiavari: "chiavari-cane" };
+const STYLE_MODEL: Partial<Record<ChairStyle, ChairModel>> = {
+  chiavari: "chiavari",
+  napoleon: "napoleon",
+  crossback: "cross-light",
+  lattice: "ixim",
+  ring: "venezia",
+  loops: "chanel",
+  scroll: "romeo",
+  wishbone: "viking",
+  bolster: "madonna",
+  pad: "belmond",
+};
+
+function ownModel(style: ChairStyle, D: ChairDesign): ChairModel | undefined {
+  if (D.seat === "round" || D.skirt || D.legs) return undefined;
+  return D.backPanel ? FILLED_MODEL[style] : STYLE_MODEL[style];
+}
+
+/** Upholstered, so drawn full and soft: cloth, or the plain painted look a row with no material has. A
+ *  wooden, metal, woven or see-through seat is a flat board with its edge rounded. */
+const padded = (m: MaterialRef): boolean => m.kind === "fabric" || (m.kind === "matte" && !m.texture);
+
+/** A stuffed seat: `outline(inset)` is its edge, that far in. Full at the sides, its top rising to `top` in
+ *  the middle. One skin. */
+function stuffedSeat(outline: (inset: number) => Point[], bottom: number, top: number, material: MaterialRef): Part {
+  const t = top - bottom;
+  const e = Math.min(18, t * 0.4);
+  const crown = Math.min(9, t * 0.2);
+  const rings: [number, number][] = [[e * 1.6, bottom], [e * 0.3, bottom + e * 0.25], [0, bottom + e], [0, top - crown - e], [e * 0.3, top - crown - e * 0.36], [e, top - crown], [e * 2.6, top - crown * 0.55], [e * 5, top - crown * 0.12]];
+  const rows = rings.map(([inset, z]) => outline(inset).map((p) => vec3(p.x, p.y, z)));
+  const last = rows[rows.length - 1];
+  const mid = { x: last.reduce((n, p) => n + p.x, 0) / last.length, y: last.reduce((n, p) => n + p.y, 0) / last.length };
+  const first = rows[0];
+  return { shape: "sheet", closed: true, rows: [first.map((p) => vec3(mid.x + (p.x - mid.x) * 0.02, mid.y + (p.y - mid.y) * 0.02, bottom)), ...rows, last.map((p) => vec3(mid.x + (p.x - mid.x) * 0.02, mid.y + (p.y - mid.y) * 0.02, top))], at: vec3(0, 0, 0), material };
+}
+
+/** A stuffed ROUND seat: turned, so a cut (./cut-forms.ts) still knows it for round. */
+function turnedSeat(r: number, y: number, bottom: number, top: number, material: MaterialRef): Part {
+  const t = top - bottom;
+  const e = t * 0.4;
+  const crown = Math.min(8, t * 0.2);
+  return lathe([{ r: 0, z: 0 }, { r: r - e, z: 0 }, { r: r - e * 0.3, z: e * 0.25 }, { r, z: e }, { r, z: t - crown - e * 0.6 }, { r: r - e * 0.3, z: t - crown - e * 0.2 }, { r: r - e, z: t - crown }, { r: r * 0.55, z: t - crown * 0.25 }, { r: 0, z: t }], vec3(0, y, bottom), material);
+}
+
+/** A stuffed back `w` wide and `thick` through, from `from` to `top`: curved round the sitter (its sides
+ *  `hug` forward of its middle), leaning from `yFrom` to `yTop`, its corners `r` round. One skin. */
+function stuffedBack(w: number, thick: number, from: number, top: number, yFrom: number, yTop: number, material: MaterialRef, { hug = w * 0.07, r = w * 0.16, foot = r * 0.35 }: { hug?: number; r?: number; foot?: number } = {}): Part {
+  const N = 28;
+  const tall = top - from;
+  const e = thick / 2;
+  // Close together where an edge turns, so a round corner is round: a quarter turn at each end.
+  const quarter = (R: number, n: number) => Array.from({ length: n + 1 }, (_, i) => R * (1 - Math.cos((i / n) * (Math.PI / 2))));
+  const [low, high] = [quarter(Math.max(foot, e), foot > e * 2 ? 6 : 4), quarter(Math.max(r, e), r > e * 6 ? 9 : 6)];
+  const stations = [...low, ...high.reverse().map((v) => tall - v)];
+  const round = (left: number, R: number) => (left >= R ? 0 : R - Math.sqrt(Math.max(0, R * R - (R - left) * (R - left))));
+  const rows = stations.map((v, k) => {
+    const end = k === 0 || k === stations.length - 1;
+    const inset = Math.max(round(v, foot), round(tall - v, r));
+    const hw = Math.max(1, w / 2 - inset);
+    const hd = end ? 0.4 : Math.max(0.4, e - Math.max(round(v, e), round(tall - v, e)));
+    const yMid = yFrom + ((yTop - yFrom) * v) / tall;
+    return Array.from({ length: N }, (_, i) => {
+      const a = (i / N) * Math.PI * 2;
+      // A full section: flat enough on its faces, round at its sides.
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      const x = Math.sign(c) * Math.abs(c) ** 0.62 * hw;
+      const y = Math.sign(sn) * Math.abs(sn) ** 0.62 * hd;
+      return vec3(x, yMid + y + hug * (x / (w / 2)) ** 2, from + v);
+    });
+  });
+  return { shape: "sheet", closed: true, facing: "front", rows, at: vec3(0, 0, 0), material };
+}
+
+/** A turned leg: slim at the floor, full under the seat. */
+const taperedLeg = (foot: Vec3, top: Vec3, r: number, mat: MaterialRef): Part => tube([foot, lerp3(foot, top, 0.9), top], r, vec3(0, 0, 0), mat, { radii: [r * 0.62, r, r], smooth: false, radialSegments: 12 });
+
 /** One chair as parts in its own frame: back at −y, front (the table) at +y, seat at 450. `look` is a
  *  tone (today's chair) or its parts' finishes (chairLookOf). */
 export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, heightMm: number, look: string | ChairLook): { parts: Part[]; material: MaterialRef } {
@@ -175,7 +258,19 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
   const backM = L.back;
   const legsM = L.legs;
   const panelM = L.backPanel ?? body;
-  if (D.model) return chairModelParts(D.model, w, d, h, seatZ, L, D);
+  const model = D.model ?? ownModel(style, D);
+  if (model) {
+    const built = chairModelParts(model, w, d, h, seatZ, L, D);
+    if (D.model || !L.cushion) return built;
+    // A cushion on a measured chair whose photo has none: laid on its seat.
+    const top = Math.max(...built.parts.filter((p) => p.piece === "seat").map((p) => partBox(p)?.max.z ?? seatZ));
+    if (!built.parts.some((p) => p.piece === "cushion")) built.parts.push(tagged("cushion", stuffedSeat((inset) => roundedRect(w * 0.41 - inset, d * 0.36 - inset, Math.max(6, 34 - inset * 0.5), d * 0.03, 0.1), top, top + 38, L.cushion.material)));
+    if (!L.cushion.back) return built;
+    // The pad on the back (ChairDesign.cushion "seat-back"), which no measured chair has: tied to the upper
+    // part of its frame, leaning with it.
+    const tall = (h - seatZ) * 0.44;
+    return { ...built, parts: [...built.parts, tagged("cushion", { shape: "box", w: w * 0.68, d: 30, h: tall, at: vec3(0, -d * 0.41 - 4, seatZ + (h - seatZ) * 0.42), tiltDeg: -4, bevelMm: 13, material: L.cushion.material })] };
+  }
   const parts: Part[] = [];
   /** Parts that are a named part of the chair (lib/catalog/part-registry.ts); whatever is left at the
    *  end — posts, rails, rings, a back's frame — is its frame. */
@@ -194,12 +289,12 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
     if (round) {
       const r = Math.min(sw, seatTo - seatFrom) / 2;
       add("cushion", cyl(r * 0.94, pad, vec3(0, (seatFrom + seatTo) / 2, seatZ), L.cushion.material, r * 0.86, 32));
-    } else add("cushion", box(sw * 0.9, cd, pad, vec3(0, (seatFrom + seatTo) / 2, seatZ), L.cushion.material));
+    } else add("cushion", stuffedSeat((inset) => roundedRect(sw * 0.45 - inset, cd / 2 - inset, Math.max(6, 28 - inset * 0.5), (seatFrom + seatTo) / 2, 0.08), seatZ, seatZ + pad, L.cushion.material));
     if (L.cushion.back && backAt !== undefined) {
       // The back's pad sits on the UPPER part of the back (the hard pass of 2026-11-26: on a crossback
       // it covered the X), from half its height to just under the top.
       const ch = (h - seatZ) * 0.42;
-      add("cushion", box(sw * 0.8, pad * 0.8, ch, vec3(0, backAt + (pad * 0.8) / 2, seatZ + (h - seatZ) * 0.5), L.cushion.material));
+      add("cushion", { ...box(sw * 0.8, pad * 0.8, ch, vec3(0, backAt + (pad * 0.8) / 2, seatZ + (h - seatZ) * 0.5), L.cushion.material), bevelMm: pad * 0.36 } as Part);
     }
   };
 
@@ -210,13 +305,17 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       // A round seat (ChairDesign.seat): a disc between the back and the front edge.
       const r = Math.min(sw, bottom - top) / 2;
       seatSpot = { y: (top + bottom) / 2, hw: r, hd: r };
-      add("seat", cyl(r, SEAT_THICK_MM, vec3(0, (top + bottom) / 2, seatBottom), mat, r, 32));
+      const y = (top + bottom) / 2;
+      // Stuffed (padded, with nothing lying on it): full sides and a crowned top, turned.
+      if (padded(mat) && !L.cushion) add("seat", turnedSeat(r, y, seatBottom, seatZ, mat));
+      else add("seat", cyl(r, SEAT_THICK_MM, vec3(0, y, seatBottom), mat, r, 32));
       return;
     }
     seatSpot = { y: (top + bottom) / 2, hw: sw / 2, hd: (bottom - top) / 2 };
-    const bw = (sw * (1 - taper)) / 2;
-    const fw = sw / 2;
-    add("seat", extrude([{ x: -bw, y: top }, { x: bw, y: top }, { x: fw, y: bottom }, { x: -fw, y: bottom }], SEAT_THICK_MM, vec3(0, 0, seatBottom), mat));
+    const hd = (bottom - top) / 2;
+    const edge = (inset: number) => roundedRect(sw / 2 - inset, hd - inset, Math.max(6, Math.min(46, sw * 0.12) - inset * 0.5), (top + bottom) / 2, taper);
+    if (padded(mat) && !L.cushion) add("seat", stuffedSeat(edge, seatBottom, seatZ, mat));
+    else add("seat", { shape: "extrude", outline: { outline: edge(0) }, h: SEAT_THICK_MM, at: vec3(0, 0, seatBottom), bevel: { mm: 7, segments: 3 }, material: mat });
   };
   /** Four legs under the seat, `inset` in from the corners — or, folding (ChairDesign.legs "cross"),
    *  an X on each side. */
@@ -228,7 +327,7 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       }
       return;
     }
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) add("legs", box(size, size, to, vec3(sx * (w / 2 - inset), sy * (d / 2 - inset), 0), mat));
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) add("legs", taperedLeg(vec3(sx * (w / 2 - inset + 4), sy * (d / 2 - inset + 8), 0), vec3(sx * (w / 2 - inset), sy * (d / 2 - inset), to), size * 0.52, mat));
   };
   /** A back leg that runs on up as a post, built as two pieces split where it enters the seat (plan
    *  2026-12-16 part shapes 7, G8): the leg below (`legs`, a run of its own — so the legs are reshaped
@@ -257,7 +356,9 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
   const upright = (x: number, py: number, zc: number, r: number, tube: number, mat = frame): Part => ({ shape: "torus", r, tube, at: vec3(x, py, zc), segments: 40, tiltDeg: 90, material: mat });
   /** The back: a band `band` deep along the back edge, from the seat up to `top`. */
   const back = (bw: number, band: number, from: number, top: number, mat = backM) => {
-    add("back", box(bw, band, top - from, vec3(0, -d / 2 + band / 2, from), mat));
+    const thick = Math.min(70, Math.max(26, band));
+    if (padded(mat)) add("back", stuffedBack(bw, thick, from, top, -d / 2 + thick / 2 + Math.min(34, d * 0.09), -d / 2 + thick / 2, mat));
+    else add("back", { ...box(bw, band, top - from, vec3(0, -d / 2 + band / 2, from), mat), bevelMm: 9 } as Part);
   };
 
   switch (style) {
@@ -310,29 +411,50 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const clear: MaterialRef = typeof look === "string" || (L.seat.kind === "matte" && !L.seat.texture) ? { colour: L.seat.colour, kind: "glass", opacity: 0.35 } : L.seat;
       const band = d * 0.18;
       seat(w, -d / 2 + band * 0.6, d / 2, 0.08, clear);
-      back(w * 0.92, band, seatZ, h, backM === body ? clear : backM);
-      legs(30, legsM === frame ? clear : legsM);
+      // One moulded shell: an oval back curved round the sitter, on turned clear legs.
+      add("back", stuffedBack(w * 0.86, 16, seatZ - 8, h, -d / 2 + band * 0.8, -d / 2 + 14, backM === body ? clear : backM, { hug: w * 0.1, r: w * 0.42, foot: w * 0.2 }));
+      legs(38, legsM === frame ? clear : legsM, 34);
       cushionOn(-d / 2 + band, d / 2, w * 0.92, -d / 2 + band);
       return { parts: namedLegs(tagRest(parts, "frame")), material: clear };
     }
     case "folding": {
-      // item-symbol.tsx:786: a slatted seat, a back h·0.12 standing clear of it by h·0.06.
-      const band = d * 0.12;
-      const top = -d / 2 + band + d * 0.06;
-      const run = d / 2 - top;
-      const n = 4;
-      for (let i = 0; i < n; i++) add("seat", box(w, run / n - 6, 24, vec3(0, top + (run * (i + 0.5)) / n, seatZ - 24), body));
-      cushionOn(top, d / 2, w * 0.92);
-      const py = -d / 2 + band / 2;
+      // The garden folding chair: on each side a long beam from the front foot up to the back's top and a
+      // short one crossing it, a slatted (or stuffed) seat between them, two curved boards for a back.
+      const x = w / 2 - 14;
+      const foot = vec3(x, d / 2 - 14, 0);
+      const crest = vec3(x, -d / 2 + 26, h - 12);
+      const hip = lerp3(foot, crest, (seatZ - 24) / (h - 12));
+      const flip = (v: Vec3, sx: number) => vec3(v.x * sx, v.y, v.z);
+      const beam = (a: Vec3, b: Vec3, m: MaterialRef): Part => {
+        const [dy, dz] = [b.y - a.y, b.z - a.z];
+        return { ...box(20, 34, Math.hypot(dy, dz), a, m), tiltDeg: (Math.atan2(dy, dz) * 180) / Math.PI, bevelMm: 5 } as Part;
+      };
+      const seatBack = hip.y + 14;
+      const seatFront = d / 2;
+      const rear = vec3(x - 24, -d / 2 + 14, 0);
+      const pivot = vec3(x - 24, seatFront - 60, seatZ - 26);
       for (const sx of [-1, 1]) {
-        // Folding legs (ChairDesign.legs "cross"): the front leg runs back to the seat's back, an X
-        // with the post.
-        if (D.legs === "cross") add("legs", rod(vec3(sx * (w / 2 - 10), d / 2 - 20, 0), vec3(sx * (w / 2 - 10), py + band, seatZ - 24), 11, legsM));
-        else add("legs", box(20, 20, seatZ - 24, vec3(sx * (w / 2 - 10), d / 2 - 20, 0), legsM));
-        rearLeg((z, ph, m) => box(20, 20, ph, vec3(sx * (w / 2 - 10), py, z), m), h, frame, seatZ - 24);
+        add("legs", beam(flip(foot, sx), flip(hip, sx), legsM), beam(flip(rear, sx), flip(pivot, sx), legsM));
+        parts.push(beam(flip(hip, sx), flip(crest, sx), frame));
       }
-      const panel = (h - seatZ) * 0.42;
-      add("back", box(w, band, panel, vec3(0, py, h - panel), backM));
+      const low = lerp3(foot, crest, 0.2);
+      const lowRear = lerp3(rear, pivot, 0.32);
+      parts.push({ ...box(2 * x - 16, 18, 26, vec3(0, low.y, low.z), frame), bevelMm: 5 } as Part, { ...box(2 * x - 60, 18, 24, vec3(0, lowRear.y, lowRear.z), frame), bevelMm: 5 } as Part);
+      const run = seatFront - seatBack;
+      const n = 5;
+      for (let i = 0; i < n; i++) add("seat", { ...box(2 * x - 24, run / n - 7, 20, vec3(0, seatBack + (run * (i + 0.5)) / n, seatZ - 20), body), bevelMm: 5 } as Part);
+      cushionOn(seatBack, seatFront, w * 0.9);
+      const board = (from: number, tall: number) => {
+        const y = lerp(foot.y, crest.y, (from + tall / 2) / (h - 12));
+        const arc = Array.from({ length: 13 }, (_, i) => {
+          const u = i / 6 - 1;
+          return vec3(u * (x - 8), y - 24 * (1 - u * u), from + tall / 2);
+        });
+        add("back", mouldedBand(arc, arc.map(() => vec3(0, 0, 1)), tall, 14, backM, false));
+      };
+      const space = h - seatZ;
+      board(h - 22 - space * 0.2, space * 0.2);
+      board(h - 22 - space * 0.52, space * 0.17);
       break;
     }
     case "armchair": {
@@ -341,20 +463,23 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       const armW = w * 0.15;
       const feet = 60;
       legs(40, legsM, LEG_MM, feet);
-      add("seat", box(w, d, seatZ - feet, vec3(0, 0, feet), body));
-      back(w, band, seatZ, h);
+      add("seat", { ...box(w * 0.98, d * 0.98, seatZ - feet - 40, vec3(0, 0, feet), body), bevelMm: 24 } as Part);
+      if (padded(backM)) add("back", stuffedBack(w * 0.96, band, seatZ - 60, h, -d / 2 + band / 2 + 16, -d / 2 + band / 2, backM, { hug: 0, r: w * 0.13 }));
+      else back(w, band, seatZ - 40, h);
       const armLen = d - band * 0.5;
       // Its arms are the back's upholstery wrapped round to the front.
-      for (const sx of [-1, 1]) add("back", box(armW, armLen, h * 0.65 - seatZ, vec3(sx * (w / 2 - armW / 2), band / 4, seatZ), backM));
+      for (const sx of [-1, 1]) add("back", { ...box(armW, armLen, h * 0.65 - feet - 10, vec3(sx * (w / 2 - armW / 2), band / 4, feet + 10), backM), bevelMm: Math.min(38, armW * 0.44) } as Part);
       const cw = w - armW * 2 - w * 0.04;
       const cd = d - band - d * 0.06;
-      add(L.cushion ? "cushion" : "seat", box(cw, cd, 40, vec3(0, -d / 2 + band + d * 0.02 + cd / 2, seatZ), L.cushion?.material ?? body));
+      const pad = L.cushion?.material ?? body;
+      const cy = -d / 2 + band + d * 0.02 + cd / 2;
+      add(L.cushion ? "cushion" : "seat", stuffedSeat((inset) => roundedRect(cw / 2 - inset, cd / 2 - inset, Math.max(8, 34 - inset * 0.5), cy), seatZ - 40, seatZ + 48, pad));
       break;
     }
     case "bench": {
       // item-symbol.tsx:840: a long seat, no back, planks along its length — one per 120 mm of depth.
       const n = Math.max(2, Math.round(d / 120));
-      for (let i = 0; i < n; i++) add("seat", box(w, d / n - 8, SEAT_THICK_MM, vec3(0, -d / 2 + (d * (i + 0.5)) / n, seatBottom), body));
+      for (let i = 0; i < n; i++) add("seat", { ...box(w, d / n - 8, SEAT_THICK_MM, vec3(0, -d / 2 + (d * (i + 0.5)) / n, seatBottom), body), bevelMm: 6 } as Part);
       legs(40);
       if (L.cushion) add("cushion", box(w * 0.96, d * 0.9, 45, vec3(0, 0, seatZ), L.cushion.material));
       break;
@@ -442,18 +567,41 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
     case "bentwood": {
       // Bentwood (Thonet): round turned legs, a ring between them, a round seat, and the back one loop
       // of steamed wood rising from the seat.
-      const py = -d / 2 + 25;
+      const cy = d * 0.04;
       const r = Math.min(w, d) * 0.46;
-      add("seat", cyl(r, SEAT_THICK_MM, vec3(0, d * 0.04, seatBottom), body, r, 32));
-      seatSpot = { y: d * 0.04, hw: r, hd: r };
-      cushionOn(d * 0.04 - r, d * 0.04 + r, 2 * r);
-      for (const sx of [-1, 1]) for (const sy of [-1, 1]) add("legs", cyl(14, seatBottom, vec3(sx * r * 0.68, d * 0.04 + sy * r * 0.68, 0), legsM, 11));
-      parts.push({ shape: "torus", r: r * 0.66, tube: 9, at: vec3(0, d * 0.04, seatBottom * 0.42), segments: 40, material: frame });
-      const loop = Math.min(w * 0.4, (h - seatZ) * 0.5);
-      parts.push(upright(0, py, h - loop - 14, loop, 14));
-      for (const sx of [-1, 1]) parts.push(cyl(13, h - loop - seatZ, vec3(sx * loop * 0.96, py, seatZ), frame, 13));
-      // A filled loop (ChairDesign.backPanel): a cane disc inside it.
-      if (D.backPanel) add("backPanel", { shape: "cylinder", rTop: loop - 8, rBottom: loop - 8, h: 12, at: vec3(0, py - 6, h - loop - 14), tiltDeg: 90, segments: 32, material: panelM });
+      seatSpot = { y: cy, hw: r, hd: r };
+      const inner = r - 26;
+      // The seat in its hoop: a woven, wooden or stuffed middle, a bent rim round it.
+      parts.push(lathe([{ r: inner, z: 0 }, { r: r - 4, z: 0 }, { r, z: 7 }, { r, z: 27 }, { r: r - 5, z: 34 }, { r: inner + 4, z: 34 }, { r: inner, z: 28 }], vec3(0, cy, seatBottom), frame));
+      add("seat", padded(body) ? turnedSeat(inner + 4, cy, seatBottom + 6, seatZ, body) : cyl(inner + 2, 24, vec3(0, cy, seatBottom + 6), body, inner + 2, 40));
+      cushionOn(cy - r, cy + r, 2 * r);
+      const spread = (f: number, k: number) => r * (0.7 + 0.2 * (1 - f) ** 1.6) * k;
+      for (const sx of [-1, 1]) {
+        const leg = (sy: number) => tube([0, 0.3, 0.65, 1].map((f) => vec3(sx * spread(f, 0.98), cy + sy * spread(f, 0.98), f * (seatBottom + 4))), 13, vec3(0, 0, 0), legsM, { radii: [10, 12, 14, 15], radialSegments: 12, tubularSegments: 12 });
+        add("legs", leg(1), leg(-1));
+      }
+      parts.push({ shape: "torus", r: r * 0.78, tube: 8, at: vec3(0, cy, seatBottom * 0.5), segments: 44, material: frame });
+      // The back: one length of steamed beech up from the seat, over and down again, and a second hoop inside it.
+      const foot = cy - r * 0.72;
+      const lean = (z: number) => lerp(foot, -d / 2 + 14, (z - seatBottom) / (h - seatBottom));
+      const hoop = (half: number, top: number, tubeR: number, from: number) => {
+        const pts: Vec3[] = [vec3(half * 0.8, lean(from), from)];
+        const spring = top - half * 1.05;
+        for (let i = 0; i <= 12; i++) {
+          const a = (i / 12) * Math.PI;
+          const z = spring + Math.sin(a) * (top - tubeR - spring);
+          pts.push(vec3(Math.cos(a) * half, lean(z), z));
+        }
+        pts.push(vec3(-half * 0.8, lean(from), from));
+        return tube(pts, tubeR, vec3(0, 0, 0), frame, { radialSegments: 10, tubularSegments: 44 });
+      };
+      const half = Math.min(w * 0.4, (h - seatZ) * 0.46);
+      parts.push(hoop(half, h, 13, seatBottom + 8));
+      if (D.backPanel) {
+        // A filled loop (ChairDesign.backPanel): a cane panel inside it.
+        const disc = half - 10;
+        add("backPanel", { shape: "cylinder", rTop: disc, rBottom: disc, h: 10, at: vec3(0, lean(h - half - 14) - 5, h - half - 14), tiltDeg: 90, segments: 36, material: panelM });
+      } else parts.push(hoop(half * 0.56, h - (h - seatZ) * 0.24, 9, seatBottom + 12));
       break;
     }
     case "wishbone": {
@@ -494,8 +642,10 @@ export function chairParts(style: ChairStyle, widthMm: number, depthMm: number, 
       // item-symbol.tsx:826: a dining chair — the seat tapering 0.08, a curved back h·0.17 deep.
       const band = d * 0.17;
       seat(w, -d / 2 + band * 0.55, d / 2, 0.08);
-      back(w, band, seatZ, h);
-      legs(30);
+      back(w * 0.96, band, seatBottom + 6, h);
+      legs(34, legsM, 36);
+      // The rail under the upholstery, which the legs stand in.
+      if (!round) parts.push({ shape: "extrude", outline: { outline: roundedRect(w / 2 - 14, (d - band * 0.55) / 2 - 12, 20, (band * 0.55) / 2, 0.08, 3) }, h: 30, at: vec3(0, 0, seatBottom - 28), material: frame });
       cushionOn(-d / 2 + band, d / 2, w * 0.94, -d / 2 + band);
     }
   }
@@ -1363,6 +1513,9 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
   const backM = L.back;
   const legsM = L.legs;
   const panelM = L.backPanel ?? body;
+  // A supplier's bamboo chair is one colour under its cushion; Eve's own (no model on the row) says its
+  // seat's colour, so its pan wears it.
+  const panM = D.model ? frame : body;
   const parts: Part[] = [];
   const add = (piece: PartKey, ...ps: Part[]) => {
     for (const p of ps) parts.push(tagged(piece, p));
@@ -1373,7 +1526,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
     case "chiavari":
     case "wash": {
       const isWash = model === "wash";
-      const base = chiavariBase(w, d, seatZ, h - 20, legsM, frame, isWash ? body : frame, { finials: true, seatThick: 26 });
+      const base = chiavariBase(w, d, seatZ, h - 20, legsM, frame, isWash ? body : panM, { finials: true, seatThick: 26 });
       add("legs", ...base.legParts);
       add("seat", ...base.seatParts);
       parts.push(...base.frameParts);
@@ -1461,7 +1614,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
 
     // ── 5: Ixim (Dense Diamond-Trellis Chiavari) ──────────────────────────────────────────────
     case "ixim": {
-      const base = chiavariBase(w, d, seatZ, h - 18, legsM, frame, frame, { finials: true, seatThick: 24, backRakeMm: 42 });
+      const base = chiavariBase(w, d, seatZ, h - 18, legsM, frame, panM, { finials: true, seatThick: 24, backRakeMm: 42 });
       add("legs", ...base.legParts);
       add("seat", ...base.seatParts);
       parts.push(...base.frameParts);
@@ -1543,7 +1696,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const bandW = isVenezia ? 42 : isChanel ? 32 : isVienna ? 28 : 30;
       const bandD = isVenezia ? 30 : 24;
 
-      const base = chiavariBase(w, d, seatZ, seatZ, legsM, frame, isDiamond ? body : frame, {
+      const base = chiavariBase(w, d, seatZ, seatZ, legsM, frame, isDiamond ? body : panM, {
         legRTop: isVenezia || isChanel ? 15 : 14,
         legRBot: 10,
         finials: false,
@@ -1826,7 +1979,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       // Slim moulded seat frame + ONE bevelled padded cushion (N9; the shared stepped cushion is not used).
       const seatFront = d * 0.48;
       const seatMid = (seatFront + ry - 8) / 2;
-      const { rimParts } = rimmedWoodSeat(w * 0.96, seatFront - ry + 8, seatThick, seatMid, seatBottom, frame, frame, 0.12, 0, false);
+      const { rimParts } = rimmedWoodSeat(w * 0.96, seatFront - ry + 8, seatThick, seatMid, seatBottom, panM, panM, 0.12, 0, false);
       add("seat", ...rimParts);
       if (L.cushion) {
         const cHw = (w * 0.92) / 2;
@@ -2410,7 +2563,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       const seatBack = -d * 0.37;
       const seatMid = (seatFront + seatBack) / 2;
 
-      const { rimParts, insetParts } = rimmedWoodSeat(w * 0.94, seatFront - seatBack, seatThick, seatMid, seatBottom, frame, body, 0.1, 32, true);
+      const { rimParts, insetParts } = rimmedWoodSeat(w * 0.94, seatFront - seatBack, seatThick, seatMid, seatBottom, panM, body, 0.1, 32, true);
       add("seat", ...rimParts, ...insetParts);
 
       const under = bentwoodUnderSeat(w, d, seatZ, frame, legsM, {
@@ -2752,7 +2905,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
       add("seat", { shape: "lathe", profile: drumProfile, at: vec3(0, seatY, seatBottom), segments: 48, material: body });
       if (!boucle) {
         const weltZ = seatBottom + seatThick - rollR;
-        parts.push({ shape: "torus", r: seatR - 3, tube: 3.5, at: vec3(0, seatY, weltZ - 3.5), segments: 44, material: body });
+        (D.model ? (p: Part) => parts.push(p) : (p: Part) => add("seat", p))({ shape: "torus", r: seatR - 3, tube: 3.5, at: vec3(0, seatY, weltZ - 3.5), segments: 44, material: body });
       }
 
       // Four straight VERTICAL round metal tube legs set neatly inside seat perimeter + glides!
@@ -2887,7 +3040,7 @@ function chairModelParts(model: ChairModel, w: number, d: number, h: number, sea
         { shape: "torus", r: seatR, tube: 8.5, at: vec3(0, seatY, ringZ - 8), segments: 44, material: frame },
         { shape: "torus", r: seatR - 3, tube: 6, at: vec3(0, seatY, ringZ - 23), segments: 44, material: frame },
       );
-      add("seat", cyl(seatR - 3, 8, vec3(0, seatY, ringZ - 8), frame, seatR - 3, 36));
+      add("seat", cyl(seatR - 3, 8, vec3(0, seatY, ringZ - 8), panM, seatR - 3, 36));
 
       // Soft flat round black fabric cushion resting cleanly on top of the iron seat pan
       const cushMat = L.cushion?.material ?? body;

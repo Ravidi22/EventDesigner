@@ -192,6 +192,9 @@ export interface MaterialRef {
   glass?: GlassKind;
   /** A `contact` shadow under something laid on a table: it lies exactly where it is put. */
   laid?: true;
+  /** A `contact` shadow lying on the room's FLOOR: drawn before the furniture, so a hem or a chair's foot
+   *  stands in front of it (components/scene/scene-rules.ts CONTACT_ORDER). */
+  floor?: true;
   /** Blown thin — a drinking glass: seen through but for its outline, with none of a pressed wall's lit ribs. */
   thin?: true;
   /** A bulb envelope's type (`glass: "bulb"`): amber, clear or warm — the row's `appearance.bulb`
@@ -328,6 +331,8 @@ export type PartShape =
       outline: Point[];
       h: number;
       at: Vec3;
+      /** The rim's rounded edge: the cloth starts this far inside `outline`, level, and turns down over it. */
+      roundMm?: number;
       foldPitchMm?: number;
       foldDepthMm?: number;
       flareMm?: number;
@@ -362,8 +367,10 @@ export type PartShape =
    *  frame about `at`. The builder works out every point's sag; the viewer only stitches the grid into
    *  a smooth surface seen from both faces. `closed`: every row is a LOOP (its last point joined to its
    *  first, not repeated), so the grid is the skin of a solid — a fork's handle, a folded napkin
-   *  (./table-pieces.ts) — drawn once, from outside, with no seam. */
-  | { shape: "sheet"; rows: Vec3[][]; closed?: true; at: Vec3; material?: MaterialRef }
+   *  (./table-pieces.ts) — drawn once, from outside, with no seam.
+   *  `facing: "front"` lays a closed skin's weave or pattern on its face as seen from the front (an
+   *  upholstered back), not from above. */
+  | { shape: "sheet"; rows: Vec3[][]; closed?: true; facing?: "front"; at: Vec3; material?: MaterialRef }
   /** A FRONT shape (lib/element/front.ts): its FACE — `face` outlines in the face's own frame, x
    *  across about its middle, y = −up about its middle, `widthMm` × `faceHeightMm` the face's box —
    *  pushed back `thicknessMm` (the face toward plan +y), bent `bendDeg` along an arc on the plan

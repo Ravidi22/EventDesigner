@@ -67,10 +67,15 @@ export function contactSize(widthMm: number, depthMm: number): { w: number; d: n
   return { w: up(widthMm), d: up(depthMm) };
 }
 
+/** What the thing stands on. On the room's FLOOR its shadow is drawn before every standing thing, so nothing
+ *  is darkened by the shadow it stands in; on a TABLE it lies exactly where it is put; on a deck it is
+ *  pulled over the deck's face. Each its own body. */
+export type ContactOn = "floor" | "table" | "platform";
+
 /** A contact under a footprint `widthMm` × `depthMm` centred on the thing's origin, at `at` (in the
  *  frame the caller hands the collector — the thing's own transform, or one inside it). Null when the
  *  footprint is nothing, or under CONTACT_MIN_MM both ways. */
-export function contactRequest(widthMm: number, depthMm: number, at: Transform = transform(vec3(0, 0, 0))): InstanceRequest | null {
+export function contactRequest(widthMm: number, depthMm: number, at: Transform = transform(vec3(0, 0, 0)), on: ContactOn = "platform"): InstanceRequest | null {
   if (!(widthMm > 0) || !(depthMm > 0)) return null;
   if (Math.max(widthMm, depthMm) < CONTACT_MIN_MM) return null;
   const { w, d } = contactSize(widthMm, depthMm);
@@ -83,9 +88,9 @@ export function contactRequest(widthMm: number, depthMm: number, at: Transform =
     { x: -hw, y: hd },
   ];
   return {
-    key: `contact:${w}x${d}`,
+    key: `contact:${on === "platform" ? "" : `${on}:`}${w}x${d}`,
     parts: [{ shape: "plane", outline: { outline }, at: vec3(0, 0, CONTACT_LIFT_MM) }],
-    material: CONTACT_MATERIAL,
+    material: on === "platform" ? CONTACT_MATERIAL : { ...CONTACT_MATERIAL, [on === "table" ? "laid" : "floor"]: true },
     tag: { type: "contact" },
     castShadow: false,
     at,
