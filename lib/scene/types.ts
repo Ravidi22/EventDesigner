@@ -93,7 +93,11 @@ export const selfLit = (kind: MaterialKind | undefined): boolean => kind === "em
 
 /** A flower head's family of petals (./flowers.ts bloomMesh): a rose's spiral, a peony's ruffled
  *  layers, a tulip's cup, a lily's star, a gerbera's ring round its disc, an orchid's five. */
-export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | PlantForm;
+export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | AreaForm | PlantForm;
+
+/** A flower area's own light heads (./area-heads.ts): a mophead near and far, a cloud of small flowers, a
+ *  rose, a peony, any other flower from afar. */
+export type AreaForm = "mop" | "mop-far" | "cloud" | "rosette" | "rosette-full" | "bump";
 
 /** A flower-library plant's model (./plant-mesh.ts), its `plant` the library id: its HEAD (about its
  *  centre, `r` its widest ring, as any bloom); a green's SPRIG (from `at` along +x, `r` long); its
@@ -316,7 +320,7 @@ export type PartShape =
    *  middle whose surface seeded lumps push in and out (`lumps` round its girth, `rough` of r deep,
    *  ./organic.ts lumpField), `squash` its height over its width. `at` is its CENTRE, as a sphere's;
    *  `detail` its subdivision (2 a far shrub, 3 a near canopy or a floret head). */
-  | { shape: "blob"; r: number; at: Vec3; seed: number; lumps?: number; rough?: number; squash?: number; detail?: number; material?: MaterialRef }
+  | { shape: "blob"; r: number; at: Vec3; seed: number; lumps?: number; rough?: number; squash?: number; detail?: number; /** Its texture laid from above: a clump flat enough that the crown's oblique one would smear. */ flatUv?: boolean; material?: MaterialRef }
   /** A leaf or a palm frond grown from `at` along its own +y (turned `rotDeg`): `len` long, rising
    *  `liftDeg` above level and drooping `droopDeg` by its tip. A blade `w` wide at its widest, its
    *  halves folded `foldDeg` up; or, with `leaflets`, pinnate — that many pairs of leaflets up to `w`

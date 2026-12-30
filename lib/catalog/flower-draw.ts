@@ -716,7 +716,7 @@ export const FALL_FLOOR = 0.86;
 
 /** How closely a covered shape's heads stand (1 = petal to petal) — and closer on a FACE, which is
  *  looked at square on, with nothing but its board behind the heads. */
-const COVER_PACK = 0.84;
+export const COVER_PACK = 0.84;
 const FACE_PACK = 0.72;
 /** A covered shape on the PLAN is drawn with at most this many heads (every one is SVG, on every
  *  table of the room); the room's own faces take COVER_MAX_SPOTS (instances). */
