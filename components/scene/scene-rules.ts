@@ -88,12 +88,12 @@ export interface LodVisibility {
 
 /** What shows at `distMm` from the camera: a `near` body up to its threshold, a `far` one past it,
  *  and a body with a box stand-in swaps to the box past CHAIR_BOX_MM. `lodScale` multiplies every
- *  threshold (a phone's 0.5 drops detail twice as near). Never both, never neither when the body
+ *  threshold (a phone's 0.5 drops detail twice as near), `areaScale` a drawn flower area's again. Never both, never neither when the body
  *  itself is in range. */
-export function lodVisibility(lod: BodyNode["lod"], hasBox: boolean, distMm: number, lodScale: number): LodVisibility {
+export function lodVisibility(lod: BodyNode["lod"], hasBox: boolean, distMm: number, lodScale: number, areaScale = 1): LodVisibility {
   let main = true;
   if (lod) {
-    const beyond = lod.beyondMm * lodScale;
+    const beyond = lod.beyondMm * lodScale * (lod.area ? areaScale : 1);
     main = lod.tier === "near" ? distMm <= beyond : distMm > beyond;
   }
   let far = false;

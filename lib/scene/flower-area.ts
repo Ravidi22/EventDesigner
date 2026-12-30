@@ -371,8 +371,8 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
   const pair = (it: Head, kind: string, cell: string, at: Transform) => {
     const flower = lookOf(it);
     const key = `flower:${it.kind}:${it.col}:${Math.round(it.r)}`;
-    put({ key: `area-${kind}:${key}:${cell}`, parts: [simple(it)], material: skin(flower, it.col, hung, "near"), at, lod: { tier: "near", beyondMm: budget.nearMm }, castShadow: false });
-    put({ key: `area-${kind}-far:${key}:${cell}`, parts: [bump(it)], material: skin(flower, it.col, hung, "far"), at, lod: { tier: "far", beyondMm: budget.nearMm }, castShadow: false });
+    put({ key: `area-${kind}:${key}:${cell}`, parts: [simple(it)], material: skin(flower, it.col, hung, "near"), at, lod: { tier: "near", beyondMm: budget.nearMm, area: true }, castShadow: false });
+    put({ key: `area-${kind}-far:${key}:${cell}`, parts: [bump(it)], material: skin(flower, it.col, hung, "far"), at, lod: { tier: "far", beyondMm: budget.nearMm, area: true }, castShadow: false });
   };
   /** How near the top of a ceiling the middle of a head `r` wide may be: half of it over, where that is open. */
   const topmost = (r: number) => Math.max(0, Math.min(r * 0.5, r - (hungMm ?? 0)));
@@ -425,7 +425,7 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
           // The mix's own green, alive: a eucalyptus is not a grey stone.
           material: { colour: mixHex(it.col, UNDER_GREEN, 0.5), kind: "leaves" },
           at: transform(vec3(it.x, it.y, piece.zMm + Math.min(rbar * 1.1, heightOf(it.sh ?? 0) * 0.5)), deg(it.ang), false, it.len / 100),
-          lod: { tier: "near", beyondMm: budget.nearMm },
+          lod: { tier: "near", beyondMm: budget.nearMm, area: true },
           castShadow: false,
         });
         continue;
@@ -448,9 +448,9 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
       const place = { ...transform(vec3(it.x, it.y, z), deg(Math.atan2(it.on.ny, it.on.nx)) - 90, false, mopScale(flower, it.x, it.y)), spinDeg: deg(it.rot), ...(bed.lean > 0.5 ? { tiltDeg: Math.round(bed.lean * 10) / 10 } : {}) };
       const material = skin(flower, it.col, hung, own ? "own" : "near");
       const farOff = skin(flower, it.col, hung, "far");
-      put({ key: `area-${own ? "model" : it.t === "fill" ? "fill" : "near"}:${look.key}:${cell}`, parts: look.parts, material, at: place, lod: { tier: "near", beyondMm: budget.nearMm }, castShadow: false });
+      put({ key: `area-${own ? "model" : it.t === "fill" ? "fill" : "near"}:${look.key}:${cell}`, parts: look.parts, material, at: place, lod: { tier: "near", beyondMm: budget.nearMm, area: true }, castShadow: false });
       if (it.t !== "head") continue;
-      put({ key: `area-far${own ? "-model" : ""}:${look.key}:${cell}`, parts: [bump(it)], material: farOff, at: place, lod: { tier: "far", beyondMm: budget.nearMm }, castShadow: false });
+      put({ key: `area-far${own ? "-model" : ""}:${look.key}:${cell}`, parts: [bump(it)], material: farOff, at: place, lod: { tier: "far", beyondMm: budget.nearMm, area: true }, castShadow: false });
       // The plan sees the edge from above and spaces its flowers so; the slope is longer than it is wide.
       if (it.r > EDGE_MOST_R || it.on.d > Math.min(H, it.on.dep) || build.instanced.length + cost > budget.instances) continue;
       const side = edged++ % 2 ? 1 : -1;

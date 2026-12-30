@@ -521,8 +521,9 @@ export interface BodyNode {
   instances: Transform[];
   tag: NodeTag;
   /** A near/far pair: the `near` body hides beyond `beyondMm` from the camera and the `far` one
-   *  shows beyond it (flower fills vanish, chairs become boxes). Absent = always drawn. */
-  lod?: { tier: "near" | "far"; beyondMm: number };
+   *  shows beyond it (flower fills vanish, chairs become boxes). Absent = always drawn. `area`: a drawn
+   *  flower area's flowers, whose distance a light computer shortens on its own (DeviceProfile.areaScale). */
+  lod?: { tier: "near" | "far"; beyondMm: number; area?: true };
   /** Absent = casts a shadow (walls, tables, big things). Flowers, chairs and small items say
    *  false: six hundred shadow casters is what sinks a phone. */
   castShadow?: boolean;

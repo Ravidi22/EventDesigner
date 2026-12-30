@@ -319,6 +319,7 @@ export function SceneLights({
   roofedMm,
   roofs = NO_ROOFS,
   shadows,
+  stillShadows = false,
   fogScale = 1,
   sky: withSky = true,
   fog: withFog = true,
@@ -332,6 +333,10 @@ export function SceneLights({
    *  the house light. None = always the sky's light. */
   roofs?: Roof[];
   shadows: boolean;
+  /** The shadow map is drawn again only when something other than the camera changed (a light computer,
+   *  device.ts): the sun does not move with the camera, so a turn draws the same map every frame. While
+   *  the export holds the rig it is drawn every frame, as on any machine. */
+  stillShadows?: boolean;
   /** Under 1 the fog closes in (a phone hides the far venue sooner). */
   fogScale?: number;
   /** False: no sky dome — the shape editor's side views draw the room over the canvas's own ground
@@ -396,6 +401,7 @@ export function SceneLights({
     ceilingsCast: null as boolean | null,
     fit: null as { room: FitBox; seen: FitBox } | null,
     fitPose: { p: new Vector3(), q: new Quaternion() },
+    drawn: { p: new Vector3(), q: new Quaternion() },
     top: null as number | null,
     target: undefined as 0 | 1 | undefined,
   });
@@ -532,6 +538,13 @@ export function SceneLights({
     const s = state.current;
     if (s.locked) return;
     const camera = get().camera;
+    // Frames are on demand: one drawn with the camera where the last one had it was asked for by a change
+    // in the room, a picture arriving or a settle (what is near is drawn finer), so its shadows may differ.
+    if (stillShadows && sunRef.current) {
+      if (s.drawn.p.equals(camera.position) && s.drawn.q.equals(camera.quaternion)) sunRef.current.shadow.needsUpdate = true;
+      s.drawn.p.copy(camera.position);
+      s.drawn.q.copy(camera.quaternion);
+    }
     // The camera moved off the pose its fit was made for: the plan-wide fit, at once, until it settles
     // again (a fitted box would leave what the camera turns to without shadows).
     if (s.fit && !(s.fitPose.p.equals(camera.position) && s.fitPose.q.equals(camera.quaternion))) {
@@ -552,6 +565,17 @@ export function SceneLights({
     invalidate();
   });
 
+  // Here and in the lock: another renderer keeps its own idea of whether the map is drawn.
+  const ownShadows = (light: DirectionalLight | null) => {
+    if (!light) return;
+    light.shadow.autoUpdate = !stillShadows || state.current.locked;
+    light.shadow.needsUpdate = true;
+  };
+  useLayoutEffect(() => {
+    ownShadows(sunRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the function is this render's; only the flag matters
+  }, [stillShadows]);
+
   const wantsSkyRef = useRef(wantsSky);
   // eslint-disable-next-line react-hooks/refs -- the "latest value" ref the lock reads; deliberate
   wantsSkyRef.current = wantsSky;
@@ -562,6 +586,7 @@ export function SceneLights({
       const live = camera === null;
       const held = s.locked;
       s.locked = !live;
+      ownShadows(sunRef.current);
       const at = targetRef.current(camera ?? get().camera);
       // A video's next frame fades as the live view does (EVE-109: no cut in the light at a doorway).
       s.t = !live && held && fadeS !== undefined ? fadeStep(s.t, at, Math.min(fadeS, MAX_FADE_DT_S)) : at;
