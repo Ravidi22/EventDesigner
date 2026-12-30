@@ -48,10 +48,10 @@ import { settingInstances, type PieceLook } from "./setting-pieces";
 import { framesInRoom, ringFrames, seatFrames, unitSetting, type SeatFrame } from "@/lib/design-document/place-setting";
 import type { PlaceSetting } from "@/lib/design-document/types";
 import { SceneCollector } from "./collect";
-import { casts, footprintBox } from "./contact";
+import { VESSEL_CONTACT_MIN_MM, casts, footprintBox } from "./contact";
 import { applyTransform, roomTransform, seatTransform } from "./frame";
 import { pointInPolygon } from "@/lib/venues/faces";
-import { chairLookOfRow, chairRequest, itemBody, vesselInsideOf, vesselRimShare, type ChairLook, type ItemContext } from "./items";
+import { chairLookOfRow, chairRequest, itemBody, vesselBaseShare, vesselInsideOf, vesselRimShare, type ChairLook, type ItemContext } from "./items";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { PartForm } from "@/lib/catalog/part-forms";
 import type { PartSize } from "@/lib/catalog/part-sizes";
@@ -80,7 +80,11 @@ export const CLOTH_HEM_MM = 10;
 /** A cloth's folds: one every this many mm along the rim, this deep at the hem, the hem flaring out. */
 export const CLOTH_FOLD_PITCH_MM = 260;
 export const CLOTH_FOLD_DEPTH_MM = 34;
+/** …and a plain cloth's, falling free to the floor: deeper. */
+export const CLOTH_FALL_FOLD_MM = 50;
 export const CLOTH_FLARE_MM = 45;
+/** How soft the bend is where a cloth turns down over its edge. */
+export const CLOTH_EDGE_MM = 16;
 /** The fabric's own thickness — what a covered top is shortened by, so its face and the cloth's
  *  never coincide (two faces at one height flicker in any renderer). */
 export const CLOTH_THICK_MM = 2;
@@ -316,8 +320,10 @@ export function clothBuild(footprint: Footprint, tableHeightMm: number, contourM
   const out: ClothBuild = { top: [], contour: [], skirt: [] };
   for (const piece of footprintOutlines(footprint)) {
     const rim = offsetOutline(piece, CLOTH_DROP_MM);
-    out.top.push({ shape: "extrude", outline: { outline: rim }, h: CLOTH_THICK_MM, at: vec3(0, 0, H - CLOTH_THICK_MM) });
-    if (c > 0) out.contour.push({ shape: "drape", outline: rim, h: c, at: vec3(0, 0, H - c), foldPitchMm: CLOTH_FOLD_PITCH_MM, foldDepthMm: 0, flareMm: 0 });
+    // The cloth turns over its edge in one soft bend: the sheet on top ends where the bend begins, and the
+    // first piece hanging carries it down.
+    out.top.push({ shape: "extrude", outline: { outline: offsetOutline(piece, CLOTH_DROP_MM - CLOTH_EDGE_MM) }, h: CLOTH_THICK_MM, at: vec3(0, 0, H - CLOTH_THICK_MM) });
+    if (c > 0) out.contour.push({ shape: "drape", outline: rim, h: c, at: vec3(0, 0, H - c), roundMm: CLOTH_EDGE_MM, foldPitchMm: CLOTH_FOLD_PITCH_MM, foldDepthMm: 0, flareMm: 0 });
     if (H - c > 0) {
       // Clamped with room for its own folds, so a thin floor line never folds through itself.
       const taper = skirtFoot(piece, insetMm, CLOTH_FOLD_DEPTH_MM);
@@ -326,8 +332,9 @@ export function clothBuild(footprint: Footprint, tableHeightMm: number, contourM
         outline: rim,
         h: H - c,
         at: vec3(0, 0, 0),
+        ...(c > 0 ? {} : { roundMm: CLOTH_EDGE_MM }),
         foldPitchMm: CLOTH_FOLD_PITCH_MM,
-        foldDepthMm: CLOTH_FOLD_DEPTH_MM,
+        foldDepthMm: taper ? CLOTH_FOLD_DEPTH_MM : CLOTH_FALL_FOLD_MM,
         flareMm: taper ? 0 : CLOTH_FLARE_MM,
         ...(taper ? { foot: taper.foot } : {}),
       });
@@ -675,18 +682,20 @@ export function dressingOf(
     // of its FOOT, not its spread (a candelabrum's arms reach far over a small base). A runner is a
     // cover, not a mass; an item in a bed stands among flowers, and a dark patch on the top under the
     // bed would only show through its stems.
-    if (!spot.runner && !spot.inBed && casts(kind)) {
-      const box = footprintBox(footprint, FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1);
+    // …and light passes a clear glass vessel: its own bottom would only show the patch.
+    const vaseId = vesselOf(p, (id) => resolve(id)?.product);
+    const vase = vaseId ? resolve(vaseId) : undefined;
+    const vaseCtx = vase ? contextFor(vase.product, vase, resolveFootprint(vase.product), author) : undefined;
+    const vessel = vaseCtx ?? (kind === "vase" ? ctx : undefined);
+    if (!spot.runner && !spot.inBed && casts(kind) && !(vessel && vesselInsideOf(vessel)?.glass)) {
+      const box = vessel ? footprintBox(vessel.footprint, vesselBaseShare(vessel.product, vessel.widthMm, vessel.depthMm, vessel.heightMm)) : footprintBox(footprint, FOOT_SHARE_BY_KIND[kind ?? ""] ?? 1);
       // A candlestick stands on its foot: never less than CANDLE_FOOT_MM, never more than two.
       const foot = (v: number) => Math.min(Math.max(v, CANDLE_FOOT_MM), 2 * CANDLE_FOOT_MM);
       const w = kind === "candlestick" ? foot(box.w) : box.w;
       const d = kind === "candlestick" ? foot(box.d) : box.d;
-      out.contact(w, d, standAt(topZ), box.centre);
+      out.contact(w, d, standAt(topZ), box.centre, "table", vessel ? VESSEL_CONTACT_MIN_MM : undefined);
     }
-    const vaseId = vesselOf(p, (id) => resolve(id)?.product);
-    const vase = vaseId ? resolve(vaseId) : undefined;
-    if (vase) {
-      const vaseCtx = contextFor(vase.product, vase, resolveFootprint(vase.product), author);
+    if (vase && vaseCtx) {
       out.item(`${key}:vase`, { type: "item", id: p.id, label: vase.product.name }, itemBody("vase", vaseCtx), standAt(z));
       z += vesselRimShare(vase.product, vase.variant?.id) * (vase.product.dimensions.heightMm || 0);
       const inside = vesselInsideOf(vaseCtx);

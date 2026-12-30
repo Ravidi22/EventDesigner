@@ -334,6 +334,20 @@ assert(proxyGeometry([]).getAttribute("position") === undefined, "far box of not
   const low = uprightEye(vec3(10000, 5000, 1000), vec3(10000, 6000, 4000), 2, null);
   assert(low.z >= 300 - 1e-9 && low.z < 1000, `upright: looking up steps back toward the floor, never under it (${low.z.toFixed(0)})`);
   assert(uprightEye(look, look, 1, room) === look, "upright: reach 1 = the eye as it is");
+
+  // A hall beside its garden: the frame holds both, and the wall between them stands well inside it.
+  const between = (topMm: number) => ({ ...room, walls: [{ a: { x: 0, y: 2500 }, b: { x: 20000, y: 2500 }, topMm }] });
+  const eye = vec3(10000, 3000, 1600);
+  const held = uprightEye(eye, look, 2, between(4000));
+  assert(near(held.y, 2500 + UPRIGHT_WALL_CLEAR_MM, 1e-6) && held.z > eye.z && held.z < 1600 + 840, `upright: stops ${UPRIGHT_WALL_CLEAR_MM} mm short of a wall across its way (${held.y})`);
+  assert(near(uprightEye(eye, look, 2, between(1000)).y, UPRIGHT_WALL_CLEAR_MM, 1e-6), "upright: a garden wall under the eye does not hold it");
+  const aside = { ...room, walls: [{ a: { x: 0, y: 2500 }, b: { x: 9000, y: 2500 }, topMm: 4000 }, { a: { x: 0, y: 9000 }, b: { x: 20000, y: 9000 }, topMm: 4000 }] };
+  assert(near(uprightEye(eye, look, 2, aside).y, UPRIGHT_WALL_CLEAR_MM, 1e-6), "upright: a wall beside its way, or ahead of it, does not hold it");
+  const close = vec3(10000, 2700, 1600);
+  assert(uprightEye(close, look, 2, between(4000)) === close, "upright: an eye already by such a wall does not move");
+  // Slantwise the clearance is still measured square to the wall.
+  const slant = uprightEye(vec3(12000, 4000, 1600), look, 2.5, { ...room, walls: [{ a: { x: 13000, y: 0 }, b: { x: 13000, y: 12000 }, topMm: 4000 }] });
+  assert(near(slant.x, 13000 - UPRIGHT_WALL_CLEAR_MM, 1e-6), `upright: slantwise it still stands clear of the wall (${slant.x})`);
 }
 
 // --- materials ---
@@ -1062,6 +1076,8 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert(now > was * 1.2 && phone.look === v.look && phone.fovDeg === v.fovDeg && phone.id === v.id, `arrival: an upright phone lands farther back on the same line, same look and fov (${(now / was).toFixed(2)}×)`);
   const e = uprightEye(v.eye, v.look, uprightReach(DEFAULT_FOV_DEG, 390 / 844), room);
   assert(near(phone.eye.x, e.x, 1e-9) && near(phone.eye.y, e.y, 1e-9) && near(phone.eye.z, e.z, 1e-9), "arrival: the same eye the curated camera stood at");
+  const hall = arrivalPose(v, 390 / 844, { ...room, walls: [{ a: { x: 0, y: 2600 }, b: { x: 20000, y: 2600 }, topMm: 4000 }] });
+  assert(near(hall.eye.y, 2600 + UPRIGHT_WALL_CLEAR_MM, 1e-6), `arrival: a phone lands inside the hall, not in the garden behind its wall (${hall.eye.y})`);
 }
 
 // The client's view stays the free camera without the designer's marks — "never back to curated

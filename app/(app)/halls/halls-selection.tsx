@@ -50,6 +50,7 @@ import { canEditOutline } from "@/lib/venues/face-surfaces";
 import { itemProductOf } from "@/lib/venues/item";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { ProductImage } from "../catalog/product-image";
+import { CLEAR_REASON_LABEL, CLEAR_REASONS, clearReasonOf, type ClearReason } from "@/lib/venues/clear-area";
 import { SurfaceTiles } from "@/components/surface-tiles";
 import type { DoorOpening, WallDistance } from "@/lib/design-document/stage";
 import { Bar, BarButton, ModeVerb, Note, PanelRow, QuickLead, QuickNumber, QuickSep, QuickTail, QuickTurn, QuickUnit, ltr } from "@/components/inspector-bar";
@@ -1162,6 +1163,7 @@ export function HallsSelection({
   // Stairs and a ramp are measured by what they climb, not by a free width × depth × height.
   const climb = isClimb(feature.kind);
   const surface = feature.kind === "surface";
+  const clear = feature.kind === "clear";
   const seating = feature.kind === "seating";
   const curtain = feature.kind === "curtain" ? curtainOf(feature) : null;
   const isCurtain = feature.kind === "curtain";
@@ -1423,7 +1425,7 @@ export function HallsSelection({
             />
           )}
         </PickRow>
-        {surface && <Note>לכל צורה אחרת: ״עריכת הקווים״ בסרגל - גוררים פינות, מוסיפים ומוחקים.</Note>}
+        {(surface || clear) && <Note>לכל צורה אחרת: ״עריכת הקווים״ בסרגל - גוררים פינות, מוסיפים ומוחקים.</Note>}
       </>,
     );
   })();
@@ -1443,6 +1445,31 @@ export function HallsSelection({
             ניתוק מהקירות
           </Button>
         )}
+      </>,
+    );
+
+  // Why no table stands here (lib/venues/clear-area.ts): the word the plan writes on it.
+  const clearGroup =
+    clear &&
+    G(
+      "clear",
+      FEATURE_ICON.clear,
+      "למה בלי שולחנות",
+      CLEAR_REASON_LABEL[clearReasonOf(feature)],
+      <>
+        <PanelRow stack>
+          <Select
+            value={clearReasonOf(feature)}
+            options={CLEAR_REASONS.map((r) => ({ value: r, label: CLEAR_REASON_LABEL[r] }))}
+            onChange={(v) => {
+              const next = v as ClearReason;
+              patch({ clear: next, label: CLEAR_REASON_LABEL[next] });
+            }}
+            aria-label="למה בלי שולחנות"
+            className="w-full"
+          />
+        </PanelRow>
+        <Note>השטח מסומן בכל סקיצה במקום הזה. שולחן שעומד בו מקבל אזהרה, ותבניות ישיבה לא מניחות בו שולחנות. בתלת־ממד הוא לא מופיע.</Note>
       </>,
     );
 
@@ -1467,7 +1494,7 @@ export function HallsSelection({
           </PanelRow>
         )}
         {/* The ground has no height — the field only ever showed a 0 nothing read. */}
-        {!surface && (
+        {!surface && !clear && (
           <PanelRow label={feature.kind === "pool" ? "גובה הדופן (ס״מ)" : "גובה (ס״מ)"} htmlFor="feature-h">
             <NumberField id="feature-h" decimals={0} min={0} step={10} commitOnBlur hideZero={feature.kind === "pool"} placeholder={feature.kind === "pool" ? "שקועה" : undefined} value={cmOf(feature.heightMm)} onChange={(cm) => patch({ heightMm: Math.round(cm * 10) })} className="w-20" />
           </PanelRow>
@@ -1485,7 +1512,8 @@ export function HallsSelection({
       </>,
     );
 
-  const nameGroup = G(
+  // A clear area is named by its reason.
+  const nameGroup = !clear && G(
     "name",
     Type,
     "שם",
@@ -1744,6 +1772,7 @@ export function HallsSelection({
   // Whether an EVENT may move this in its sketch. Default by kind (featureMovable).
   const sketchGroup =
     feature.kind !== "surface" &&
+    !clear &&
     feature.kind !== "table" &&
     G(
       "sketch",
@@ -1761,14 +1790,15 @@ export function HallsSelection({
   return groupsOf(kind, feature.label || FEATURE_KIND_LABEL[feature.kind], FEATURE_KIND_LABEL[feature.kind], [
     shapeGroup,
     materialGroup,
+    clearGroup,
     sizeGroup,
     nameGroup,
     ...kindGroups,
     edgesGroup,
-    !isLed && styleGroup(feature.style, featuresStyleWrite([feature.id]), surface || feature.kind === "plant" || seating || isCurtain),
+    !isLed && !clear && styleGroup(feature.style, featuresStyleWrite([feature.id]), surface || feature.kind === "plant" || seating || isCurtain),
     sketchGroup,
     zoneGroup,
-  ], { defaultOpen: surface ? ["material", "shape"] : ["shape", "size", "plant", "climb", "rows", "span", "led", "table"] });
+  ], { defaultOpen: clear ? ["clear", "size"] : surface ? ["material", "shape"] : ["shape", "size", "plant", "climb", "rows", "span", "led", "table"] });
 }
 
 

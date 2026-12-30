@@ -229,12 +229,28 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
       canEdit && picked.length > 0 ? (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2.5">
           <span className="nums text-[13px] font-semibold text-ink">
-            סומנו {partiesText(picked.length)} · {guestsText(people(picked))}
+            <span className="max-md:hidden">סומנו {partiesText(picked.length)} · </span>
+            {guestsText(people(picked))}
           </span>
           <Button size="sm" className="ms-auto" onClick={() => actions.seat(picked.map((g) => g.id))} icon={<Armchair className="h-4 w-4" strokeWidth={1.75} />}>
             שיבוץ לשולחן
           </Button>
-          <span className="flex items-center gap-1">
+          {/* One line on a phone, where a second one took two guests' room: the rarer actions in a menu. */}
+          <span className="flex items-center gap-1 md:hidden">
+            <Menu
+              label="עוד פעולות על המסומנים"
+              fixed
+              items={[
+                { label: "העברה לקבוצה", icon: FolderInput, onSelect: () => setOpen({ kind: "move", ids: picked.map((g) => g.id) }) },
+                ...(picked.some((g) => g.seatAt) ? [{ label: "הסרה מהשולחן", icon: UserMinus, onSelect: () => unseat(picked.map((g) => g.id)) }] : []),
+                { label: "מחיקה", icon: Trash2, danger: true, separated: true, onSelect: () => setOpen({ kind: "remove", ids: picked.map((g) => g.id) }) },
+              ]}
+            />
+            <IconButton size="md" label="ביטול הסימון" onClick={() => setSelected(EMPTY)}>
+              <X className="h-[18px] w-[18px]" strokeWidth={1.6} />
+            </IconButton>
+          </span>
+          <span className="flex items-center gap-1 max-md:hidden">
             <IconButton size="md" label="העברה לקבוצה" onClick={() => setOpen({ kind: "move", ids: picked.map((g) => g.id) })}>
               <FolderInput className="h-[18px] w-[18px]" strokeWidth={1.6} />
             </IconButton>
@@ -502,6 +518,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
   }
 
   const more: MenuItem[] = [
+    ...(canEdit && phone ? [{ label: "הדבקת רשימה", icon: ClipboardPaste, onSelect: () => setOpen({ kind: "import" }) }] : []),
     ...(canEdit ? [{ label: "קבוצה חדשה", icon: FolderPlus, onSelect: () => setOpen({ kind: "group", group: null }) }, { label: "שמות הצדדים", icon: UsersRound, onSelect: () => setOpen({ kind: "sides" }) }] : []),
     { label: "הדפסה", icon: Printer, separated: canEdit, onSelect: () => setOpen({ kind: "print" }) },
     { label: "ייצוא לאקסל", icon: FileSpreadsheet, onSelect: download },
@@ -513,8 +530,22 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-surface px-4 py-3 shadow-card">
-        <p className="nums text-[15px] font-bold text-ink">
+      <div className="md:hidden">
+        <Segmented
+          label="מה להציג"
+          hideLabel
+          value={pane}
+          onChange={setPane}
+          options={[
+            ["list", "רשימה"],
+            ["tables", "שולחנות"],
+          ]}
+        />
+      </div>
+      {/* On a phone: the totals with the menu beside them, and the actions in one line under them.
+          They are the list's, so the tables have the screen to themselves. */}
+      <header className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-surface px-4 py-3 shadow-card max-md:gap-x-2 ${pane === "list" ? "" : "max-md:hidden"}`}>
+        <p className="nums max-md:-order-2 max-md:basis-[calc(100%-3rem)] text-[15px] font-bold text-ink">
           {guestsText(totals.people)}
           <span className="font-medium text-ink-soft">
             {" · "}
@@ -525,13 +556,13 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           <StatusChip icon={<Lock className="h-3.5 w-3.5" strokeWidth={2} />}>{side === "client" ? "ההושבה ננעלה על ידי הסטודיו" : "ההושבה נעולה ללקוחות"}</StatusChip>
         )}
         {event.finalClosed && !list.lockedAt && <span className="text-[13px] text-muted">האולם סגר מספר סופי</span>}
-        <div className="ms-auto flex flex-wrap items-center gap-2">
+        <div className="ms-auto flex flex-wrap items-center gap-2 max-md:contents">
           {canEdit && (
             <>
               <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "guest", guest: null })} icon={<UserPlus className="h-4 w-4" strokeWidth={1.75} />}>
                 הוספת אורח
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "import" })} icon={<ClipboardPaste className="h-4 w-4" strokeWidth={1.75} />}>
+              <Button size="sm" variant="outline" className="max-md:hidden" onClick={() => setOpen({ kind: "import" })} icon={<ClipboardPaste className="h-4 w-4" strokeWidth={1.75} />}>
                 הדבקת רשימה
               </Button>
             </>
@@ -546,7 +577,9 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
               {list.lockedAt ? "ביטול הנעילה" : "נעילת ההושבה"}
             </Button>
           )}
-          <Menu label="עוד פעולות ברשימה" items={more} />
+          <span className="max-md:-order-1">
+            <Menu label="עוד פעולות ברשימה" items={more} />
+          </span>
         </div>
         {gap && (
           <p className="nums w-full text-[13px] text-ink-soft">
@@ -571,18 +604,6 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
         )}
       </header>
       {status}
-      <div className="md:hidden">
-        <Segmented
-          label="מה להציג"
-          hideLabel
-          value={pane}
-          onChange={setPane}
-          options={[
-            ["list", "רשימה"],
-            ["tables", "שולחנות"],
-          ]}
-        />
-      </div>
       <div className="flex min-h-0 flex-1 gap-3">
         <div className={`flex min-h-0 min-w-0 flex-1 flex-col md:max-w-[24rem] [&>section]:flex-1 ${pane === "list" ? "" : "max-md:hidden"}`}>
           <GuestList
@@ -627,8 +648,10 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           ) : (
             // The canvas measures the box it is mounted in, so it waits until that box is on screen.
             phone !== undefined && (!phone || pane === "tables") && s.plan && (
-              <div className="relative min-h-0 flex-1">
-                <SeatPlan plan={s.plan} units={tables} seated={s.seated} over={dragOver} choosing={canEdit && !!choosing} onUnit={onUnit} />
+              <div className="phone-canvas relative min-h-0 flex-1">
+                <div className="relative h-full">
+                  <SeatPlan phone={phone} plan={s.plan} units={tables} seated={s.seated} over={dragOver} choosing={canEdit && !!choosing} onUnit={onUnit} />
+                </div>
               </div>
             )
           )}

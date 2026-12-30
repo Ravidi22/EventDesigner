@@ -4,6 +4,7 @@
 // DesignTable.style (below) doesn't violate this: it's the designer's colour/dash *choice* for a
 // table — design intent, serialisable, renderer-agnostic plain data — not a rendering concern.
 // resolveStyle (lib/element-style.ts) is what turns it into pixels, and it lives outside this file.
+import type { ClearArea } from "@/lib/venues/clear-area";
 import type { ElementStyle } from "../element-style";
 import type { Rail } from "../studio/rail";
 import type { CurtainTie } from "../studio/curtain-tie";
@@ -752,6 +753,9 @@ export interface DesignDocumentContent {
    *  never cleared, so a sketch cleared of those tables on purpose is never filled again. Absent on
    *  every drawing that never was. */
   layoutAdopted?: true;
+  /** This event's own "אין שולחנות כאן" areas (EVE-212, lib/venues/clear-area.ts), beside the venue's:
+   *  the dance floor before a floor is picked, a path for the catering. World millimetres. */
+  clearAreas?: ClearArea[];
 }
 
 export function emptyDocument(mmPerUnit = 1): DesignDocumentContent {

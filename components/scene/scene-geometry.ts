@@ -773,6 +773,46 @@ function sheetGeometry(rows: Vec3[][]): BufferGeometry {
   return g;
 }
 
+/** The skin of a solid (Part "sheet", `closed`): each row a loop, joined to itself with no seam in the
+ *  shading, and turned outward whichever way the rows were given. */
+function skinGeometry(rows: Vec3[][], facing?: "front"): BufferGeometry {
+  const R = rows.length;
+  const C = R ? rows[0].length : 0;
+  const g = new BufferGeometry();
+  if (R < 2 || C < 3 || rows.some((r) => r.length !== C)) return g;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  for (const row of rows)
+    for (const q of row) {
+      pos.push(m(q.x), m(q.z), m(q.y));
+      uv.push(m(q.x), m(facing === "front" ? q.z : q.y));
+    }
+  const idx: number[] = [];
+  let volume = 0;
+  const tri = (a: number, b: number, c: number) => {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [a, b, c].flatMap((k) => pos.slice(k * 3, k * 3 + 3));
+    volume += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+    // A row drawn in to a point makes slivers of no size: left out.
+    const ux = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+    const uy = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+    const uz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    if (ux * ux + uy * uy + uz * uz > 1e-18) idx.push(a, b, c);
+  };
+  for (let j = 0; j < R - 1; j++)
+    for (let i = 0; i < C; i++) {
+      const n = (i + 1) % C;
+      const [a, b, c, d] = [j * C + i, j * C + n, (j + 1) * C + i, (j + 1) * C + n];
+      tri(a, c, b);
+      tri(b, c, d);
+    }
+  if (volume < 0) for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]];
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, amplitudeMm: number | undefined, scallop?: RibbonScallop): BufferGeometry {
   const pts = pleated(path, pleatMm ?? 0, amplitudeMm ?? DEFAULT_AMPLITUDE_MM);
   const H = m(h);
@@ -855,7 +895,7 @@ const DRAPE_ROWS = 14;
 /** A skirt that turns in: rows packed into the turn (it bends hard), then the straight column's. */
 const DRAPE_TURN_ROWS = 10;
 const DRAPE_COLUMN_ROWS = 12;
-function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: number, flareMm: number, foot?: Point[]): BufferGeometry {
+function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: number, flareMm: number, foot?: Point[], roundMm = 0): BufferGeometry {
   // Resample the closed rim.
   const rim: Point[] = [];
   const along: number[] = [];
@@ -902,14 +942,33 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
   const rows = feet ? turnRows + (turn >= 1 ? 0 : DRAPE_COLUMN_ROWS) : DRAPE_ROWS;
   // Down the skirt: evenly, or — turning in — `turnRows` over the turn and the rest over the column.
   const tAt = (j: number): number => (!feet ? j / rows : j <= turnRows ? (turn * j) / turnRows : turn + ((1 - turn) * (j - turnRows)) / (rows - turnRows));
-  for (let j = 0; j <= rows; j++) {
-    const t = h > 0 ? tAt(j) : 0;
-    const z = h - h * t;
+  // Over the edge first: a quarter turn from level to straight down, `roundMm` in from the rim.
+  const BEND = roundMm > 0 && h > roundMm * 2 ? 3 : 0;
+  for (let j = 0; j < BEND; j++) {
+    const a = (j / BEND) * (Math.PI / 2);
     for (let i = 0; i <= N; i++) {
       const k = i % N;
       const nrm = normal(k);
-      const phase = ((i === N ? s : along[k]) / s) * folds * Math.PI * 2;
-      const push = flareMm * t * t + depthMm * Math.pow(t, 1.3) * Math.sin(phase);
+      const back = roundMm * (1 - Math.sin(a));
+      pos.push(m(rim[k].x - nrm.x * back), m(h - roundMm * (1 - Math.cos(a))), m(rim[k].y - nrm.y * back));
+      uv.push(m(i === N ? s : along[k]), m(h + roundMm * (Math.PI / 2 - 1) - roundMm * a));
+    }
+  }
+  const drop = BEND ? h - roundMm : h;
+  // No two folds alike: how far apart they fall and how deep each is drift round the table, on whole
+  // waves, so the seam still meets. Held to `depthMm` at most.
+  const drift = (a: number) => 0.55 * Math.sin(3 * a + 0.8) + 0.4 * Math.sin(5 * a + 2.1);
+  const deep = (a: number) => 0.78 + 0.13 * Math.sin(4 * a + 0.4) + 0.09 * Math.sin(7 * a + 1.7);
+  for (let j = 0; j <= rows; j++) {
+    const t = h > 0 ? tAt(j) : 0;
+    const z = drop - drop * t;
+    for (let i = 0; i <= N; i++) {
+      const k = i % N;
+      const nrm = normal(k);
+      const round = ((i === N ? 0 : along[k]) / s) * Math.PI * 2;
+      const wave = Math.sin(round * folds + drift(round));
+      // A fold's crest is fuller than its hollow.
+      const push = flareMm * t * t + depthMm * Math.pow(t, 1.15) * deep(round) * (wave >= 0 ? wave : -Math.pow(-wave, 1.35));
       const at = feet ? skirtAt(rim[k], feet[k], t, turn) : rim[k];
       pos.push(m(at.x + nrm.x * push), m(z), m(at.y + nrm.y * push));
       uv.push(m(i === N ? s : along[k]), m(z));
@@ -917,7 +976,7 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
   }
   const idx: number[] = [];
   const W = N + 1;
-  for (let j = 0; j < rows; j++) {
+  for (let j = 0; j < rows + BEND; j++) {
     for (let i = 0; i < N; i++) {
       const a = j * W + i;
       const b = a + 1;
@@ -934,7 +993,7 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
   // Faces outward? Compare the first column's normal half way down with its outward direction
   // (plan (x, y) is three (x, z)); flip the winding if it points in.
   const nAttr = g.getAttribute("normal");
-  const probe = Math.floor(rows / 2) * W;
+  const probe = (BEND + Math.floor(rows / 2)) * W;
   const n0 = normal(0);
   if (nAttr.getX(probe) * n0.x + nAttr.getZ(probe) * n0.y < 0) {
     const flipped: number[] = [];
@@ -1310,7 +1369,7 @@ export function partGeometry(part: Part): BufferGeometry {
       return g;
     }
     case "drape":
-      return drapeGeometry(part.outline, part.h, part.foldPitchMm ?? 230, part.foldDepthMm ?? 20, part.flareMm ?? 40, part.foot);
+      return drapeGeometry(part.outline, part.h, part.foldPitchMm ?? 230, part.foldDepthMm ?? 20, part.flareMm ?? 40, part.foot, part.roundMm);
     case "torus":
       // Built about its centre, so the lean turns it about its own middle.
       return tilted(torusGeometry(part.r, part.tube, part.segments ?? DEFAULT_TORUS_TUBULAR), part.tiltDeg);
@@ -1319,7 +1378,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "ribbon":
       return ribbonGeometry(part.path, part.h, part.pleatMm, part.amplitudeMm, part.scallop);
     case "sheet":
-      return sheetGeometry(part.rows);
+      return part.closed ? skinGeometry(part.rows, part.facing) : sheetGeometry(part.rows);
     case "panel":
       return panelGeometry(part);
     case "tube":
@@ -1878,12 +1937,14 @@ export function geometrySignature(body: BodyNode): string {
         num(p.outline.length);
         for (const q of p.outline) pt(q);
         // Only when set, so every straight fall keys as it always did.
+        if (p.roundMm) num(-1000 - p.roundMm);
         if (p.foot?.length) {
           num(p.foot.length);
           for (const q of p.foot) pt(q);
         }
         break;
       case "sheet":
+        if (p.closed) num(1);
         num(p.rows.length);
         for (const row of p.rows) {
           num(row.length);

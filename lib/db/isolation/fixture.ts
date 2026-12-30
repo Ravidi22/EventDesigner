@@ -43,6 +43,9 @@ import { saveLibraryItem } from "@/lib/catalog/library-actions";
 import { setEventCrew } from "@/lib/production/actions";
 import { inviteMember } from "@/lib/team/actions";
 import { shareEventWithClient } from "@/lib/events/client-actions";
+import { addComment } from "@/lib/comments/actions";
+import { saveClientAccess } from "@/lib/client-portal/access-actions";
+import { NO_ACCESS } from "@/lib/client-portal/access";
 import { saveProposal, startProposal, submitProposal } from "@/lib/client-portal/actions";
 import { fetchPendingProposals } from "@/lib/proposals/actions";
 import { saveBooking } from "@/lib/hosting/actions";
@@ -102,6 +105,9 @@ export interface Fixture {
   orderId: string;
   billingDocId: string;
   proposalId: string;
+  /** A comment A's owner pinned to the main event's sketch, and one A's client pinned to the draft event's. */
+  commentId: string;
+  clientCommentId: string;
   sceneLinkId: string;
   sketchTemplateId: string;
   /** A finish in A's library (part shapes Plan 8). */
@@ -373,6 +379,8 @@ export async function seed(): Promise<Fixture> {
   // SENT proposal (A's people answer it), one with a draft to save and send, one with a draft to
   // discard, one with a sent proposal to withdraw. Each drawing has a table she moves.
   const share = await shareEventWithClient(eventId, { name: `לקוחה ${TAG} ${M}`, email: mail("client-c"), role: "editor" as never });
+  // The client reads the issued quote only once the studio shows prices (EVE-212).
+  await saveClientAccess(eventId, { ...NO_ACCESS, prices: "quote" });
   const clientC = share.userId ?? share.clients[0]?.userId;
   if (!clientC) throw new Error(`fixture: A's client was not shared (${share.error ?? "no id"})`);
   await database.update(schema.users).set({ state: "active" }).where(eq(schema.users.id, clientC));
@@ -393,7 +401,14 @@ export async function seed(): Promise<Fixture> {
   await propose(withdrawEventId, true);
   await propose(draftEventId, false);
   await propose(discardEventId, false);
+  const pin = async (eid: string) => {
+    const threads = await addComment(eid, { at: { x: 10, y: 10 } }, `תגובה ${M}`);
+    if ("error" in threads) throw new Error(`fixture: comment - ${threads.error}`);
+    return threads.at(-1)!.id;
+  };
+  const clientCommentId = await pin(draftEventId);
   actAsUserForScript(ownerA);
+  const commentId = await pin(eventId);
   const proposalId = (await fetchPendingProposals()).find((p) => p.eventId === eventId)?.id;
 
   step("venue V");
@@ -528,7 +543,7 @@ export async function seed(): Promise<Fixture> {
     venueId, zone.id, grantId, eventId, linkedEventId, bookingEventId, linkId,
     marker, product.id, variantId, table.id, publicS.id, publicS.variants![0].id, privateS.id, privateS.variants![0].id,
     appointment.id, image.id, presentation.id, supplier.id, expense.id, orderId, billingDocId,
-    proposalId!, sceneLinkId!, sketchTemplateId!, libraryItemId!, dish.id, pkg.id, ...notificationIds,
+    commentId, clientCommentId, proposalId!, sceneLinkId!, sketchTemplateId!, libraryItemId!, dish.id, pkg.id, ...notificationIds,
     invoiceId, paymentRequestId, copyProductId, draftEventId, discardEventId, withdrawEventId, bareEventId,
     spareVenueId, pendingLinkId, pendingBookingId, declineLinkId, declineBookingId, freeBookingId,
     entityId, spareEntityId, entityEventId,
@@ -543,7 +558,7 @@ export async function seed(): Promise<Fixture> {
     venueId, zoneId: zone.id, grantId, eventId, event, linkedEventId, bookingEventId, booking, linkId,
     product, productId: product.id, variantId, publicProductS: publicS.id, publicVariantS: publicS.variants![0].id, marker, privateProductS: privateS.id,
     appointment, image, presentation, supplier, expense, orderId, billingDocId,
-    proposalId: proposalId!, sceneLinkId: sceneLinkId!, sketchTemplateId: sketchTemplateId!, libraryItemId: libraryItemId!, notificationIds,
+    commentId, clientCommentId, proposalId: proposalId!, sceneLinkId: sceneLinkId!, sketchTemplateId: sketchTemplateId!, libraryItemId: libraryItemId!, notificationIds,
     dish, pkg, fileKey, filePath, logoKey, logoPath,
     invoiceId, paymentRequestId, copyProductId, draftEventId, discardEventId, withdrawEventId, bareEventId,
     spareVenueId, venue, pendingLinkId, pendingBookingId, declineLinkId, freeBookingId,

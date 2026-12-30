@@ -97,6 +97,8 @@ const PLAIN: { id: string; label: string; kind: FeatureKind | null }[] = [
   { id: "column", label: FEATURE_KIND_LABEL.column, kind: "column" },
   // Posts, beams and a roof (./pergola.ts) — the venue's own; a hired one is the catalog's, below.
   { id: "pergola", label: FEATURE_KIND_LABEL.pergola, kind: "pergola" },
+  // Not a thing: an area no table stands in - a service path, an emergency exit (./clear-area.ts).
+  { id: "clear", label: FEATURE_KIND_LABEL.clear, kind: "clear" },
   { id: "other", label: FEATURE_KIND_LABEL.other, kind: "other" },
 ];
 

@@ -104,7 +104,7 @@ import { OutlineBar } from "./outline-bar";
 import type { OutlinePart } from "@/components/venue-plan";
 import { PergolaPostHandles } from "@/components/pergola-post-handles";
 import { pergolaOf, pergolaPatch, type PergolaPostSpot } from "@/lib/venues/pergola";
-import { setWallHeight } from "@/lib/venues/structure";
+import { isGroundFeature, setWallHeight } from "@/lib/venues/structure";
 import { structureWrites, zoneWrites } from "@/lib/venues/colour-writes";
 import { detectFaces, faceAt, pointInPolygon, type Face } from "@/lib/venues/faces";
 import { venueJoinTargets } from "@/lib/venues/join-targets";
@@ -890,8 +890,8 @@ export function HallsScreen() {
       const members = group ? structure.features.filter((o) => isSelected(selection, "feature", o.id) && !o.locked && !followsWalls(o)) : [f];
       // A dragged lawn lines up with the walls and with the other GROUND — a paved path butted
       // against a bed — never with the palm standing on it; and nothing else lines up with the ground.
-      const ground = members.every((m) => m.kind === "surface");
-      const boxes = structure.features.filter((o) => o.id !== id && (o.kind === "surface") === ground && !isSelected(selection, "feature", o.id)).map(featureBox);
+      const ground = members.every(isGroundFeature);
+      const boxes = structure.features.filter((o) => o.id !== id && isGroundFeature(o) === ground && !isSelected(selection, "feature", o.id)).map(featureBox);
       if (!group || members.length < 2) {
         const self = featureBox(f);
         return snap(p, { boxes, self: { widthMm: self.widthMm, depthMm: self.depthMm } });

@@ -9,6 +9,7 @@
 // It also buys the thing that makes the zone tool work: because walls are connected, the enclosed
 // regions they form can be *computed* (see ./faces.ts), so naming a hall is a click inside it
 // rather than a re-trace of walls that are already on screen.
+import { CLEAR_REASON_LABEL, type ClearReason } from "./clear-area";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import type { ElementStyle } from "@/lib/element-style";
 import type { ArcSpec, MapShape, Product, RingSpec } from "@/lib/catalog/types";
@@ -231,7 +232,7 @@ export function doorDistanceFrom(e: Pick<StructureEntrance, "widthMm" | "measure
 // A pergola (2026-11-07, spec §5): posts at its outline's corners, beams along its sides, a roof of
 // slats, a deck, a cloth or nothing across them (./pergola.ts) — the one definition a hired pergola
 // in the catalog shares. Tables stand under it, so only its posts are in anyone's way.
-export type FeatureKind = "pool" | "stage" | "bar" | "structure" | "column" | "other" | "plant" | "surface" | "stairs" | "ramp" | "seating" | "fountain" | "curtain" | "pergola" | "led" | "screen" | "item" | "table";
+export type FeatureKind = "pool" | "stage" | "bar" | "structure" | "column" | "other" | "plant" | "surface" | "stairs" | "ramp" | "seating" | "fountain" | "curtain" | "pergola" | "led" | "screen" | "item" | "table" | "clear";
 
 /** A `column` feature's parts (./column.ts). Its footprint — width × depth, square or round — is the
  *  PLINTH it stands on; the shaft rises from it `shaftMm` across, with a base moulding `baseMm`
@@ -382,6 +383,8 @@ export interface StructureFeature {
   /** iff `kind === "led"`: the rail the strip runs along and its colour (./led.ts). The box is
    *  derived from the rail and written with it, as a curtain's is. */
   led?: FeatureLed;
+  /** iff `kind === "clear"`: why no table stands here (./clear-area.ts). */
+  clear?: ClearReason;
   /** iff `kind === "surface"`. Absent on a surface reads as paving — see surfaceMaterial. */
   surface?: SurfaceMaterial;
   /** iff `kind` is "pool" or "surface": the band round its edge, inside its outline (./rim.ts).
@@ -462,6 +465,7 @@ export const FEATURE_KIND_LABEL: Record<FeatureKind, string> = {
   pergola: "פרגולה",
   item: "פריט מהקטלוג",
   table: "שולחן",
+  clear: "אין שולחנות כאן",
 };
 
 /** One wall standing in an old wall's place: the share of the OLD wall's parameter it covers
@@ -756,13 +760,27 @@ export function duplicateFeatures(s: VenueStructure, ids: string[]): { structure
 /** Which way a restack moves the selection in the drawing order. */
 export type Restack = "forward" | "backward" | "front" | "back";
 
+/** The level a feature is painted at: the ground, then the marks on it (an area kept clear of tables),
+ *  then everything that stands. */
+const groundLevel = (f: Pick<StructureFeature, "kind">): number => (f.kind === "surface" ? 0 : f.kind === "clear" ? 1 : 2);
+
+/** The drawing order with the ground beneath everything else and the clear areas on it, each level
+ *  keeping its own order: a lawn laid after the palms must not bury them. */
+export function groundFirst(features: readonly StructureFeature[]): StructureFeature[] {
+  return [0, 1, 2].flatMap((level) => features.filter((f) => groundLevel(f) === level));
+}
+
+/** The floor itself or a mark on it - never furniture: not aligned to, not measured to, taken by a band
+ *  only when the band holds all of it, moved only once selected. */
+export const isGroundFeature = (f: Pick<StructureFeature, "kind">): boolean => groundLevel(f) < 2;
+
 /** Whether two features' footprints could touch — their bounding circles, which is exact for the
  *  plants and generous for a turned rectangle, and generous is the right side to err on here. */
 function mayOverlap(a: StructureFeature, b: StructureFeature): boolean {
   // Surfaces are always drawn beneath everything else (see groundFirst in components/venue-plan.tsx),
   // so a plant stepping past a lawn in the order would change nothing on screen. Only features on
   // the same level can cover each other.
-  if ((a.kind === "surface") !== (b.kind === "surface")) return false;
+  if (groundLevel(a) !== groundLevel(b)) return false;
   return Math.hypot(a.x - b.x, a.y - b.y) < (Math.hypot(a.widthMm, a.depthMm) + Math.hypot(b.widthMm, b.depthMm)) / 2;
 }
 
@@ -968,6 +986,8 @@ const FEATURE_DEFAULTS: Record<FeatureKind, Pick<StructureFeature, "widthMm" | "
   // Never placed bare — a catalog item is always put down from its row (newItemFeature).
   item: { widthMm: 1000, depthMm: 1000, heightMm: 1000, shape: "rect" },
   table: { widthMm: 1800, depthMm: 1800, heightMm: 750, shape: "circle" },
+  // An area kept clear of tables (./clear-area.ts): floor, no height.
+  clear: { widthMm: 4000, depthMm: 3000, heightMm: 0, shape: "rect" },
 };
 
 // A plant's rough size is the species', not the kind's: a palm's crown is metres across and a pot
@@ -992,6 +1012,7 @@ export function newFeature(kind: FeatureKind, at: Point, variant?: PlantSpecies 
     const material = SURFACE_MATERIALS.includes(variant as SurfaceMaterial) ? (variant as SurfaceMaterial) : "paving";
     return { ...base, label: SURFACE_MATERIAL_LABEL[material], ...FEATURE_DEFAULTS.surface, surface: material };
   }
+  if (kind === "clear") return { ...base, label: CLEAR_REASON_LABEL.service, ...FEATURE_DEFAULTS.clear, clear: "service" };
   if (kind === "seating") return { ...base, label: FEATURE_KIND_LABEL.seating, ...FEATURE_DEFAULTS.seating, seating: { ...NEW_BLOCK } };
   if (kind === "column") return { ...base, label: FEATURE_KIND_LABEL.column, ...FEATURE_DEFAULTS.column, column: { ...NEW_COLUMN } };
   // Fixed in every sketch, like a column (featureMovable); at /halls it is dragged and sized as

@@ -1,5 +1,6 @@
 // ADR-4: the ONE actions layer. No renderer mutates the document directly — every
 // change is an action applied here. That constraint is what makes undo/redo nearly free.
+import type { ClearArea } from "@/lib/venues/clear-area";
 import type { BenchSpec, ChairRows, DesignDocumentContent, DesignGroup, FeaturePlacement, Placement, PlacementClimb, DesignTable, Point, WallSpan, StageBuild } from "./types";
 import type { PlacementCover, PlaceSetting } from "./types";
 import type { RugPrint } from "./types";
@@ -272,6 +273,9 @@ export type Action =
   | { type: "restack"; assign: { kind: "table" | "placement"; id: string; order: number }[] }
   // Where THIS EVENT stands one of the venue's own movable features. An offset from the property's
   // own position, never an absolute point — see FeaturePlacement and ./features.ts.
+  // An area of this event kept clear of tables (lib/venues/clear-area.ts): written whole by its id, or gone.
+  | { type: "setClearArea"; area: ClearArea }
+  | { type: "removeClearArea"; id: string }
   | { type: "arrangeFeature"; featureId: string; dx: number; dy: number; rotationDeg?: number }
   | { type: "arrangeFeatures"; arrangements: FeaturePlacement[] }
   // Put it back where the property has it: a deleted row, not a remembered number.
@@ -851,6 +855,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...(c.features?.length ? { features: c.features } : {}),
         ...(c.exceptions?.length ? { exceptions: c.exceptions } : {}),
         // Once the venue's tables were copied in, a drawing loaded over it does not invite them back.
+        ...(c.clearAreas?.length ? { clearAreas: c.clearAreas } : {}),
         ...(c.layoutAdopted || doc.layoutAdopted ? { layoutAdopted: true as const } : {}),
       };
     }
@@ -1234,6 +1239,19 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         ...doc,
         groups: doc.groups.map((g) => (g.id === action.groupId ? { ...g, number } : g)),
       };
+    }
+
+    case "setClearArea": {
+      if (action.area.outline.length < 3) return doc;
+      const rest = doc.clearAreas ?? [];
+      const at = rest.findIndex((c) => c.id === action.area.id);
+      return { ...doc, clearAreas: at < 0 ? [...rest, action.area] : rest.map((c, i) => (i === at ? action.area : c)) };
+    }
+    case "removeClearArea": {
+      if (!doc.clearAreas?.some((c) => c.id === action.id)) return doc;
+      const { clearAreas, ...rest } = doc;
+      const left = clearAreas.filter((c) => c.id !== action.id);
+      return left.length ? { ...rest, clearAreas: left } : rest;
     }
 
     case "restack": {

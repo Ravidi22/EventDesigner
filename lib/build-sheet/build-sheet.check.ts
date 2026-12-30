@@ -101,12 +101,12 @@ const cs = buildSheetOf(chair);
 const byKey = new Map(cs.parts.map((p) => [p.key, p]));
 const seat = byKey.get("seat:1");
 const legs = byKey.get("legs:1");
-assert(!!seat && seat.card.kind === "disc" && seat.zMm === 400, `the seat is a disc at 400 (${seat && cardWords(seat.card)})`);
-assert(!!legs && legs.qty === 4 && legs.card.kind === "rod" && legs.card.length === 400, "four legs, one part, 400 long");
-assert(cs.parts.filter((p) => p.card.kind === "ring").length === 2, "the foot ring and the back hoop are bent rings");
-assert(cs.parts.some((p) => p.card.kind === "ring" && p.leanDeg === 90), "the back hoop stands upright");
-assert(cs.levels.includes(440), `the seat's top is a level (${cs.levels.join(", ")})`);
-assert(cs.overall.heightMm === 880, "the chair is 880 high");
+assert(!!seat && seat.card.kind === "turned" && seat.card.widthD === 370 && Math.abs(seat.zMm + seat.card.height - 440) <= 3, `the stuffed seat is turned, 370 across, its top at 440 (${seat && cardWords(seat.card)})`);
+assert(!!legs && legs.qty === 4 && legs.card.kind === "rod" && Math.abs(legs.card.length - 408.6) < 0.2, "four splayed legs, one part, 409 along the leg");
+assert(cs.parts.filter((p) => p.card.kind === "ring").length === 1, "the foot ring is a bent ring");
+assert(cs.parts.filter((p) => p.key.startsWith("frame:") && p.card.kind === "rod" && p.card.length > 800 && p.zMm > 400).length === 2, "the back's two hoops are rods cut to their bent length");
+assert(cs.levels.some((z) => z > 430 && z <= 443), `the seat's top is a level (${cs.levels.join(", ")})`);
+assert(Math.abs(cs.overall.heightMm - 880) <= 3, "the chair is 880 high: a splayed leg is cut flat at its foot, not rounded under the floor");
 assert(!!cs.topPart && cs.topPart.round, "the seat is dimensioned as a round on the plan");
 assert(explodedOffsets(cs).some((o) => !!o && o.z > 0), "the exploded view lifts the seat");
 assert(cs.assumptions.some((a) => a.includes("לא הוגדר חומר")), "a part with no material asks for one");
@@ -181,13 +181,13 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   // The 6-arm, 3-tier chandelier: 23 parts with no form — what the base branch (origin/feat/2026-12-08-part-shapes,
   // before the rod pass) derives for the same row, run in a temporary worktree on 2026-12-11.
   const plain3 = buildSheetOf(chand(3));
-  assert(plain3.parts.length === 23, `the 3-tier chandelier has the base branch's 23 parts (${plain3.parts.length})`);
+  assert(plain3.parts.length === 22, `the 3-tier chandelier has the base branch's 23 parts, a teardrop's ball and cone now one pear (${plain3.parts.length})`);
   const s3 = buildSheetOf(chand(3, { arms: { preset: "s" } }));
   const arm3 = s3.parts.filter((q) => q.key.startsWith("arms"));
   assert(arm3.length === 3 && arm3.map((q) => q.qty).sort().join() === "4,5,6", `…and with S arms one rod group per tier (${arm3.map((q) => q.key + "x" + q.qty).join(", ")})`);
-  const garland = (b: typeof plain3) => b.parts.find((q) => q.key === "crystal:3");
+  const garland = (b: typeof plain3) => b.parts.find((q) => q.key === "crystal:2");
   assert(!!garland(plain3) && garland(plain3)!.qty === garland(s3)!.qty && garland(s3)!.qty > 1, `the garland crystals group as before, one part (${garland(s3)?.qty})`);
-  assert(s3.parts.length === 17, `the S-armed chandelier has 17 parts (${s3.parts.length})`);
+  assert(s3.parts.length === 16, `the S-armed chandelier has 16 parts (its drops one pear each) (${s3.parts.length})`);
   // Turned on the plan or mirrored, an arm is the same part.
   const mk = (sign: number, theta: number): Solid[] => {
     const path = [{ x: 0, y: 0, z: 0 }, { x: 60, y: 10 * sign, z: 40 }, { x: 120, y: 0, z: 0 }].map((q) => ({ x: q.x * Math.cos(theta) - q.y * Math.sin(theta), y: q.x * Math.sin(theta) + q.y * Math.cos(theta), z: q.z }));
@@ -488,7 +488,7 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   const legs = buildSheetOf(withA(dining, { forms: { legs: sabre }, sizes: { legs: { reachMm: 60 } } })).parts.filter((p) => p.key.startsWith("legs"));
   const card = legs[0]?.card;
   assert(legs.length === 1 && legs[0].qty === 4 && card?.kind === "rod" && !!sabreWords && legs[0].form === sabreWords, `a dining chair, its legs sabre and splayed 6 cm: ONE bent rod ×4, "${sabreWords}" (${legs.map((p) => `${p.name}: ${p.form} ×${p.qty} ${cardWords(p.card)}`).join(" / ")})`);
-  assert(card?.kind === "rod" && plainLegs.length === 1 && plainLegs[0].card.kind === "bar" && card.length > plainLegs[0].card.l, `…longer than the straight leg it was (${cardWords(plainLegs[0].card)} → ${cardWords(card)})`);
+  assert(card?.kind === "rod" && plainLegs.length === 1 && plainLegs[0].card.kind === "rod" && card.length > plainLegs[0].card.length, `…longer than the straight leg it was (${cardWords(plainLegs[0].card)} → ${cardWords(card)})`);
   const kiss = parityRows().find((r) => r.key === "kiss/chiavari")!.product;
   const kissLegs = buildSheetOf(withA(kiss, { forms: { legs: sabre }, sizes: { legs: { reachMm: 40 } } })).parts.filter((p) => p.key.startsWith("legs"));
   const lengths = kissLegs.map((p) => (p.card.kind === "rod" ? p.card.length : NaN));

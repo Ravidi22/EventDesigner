@@ -731,7 +731,7 @@ const tracedBase = (p: Product) => {
           if (off > 1) bad.out.push(`${sub.key} · ${c.name}: ${run}'s foot moved at ${moved.toFixed(0)}°, its plane ${r.bearingDeg.toFixed(0)}°`);
         }
         // Upright legs read out from the axis: four (or six) planes, never one.
-        if (sub.key.startsWith("chairParts") && new Set([...built.values()].map((r) => Math.round(r.bearingDeg))).size !== built.size) bad.out.push(`${sub.key}: its upright legs share a plane`);
+        if (sub.key.startsWith("chairParts") && [...built.values()].every((r) => Math.hypot(r.a.x - r.b.x, r.a.y - r.b.y) < 1) && new Set([...built.values()].map((r) => Math.round(r.bearingDeg))).size !== built.size) bad.out.push(`${sub.key}: its upright legs share a plane`);
       }
     }
   }

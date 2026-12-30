@@ -81,9 +81,11 @@ assert(reqs.every((r) => r.castShadow === false), "no piece casts a shadow");
 
 // ── round 2 (EVE-147): the pieces built from their design ──
 const designed = (p: Product, piece: Record<string, unknown>) => ({ ...p, appearance: { ...p.appearance!, piece } }) as Product;
-const beads = piecePartsOf(designed(ROWS.charger, { rim: "beaded" }), "charger").filter((q) => q.shape === "sphere");
-assert(beads.length >= 40, `a beaded charger has its bead ring (${beads.length})`);
-assert(beads.every((b) => b.shape === "sphere" && Math.hypot(b.at.x, b.at.y) > 165 * 0.85), "…round its flange");
+type Skin = Extract<Part, { shape: "sheet" }>;
+const skins = (parts: Part[]) => parts.filter((q): q is Skin => q.shape === "sheet");
+const [beads] = skins(piecePartsOf(designed(ROWS.charger, { rim: "beaded" }), "charger"));
+assert(!!beads && beads.closed === true && beads.rows.length >= 4 * 40, `a beaded charger has its bead ring, one skin (${beads?.rows.length})`);
+assert(beads.rows.flat().every((q) => Math.hypot(q.x, q.y) > 165 * 0.85), "…round its flange");
 const banded = piecePartsOf(designed(ROWS.dinner, { band: "gold" }), "dinner");
 const torus = banded.find((q) => q.shape === "torus");
 assert(!!torus && torus.material?.kind === "metal" && torus.material.colour === METAL_HEX.gold, "a gold-banded plate has a gold metal torus");
@@ -91,10 +93,16 @@ assert(!!torus && torus.shape === "torus" && torus.at.z + torus.tube >= 25 * 0.9
 const scal = piecePartsOf(designed(ROWS.dinner, { rim: "scalloped" }), "dinner").find((q) => q.shape === "lathe");
 assert(!!scal && scal.shape === "lathe" && scal.relief?.rim === "scalloped" && (scal.relief.rimDepthMm ?? 0) >= 2, "a scalloped plate's lathe has a scalloped lip, deep enough to see");
 const forkParts = piecePartsOf(ROWS.fork, "fork");
-assert(forkParts.length === 1 && forkParts[0].shape === "extrude", "a fork is one extrude");
-const fo = forkParts[0] as Extract<Part, { shape: "extrude" }>;
-assert(JSON.stringify(fo.outline.outline) === JSON.stringify(cutleryOutline("fork", "classic", 25, 200)), "…cut from the plan's outline");
-assert(fo.material?.kind === "metal" && fo.material.colour === METAL_HEX.silver, "…in silver metal");
+assert(skins(forkParts).length === 5 && forkParts.every((q) => q.shape === "sheet" && q.closed), "a fork is its handle and four tines, each a solid");
+{
+  // In plan it keeps to the outline the sketch draws; from the side it is a curve, not a plate of metal.
+  const all = skins(forkParts).flatMap((q) => q.rows.flat());
+  const plan = cutleryOutline("fork", "classic", 25, 200);
+  assert(Math.max(...all.map((q) => Math.abs(q.x))) <= Math.max(...plan.map((q) => q.x)) + 0.6 && Math.abs(Math.min(...all.map((q) => q.y)) + 100) < 1 && Math.abs(Math.max(...all.map((q) => q.y)) - 100) < 1, "…as wide and as long as the plan's outline");
+  const zs = all.map((q) => q.z);
+  assert(Math.min(...zs) >= -0.01 && Math.max(...zs) > 6 && Math.max(...zs) < 16, `…resting on the table and arched over it (${Math.max(...zs).toFixed(1)})`);
+}
+assert(forkParts[0].material?.kind === "metal" && forkParts[0].material.colour === METAL_HEX.silver, "…in silver metal");
 const goldFork = piecePartsOf(ROWS.fork, "fork", undefined, "#c9a24a")[0];
 assert(goldFork.material?.colour === METAL_HEX.gold, "the same fork in a gold shade is gold (DECIDE 5)");
 const matte = piecePartsOf(designed(ROWS.fork, { shine: "matte" }), "fork")[0];
@@ -108,7 +116,7 @@ assert(goldGlass, "a gold-rimmed glass wears its band");
 const ribbed = piecePartsOf({ ...ROWS.water, appearance: { ...ROWS.water.appearance!, glass: { relief: "ribbed" } } } as Product, "water").find((q) => q.shape === "lathe");
 assert(!!ribbed && ribbed.shape === "lathe" && ribbed.relief?.kind === "ribbed", "a ribbed glass is pressed (GlassSpec relief)");
 const beadedRing = piecePartsOf(row("ring2", "napkin-rings", { diameterMm: 50, heightMm: 40 }, { material: "metal", piece: { form: "beaded" } }), "ring2");
-assert(beadedRing.filter((q) => q.shape === "sphere").length >= 10, "a beaded napkin ring is a ring of beads");
+assert(skins(beadedRing).length === 3 && skins(beadedRing)[1].rows.length > 4 * 12, "a beaded napkin ring is two rows of beads on a hoop");
 const nothing = piecePartsOf(row("p0", "plates", { diameterMm: 0, heightMm: 0 }), "p0");
 assert(JSON.stringify(nothing).indexOf("null") < 0 && !/NaN/.test(JSON.stringify(nothing)), "a plate of no size builds no NaN (Review Focus 3)");
 
@@ -118,10 +126,23 @@ const viewerParts = (p: Product) =>
     .scene.nodes.filter((n) => n.kind === "body" && n.tag?.id === ITEM_ID)
     .flatMap((n) => (n.kind === "body" ? n.parts.filter((q) => (q.material ?? n.material).kind !== "contact") : []));
 for (const k of ["charger", "fork", "water", "napkin"]) {
-  const want = pieceBuild(ROWS[k], k).parts.map((q) => q.shape).sort().join(",");
+  const want = pieceBuild(ROWS[k], k).parts.filter((q) => q.material?.kind !== "contact").map((q) => q.shape).sort().join(",");
   const got = viewerParts({ ...ROWS[k], id: k }).map((q) => q.shape).sort().join(",");
   assert(got === want, `the viewer builds ${k} as the room does (${got} vs ${want})`);
 }
+
+// The napkin goes THROUGH its ring: the ring stands round the gathered waist, not on top of it.
+{
+  const through: PlaceSetting = { pieces: [{ id: "n", variantId: "napkin", x: 0, y: 180, rotationDeg: 0, fold: "ring" }, { id: "r", variantId: "ring", x: 0, y: 180, rotationDeg: 0, on: "n" }] };
+  const laid = settingInstances(through, [frames[0]], 750, look);
+  const ring = laid.find((q) => q.pieceId === "r")!;
+  const waist = skins(laid.find((q) => q.pieceId === "n")!.parts)[0].rows.flat().filter((q) => Math.abs(q.y) < 6);
+  const inner = Math.min(...skins(ring.parts)[0].rows.flat().map((q) => Math.hypot(q.x, q.z - 25)));
+  assert(waist.length > 20 && waist.every((q) => Math.hypot(q.x, q.z + 750 - ring.at.at.z - 25) < inner + 1.5), "a napkin drawn through a ring passes inside it");
+}
+// Every solid is closed and faces out, and what nothing is laid on is marked so (scene-forms.ts).
+for (const k of ["fork", "knife", "spoon", "napkin", "ring"]) for (const q of skins(piecePartsOf(ROWS[k], k))) assert(q.closed === true && q.rows.every((r) => r.length === q.rows[0].length && r.every((v) => Number.isFinite(v.x + v.y + v.z))), `${k}: a closed skin of even rows`);
+assert(at("f", 0) && reqs.filter((r) => r.tag.loose).every((r) => ["f", "k", "s", "w", "v"].includes(r.pieceId)) && reqs.some((r) => r.tag.loose), "cutlery and glasses are loose, the stack is not");
 
 // A set has a 3D: one place on a square of cloth.
 const setRow = { id: "set", name: "set", category: "place-settings", layer: "table", dimensions: { widthMm: 600, depthMm: 450, heightMm: 0 }, appearance: { shape: "rect", content: "none", symbol: false, setting: classic }, categoryFields: {}, styleTags: [], variants: [] } as unknown as Product;

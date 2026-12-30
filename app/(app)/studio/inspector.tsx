@@ -1,5 +1,7 @@
 "use client";
 
+import { Ban } from "lucide-react";
+import { keepOutWords } from "@/lib/studio/keep-out";
 import { KANT_CATEGORY, kantRunMm, sameKantSides, sideCount, toggleKantSide } from "@/lib/catalog/kant";
 import { Fragment, memo, useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
@@ -605,6 +607,8 @@ export type InspectorProps = {
   onMirror?: (axis: MirrorAxis) => void;
   /** The safety distances the one selected thing is party to, by the other thing's name. */
   breaches: { other: string; distance: number; required: number }[];
+  /** The areas meant to stay free of tables that the one selected table reaches into, by name. */
+  keepOut: string[];
   /** Set when the one selected thing may be stretched (Product.resize) — or, a placed item, typed a
    *  width × depth of its own (EVE-177, lib/design-document/placed-size.ts ownSizeOf: `free`). */
   sizePanel: SizePanel | null;
@@ -824,6 +828,7 @@ export function Inspector({
   onCopyDressing,
   onMirror,
   breaches,
+  keepOut,
   sizePanel,
   onSize,
   heightPanel,
@@ -2956,6 +2961,7 @@ export function Inspector({
     title,
     facts,
     [
+      keepOut.length > 0 && G("keepout", Ban, "שטח שנשמר פנוי", keepOut.join(", "), <Note>{keepOutWords(keepOut.join(", "))}. אפשר להשאיר אותו שם - זו אזהרה בלבד.</Note>, true),
       breaches.length > 0 && G("clearance", ShieldAlert, "מרחק ביטחון", breaches.length === 1 ? "חריגה אחת" : `${breaches.length} חריגות`, <BreachList breaches={breaches} />, true),
       // How full the top is. At rest the percentage rides the title row ("6 פריטים · 42% מהשטח"); the
       // group is here only when the items hold more than the top has room for.

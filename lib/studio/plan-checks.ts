@@ -7,7 +7,7 @@ import type { ListRef } from "./plan-list";
 
 export interface CheckRow {
   key: string;
-  kind: "clearance" | "missing";
+  kind: "clearance" | "missing" | "keepout";
   text: string;
   refs: ListRef[];
 }
@@ -47,4 +47,14 @@ export function missingRows(
       text: `${s.label} · חסר בקטלוג: ${s.missing.map((m) => (m.count > 1 ? `${m.name} ×${m.count}` : m.name)).join(", ")}`,
       refs: [{ kind: "placement" as const, id: s.id }],
     }));
+}
+
+/** A table standing in floor that was meant to stay free of tables (./keep-out.ts). */
+export function keepOutRows(breaches: readonly { tableIds: readonly string[]; areaKey: string; label: string }[], labelOf: (tableId: string) => string | undefined): CheckRow[] {
+  return breaches.map((b) => ({
+    key: `keepout:${b.tableIds[0]}|${b.areaKey}`,
+    kind: "keepout" as const,
+    text: `${labelOf(b.tableIds[0]) ?? "שולחן"} · בשטח שנשמר פנוי: ${b.label}`,
+    refs: b.tableIds.map((id) => ({ kind: "table" as const, id })),
+  }));
 }

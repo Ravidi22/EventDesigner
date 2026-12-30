@@ -158,6 +158,11 @@ export function renderOrderOf(rank: number): number {
   return rank - 10;
 }
 
+/** A contact shadow on the room's floor: after every floor (rank ≤ MAX_SURFACE_RANK), before anything that
+ *  stands — so it darkens the floor alone. Pulled over the floors by its polygon offset, it used to be
+ *  drawn over the last 2 cm of every hem and chair foot too: a grey band under each cloth. */
+export const CONTACT_ORDER = -0.5;
+
 // --- picking --------------------------------------------------------------------------------------
 
 /** A press that travels less than this, down to up, is a CLICK and picks a part; anything further
