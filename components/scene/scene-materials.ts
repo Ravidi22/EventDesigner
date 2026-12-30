@@ -1123,6 +1123,56 @@ function leafTexture(base: string): CanvasTexture | null {
   return t;
 }
 
+/** A mophead's surface (a flower area's hydrangea, lib/scene/area-heads.ts): FLORET_TILE_MM of four-petalled
+ *  florets in tints of its colour over the shade between them. Colour map and bump map, as the leaves are. */
+const FLORET_TILE_MM = 230;
+function floretTexture(base: string): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = SIZE;
+  canvas.height = SIZE;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const rnd = seeded(`florets:${base}`);
+  // The shade between florets is their own colour in the dark, a little green from the leaves behind.
+  const shade = tint(tint(base, "#000000", 0.5), "#566a50", 0.3);
+  ctx.fillStyle = tint(base, shade, 0.75);
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  const N = 9;
+  const R = (SIZE / N) * 0.56;
+  for (let i = 0; i < N * N * 2; i++) {
+    // Two passes over a jittered grid: the second lies over the first and fills its gaps.
+    const [gx, gy] = [i % N, Math.floor(i / N) % N];
+    const over = i >= N * N;
+    const x = ((gx + (over ? 0.5 : 0) + rnd() * 0.5) / N) * SIZE;
+    const y = ((gy + (over ? 0.5 : 0) + rnd() * 0.5) / N) * SIZE;
+    const a = rnd() * Math.PI;
+    const t = over ? 0.1 - rnd() * 0.3 : -0.28 - rnd() * 0.22;
+    const fill = tint(base, t < 0 ? shade : "#ffffff", Math.abs(t));
+    for (const dx of [-SIZE, 0, SIZE])
+      for (const dy of [-SIZE, 0, SIZE]) {
+        for (let p = 0; p < 4; p++) {
+          const b = a + (p * Math.PI) / 2;
+          ctx.fillStyle = p % 2 ? fill : tint(fill, shade, 0.12);
+          ctx.beginPath();
+          ctx.ellipse(x + dx + Math.cos(b) * R * 0.5, y + dy + Math.sin(b) * R * 0.5, R * 0.5, R * 0.42, b, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = tint(base, shade, 0.6);
+        ctx.beginPath();
+        ctx.arc(x + dx, y + dy, R * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+  }
+  const t = new CanvasTexture(canvas);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.repeat.set(MM_PER_M / FLORET_TILE_MM, MM_PER_M / FLORET_TILE_MM);
+  t.anisotropy = 4;
+  return t;
+}
+
 /** A crown's leaf cards (Part "leaves"): a 2×2 atlas of LEAF CLUSTERS on a transparent ground —
  *  twigs from a cell's foot fanning out, a few dozen pointed leaves along them in lighter and
  *  darker tints of the leaf colour, the gaps between them clear so the sky shows through a crown.
@@ -1371,6 +1421,7 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.vertexColors = true;
       break;
     case "petal":
+    case "florets":
       // A petal is a thin sheet seen from both faces, its heart darker than its rim by the
       // geometry's own vertex colours (lib/scene/flowers.ts bloomMesh). Standard, not physical: a
       // sheen would cost a shader of its own on every cold cache for something seen at arm's length.
@@ -1900,6 +1951,14 @@ export class MaterialCache {
       if (t) this.textures.set(key, t);
       return t;
     }
+    if (ref.kind === "florets") {
+      const key = `florets:${ref.colour}`;
+      const hit = this.textures.get(key);
+      if (hit) return hit;
+      const t = floretTexture(ref.colour);
+      if (t) this.textures.set(key, t);
+      return t;
+    }
     if (ref.kind === "foliage" && !ref.texture) {
       const key = `leaf:${ref.colour}`;
       const hit = this.textures.get(key);
@@ -1966,7 +2025,7 @@ export class MaterialCache {
       // The pattern is already tinted.
       mat.color.set("#ffffff");
       // Leaves have depth: the same dabs, as bumps.
-      if (ref.kind === "foliage" && !ref.texture) {
+      if (ref.kind === "florets" || (ref.kind === "foliage" && !ref.texture)) {
         mat.bumpMap = map;
         mat.bumpScale = 1.6;
       }

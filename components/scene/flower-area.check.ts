@@ -177,12 +177,25 @@ for (const scale of [1, MODEST.lodScale])
     }
     assert(seen.size === forty.instanced.filter(isHead).length && [...seen.values()].every((n) => n === 1), `each of ${seen.size} flowers is drawn once (eye ${Math.round(eye.x / 1000)}, ${Math.round(eye.y / 1000)} m, detail × ${scale})`);
   }
-assert(AREA_BUDGET.nearMm === 8000 && AREA_BUDGET_PHONE.nearMm * MODEST.lodScale === 2000, "a flower has petals up to 8 m, on a phone up to 2 m");
+assert(AREA_BUDGET.nearMm === 5500 && AREA_BUDGET_PHONE.nearMm * MODEST.lodScale === 2000, "a flower has petals up to 5.5 m, on a phone up to 2 m");
+// What carries the look: leaves on the ground, a mophead in florets near and far, the slope filled in, and
+// where the budget is short of flowers a second layer on the clumps — none of them past the budget.
+{
+  const hundred = areaBuild(areaOf(100), floor, { type: "flowers" });
+  assert(forty.parts.some((p) => p.shape === "plane" && p.at.z > 0 && p.at.z < 20), "the ground under an area is leaves");
+  const mops = forty.instanced.filter((r) => /:hydrangea:/.test(r.key));
+  assert(mops.length > 0 && mops.every((r) => r.material.kind === "florets" && r.parts.every((p) => p.shape === "bloom" && (p.form === "mop" || p.form === "mop-far"))), `every mophead is its florets, near and far, never a model (${mops.length})`);
+  assert(of(forty, "edge:").length > 0 && of(forty, "edge:").length === of(forty, "edge-far").length, `${of(forty, "edge:").length} more flowers fill the slope, each with its far one`);
+  const second = hundred.instanced.filter((r) => r.key.endsWith(":low"));
+  assert(second.length > 0 && second.every((r) => r.parts.filter((p) => p.shape === "bloom").length <= 12), `100 m²: ${second.length} clumps carry a second layer`);
+  const on = (b: ReturnType<typeof areaBuild>) => b.instanced.find((r) => r.key.endsWith(":low"))?.parts.filter((p) => p.shape === "bloom").length ?? 0;
+  assert(on(areaBuild(areaOf(5), floor, { type: "flowers" })) < on(hundred), "…5 m² need less of one");
+}
 // A full budget lets go of the small flowers first, evenly: about one in four stays.
 {
   const full = areaBuild(areaOf(100), floor, { type: "flowers" });
   const [heads, small] = [full.instanced.filter(isHead).length, of(full, "fill").length];
-  assert(heads > 4700 && small / heads > 0.15 && small / heads < 0.35, `100 m²: ${heads} heads with ${small} small ones`);
+  assert(heads > 3800 && small / heads > 0.15 && small / heads < 0.35, `100 m²: ${heads} heads with ${small} small ones`);
   const third = of(full, "fill").filter((r) => r.at.at.x < ell(100)[0].x / 3).length / small;
   assert(third > 0.35 && third < 0.55, `…the small ones all over it (${third.toFixed(2)} of them on 4/9 of it)`);
 }
