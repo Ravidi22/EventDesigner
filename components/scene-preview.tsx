@@ -48,7 +48,7 @@ import type { EventPlan } from "@/lib/events/plan";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { buildScene } from "@/lib/scene/build";
 import { focusViewpoint, type FocusRef } from "@/lib/scene/focus";
-import { DEFAULT_SETTINGS, type Scene, type SceneSettings, type Vec3, type Viewpoint } from "@/lib/scene/types";
+import { builtSettings, type Scene, type SceneSettings, type Vec3, type Viewpoint } from "@/lib/scene/types";
 import { sightOf } from "@/lib/scene/viewpoints";
 import { startPointerGesture } from "@/lib/studio/gesture";
 import { ASPECT, DEFAULT_CARD_POS, grownWidth, movedCard, placeCard, type CardPlace, type CardRoom } from "@/lib/studio/scene-card";
@@ -179,8 +179,8 @@ export function ScenePreview({ doc, plan, products, selection, settings, emptyTe
     if (!settled || !structure || empty) return null;
     // The catalog is primed by the studio (useCatalog), so the builder's synchronous resolves see
     // this studio's rows; `settled.products` is why a row edited under the plan rebuilds it.
-    return buildScene({ doc: settled.doc, plan: settled.plan, structure, settings: { ...DEFAULT_SETTINGS, tableware: settings.tableware }, author, railingAboveMm, phone: isModest(device) });
-  }, [settled, structure, empty, author, railingAboveMm, settings.tableware, device]);
+    return buildScene({ doc: settled.doc, plan: settled.plan, structure, settings: builtSettings(settings), author, railingAboveMm, phone: isModest(device) });
+  }, [settled, structure, empty, author, railingAboveMm, settings.tableware, settings.darkHall, settings.upLights, device]);
 
   // --- rule 3: the camera follows the selection ---------------------------------------------------
   const sight = useMemo(() => (settled && structure ? sightOf(structure, settled.plan.zones, settled.doc) : null), [settled, structure]);

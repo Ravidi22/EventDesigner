@@ -15,7 +15,6 @@ paths:
   - "lib/event-film/**"
   - "components/auth-shell.tsx"
   - "components/landing-film.tsx"
-  - "components/item-shelf.tsx"
   - "scripts/event-film/**"
   - "app/page.tsx"
   - "lib/marketing/**"
@@ -65,8 +64,13 @@ What a business meets on its first days (EVE-37, EVE-38). Long form: docs/decisi
 - **The landing page names four audiences, and a button remembers its business (2026-12-28, EVE-32/46).**
   - The sign-up buttons: lib/marketing/audiences.ts; questions: faq.ts. A claim there is something the app does TODAY; no price, customer or promise. EARLY wording comes from `signUpOf`.
   - `?business=` goes /signup → /welcome and only picks the card that opens. Read it through `businessFrom`; it grants nothing (`check:business-param`).
-  - The page is as wide as the window: every section on `--gutter`, pictures to an edge or off it, type that grows (`landHead`, `landLead`, `landCta`). No centred column, no row of cards, no icon grid (Ravid).
+  - The home page leads to each business's own page, whose head and foot hold that business's button; its own button is for everyone.
   - Pictures in public/landing are the app on invented data: a screen in a day/night pair, a printed sheet once (`Shot`). The contact line is `SUPPORT_EMAIL` or nothing.
+- **The home page's hall and its products (2026-12-30).** Reasons: the decision of the same title.
+  - The film is edge to edge; every section after it stands in ONE column (`COLUMN`, app/page.tsx). This is Alik's and replaced "as wide as the window" on the home page only: the businesses' pages keep `--gutter`.
+  - `#hall`: one picture per theme (brown by day, blue by night) and nothing to choose; the live hall (`hallScene`) loads on a tap and never with the page. Hall changed = its pictures retaken: scripts/home-hall-pictures.ts.
+  - The supplier row shows items of a supplier who agreed to it, with no name and no price. Its 3D is the catalog's own item (scripts/home-items.ts). It rests under a mouse, a finger or the keyboard, has a stop button, and stands for reduced motion.
+  - `check:home-page` holds the pictures, the products and that the page imports no 3D.
 - **Each business has a page a search can find (2026-12-29, EVE-60/61/63).**
   - /designers, /venues, /equipment-suppliers (/suppliers is the studio's screen). Address, phrase and description: `PAGES` (lib/marketing/pages.ts); the frame is `AudiencePage`, the composition each page's own. Never a section the landing page has.
   - Their titles are Hebrew ("<phrase> | Eve"), the only ones. A new one needs `AUDIENCE_PATHS`, proxy.ts, llms.txt and `check:seo`.

@@ -187,6 +187,8 @@ export function dressedIn(ref: MaterialRef, f: Finish): MaterialRef {
 export const ENVELOPE = {
   wall: "#efece6",
   ceiling: "#f7f5f1",
+  /** A dark hall's walls and ceiling (SceneSettings.darkHall). */
+  dark: "#17110e",
   kerb: "#cfc9bd",
   doorFrame: "#d9d2c6",
   doorLeaf: "#b8a48a",

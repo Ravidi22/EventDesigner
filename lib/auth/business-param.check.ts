@@ -2,7 +2,8 @@
 // ./kinds.ts). It comes from a stranger's URL, so only the three known words are ever read, and what is
 // written back into an address is one of those three or nothing.
 import { readFileSync } from "node:fs";
-import { CLIENT, signUpOf } from "@/lib/marketing/audiences";
+import { signUpOf } from "@/lib/marketing/audiences";
+import { PAGES } from "@/lib/marketing/pages";
 import { CHOICE_LABEL, businessFrom, withBusiness, type BusinessChoice } from "./kinds";
 
 const assert = (c: boolean, m: string) => {
@@ -34,8 +35,9 @@ const onboarding = actions.slice(from, actions.indexOf("\nexport ", from + 1));
 assert(from > 0 && !/business(From|\b(?! is\b))\s*[(:?]/.test(onboarding.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")), "completeOnboarding takes no business from an address");
 assert((actions.match(/businessFrom\(input\?\.business\)/g) ?? []).length === 2, "both sign-up actions read it through businessFrom");
 
-// Every business's button leads to its own card, in both wordings.
-const landing = readFileSync("app/page.tsx", "utf8");
+// Every business's button leads to its own card, in both wordings. The buttons are on the businesses' own pages,
+// and the home page leads to each (check:seo holds that link): its own button is for everyone.
+const frame = readFileSync("components/marketing/audience-page.tsx", "utf8");
 const kinds = Object.keys(CHOICE_LABEL) as BusinessChoice[];
 assert(kinds.length === 3, "three businesses");
 for (const id of kinds) {
@@ -44,8 +46,9 @@ for (const id of kinds) {
     assert(to.href === `/signup?business=${id}`, `${id}'s button carries its business`);
     assert(early ? to.label.startsWith("בקשת גישה") : !to.label.includes("בקשת"), `${id}'s button says what it leads to`);
   }
-  assert(landing.includes(`signUpOf("${id}", EARLY)`), `the landing page has ${id}'s button`);
+  const page = readFileSync(`app${PAGES[id].path}/page.tsx`, "utf8");
+  assert(page.includes(`business="${id}"`), `${PAGES[id].path} is ${id}'s page`);
 }
-assert(CLIENT.href.startsWith("/login"), "an event owner signs in, and is never sent to sign-up");
+assert(frame.includes("signUp={signUpOf(business, EARLY).href}") && frame.includes("<SignUpLink business={business}"), "…and its head and its foot have that business's button");
 
 console.log("check:business-param ok");

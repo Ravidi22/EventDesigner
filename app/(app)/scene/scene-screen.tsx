@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Camera, Clapperboard, Download, Lamp, Link2, Route, Utensils } from "lucide-react";
+import { Camera, Clapperboard, Download, Lamp, Lightbulb, Link2, Route, Utensils } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { loadProducts } from "@/lib/catalog/storage";
 import { useCatalog } from "@/lib/catalog/use-catalog";
@@ -16,7 +16,7 @@ import { defaultViewpoints, sightOf, tourOf, viewpointsOf } from "@/lib/scene/vi
 import { DEFAULT_EXPORT, type ExportSetup } from "@/lib/scene/export-setup";
 import type { ShotContext } from "@/lib/scene/shots";
 import { formatEventDate, zonesLabelOf } from "@/lib/events/types";
-import { DEFAULT_SETTINGS, MAX_VIEWPOINTS, MOODS, MOOD_LABEL, type Mood, type Scene, type Viewpoint } from "@/lib/scene/types";
+import { builtSettings, MAX_VIEWPOINTS, MOODS, MOOD_LABEL, type Mood, type Scene, type Viewpoint } from "@/lib/scene/types";
 import { LazySceneViewer } from "@/components/scene/lazy";
 import { SceneBar } from "@/components/scene/scene-bar";
 import { MOVED, OPENING, chosenView, standingViewpoint, type CameraPose, type ViewChoice } from "@/components/scene/camera-rules";
@@ -134,9 +134,9 @@ export function SceneScreen({
     // synchronous resolves see this studio's rows — catalog.products is the dependency that
     // rebuilds the scene when a row changes under the plan.
     // Only the place-settings switch reaches the builder; the mood and the camera work are the viewer's.
-    return buildScene({ doc, plan, structure, settings: { ...DEFAULT_SETTINGS, tableware: settings.tableware }, author: !curated, railingAboveMm, phone: isModest(device) });
+    return buildScene({ doc, plan, structure, settings: builtSettings(settings), author: !curated, railingAboveMm, phone: isModest(device) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, empty, doc, plan, structure, railingAboveMm, curated, catalog.products, settings.tableware, device]);
+  }, [loading, empty, doc, plan, structure, railingAboveMm, curated, catalog.products, settings.tableware, settings.darkHall, settings.upLights, device]);
 
   // The viewpoints a client is shown when the designer has saved none — generated from the plan
   // (the example room frames its own bounds). Built only once the data is here, like the scene.
@@ -291,6 +291,26 @@ export function SceneScreen({
           ),
         ]
       : []),
+    G(
+      "hall",
+      Lightbulb,
+      "האולם",
+      [settings.darkHall ? "כהה" : "בהיר", settings.upLights ? "עם תאורת בד" : null].filter(Boolean).join(" · "),
+      <div className="flex flex-col gap-3">
+        <SwitchRow
+          checked={!!settings.darkHall}
+          onChange={(on) => setSettings((s) => ({ ...s, darkHall: on ? true : undefined }))}
+          label="קירות ותקרה כהים"
+          hint="האולם בתלת־ממד נצבע כהה, והבד והתאורה בולטים. התוכנית לא משתנה."
+        />
+        <SwitchRow
+          checked={!!settings.upLights}
+          onChange={(on) => setSettings((s) => ({ ...s, upLights: on ? true : undefined }))}
+          label="תאורה על הווילונות"
+          hint="אור חם מהרצפה על הבד, בערב ובלילה. להמחשה בלבד, לא נספר ולא נכנס להצעה."
+        />
+      </div>,
+    ),
     G(
       "table",
       Utensils,

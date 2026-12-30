@@ -134,6 +134,8 @@ export const BASIN_MATERIAL: MaterialRef = { colour: "#efebe4", kind: "matte" };
 const WALL_MATERIAL: MaterialRef = { colour: ENVELOPE.wall, kind: "matte" };
 const KERB_MATERIAL: MaterialRef = { colour: ENVELOPE.kerb, kind: "matte" };
 const CEILING_MATERIAL: MaterialRef = { colour: ENVELOPE.ceiling, kind: "matte" };
+/** The walls and the ceiling of a dark hall (SceneSettings.darkHall). */
+const DARK_MATERIAL: MaterialRef = { colour: ENVELOPE.dark, kind: "matte" };
 const FRAME_MATERIAL: MaterialRef = { colour: ENVELOPE.doorFrame, kind: "matte" };
 const SOIL_MATERIAL: MaterialRef = surfaceMaterial("soil");
 const FEATURE_FILL = "#e4e0d8";
@@ -400,7 +402,19 @@ function doorBodies(e: StructureEntrance, o: WallOpening, poly: readonly Point[]
  *  distance along it — a door on a bowed wall sits where its chord distance falls along the bow,
  *  scaled by the bow's extra length, which is as exact as a door hung on a chord can be. Then each
  *  door's frame and leaves (a kerb with a gap is just a gap: no leaf on an `edge`). */
-function wallBodies(structure: VenueStructure, wall: Wall, entrances: readonly StructureEntrance[], zones: readonly ResolvedZone[], out: SceneCollector, buildings: readonly Building[], faces: readonly Face[]): void {
+/** Whether a roofed room lies on either side of this wall: a dark hall's walls are its own, never the garden's. */
+function wallsHall(poly: readonly Point[], zones: readonly ResolvedZone[]): boolean {
+  const i = Math.floor((poly.length - 1) / 2);
+  const [a, b] = [poly[i], poly[i + 1]];
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const off = WALL_THICK_MM / 2 + 100;
+  return [off, -off].some((d) => {
+    const q = { x: (a.x + b.x) / 2 - ((b.y - a.y) / len) * d, y: (a.y + b.y) / 2 + ((b.x - a.x) / len) * d };
+    return zones.some((z) => z.zone.ceilingHeightMm > 0 && z.boundary.length >= 3 && pointInPolygon(q, z.boundary));
+  });
+}
+
+function wallBodies(structure: VenueStructure, wall: Wall, entrances: readonly StructureEntrance[], zones: readonly ResolvedZone[], out: SceneCollector, buildings: readonly Building[], faces: readonly Face[], darkHall = false): void {
   const pts = wallPoints(structure, wall);
   if (!pts) return;
   const poly = wallPolyline(pts.a, pts.b, wall.curve);
@@ -431,7 +445,7 @@ function wallBodies(structure: VenueStructure, wall: Wall, entrances: readonly S
     for (const g of pieces.panes) collect(panes, g.id, g.part);
     from += len;
   }
-  out.body(`wall:${wall.id}`, { type: "wall", id: wall.id }, wall.kind === "edge" && !fence ? KERB_MATERIAL : WALL_MATERIAL, solids, [here()]);
+  out.body(`wall:${wall.id}`, { type: "wall", id: wall.id }, wall.kind === "edge" && !fence ? KERB_MATERIAL : darkHall && wallsHall(poly, zones) ? DARK_MATERIAL : WALL_MATERIAL, solids, [here()]);
   // The glass: a pane per chord, casting no shadow — a glazed front lights the hall behind it.
   for (const [id, parts] of panes) out.body(`window:${id}`, { type: "window", id }, GLASS_MATERIAL, parts, [here()], { castShadow: false });
   if (wall.kind !== "wall") return;
@@ -978,7 +992,7 @@ export function envelopeNodes(input: SceneInput, out: SceneCollector, floorOf: F
   const faces = structure.entrances.some(isDoor) ? doorFaces(structure) : [];
   for (const wall of structure.walls) {
     if (!nodes.has(wall.a) || !nodes.has(wall.b)) continue;
-    wallBodies(structure, wall, byWall.get(wall.id) ?? [], zones, out, buildings, faces);
+    wallBodies(structure, wall, byWall.get(wall.id) ?? [], zones, out, buildings, faces, input.settings.darkHall === true);
   }
 
   // Ceilings over the roofed zones; the sky shows over the rest.
@@ -986,7 +1000,7 @@ export function envelopeNodes(input: SceneInput, out: SceneCollector, floorOf: F
   for (const rz of zones) {
     const h = rz.zone.ceilingHeightMm || 0;
     if (h <= 0 || rz.boundary.length < 3) continue;
-    out.body(`ceiling:${rz.zone.id}`, { type: "ceiling", id: rz.zone.id, label: rz.zone.name }, CEILING_MATERIAL, [{ shape: "plane", outline: { outline: rz.boundary }, at: vec3(0, 0, h), side: "down" }], [here()]);
+    out.body(`ceiling:${rz.zone.id}`, { type: "ceiling", id: rz.zone.id, label: rz.zone.name }, input.settings.darkHall ? DARK_MATERIAL : CEILING_MATERIAL, [{ shape: "plane", outline: { outline: rz.boundary }, at: vec3(0, 0, h), side: "down" }], [here()]);
     roofedMm = roofedMm === null ? h : Math.max(roofedMm, h);
   }
 

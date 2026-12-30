@@ -29,6 +29,7 @@ import {
   Texture as ThreeTexture,
   TextureLoader,
   Vector3,
+  Vector4,
   ZeroFactor,
 } from "three";
 import { pictureMayBeClear, sameOriginUrl } from "@/lib/files/keys";
@@ -37,8 +38,8 @@ import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
-import type { BodyNode, MaterialRef, Mood, SceneTexture } from "@/lib/scene/types";
-import { BOUNCE_BY_MOOD, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
+import type { BodyNode, ClothWash, MaterialRef, Mood, SceneTexture } from "@/lib/scene/types";
+import { BOUNCE_BY_MOOD, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail, WASH_BY_MOOD } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
 import { CUT_BY_MOOD, LAMPLIT_METAL, cutCrystal, cutLevel, cutVessel, isCutVessel, lampMetal, VESSEL_BY_MOOD, vesselLevel } from "./cut-crystal";
 import { GRAIN_ROUGHNESS, grainTexture } from "./timber-grain";
@@ -1420,6 +1421,58 @@ export function withLitFalloff(fragmentShader: string): string | null {
     `${LIT_FALLOFF_ANCHOR}\n  totalEmissiveRadiance *= mix(0.12, 1.0, pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 1.6));`,
   );
 }
+/** The up-lights' warm white. */
+const WASH_COLOUR = "#ffe2c4";
+/** The up-lights on a cloth (lib/scene/wash.ts): each lamp's pool narrow at the floor and wider and dimmer
+ *  as it climbs, over the cloth's own colour, its folds kept by how they face the eye. One program for every
+ *  washed cloth; where the lamps stand is its uniforms. Null when three has moved an anchor. */
+export const WASH_VERTEX_ANCHOR = "#include <project_vertex>";
+export function withWash(shader: { vertexShader: string; fragmentShader: string }): { vertexShader: string; fragmentShader: string } | null {
+  if (!shader.vertexShader.includes(WASH_VERTEX_ANCHOR) || !shader.fragmentShader.includes(LIT_FALLOFF_ANCHOR)) return null;
+  return {
+    vertexShader: `varying vec3 vWashAt;\n${shader.vertexShader.replace(
+      WASH_VERTEX_ANCHOR,
+      `${WASH_VERTEX_ANCHOR}
+  vec4 washAt = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    washAt = instanceMatrix * washAt;
+  #endif
+  vWashAt = (modelMatrix * washAt).xyz;`,
+    )}`,
+    fragmentShader: `varying vec3 vWashAt;\nuniform vec4 uWashLine;\nuniform float uWashEven;\nuniform float uWashPower;\n${shader.fragmentShader.replace(
+      LIT_FALLOFF_ANCHOR,
+      `${LIT_FALLOFF_ANCHOR}
+  float washH = max(vWashAt.y, 0.0);
+  float washD = mod(dot(vWashAt.xz, uWashLine.xy) - uWashLine.z + 0.5 * uWashLine.w, uWashLine.w) - 0.5 * uWashLine.w;
+  float washR = 0.4 + 0.22 * washH;
+  float washPool = 0.12 + exp(-washD * washD / (washR * washR)) / (1.0 + washH * washH / 12.0);
+  float washFold = mix(0.3, 1.0, abs(dot(normalize(normal), normalize(vViewPosition))));
+  // A pale cloth takes a smaller share: at a dark one's it would burn to white.
+  float washGain = 5.0 / (1.0 + 5.0 * dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)));
+  totalEmissiveRadiance *= (diffuseColor.rgb * washGain + 0.045) * washFold * washFold * (uWashEven > 0.0 ? uWashEven : washPool * uWashPower);`,
+    )}`,
+  };
+}
+function washOn(mat: MeshStandardMaterial, wash: ClothWash): void {
+  const line = wash.kind === "line" ? new Vector4(wash.x, wash.y, wash.atMm / MM_PER_M, wash.everyMm / MM_PER_M) : new Vector4(1, 0, 0, 1);
+  const even = wash.kind === "even" ? wash.share : 0;
+  mat.emissive.set(WASH_COLOUR);
+  mat.onBeforeCompile = (shader) => {
+    const patched = withWash(shader);
+    if (!patched) {
+      if (process.env.NODE_ENV !== "production") console.warn("scene-materials: three moved an anchor of the up-lights - the curtains draw without them");
+      // Unpatched, the emissive would light the whole cloth flat white.
+      shader.uniforms.emissive = { value: new Color(0) };
+      return;
+    }
+    Object.assign(shader, patched);
+    shader.uniforms.uWashLine = { value: line };
+    shader.uniforms.uWashEven = { value: even };
+    shader.uniforms.uWashPower = { value: wash.kind === "line" ? (wash.power ?? 1) : 1 };
+  };
+  mat.customProgramCacheKey = () => "wash";
+}
+
 function litFalloff(shader: { fragmentShader: string }): void {
   const patched = withLitFalloff(shader.fragmentShader);
   if (patched === null) {
@@ -1979,6 +2032,7 @@ export class MaterialCache {
         this.materials.delete(k);
         this.glows.delete(m);
         this.lits.delete(m);
+        this.washes.delete(m);
       }
       this.wearers.delete(key);
     }
@@ -2154,6 +2208,11 @@ export class MaterialCache {
       mat.emissiveIntensity = this.bounce;
       this.bounces.add(mat);
     }
+    if (ref.wash) {
+      washOn(mat, ref.wash);
+      mat.emissiveIntensity = this.wash;
+      this.washes.add(mat);
+    }
     // A designer's picture is never put on at once: a print is cut out over the rug (`cutOutPicture`),
     // a surface's own lies over its colour (`surfacePicture`).
     const image = ref.image?.url ? ref.image : null;
@@ -2305,6 +2364,17 @@ export class MaterialCache {
     this.bounce = level;
     for (const m of this.bounces) m.emissiveIntensity = level;
     return this.bounces.size > 0;
+  }
+
+  /** How strong the up-lights on the curtains are (scene-rules.ts WASH_BY_MOOD), and the cloths they light. */
+  private wash = WASH_BY_MOOD.studio;
+  private readonly washes = new Set<MeshStandardMaterial>();
+  /** Set it: a uniform, as `setGlow`. */
+  setWash(level: number): boolean {
+    if (level === this.wash) return false;
+    this.wash = level;
+    for (const m of this.washes) m.emissiveIntensity = level;
+    return this.washes.size > 0;
   }
 
   /** The draw order a mesh in `ref` takes among the room's glass, or undefined for its body's own: a
@@ -2462,6 +2532,7 @@ export class MaterialCache {
     this.wearers.clear();
     this.glows.clear();
     this.bounces.clear();
+    this.washes.clear();
     this.lits.clear();
     for (const t of this.textures.values()) t.dispose();
     this.textures.clear();
