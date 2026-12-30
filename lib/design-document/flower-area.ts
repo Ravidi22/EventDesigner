@@ -13,6 +13,11 @@ import type { Product } from "@/lib/catalog/types";
 import { carpetAreaMm2 } from "@/lib/studio/cover";
 import type { DesignDocumentContent, FlowerArea, Placement } from "./types";
 
+/** Whether a designer is offered an area mix at all. OFF until step 7 of the spec's §12, the studio's own
+ *  tool: until something can draw an area, a mix would be a switch that leads nowhere. The model and the
+ *  counts below do not ask it. The one place it is read is the catalog drawer's switch. */
+export const FLOWER_AREAS_OPEN: boolean = false;
+
 export type FlowerDensity = "light" | "regular" | "dense";
 
 /** What a density does to the mix's stems per m². */

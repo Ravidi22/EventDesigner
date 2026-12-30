@@ -97,6 +97,20 @@ export interface PackGroup {
  *  as — counted anyway, because a crew short of 240 chairs finds out at the door. */
 export const UNTYPED_CHAIRS = "__untyped-chairs";
 
+/** A document split into its composites and the rest, with every AREA MIX's placement (EVE-211) counted in
+ *  the rest, inside a composite or not: a mix's stems are summed over the WHOLE drawing and rounded up
+ *  once, as they are ordered (lib/suppliers/demand.ts). Listed with each composite's parts they would be
+ *  rounded a second time, and packed a stem off what was ordered. The same split where there is none. */
+function splitMixes(doc: DesignDocumentContent, split: ReturnType<typeof splitComposites>, isMix: (variantId: string) => boolean): ReturnType<typeof splitComposites> {
+  if (!split.composites.some((c) => c.doc.placements.some((p) => isMix(p.variantId)))) return split;
+  const loose = new Set(split.rest.placements);
+  return {
+    // In the drawing's own order, so the sum is the order's to the last digit.
+    rest: { ...split.rest, placements: doc.placements.filter((p) => loose.has(p) || isMix(p.variantId)) },
+    composites: split.composites.map((c) => ({ ...c, doc: { ...c.doc, placements: c.doc.placements.filter((p) => !isMix(p.variantId)) } })),
+  };
+}
+
 export function packingList(
   doc: DesignDocumentContent,
   lookup: ItemLookup,
@@ -119,7 +133,7 @@ export function packingList(
   // A composite placed as ONE thing (lib/design-document/composites.ts) is packed as its row, its
   // parts listed under it; everything else as it always was. A copy whose row is gone from the
   // catalog is packed as its parts.
-  const split = splitComposites(doc, (productId) => !!lookup(productId)?.composition);
+  const split = splitMixes(doc, splitComposites(doc, (productId) => !!lookup(productId)?.composition), (id) => !!lookup(id)?.areaMix);
   const totals = measureTotals(split.rest, measureCtx);
   // …and what its flower areas' stems are counted from, by density (EVE-211).
   const stems = stemAmounts(split.rest, { ...measureCtx, isAreaMix: (id) => !!lookup(id)?.areaMix }, totals);

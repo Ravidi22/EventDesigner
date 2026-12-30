@@ -1,12 +1,14 @@
 // npm run check:flower-area-model — a drawn flower area's data and counts (EVE-211 step 4): its density
 // cleaned, the row that is a mix, and the stems packed equal to the stems ordered. Its price and its
 // quote line are held by check:measure and check:quote-sections, its packing row by check:aggregate.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Product } from "@/lib/catalog/types";
 import { packingList, stemsWithSpare, type ItemLookup } from "@/lib/outputs/aggregate";
 import { buildItemIndex, derivedRows, serverMeasureContext } from "@/lib/suppliers/demand";
 import { orderQuantity } from "@/lib/suppliers/procurement";
 import { ownMeasureWords } from "./placed-size";
-import { cleanFlowerArea, cleanFlowerAreas, densityOf, DENSITY_FACTOR, isAreaMix, withAreaMix } from "./flower-area";
+import { cleanFlowerArea, cleanFlowerAreas, densityOf, DENSITY_FACTOR, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix } from "./flower-area";
 import { measureTotals, stemAmounts } from "./measure";
 import type { DesignDocumentContent, Placement } from "./types";
 
@@ -81,8 +83,8 @@ const lookup: ItemLookup = (id) => {
   };
 };
 /** The stems of one row, packed and ordered, with `spare` more of it. */
-const stemsOfRow = (doc: DesignDocumentContent, id: string, spare = 0) => {
-  const packed = packingList(doc, lookup).flatMap((g) => g.rows).find((r) => r.variantId === id)!;
+const stemsOfRow = (doc: DesignDocumentContent, id: string, spare = 0, look: ItemLookup = lookup) => {
+  const packed = packingList(doc, look).flatMap((g) => g.rows).find((r) => r.variantId === id)!;
   const ctx = serverMeasureContext(byVariant, undefined, doc);
   const planned = measureTotals(doc, ctx);
   const rows = [...planned].map(([variantId, q]) => ({ variantId, quantity: variantId === id ? q + spare : q }));
@@ -117,6 +119,44 @@ assert(same(three.packed, [36, 12]) && same(three.ordered, [36, 12]), "an ordina
   const plainDoc = docOf(area("a", undefined), area("b", undefined, { variantId: "plain" }));
   const c = serverMeasureContext(byVariant, undefined, plainDoc);
   assert(same([...stemAmounts(plainDoc, c)], [...measureTotals(plainDoc, c)]), "a document with no area: the same amounts exactly");
+}
+
+// IN A PLACED COMPOSITE: 5.2 m² in each of two copies and 5.2 loose, at דליל, are 15.6 m² → 112.32 + 37.44
+// stems. Rounded in three places they would be 114 + 39; the packing list and the order both sum
+// the whole drawing and round once. The arches beside them stay parts of the composite.
+{
+  const small = (id: string, c?: string, patch: Partial<Placement> = {}) => area(id, { density: "light" }, { ...sized(2000, 2600), ...(c ? { compositeId: c } : {}), ...patch });
+  const inside: DesignDocumentContent = {
+    ...docOf(small("a", "k1"), area("p1", undefined, { variantId: "plain", outline: undefined, sizeMm: undefined, compositeId: "k1" }), small("b", "k2"), area("p2", undefined, { variantId: "plain", outline: undefined, sizeMm: undefined, compositeId: "k2" }), small("c")),
+    composites: [{ id: "k1", productId: "chuppah" }, { id: "k2", productId: "chuppah" }],
+  } as DesignDocumentContent;
+  byVariant.set("chuppah", row("chuppah", { category: "composites", flowers: undefined }));
+  const withComposite: ItemLookup = (id) => (id === "chuppah" ? { productName: id, variantLabel: id, categoryId: "composites", categoryLabel: "", categoryOrder: 0, composition: { tables: [], placements: [] } as never } : lookup(id));
+  const alone = { ...inside, placements: inside.placements.map(({ compositeId: _c, ...p }) => (void _c, p)), composites: undefined } as DesignDocumentContent;
+  for (const spare of [0, 1, 4]) {
+    const got = stemsOfRow(inside, "mix", spare, withComposite);
+    assert(same(got.packed, got.ordered) && same(got.packed, stemsOfRow(alone, "mix", spare).packed), `areas inside composites and one outside, ${spare} m² to spare: ${got.packed.join(" + ")} stems packed, ordered, and as if none were in a composite`);
+  }
+  assert(stemsOfRow(inside, "mix", 0, withComposite).m2 === 15.6 && same(stemsOfRow(inside, "mix", 0, withComposite).packed, [113, 38]), "…in one row of the mix, all its m², 113 + 38 and not 114 + 39");
+  const parts = packingList(inside, withComposite).flatMap((g) => g.rows).find((r) => r.variantId === "chuppah")!;
+  assert(parts.quantity === 2 && parts.parts!.map((q) => `${q.label} ${q.quantity}`).join() === "plain 2", "…and not listed again among the composite's parts");
+}
+
+// ── closed until step 7 ──
+// No tool draws an area yet, so nothing may offer a mix. STEP 7 (the studio's tool) opens it: turn
+// FLOWER_AREAS_OPEN on, and this line with it.
+assert(FLOWER_AREAS_OPEN === false, "no mix is offered before the studio can draw an area (step 7 turns it on)");
+{
+  const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !/\.check\./.test(e.name) ? [join(dir, e.name)] : []));
+  const offers: string[] = [];
+  for (const f of ["app", "components", "lib/mcp"].flatMap(files)) {
+    const text = readFileSync(f, "utf8");
+    // What writes the mark on a row, or on a placement: the drawer's one switch, behind the constant.
+    if (/\barea: true|flowerArea:/.test(text)) offers.push(f.replaceAll("\\", "/"));
+  }
+  assert(same(offers, ["app/(app)/catalog/product-drawer.tsx"]), `the drawer alone makes a mix; no other screen and no AI tool does (${offers.join(", ")})`);
+  const drawer = readFileSync(offers[0], "utf8");
+  assert((drawer.match(/setAreaMix\(/g) ?? []).length === 1 && /\{FLOWER_AREAS_OPEN && [^\n]*\n(?:[^\n]*\n){0,2}[^\n]*setAreaMix\(/.test(drawer), "…from one switch, shown only when the constant is on");
 }
 
 // ── the sealed, the archived, the deleted ──

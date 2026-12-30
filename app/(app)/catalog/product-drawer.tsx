@@ -45,7 +45,7 @@ import {
 } from "@/lib/catalog/types";
 import { cleanFlowers, flowerPickPatch, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
 import { structureCounts, withStructure } from "@/lib/catalog/flower-structure";
-import { AREA_MIX_CATEGORY, isAreaMix, withAreaMix } from "@/lib/design-document/flower-area";
+import { AREA_MIX_CATEGORY, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix } from "@/lib/design-document/flower-area";
 import { FLOWER_KIND_BY_ID, type FlowerKindId, type FlowerRole } from "@/lib/catalog/flower-kinds";
 import { LENGTH_MAX_CM, LENGTH_MIN_CM, STRUCTURE_BY_ID, plantOfLine, shownVarietyOf, typicalLengthCm, varietyPatch } from "@/lib/catalog/flower-library";
 import { DEFAULT_SHADE } from "@/lib/catalog/flower-draw";
@@ -1680,7 +1680,7 @@ export function ProductDrawer({
               >
                 {category.flowers ? (
                   <div className="space-y-4">
-                    {draft.category === AREA_MIX_CATEGORY && !draftStructure && (
+                    {FLOWER_AREAS_OPEN && draft.category === AREA_MIX_CATEGORY && !draftStructure && (
                       <div className="space-y-1.5">
                         <SwitchRow checked={areaMix} onChange={(on) => void setAreaMix(on)} label="מיקס לאזור פרחים" hint="לגינה על הרצפה או לפרחים מהתקרה: הגבעולים והמחיר הם למ״ר." />
                         {mixNote && (
