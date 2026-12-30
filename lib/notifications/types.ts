@@ -46,7 +46,15 @@ export type NotificationKind =
   | "seating.ready"
   /** To the event's clients: the studio locked the seating, or opened it again. */
   | "seating.locked"
-  | "seating.unlocked";
+  | "seating.unlocked"
+  /** EVE-212, comments pinned to the sketch. Each to one side: what a client wrote or closed is the
+   *  studio's news (and, as the _client kind, the event's other clients'). */
+  | "comment.added"
+  | "comment.resolved"
+  | "comment.added_client"
+  | "comment.resolved_client"
+  /** To the event's clients: the studio opened items to them, or turned prices on. Never on a close. */
+  | "client.access_changed";
 
 /** Whose bell a notification rings in. Every kind is written to exactly ONE side, so a notification's
  *  event id names an event in that side's own world — the studio's event, the hall's booking, the
@@ -73,6 +81,11 @@ export const KIND_SIDE: Record<NotificationKind, NotificationSide> = {
   "seating.ready": "venue",
   "seating.locked": "client",
   "seating.unlocked": "client",
+  "comment.added": "studio",
+  "comment.resolved": "studio",
+  "comment.added_client": "client",
+  "comment.resolved_client": "client",
+  "client.access_changed": "client",
   "link.accepted": "venue",
   "link.declined": "venue",
   "proposal.resolved": "client",
@@ -108,6 +121,13 @@ export interface NotificationPayload {
   dueDate?: string;
   /** installment.late: `<eventId>:<dueDate>` — the sweep writes one notification per key, ever. */
   dueKey?: string;
+  /** comment.*: the thread it opens, its pin's number, and the studio by name: a client's mail comes
+   *  from the studio also when the other client wrote. `reply` holds the start of the message. */
+  threadId?: string;
+  number?: number;
+  studioName?: string;
+  /** client.access_changed: what was opened. */
+  opened?: ("items" | "prices")[];
 }
 
 export interface AppNotification {
@@ -190,6 +210,17 @@ export function notificationText(n: Pick<AppNotification, "kind" | "payload">): 
       return { title: "הסטודיו נעל את ההושבה", detail: p.eventLabel };
     case "seating.unlocked":
       return { title: "ההושבה נפתחה לעריכה", detail: p.eventLabel };
+    case "comment.added":
+    case "comment.added_client":
+      return { title: `תגובה חדשה ${fromName(p.actorName || "הסטודיו")} על הסקיצה`, detail: p.eventLabel };
+    case "comment.resolved":
+    case "comment.resolved_client":
+      return { title: p.number ? `תגובה ${p.number} סומנה כפתורה` : "תגובה סומנה כפתורה", detail: p.eventLabel };
+    case "client.access_changed":
+      return {
+        title: p.opened?.includes("items") ? "הסטודיו פתח לכם עוד אפשרויות בסקיצה" : "הסטודיו פתח לכם את המחירים",
+        detail: p.eventLabel,
+      };
   }
 }
 
@@ -217,6 +248,12 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
       const s = q.toString();
       return s ? `/studio?${s}` : "/studio";
     }
+    case "comment.added":
+    case "comment.resolved":
+      return n.eventId ? `/studio?event=${n.eventId}${n.payload.threadId ? `&comment=${n.payload.threadId}` : ""}` : "/studio";
+    case "comment.added_client":
+    case "comment.resolved_client":
+      return n.eventId ? `/client/events/${n.eventId}${n.payload.threadId ? `?comment=${n.payload.threadId}` : ""}` : "/client";
     case "seating.imported":
     case "seating.sent":
       return n.eventId ? `/seating?event=${n.eventId}` : "/dashboard";
@@ -245,6 +282,7 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
       return "/admin/access";
     case "proposal.resolved":
     case "event.shared":
+    case "client.access_changed":
       return n.eventId ? `/client/events/${n.eventId}` : "/client";
     // Answered in the bell's own sheet, while pending. The row is written before the studio has an
     // event to name, so once answered it can only open the dashboard.

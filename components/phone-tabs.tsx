@@ -29,7 +29,7 @@ const SHORT: Record<string, string> = { "/halls": "מתחם", "/catalog": "קט�
 
 /** The bar itself, for the app's tabs and for an event's own (components/event-surface.tsx). */
 export const PHONE_BAR =
-  "rail no-print relative z-10 -mx-3 -mb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 rounded-t-lg px-2 pb-[env(safe-area-inset-bottom)] md:hidden";
+  "rail no-print relative z-10 -mx-3 -mb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 px-2 pb-[env(safe-area-inset-bottom)] md:hidden";
 export const PHONE_BAR_ROW = "flex h-16 items-stretch";
 
 const tabClass =
@@ -63,6 +63,7 @@ export function PhoneTabs({
   screens,
   pathname,
   overlap,
+  square = false,
   account,
   venue,
   leaving,
@@ -74,6 +75,8 @@ export function PhoneTabs({
   pathname: string;
   /** The page scrolls: the bar's rounded corners lie over its end. */
   overlap: boolean;
+  /** Under a drawing that runs to the screen's edges: no rounded corners. */
+  square?: boolean;
   account: { name: string; email: string; initial: string; active: boolean };
   /** The venue switcher, for a business that has venues. */
   venue: ReactNode;
@@ -92,7 +95,7 @@ export function PhoneTabs({
 
   return (
     <>
-      <nav aria-label="ניווט ראשי" className={PHONE_BAR + (overlap ? " -mt-[34px]" : "") + (typing ? " hidden" : "")}>
+      <nav aria-label="ניווט ראשי" className={PHONE_BAR + (square ? "" : " rounded-t-lg") + (overlap ? " -mt-[34px]" : "") + (typing ? " hidden" : "")}>
         <div className={PHONE_BAR_ROW}>
           {tabs.map((t) => (
             <PhoneTab key={t.href} href={t.href} icon={t.icon} label={SHORT[t.href] ?? t.label} active={t.active} />

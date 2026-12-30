@@ -7,6 +7,9 @@ export type Sizes = readonly [large: StaticImageData, small: StaticImageData];
  *  glow of what is lit in it, and where a crystal may catch the light. */
 export interface Plate {
   photo: Sizes;
+  /** The same picture in the dark theme's colours, line for line over the day's (scripts/event-film/night.py). A
+   *  piece that belongs in both (the chandelier) has none. */
+  night?: Sizes;
   ink: Sizes;
   map: StaticImageData;
   bloom: StaticImageData;
@@ -23,5 +26,5 @@ export interface FilmEvent {
   chandelier: Plate;
   plan: { ink: Sizes; map: StaticImageData };
   /** The hall with only its cloth up, and the rest still a drawing: the first steps' second picture. */
-  draped: Sizes;
+  draped: { photo: Sizes; night: Sizes };
 }

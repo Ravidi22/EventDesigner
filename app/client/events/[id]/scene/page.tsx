@@ -10,6 +10,7 @@ import { NotificationBell } from "@/components/notification-bell";
 import { ClientAccountMenu } from "@/components/client-account-menu";
 import { StudioClosed, closedStudioEvent } from "../../../studio-closed";
 import { hasPasswordLogin } from "@/lib/auth/logins";
+import { PageTabs } from "@/components/page-tabs";
 import { ClientSceneView } from "@/components/scene/client-scene-view";
 import { NO_INDEX } from "@/lib/seo/site";
 
@@ -20,10 +21,11 @@ export const metadata: Metadata = { title: "My Event in 3D", robots: NO_INDEX };
 // server assembly — lib/scene/reads.ts), behind the portal's own login. Read on the server; the
 // event_clients join in fetchClientScene is the permission check, and an event not shared with
 // this person is a 404.
-export default async function ClientScenePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClientScenePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ mine?: string | string[] }> }) {
   const session = await requireClient();
   const { id } = await params;
-  const scene = await fetchClientScene(id).catch(() => null);
+  const { mine } = await searchParams;
+  const scene = await fetchClientScene(id, mine === "1").catch(() => null);
   const needsPassword = await hasPasswordLogin(session.userId);
   if (!scene) {
     // A studio that closed its business answers as for an unknown event; say why (EVE-22).
@@ -31,7 +33,7 @@ export default async function ClientScenePage({ params }: { params: Promise<{ id
     if (gone) return <StudioClosed studioName={gone.studioName} />;
     notFound();
   }
-  const { event, studio } = scene;
+  const { event, studio, shows } = scene;
 
   return (
     <div dir="rtl" className="page-ground flex h-dvh flex-col gap-3 p-3">
@@ -60,8 +62,20 @@ export default async function ClientScenePage({ params }: { params: Promise<{ id
         <NotificationBell side="client" />
         <ClientAccountMenu name={session.name} email={session.email} needsPassword={needsPassword} />
       </header>
+      {/* Only while they have a proposal open: the designer's room, or theirs. */}
+      {shows && (
+        <PageTabs
+          label="מה רואים בתלת-ממד"
+          value={shows}
+          options={[
+            { id: "studio", label: "הסקיצה של המעצב", href: `/client/events/${event.id}/scene` },
+            { id: "mine", label: "ההצעה שלכם", href: `/client/events/${event.id}/scene?mine=1` },
+          ]}
+        />
+      )}
       <main className="min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-card">
-        <ClientSceneView scene={scene} />
+        {/* A room of its own for each: its catalog is primed once, as it mounts. */}
+        <ClientSceneView key={shows ?? "studio"} scene={scene} />
       </main>
     </div>
   );

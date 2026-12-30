@@ -1,8 +1,9 @@
 "use client";
 
 import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
-import { MousePointerClick, PenLine, SquareDashed } from "lucide-react";
+import { MousePointerClick, PenLine, Plus, SlidersHorizontal, SquareDashed } from "lucide-react";
 import { ToolTile } from "@/components/tool-tile";
+import { SheetPanel, type SheetTab } from "@/components/panel-sheet";
 import { UnderlineTabs, tabPanelProps } from "@/components/underline-tabs";
 import { SearchInput } from "@/components/search-input";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
@@ -49,6 +50,12 @@ export function toolTileState(tool: AddTool, structure: VenueStructure): { title
 }
 
 
+/** /halls' sheets on a phone. A viewer has nothing to add. */
+export const hallsSheets = (adds: boolean, selected: boolean): SheetTab[] => [
+  ...(adds ? [{ id: "rail" as const, label: "הוספה", icon: Plus }] : []),
+  { id: "panel", label: selected ? "פרטי הבחירה" : "המקום", icon: SlidersHorizontal },
+];
+
 // The rail's frame, its tabs' row and the build tab's body — shared with HallsRailPending so the
 // pending rail is this one's geometry (spec 2026-11-29 §3.2).
 const RAIL_FRAME = "flex w-[232px] shrink-0 flex-col border-e border-border bg-surface";
@@ -63,7 +70,7 @@ const noop = () => {};
  *  when the answer comes). */
 export function HallsRailPending() {
   return (
-    <aside className={RAIL_FRAME}>
+    <SheetPanel id="rail" title="הוספה למתחם" className={RAIL_FRAME}>
       <div className={RAIL_HEAD}>
         <UnderlineTabs
           label="מה מוסיפים"
@@ -94,7 +101,7 @@ export function HallsRailPending() {
           </div>
         ))}
       </div>
-    </aside>
+    </SheetPanel>
   );
 }
 
@@ -126,7 +133,7 @@ export function HallsRail({
   const [tab, setTab] = useState<"build" | "catalog">("build");
   const fromCatalog = useMemo(() => catalogTools(tools), [tools]);
   return (
-    <aside className={RAIL_FRAME}>
+    <SheetPanel id="rail" title="הוספה למתחם" className={RAIL_FRAME}>
       <div className={RAIL_HEAD}>
         <UnderlineTabs
           label="מה מוסיפים"
@@ -153,7 +160,7 @@ export function HallsRail({
           onPick={onPick}
         />
       )}
-    </aside>
+    </SheetPanel>
   );
 }
 

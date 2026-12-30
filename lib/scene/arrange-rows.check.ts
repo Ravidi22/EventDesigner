@@ -35,8 +35,10 @@ const runsOf = (s: Scene, key: string) => new Set(partsOf(s).filter((p) => p.pie
 const stones = (s: Scene) => partsOf(s).filter((p) => p.stone).length;
 /** Every number the scene holds is finite (JSON writes NaN and ±Infinity as null). */
 const finite = (s: Scene) => !JSON.stringify(s.nodes).includes("null");
-/** The scene's extent: the largest |coordinate| any part stands at, mm. */
-const extent = (s: Scene) => Math.max(1, ...partsOf(s).map((p) => Math.max(Math.abs(p.at.x), Math.abs(p.at.y), Math.abs(p.at.z))));
+const far = (v: { x: number; y: number; z: number }) => Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z));
+/** The scene's extent: the largest |coordinate| any part stands at, mm — a cut bead's is where it hangs
+ *  (./gems.ts: one shape, an instance a bead). */
+const extent = (s: Scene) => s.nodes.reduce((m, n) => (n.kind === "body" ? [...n.parts, ...n.instances].reduce((q, p) => Math.max(q, far(p.at)), m) : m), 1);
 
 const PEAR = { run: [{ stone: { shape: "pear" as const, sizeMm: 38 }, count: 1 }], gapMm: 2 };
 

@@ -40,13 +40,13 @@ import { RugPrintImage } from "@/components/rug-print-image";
 import { carpetFootprint, carpetPathD, carpetShape } from "@/lib/studio/cover";
 import { FLOOR_COVER, mayOverlap, nudgeApart, overlappingAtStart, pushApart, wallSolids, type SolidBox } from "@/lib/studio/collide";
 import { ringInRoom, seatRing } from "@/lib/studio/seat-ring";
-import { featureFootprint, featureMovable, type VenueStructure } from "@/lib/venues/structure";
+import { featureFootprint, featureMovable, isGroundFeature, type VenueStructure } from "@/lib/venues/structure";
 import { resolveFootprint, resolveContent, footprintBounds, catalogBox, clampSize, resizeAxes, type Footprint } from "@/lib/studio/footprint";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import type { EventPlan } from "@/lib/events/plan";
 import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
-import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
+import { isAdditiveClick, isTypingTarget, keyIsDialogs, pointerFocusAt } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
@@ -77,10 +77,12 @@ import { climbRise } from "@/lib/studio/climb-item";
 import { labelAnchor } from "@/lib/studio/label-anchor";
 import { PlanCanvas, RotateHandle, rotateKnobPoint, type CanvasFocus, type CanvasLayerContext, type ContextMenuItem, type MarqueeMode, type MeasureTarget } from "@/components/plan-canvas";
 import { IconButton } from "@/components/icon-button";
+import { ClearAreaMark } from "@/components/clear-area-mark";
 import { ShieldAlert } from "lucide-react";
 import { lengthSnapper, type LengthSnap, type MissingPiece } from "@/lib/studio/stage-fill";
 import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/wall-clip";
 import { AreaSideGrips } from "./area-side-grips";
+import { penBackName, usePenCorners } from "./pen-back";
 import { AREA_MAX_WORDS, areaShapeProblem, penShape } from "@/lib/studio/flower-area-shape";
 import { AREA_MAX_POINTS, AREA_MIN_WORDS } from "@/lib/design-document/flower-area";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
@@ -132,11 +134,12 @@ import { namedRoomTargets } from "@/lib/venues/join-targets";
 import { ShowJoin } from "@/components/join-marker";
 
 /** What the area pen draws, as its messages name it. */
-export type AreaSubject = "stage" | "rug" | "area";
+export type AreaSubject = "stage" | "rug" | "area" | "clear";
 const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string }> = {
   stage: { the: "הבמה", she: "ת", around: "לבמה" },
   rug: { the: "השטיח", she: "", around: "לשטיח" },
   area: { the: "אזור הפרחים", she: "", around: "לאזור הפרחים" },
+  clear: { the: "השטח", she: "", around: "לשטח" },
 };
 const AREA_TOO_SMALL = `האזור קטן מדי לפרחים: צריך לפחות ${AREA_MIN_WORDS}.`;
 const AREA_TOO_BIG = `האזור גדול מדי: אזור פרחים אחד הוא עד ${AREA_MAX_WORDS} לכל כיוון, ועד ${AREA_MAX_POINTS} פינות.`;
@@ -403,6 +406,7 @@ export function CanvasStage({
   layerVisible,
   spin,
   activeLayer,
+  reach,
   focusZoneId,
   onSelect,
   onSelectMany,
@@ -492,6 +496,10 @@ export function CanvasStage({
   spin: SpinMode;
   /** The layer being worked in, or null for "all of them" — see the note on `isLive` below. */
   activeLayer: Plane | null;
+  /** Which placements the pointer may take: a client's canvas, where the studio opened some items and
+   *  not others (EVE-212). The rest are drawn as they are and pressed through, the venue's own movable
+   *  things with them. Absent = every one, as in the studio. The tables are not asked about. */
+  reach?: (placementId: string) => boolean;
   /** The zone the designer asked to be shown (the view cluster's zone chip). Frames it and holds everything
    *  else back; null = the whole event, which is what the surface opens on. */
   focusZoneId: string | null;
@@ -749,6 +757,8 @@ export function CanvasStage({
   /** What a plane's <g> wears when it is visible but not the one being worked in. */
   const layerAttrs = (l: Plane) =>
     isLive(l) ? undefined : { opacity: 0.35, style: { pointerEvents: "none" as const } };
+  /** …and what one item's wears: drawn as it is, but out of reach. */
+  const itemAttrs = (l: Plane, id: string) => layerAttrs(l) ?? (reach && !reach(id) ? { style: { pointerEvents: "none" as const } } : undefined);
 
   // Frame the event's zones — or the one zone the eye picked — and only once there is something to
   // frame: the plan resolves from the server after mount, so framing on the first render would
@@ -1022,7 +1032,7 @@ export function CanvasStage({
         for (const f of structure.features) {
           // The ground is not furniture: a band drawn round three tables on a lawn must not take
           // the whole lawn along with them, and a table dragged across it is not "near" its edge.
-          if (f.kind === "surface") continue;
+          if (isGroundFeature(f)) continue;
           // Nor a curtain: it is the wall's face, not a thing to align a table to.
           if (f.kind === "curtain") continue;
           // …nor an LED strip: a line of light on a wall or an edge, not furniture.
@@ -1053,12 +1063,14 @@ export function CanvasStage({
   const movable = useMemo(
     () =>
       boxesOn((p) => layerVisible[p] && isLive(p)).filter((m) => {
+        if (m.ref.kind === "placement" && reach && !reach(m.ref.id)) return false;
         if (m.ref.kind !== "feature") return true;
+        if (reach) return false;
         const f = structure.features.find((x) => x.id === m.ref.id);
         return !!f && featureMovable(f);
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [boxesOn, layerVisible, activeLayer, autoPlane],
+    [boxesOn, layerVisible, activeLayer, autoPlane, reach],
   );
 
   /** What a drag LINES UP WITH — everything on screen, whether or not its plane is the live one.
@@ -1186,11 +1198,11 @@ export function CanvasStage({
       // and one too small is not. Here alone, once: it is too slow to ask as the pointer moves.
       const refused = drawWhat === "area" ? areaShapeProblem(penShape(clean, smooth), walls) : areaRefusal(clean, walls);
       if (refused === "small") {
-        onAreaRefused?.(`${AREA_TOO_SMALL} Backspace מחזיר את הפינה האחרונה`);
+        onAreaRefused?.(`${AREA_TOO_SMALL} ${penBackName()} מחזיר את הפינה האחרונה`);
         return;
       }
       if (refused === "big") {
-        onAreaRefused?.(`${AREA_TOO_BIG} Backspace מחזיר את הפינה האחרונה`);
+        onAreaRefused?.(`${AREA_TOO_BIG} ${penBackName()} מחזיר את הפינה האחרונה`);
         return;
       }
       if (refused === "crossed") {
@@ -1201,7 +1213,7 @@ export function CanvasStage({
       // side is never clipped, nor a wall meeting the first side from the stage's side — the drawing
       // did not yet know which side that was.
       if (refused === "wall") {
-        onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ ${AREA_WORDS[drawWhat].around}`);
+        onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - ${penBackName()} מחזיר את הפינה האחרונה, והקיר נשאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       areaCtx.current?.endSnap();
@@ -1229,6 +1241,22 @@ export function CanvasStage({
     setAreaStart(null);
     setCloseFlip(false);
   }
+  /** The last corner taken back. The first one going takes the join it started on with it; any corner going
+   *  takes the flip: the next close shown starts from the short way round again. */
+  const oneCorner = areaPts.length <= 1;
+  const dropCorner = useCallback(() => {
+    if (oneCorner) setAreaStart(null);
+    setCloseFlip(false);
+    setAreaPts((p) => p.slice(0, -1));
+    setRoundDraft(null);
+  }, [oneCorner]);
+  // …by the bar's button: what was typed goes too, and the side still drawn to where the finger last was.
+  const penBack = useCallback(() => {
+    dropCorner();
+    setAreaEntry(EMPTY_ENTRY);
+    setAreaCursor(null);
+  }, [dropCorner]);
+  usePenCorners(drawArea, areaPts.length, penBack);
   /** Where the next corner goes, from the pointer: the first corner snaps to walls and items like
    *  any drag; the first SIDE is held to the room's 45° grid (and along or square to a genuinely
    *  angled wall beside it — firstSideLock), every later one to that grid and along or square to
@@ -1443,6 +1471,34 @@ export function CanvasStage({
     if (r.point && (areaShape !== "half" || areaPts.length === 0 || r.shape)) setAreaPts((cur) => [...cur, r.point!]);
   };
 
+  /** What a key brought the focus to while the pen is up; a press anywhere ends it. */
+  const tabbedTo = useRef<EventTarget | null>(null);
+  useEffect(() => {
+    if (!drawArea) return;
+    tabbedTo.current = null;
+    let pressedSinceKey = false;
+    const onFocus = (e: FocusEvent) => {
+      tabbedTo.current = pointerFocusAt(e.target, pressedSinceKey) ? null : e.target;
+    };
+    const onPress = () => {
+      pressedSinceKey = true;
+      tabbedTo.current = null;
+    };
+    // Back from another window the focus may come by a key the page never saw (PlanCanvas does the same).
+    const onKeyOrBlur = () => {
+      pressedSinceKey = false;
+    };
+    window.addEventListener("focusin", onFocus, true);
+    window.addEventListener("pointerdown", onPress, true);
+    window.addEventListener("keydown", onKeyOrBlur, true);
+    window.addEventListener("blur", onKeyOrBlur);
+    return () => {
+      window.removeEventListener("focusin", onFocus, true);
+      window.removeEventListener("pointerdown", onPress, true);
+      window.removeEventListener("keydown", onKeyOrBlur, true);
+      window.removeEventListener("blur", onKeyOrBlur);
+    };
+  }, [drawArea]);
   // Taken in the CAPTURE phase and stopped there: the studio's own window listener would otherwise
   // read the same Backspace as "delete the selection" and Escape as "deselect".
   useEffect(() => {
@@ -1454,6 +1510,9 @@ export function CanvasStage({
       // handler, which only blurs the field (lib/keyboard.ts escapeLeavesField); the next one is the
       // tool's.
       if (isTypingTarget() || keyIsDialogs(e)) return;
+      // Enter on a button TABBED to presses it ("פינה אחורה", "ביטול"). One a click left the focus on (the
+      // tool's own card) is not being asked: there Enter closes the drawing, as ever.
+      if (e.key === "Enter" && e.target instanceof HTMLButtonElement && e.target === tabbedTo.current) return;
       // The contract (spec §6, lib/studio/draw-keys.ts): Escape drops the digits, then the corners,
       // then the tool; Backspace and Ctrl+Z take the last corner (a character of the digits first).
       const act = drawKey(e, { typed: entryOpen(areaEntry), points: areaPts.length });
@@ -1471,12 +1530,7 @@ export function CanvasStage({
         areaCtx.current?.endSnap();
         onCancelArea();
       } else if (act === "removeLast") {
-        // The first corner going takes the join it started on with it; any corner going takes the
-        // flip — the next close shown starts from the short way round again.
-        if (areaPts.length <= 1) setAreaStart(null);
-        setCloseFlip(false);
-        setAreaPts((p) => p.slice(0, -1));
-        setRoundDraft(null);
+        dropCorner();
       } else if (typing) {
         setAreaEntry(typing);
       } else if (e.key === "Enter" && areaShape !== "corners") {
@@ -1510,12 +1564,7 @@ export function CanvasStage({
         // the selection is often what is being drawn on (a level on the selected stage, a rug's
         // outline). Delete is Backspace here, as it always was.
         if (entryOpen(areaEntry)) setAreaEntry(entryKey(areaEntry, "Backspace") ?? EMPTY_ENTRY);
-        else if (areaPts.length) {
-          if (areaPts.length <= 1) setAreaStart(null);
-          setCloseFlip(false);
-          setAreaPts((p) => p.slice(0, -1));
-          setRoundDraft(null);
-        }
+        else if (areaPts.length) dropCorner();
       } else return;
       e.preventDefault();
       e.stopPropagation();
@@ -1524,7 +1573,7 @@ export function CanvasStage({
     return () => window.removeEventListener("keydown", onKey, true);
     // nextCorner and roundStep read areaPts, closeFor areaPts, areaCursor and closeFlip — all in the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawArea, areaShape, areaPts, areaEntry, areaCursor, closeFlip, finishArea, onCancelArea]);
+  }, [drawArea, areaShape, areaPts, areaEntry, areaCursor, closeFlip, finishArea, onCancelArea, dropCorner]);
 
   /** What the tape can pick up whole — everything on a visible plane that has a place of its own on
    *  the floor, as the outline it is drawn with (./plan-geometry.ts). A drape is on it though it is
@@ -1598,7 +1647,8 @@ export function CanvasStage({
       const clamp = (s: { widthMm: number; depthMm: number }) => clampSize(product, s);
       return { ref, axes, clamp, centre: t.position, rotation: t.rotation || 0, size: t.sizeMm ?? catalogBox(product) };
     }
-    if (ref.kind !== "placement") return null;
+    // A client's item keeps the size it has: no proposal carries one (lib/design-document/item-delta.ts).
+    if (ref.kind !== "placement" || reach) return null;
     const p = doc.placements.find((x) => x.id === ref.id);
     // A STAGE that is a rectangle stretches like any resizable item, in whole modules of the decks it
     // is built from — so a pull from its front grows it by a row of decks, not by 37cm. An L or a T
@@ -1646,7 +1696,7 @@ export function CanvasStage({
     const product = r.product;
     const clamp = (s: { widthMm: number; depthMm: number }) => clampSize(product, s);
     return { ref, axes, clamp, centre: p.position, rotation: p.rotation || 0, size: p.sizeMm ?? catalogBox(product) };
-  }, [selection, doc]);
+  }, [selection, doc, reach]);
 
   /** The one selected flower area, whose sides bend: not a locked one, nor while its outline is drawn again. */
   const bendingArea = useMemo(() => {
@@ -1742,6 +1792,10 @@ export function CanvasStage({
   // and the chairs that go round the outside of the lot — round the members' REAL shapes where they
   // stand (lib/design-document/block.ts), the seams between them left empty, their blocked sides
   // kept, the whole ring turning with the block.
+  /** What a table standing alone writes on itself: a reserve table's name, its number, or nothing. */
+  const numberOf = (t: DesignTable) => reserveOf.get(t.id) ?? (!t.unnumbered && t.number > 0 ? t.number : null);
+  /** Something is drawn standing on this table, so its label goes over the dressing. */
+  const isDressed = (tableId: string) => layerVisible.table && (sorted.chipsByTable.get(tableId)?.length ?? 0) > 0;
   const tableGroups = useMemo(() => {
     return (doc.groups ?? [])
       .map((g) => {
@@ -2636,6 +2690,7 @@ export function CanvasStage({
       // not the whole property's: a stage centred on the ballroom is what the designer is checking,
       // and the property's centre may be in the car park.
       centerGuides={{ plan: widthMm || heightMm ? { minX, minY, maxX, maxY } : null, items: guideItems }}
+      keepInView={{ key: selection.map((r) => `${r.kind}:${r.id}`).join(), boxes: guideItems }}
       toolbarExtras={
         <>
           <IconButton
@@ -2735,7 +2790,7 @@ export function CanvasStage({
                 unselectable was the one state worth ruling out — `movable` gates it on both, and a
                 thing on screen that nothing can pick up is a bug report waiting to be written. */}
             {layerVisible.floor && (
-            <g {...layerAttrs("floor")}>
+            <g {...(layerAttrs("floor") ?? (reach ? { style: { pointerEvents: "none" as const } } : undefined))}>
               <StructureFeatures
                 structure={structure}
                 over={railCtx.over}
@@ -2752,6 +2807,13 @@ export function CanvasStage({
                 interactive={featureMovable}
                 clientToMm={ctx.clientToMm}
               />
+              {/* This event's own areas kept clear of tables (lib/venues/clear-area.ts): marks on the
+                  floor, managed in the panel and never picked up here. */}
+              {doc.clearAreas?.map((c) => (
+                <g key={c.id} className="pointer-events-none">
+                  <ClearAreaMark outline={c.outline} reason={c.reason} id={c.id} labelPx={mm(12)} />
+                </g>
+              ))}
             </g>
             )}
           </>
@@ -2962,8 +3024,9 @@ export function CanvasStage({
                     onOpen={focusTable}
                     // A grouped table draws neither a number nor a count of its own — its block draws
                     // the one of each they share. A reserve table draws its R where the number goes.
-                    number={showTableNumbers && !t.groupId ? (reserveOf.get(t.id) ?? (!t.unnumbered && t.number > 0 ? t.number : null)) : null}
+                    number={showTableNumbers && !t.groupId ? numberOf(t) : null}
                     showSeats={showTableNumbers && !t.groupId}
+                    labelAbove={isDressed(t.id)}
                   />
                   {groupCloth && lastOfGroup.get(t.groupId!) === t.id && (
                     <g className="pointer-events-none">
@@ -2998,13 +3061,13 @@ export function CanvasStage({
             const plane = entry.kind === "carpet" ? "floor" : p?.layer;
             if (!p || !plane || !layerVisible[plane]) return null;
             return entry.kind === "carpet" && !flowerAreaIn(p) ? (
-              <g key={`c-${p.id}`} {...layerAttrs(plane)}>
+              <g key={`c-${p.id}`} {...itemAttrs(plane, p.id)}>
                 <CarpetNode
                   placement={p}
                   selected={isSel("placement", p.id)}
                   // A carpet laid OVER a surface or a stage (Placement.cover) is where that is: it
                   // selects and opens like a pinned one, and takes no drag or grip.
-                  locked={p.locked || !!p.cover}
+                  locked={p.locked || !!p.cover || !!reach}
                   ctx={ctx}
                   drag={nodeProps({ kind: "placement", id: p.id }, !p.locked && !p.cover)}
                   onResize={stable.resizePlacement}
@@ -3021,7 +3084,7 @@ export function CanvasStage({
                 })()}
               </g>
             ) : (
-              <g key={`p-${p.id}`} {...layerAttrs(plane)}>
+              <g key={`p-${p.id}`} {...itemAttrs(plane, p.id)}>
                 <PlacementNode
                   placement={p}
                   x={p.position.x}
@@ -3060,27 +3123,10 @@ export function CanvasStage({
           )}
 
           {/* The group, drawn once over its members: the outline that says where the one larger
-              table ends, while it is selected, and — in the passes that write numbers — its ONE label.
-              (The block's CHAIRS are drawn in the stack, under its first table.) */}
+              table ends, while it is selected. (Its CHAIRS are drawn in the stack, under its first
+              table; its ONE label below, over the dressing.) */}
           {layerVisible.tables && tableGroups.map((g) => (
             <g key={`group-${g.id}`} className="pointer-events-none" {...layerAttrs("tables")}>
-              {/* The block's ONE number over its ONE occupancy — what its tables hold between them
-                  (groupSeated): nobody seated at a block of four thinks of themselves as being at the
-                  second table of it. Haloed, because the middle of a block is exactly where two of its
-                  tables meet and a seam would run through the digits. */}
-              {showTableNumbers && (
-                <TableLabel
-                  x={g.label.x}
-                  y={g.label.y}
-                  number={g.reserve ?? (g.number !== null && g.number > 0 ? g.number : null)}
-                  seated={g.seated}
-                  seats={g.seats}
-                  shortSideMm={Math.min(g.widthMm, g.depthMm, g.shortMm)}
-                  ctx={ctx}
-                  ink={g.selected ? "var(--color-accent)" : "var(--color-muted)"}
-                  halo
-                />
-              )}
               {/* Only while the block is selected. At rest a block of tables reads as the one table it
                   is — a dashed box round it all evening ran straight through its own chairs. */}
               {g.selected && (
@@ -3120,7 +3166,7 @@ export function CanvasStage({
                 // to catch every press on a table's middle and move nothing.
                 const { p, at, rotation, footprint } = spot;
                 return (
-                  <Fragment key={spotKey(spot)}>
+                  <g key={spotKey(spot)} {...(reach && !reach(p.id) ? { style: { pointerEvents: "none" as const } } : {})}>
                   <PlacementNode
                     shape={footprint}
                     placement={turned(p, rotation)}
@@ -3136,7 +3182,7 @@ export function CanvasStage({
                     openId={t.id}
                   />
                   <SpotTrim spot={spot} />
-                  </Fragment>
+                  </g>
                 );
               })}
             {/* …and on a stage's banquettes, spread along each one. Not dragged — they belong to the
@@ -3154,6 +3200,35 @@ export function CanvasStage({
                 />
               ))}
           </g>
+
+          {/* The labels that stand over the dressing. A lone table's only when something is on it (an
+              empty table writes its own, in TableNode); a block's always: its ONE number over its ONE
+              occupancy — what its tables hold between them (groupSeated): nobody seated at a block of
+              four thinks of themselves as being at the second table of it. Haloed, because the middle of
+              a block is exactly where two of its tables meet and a seam would run through the digits. */}
+          {layerVisible.tables && showTableNumbers && (
+            <g className="pointer-events-none" {...layerAttrs("tables")}>
+              {doc.tables.map((t) =>
+                !t.groupId && isDressed(t.id) ? (
+                  <DressedLabel key={t.id} table={t} number={numberOf(t)} selected={isSel("table", t.id)} onItem={sorted.coverByTable.has(t.id) || utilOf(t) > 1} ctx={ctx} />
+                ) : null,
+              )}
+              {tableGroups.map((g) => (
+                <TableLabel
+                  key={g.id}
+                  x={g.label.x}
+                  y={g.label.y}
+                  number={g.reserve ?? (g.number !== null && g.number > 0 ? g.number : null)}
+                  seated={g.seated}
+                  seats={g.seats}
+                  shortSideMm={Math.min(g.widthMm, g.depthMm, g.shortMm)}
+                  ctx={ctx}
+                  ink={g.selected ? "var(--color-accent)" : g.tables.some((t) => isDressed(t.id)) ? "var(--color-ink)" : "var(--color-muted)"}
+                  halo
+                />
+              ))}
+            </g>
+          )}
 
           {dressingTable && (
             <DressingOverlay
@@ -3268,6 +3343,10 @@ export function CanvasStage({
             />
           )}
 
+          {/* Under the box's corners: a finger's catch round a side must not take a corner's press. */}
+          {bendingArea && onOutlinePlacement && (
+            <AreaSideGrips key={bendingArea.id} placement={bendingArea} walls={walls} ctx={ctx} onBend={stable.outlinePlacement} onEnd={() => onEndDrag([{ kind: "placement", id: bendingArea.id }])} onRefused={onAreaRefused} />
+          )}
           {resizing && (
             <ResizeHandles
               centre={resizing.centre}
@@ -3286,15 +3365,13 @@ export function CanvasStage({
               onEnd={() => onEndDrag([resizing.ref])}
             />
           )}
-          {bendingArea && onOutlinePlacement && (
-            <AreaSideGrips key={bendingArea.id} placement={bendingArea} walls={walls} ctx={ctx} onBend={stable.outlinePlacement} onEnd={() => onEndDrag([{ kind: "placement", id: bendingArea.id }])} onRefused={onAreaRefused} />
-          )}
 
           {/* THE CEILING LAYER, one <g> for the whole of it — drapes and the overhead pass share it
               rather than each wearing its own dim/lock wrapper. */}
           <g {...layerAttrs("ceiling")}>
             {/* Drapes, over the wall they hang on — they are overhead (the ceiling layer), and a
                 wall drawn on top of a curtain would read as the curtain being behind it. */}
+            <g {...(reach ? { style: { pointerEvents: "none" as const } } : {})}>
             {layerVisible.ceiling &&
               sorted.drapes.map((p) => {
                 const rail = railOf(p);
@@ -3353,6 +3430,7 @@ export function CanvasStage({
                   />
                 );
               })}
+            </g>
 
             {/* OVERHEAD, and therefore last. A chandelier is not standing on the floor: nothing down
                 there can be in front of it, so it is drawn after everything, outside the floor stack.
@@ -3363,7 +3441,7 @@ export function CanvasStage({
                 // hand; the rest of the room's ceiling is held back with the room.
                 const held = !!dressingTable && !(p.over && dressingIds.has(p.over));
                 return (
-                  <g key={p.id} {...(held ? { opacity: 0.25, style: { pointerEvents: "none" as const } } : {})}>
+                  <g key={p.id} {...(held ? { opacity: 0.25, style: { pointerEvents: "none" as const } } : reach && !reach(p.id) ? { style: { pointerEvents: "none" as const } } : {})}>
                     <PlacementNode
                       placement={p}
                       x={p.position.x}
@@ -4925,6 +5003,49 @@ function draggable(at: Point, ctx: CanvasLayerContext, h: DragProps) {
   };
 }
 
+/** A table's own look: its row's, under what the inspector set on it. */
+const tableStyle = (table: DesignTable) =>
+  resolveStyle(productStyle(table.variantId ? resolve(table.variantId)?.product : undefined, table.style), "screen", {
+    fill: "var(--color-surface)",
+    stroke: "var(--color-ink)",
+    strokeWidth: 2.5,
+  });
+/** Painted by its row or by hand, rather than in the plan's own surface. */
+const hasOwnFill = (style: ReturnType<typeof tableStyle>) => !style.fill.startsWith("var(") && style.fillOpacity > 0.5;
+
+/** The label of a table with something standing on it, drawn OVER the dressing: under it, a candlestick
+ *  or a bowl of flowers in the middle of the table hid the number the crew and the client look for.
+ *  Haloed and in the full ink, since what is behind it can be any colour. Never takes the pointer: a
+ *  press on it is a press on the item or the table below. */
+const DressedLabel = memo(function DressedLabel({
+  table,
+  number,
+  selected,
+  onItem,
+  ctx,
+}: {
+  table: DesignTable;
+  number: number | string | null;
+  selected: boolean;
+  /** The table wears a cloth or a warning, which keep their day colours at night (`.on-item`). */
+  onItem: boolean;
+  ctx: CanvasLayerContext;
+}) {
+  const footprint = tableFootprint(table);
+  const at = labelAnchor(footprint);
+  const box = footprintBounds(footprint);
+  const upright = uprightTransform(table.rotation, table.mirrored);
+  return (
+    <g
+      transform={`translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""} translate(${at.x} ${at.y})${upright ? ` ${upright}` : ""}`}
+      className={"pointer-events-none" + (onItem || hasOwnFill(tableStyle(table)) ? " on-item" : "")}
+      aria-hidden
+    >
+      <TableLabel x={0} y={0} number={number} seated={table.seated ?? 0} seats={table.seats ?? 0} shortSideMm={Math.min(box.w, box.h)} ctx={ctx} ink={selected ? "var(--color-accent)" : "var(--color-ink)"} halo />
+    </g>
+  );
+});
+
 // MEMOISED, like every node on the plan: its props are the table object (a new one only when THIS
 // table changed), plain values, and handlers with one identity for the table's lifetime (nodeProps,
 // `stable`) — so a frame of a drag re-renders the table being dragged and no other.
@@ -4938,6 +5059,7 @@ const TableNode = memo(function TableNode({
   onOpen,
   number = null,
   showSeats = false,
+  labelAbove = false,
   blockCloth = false,
 }: {
   table: DesignTable;
@@ -4960,6 +5082,8 @@ const TableNode = memo(function TableNode({
    *  one, which have the count without the number. The same passes as the number; a block's member
    *  leaves it to the block. */
   showSeats?: boolean;
+  /** Something stands on this table: its label is drawn over that (DressedLabel), not here. */
+  labelAbove?: boolean;
 }) {
   const overflow = util > 1;
   // The cover's top colour, and its קונטור as the hem when it looks different (EVE-130).
@@ -4969,11 +5093,7 @@ const TableNode = memo(function TableNode({
   // set in the inspector — overrides it key by key (productStyle); selection and the overflow
   // warning are functional states that must stay legible regardless, so they still override
   // stroke/fill on top of that (mirrors the hall editor's fixtures, whose selection works the same way).
-  const style = resolveStyle(productStyle(table.variantId ? resolve(table.variantId)?.product : undefined, table.style), "screen", {
-    fill: "var(--color-surface)",
-    stroke: "var(--color-ink)",
-    strokeWidth: 2.5,
-  });
+  const style = tableStyle(table);
   const shape = {
     // A dressed table shows its cloth. The overflow warning still wins over it: that one is a
     // problem to notice, not a colour choice, and it has to stay legible whatever is on the table.
@@ -4991,12 +5111,12 @@ const TableNode = memo(function TableNode({
   const seats = table.seats ?? 0;
   // A label when there is a number to write, or a seat count the pass shows (a head table and an
   // unnumbered one have the count without the number).
-  const labelled = number !== null || (showSeats && seats > 0);
+  const labelled = !labelAbove && (number !== null || (showSeats && seats > 0));
   const labelAt = labelled ? labelAnchor(footprint) : { x: 0, y: 0 };
   const upright = uprightTransform(table.rotation, table.mirrored);
   const darkCloth = !!clothColour && isDark(clothColour);
   // A bare table painted by its row or by hand keeps its colour at night, as a cloth does (`.on-item`).
-  const ownFill = !style.fill.startsWith("var(") && style.fillOpacity > 0.5;
+  const ownFill = hasOwnFill(style);
   const tableProduct = table.variantId ? resolve(table.variantId)?.product : undefined;
   // What it is made of (its row's material too — lib/catalog/material-look.ts). Under a cloth, or on an
   // overflow warning, the top is not seen: no look is asked for, so none can paint over either.

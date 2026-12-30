@@ -1,5 +1,7 @@
 "use client";
 
+import { Ban } from "lucide-react";
+import { keepOutWords } from "@/lib/studio/keep-out";
 import { KANT_CATEGORY, kantRunMm, sameKantSides, sideCount, toggleKantSide } from "@/lib/catalog/kant";
 import { Fragment, memo, useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
@@ -137,6 +139,7 @@ import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
 import type { FlowerDensity } from "@/lib/design-document/flower-area";
 import { areaDensityGroup, AreaHangHint, AreaIcon, areaNotesGroup, mixFacts, type AreaPanel } from "./area-panel";
+import { PenBackButton } from "./pen-back";
 import { fieldLabelClassName } from "@/components/control";
 import { VesselPicker, vesselChoices } from "../catalog/vessel-picker";
 import { loadProducts } from "@/lib/catalog/storage";
@@ -532,8 +535,9 @@ export type InspectorProps = {
   /** A rug's FORM (EVE-127, lib/studio/rug-shape.ts RugForm): the rectangle, round, an oval — or
    *  "free", which arms the area pen to draw it. */
   onRugForm?: (id: string, form: RugForm) => void;
-  /** The rug whose free shape the area pen is drawing right now — its bar shows ״חופשי״ meanwhile. */
-  rugDrawing?: string | null;
+  /** What the area pen is drawing right now: a rug's free shape or a flower area's outline (its bar shows
+   *  so meanwhile), or the stage a level is drawn on. Its bar has the pen's "פינה אחורה". */
+  penOn?: string | null;
   /** The one selected placement as a FLOWER AREA (./area-panel.tsx), its density, and its outline drawn again. */
   area?: AreaPanel | null;
   onAreaDensity?: (id: string, density: FlowerDensity) => void;
@@ -603,6 +607,8 @@ export type InspectorProps = {
   onMirror?: (axis: MirrorAxis) => void;
   /** The safety distances the one selected thing is party to, by the other thing's name. */
   breaches: { other: string; distance: number; required: number }[];
+  /** The areas meant to stay free of tables that the one selected table reaches into, by name. */
+  keepOut: string[];
   /** Set when the one selected thing may be stretched (Product.resize) — or, a placed item, typed a
    *  width × depth of its own (EVE-177, lib/design-document/placed-size.ts ownSizeOf: `free`). */
   sizePanel: SizePanel | null;
@@ -793,7 +799,7 @@ export function Inspector({
   onBows,
   onCorners,
   onRugForm,
-  rugDrawing,
+  penOn,
   area = null,
   onAreaDensity,
   onAreaPrice,
@@ -822,6 +828,7 @@ export function Inspector({
   onCopyDressing,
   onMirror,
   breaches,
+  keepOut,
   sizePanel,
   onSize,
   heightPanel,
@@ -1899,6 +1906,7 @@ export function Inspector({
             <QuickTurn value={facing} onChange={onFace} />
             <QuickSep />
             <ModeVerb icon={PenLine} label="עריכת הפלטות" onClick={onEditStage} />
+            {penOn === selection.id && <PenBackButton again />}
             {/* Taking it apart into loose decks is one way, so it is a row in the "…", not a verb
                 beside עריכת הפלטות a slip away from it. */}
             <QuickTail
@@ -2478,8 +2486,9 @@ export function Inspector({
           seg("verb", <ModeVerb icon={PenLine} label={again === "canopy" ? "ציור השטח מחדש" : "ציור מחדש"} onClick={() => onDrawCloth(p.id, again)} />);
         }
       } else if (area) {
-        if (onRedrawArea && !p.locked) seg("verb", <ModeVerb icon={PenLine} label="ציור מחדש" active={rugDrawing === p.id} onClick={() => onRedrawArea(p.id)} />);
+        if (onRedrawArea && !p.locked) seg("verb", <ModeVerb icon={PenLine} label="ציור מחדש" active={penOn === p.id} onClick={() => onRedrawArea(p.id)} />);
       } else if (dressOn && onDressTable) seg("verb", <ModeVerb icon={PaintRoller} label="הלבשה" onClick={() => onDressTable(dressOn.id)} />);
+      if (penOn === p.id) seg("pen", <PenBackButton again />);
       return (
         <Bar icon={icon} title={title} facts={facts} onClose={onClose}>
           {lead.map(({ key, node }, i) => (
@@ -2688,7 +2697,7 @@ export function Inspector({
               onCorners={onCorners ? (corners) => onCorners(p.id, corners) : undefined}
               onBows={onBows ? (bows) => onBows(p.id, bows) : undefined}
               onForm={onRugForm && r?.product.category === "rugs" ? (form) => onRugForm(p.id, form) : undefined}
-              drawing={rugDrawing === p.id}
+              drawing={penOn === p.id}
             />,
           ),
         // A picture printed on the rug (EVE-129) — one per rug (DECIDE 7).
@@ -2952,6 +2961,7 @@ export function Inspector({
     title,
     facts,
     [
+      keepOut.length > 0 && G("keepout", Ban, "שטח שנשמר פנוי", keepOut.join(", "), <Note>{keepOutWords(keepOut.join(", "))}. אפשר להשאיר אותו שם - זו אזהרה בלבד.</Note>, true),
       breaches.length > 0 && G("clearance", ShieldAlert, "מרחק ביטחון", breaches.length === 1 ? "חריגה אחת" : `${breaches.length} חריגות`, <BreachList breaches={breaches} />, true),
       // How full the top is. At rest the percentage rides the title row ("6 פריטים · 42% מהשטח"); the
       // group is here only when the items hold more than the top has room for.

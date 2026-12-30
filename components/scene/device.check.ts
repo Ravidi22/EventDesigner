@@ -172,7 +172,7 @@ for (const [name, p] of [["light", LIGHT], ["light, stepped down", easedProfile(
     for (const [what, lod, box] of [["a place setting", settings, false], ["a chair", undefined, true], ["a small flower", fill, false]] as const)
       assert(same(lodVisibility(lod, box, d, p.lodScale, p.areaScale), lodVisibility(lod, box, d, CAPABLE.lodScale, CAPABLE.areaScale)), `${name}: ${what} at ${d / 1000} m is drawn as the full picture draws it`);
   }
-assert(lodVisibility({ tier: "near", beyondMm: SETTINGS_LOD_MM }, false, 18000, LIGHT.lodScale, LIGHT.areaScale).main && CHAIR_BOX_MM === 25000, "tables 18 m away are laid");
+assert(lodVisibility({ tier: "near", beyondMm: SETTINGS_LOD_MM }, false, 18000, LIGHT.lodScale, LIGHT.areaScale).main && CHAIR_BOX_MM >= 25000 && SETTINGS_LOD_MM >= 22000, "tables 18 m away are laid");
 const petals = { tier: "near", beyondMm: 5500, area: true } as const;
 assert(lodVisibility(petals, false, 2700, LIGHT.lodScale, LIGHT.areaScale).main && !lodVisibility(petals, false, 2800, LIGHT.lodScale, LIGHT.areaScale).main, "…and a flower area alone gives its petals up at half the distance");
 
@@ -184,6 +184,11 @@ assert(!at("Apple M2", false, 12, "light").profile.watch && !at(null, false, 12,
 for (const p of [LIGHT, { ...CAPABLE, watch: true }]) {
   const e = easedProfile(p);
   assert(programs(e) === programs(p) && e.maxDpr < p.maxDpr && e.areaScale < p.areaScale && e.lodScale === p.lodScale && e.stillShadows && !e.watch, "a step down compiles nothing, draws less, and is the last");
+}
+// …from the ratio really drawn at, min(the screen's, the cap): at 100 % scaling a full machine draws at 1.
+for (const [what, p, ratio, before, after] of [["full, 100 %", CAPABLE, 1, 1, 0.75], ["full, 125 %", CAPABLE, 1.25, 1.25, 1], ["full, 200 %", CAPABLE, 2, 1.5, 1], ["light, 100 %", LIGHT, 1, 1, 0.75], ["light, 200 %", LIGHT, 2, 1, 0.75], ["full, 110 %", CAPABLE, 1.1, 1.1, 0.75]] as const) {
+  const drawn = (q: typeof CAPABLE) => Math.min(ratio, q.maxDpr);
+  assert(drawn(p) === before && drawn(easedProfile(p, ratio)) === after, `${what}: from ${before} to ${after}`);
 }
 const feed = (ms: (i: number) => number, frames: number) => {
   const push = slowWatch();
@@ -218,7 +223,8 @@ assert(SLOW_MS === 45 && SLOW_STRETCHES === 2 && feed(() => 44, 5000).fired === 
   const gl = { RENDERER: 1, getParameter: () => NAMES.integrated[0], getExtension: (n: string) => (n === "WEBGL_lose_context" ? { loseContext: () => lost++ } : null) };
   const put = (name: string, value: unknown) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   const page = { cores: 8, search: "" };
-  put("window", { matchMedia: () => ({ matches: false }), location: page });
+  const page0 = { matchMedia: () => ({ matches: false }), location: page };
+  put("window", page0);
   put("navigator", { maxTouchPoints: 0, get hardwareConcurrency() { return page.cores; } });
   put("document", { createElement: () => ({ getContext: (type: string, opts: object) => (asked.push({ type, opts }), gl) }) });
   const info = console.info;
@@ -231,6 +237,10 @@ assert(SLOW_MS === 45 && SLOW_STRETCHES === 2 && feed(() => 44, 5000).fired === 
   assert(hasSteppedDown() && same(shownProfile(LIGHT, hasSteppedDown()), easedProfile(LIGHT)), "stepped down: a viewer mounted again with the profile it had starts there");
   assert(same(detectDevice(), easedProfile(LIGHT)) && same(shownProfile(detectDevice(), hasSteppedDown()), easedProfile(LIGHT)), "…and so does one opened after it, and it is one step, not two");
   assert(same(shownProfile(CAPABLE, true), CAPABLE), "a card nobody times never steps");
+  Object.assign(page0, { devicePixelRatio: 1 });
+  assert(shownProfile({ ...CAPABLE, watch: true }, true).maxDpr === 0.75, "the page's own screen is what is asked: at 100 % a full machine steps to 0.75");
+  Object.assign(page0, { devicePixelRatio: 2 });
+  assert(shownProfile({ ...CAPABLE, watch: true }, true).maxDpr === 1, "…at 200 % to 1");
   page.search = "?gpu=light";
   assert(same(detectDevice(), { ...LIGHT, watch: false }), "…nor a profile set by hand");
   assert(lines.length === 2 && lines[0].includes("light (integrated)"), "the console says the profile once, and the step");

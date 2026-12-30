@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { billingOpen } from "@/lib/billing/billing-open";
 import { signOut } from "@/lib/auth/actions";
+import { mayLeave } from "@/lib/ui/leave-guard";
 import { setActiveVenueId } from "@/lib/venues/storage";
 import { useVenues } from "@/lib/venues/use-venues";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -182,7 +183,9 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
   const meta = TITLES.find((t) => t.test(pathname));
   const surface = isEventSurface(pathname);
   // A canvas page sits flush under the header and never scrolls (components/page-gutter.ts CANVAS_PAGE).
-  const flush = surface || pathname.startsWith("/halls") || /^\/bookings\/[^/]+\/sketch/.test(pathname);
+  const flush = surface || pathname.startsWith("/halls") || pathname.startsWith("/seating") || /^\/bookings\/[^/]+\/(sketch|seating)/.test(pathname);
+  // On a phone these four give the screen to the drawing, edge to edge (components/panel-sheet.tsx).
+  const drawing = surface || pathname.startsWith("/halls");
   const settingsActive = pathname.startsWith("/settings");
   // The "new event" CTA is a dashboard/events action — everywhere else (the venue plan, the
   // catalog, the gallery, settings…) it is chrome with nothing to act on. The BELL is on every studio
@@ -221,6 +224,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
         {...at}
         onSelect={(id) => setActiveVenueId(id)}
         onAdd={() => {
+          if (!mayLeave()) return;
           void add().then(() => {
             // A venue with nothing drawn on it isn't a real state — send the designer straight
             // into drawing its first room. From the phone's sheet the page takes the sheet's place in
@@ -237,6 +241,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
     );
 
   const leave = async () => {
+    if (!mayLeave()) return;
     setLeaving(true);
     await signOut();
     // replace, not push: the studio must not be one Back button away from a signed-out browser.
@@ -402,7 +407,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
           )}
         </header>
 
-        <main ref={setMainEl} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8")}>
+        <main ref={setMainEl} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8") + (drawing ? " not-print:max-md:-mx-3 not-print:max-md:-my-3" : "")}>
           <OrgKindProvider value={user.orgKind}>
             <HeaderSlotProvider value={surface ? { bar: slot, tabs: tabsSlot } : NO_SLOTS}>
               <MainScrollProvider value={mainEl}>
@@ -425,6 +430,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
               screens={nav.map((item) => ({ href: item.href, label: item.label, icon: item.icon, active: active(item) }))}
               pathname={pathname}
               overlap={!flush}
+              square={drawing}
               account={{ name: displayName, email: user.email, initial, active: settingsActive }}
               venue={venueSwitcher({ inline: true })}
               leaving={leaving}

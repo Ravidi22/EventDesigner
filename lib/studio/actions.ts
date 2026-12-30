@@ -23,6 +23,7 @@
 //
 // Same rules as every other action module: every export is a public POST endpoint, so every one
 // starts with currentOrg() and scopes every statement by it, and nothing trusts an id it was handed.
+import { isClearReason } from "@/lib/venues/clear-area";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentOrg } from "@/lib/db/org";
@@ -45,6 +46,7 @@ function assertId(value: unknown, field: string): asserts value is string {
  *  HTTP from whoever chose to POST it, and a column with no ceiling is a way to fill the disk. */
 const MAX_TABLES = 2_000;
 const MAX_PLACEMENTS = 20_000;
+const MAX_CLEAR_AREAS = 200;
 
 /**
  * Structural validation of a document, and deliberately no more.
@@ -66,6 +68,14 @@ function assertContent(value: unknown): asserts value is DesignDocumentContent {
   if (!Array.isArray(doc.placements)) throw new Error("content.placements must be an array");
   if (doc.tables.length > MAX_TABLES) throw new Error("content.tables is too large");
   if (doc.placements.length > MAX_PLACEMENTS) throw new Error("content.placements is too large");
+  // Drawn by every reader of the document, the client's page too, so a wrong one is refused here.
+  if (doc.clearAreas !== undefined) {
+    if (!Array.isArray(doc.clearAreas) || doc.clearAreas.length > MAX_CLEAR_AREAS) throw new Error("content.clearAreas is not a list of areas");
+    for (const c of doc.clearAreas) {
+      const points = Array.isArray(c?.outline) && c.outline.length >= 3 && c.outline.length <= 2_000 && c.outline.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y));
+      if (typeof c?.id !== "string" || !isClearReason(c.reason) || !points) throw new Error("content.clearAreas holds something that is not an area");
+    }
+  }
   const mmPerUnit = doc.calibration?.mmPerUnit;
   if (typeof mmPerUnit !== "number" || !Number.isFinite(mmPerUnit) || mmPerUnit <= 0) {
     throw new Error("content.calibration.mmPerUnit must be a positive number");

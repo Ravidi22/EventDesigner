@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 /** A phone: narrower than Tailwind's `md` (768px). */
-const PHONE_QUERY = "(max-width: 767.98px)";
+export const PHONE_QUERY = "(max-width: 767.98px)";
 const subscribe = (onChange: () => void) => {
   const mq = window.matchMedia(PHONE_QUERY);
   mq.addEventListener("change", onChange);

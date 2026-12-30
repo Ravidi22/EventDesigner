@@ -23,6 +23,7 @@ import { clientInvitationEmail } from "@/lib/email/templates";
 import { notify } from "@/lib/notifications/write";
 import { forgetPersonEverywhere, peopleOf, recordAudit } from "@/lib/audit/write";
 import { personToken } from "@/lib/audit/render";
+import { seedAccess } from "@/lib/client-portal/access-store";
 import type { ClientRole } from "@/lib/client-portal/types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -156,6 +157,7 @@ export async function shareEventWithClient(eventId: string, input: { name: strin
       .onConflictDoNothing()
       .returning({ userId: eventClients.userId });
 
+    if (added) await seedAccess(tx, actor.organizationId, event.id, actor.userId);
     if (added) {
       await recordAudit(tx, {
         organizationId: actor.organizationId,

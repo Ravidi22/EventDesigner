@@ -7,13 +7,14 @@
 // the arrows walk the tables in reading order, and Enter or Space presses the one in focus.
 import { memo, useCallback, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
-import { blockLabelRoom, FootprintShape, placementFootprint, tableBlock, tableFootprint, tableLabelPoint } from "@/components/footprint-shape";
+import { blockLabelRoom, FootprintShape, placementFootprint, tableBlock, placementLabelPoint, tableFootprint, tableLabelPoint } from "@/components/footprint-shape";
 import type { CanvasLayerContext } from "@/components/plan-canvas";
 import { primeCatalogToo } from "@/lib/catalog/storage";
 import { MIRROR_TRANSFORM } from "@/lib/design-document/mirror";
 import { eventPlan } from "@/lib/events/plan";
 import { withSeated, type SeatingUnit } from "@/lib/seating/units";
 import type { SeatingPlan } from "@/lib/seating/view";
+import { pointInPolygon } from "@/lib/venues/faces";
 import { footprintBounds, type Footprint } from "@/lib/studio/footprint";
 import { mapKeyMove, mapRows } from "@/lib/studio/pattern-map-keys";
 import { ALL_PLANES_VISIBLE } from "@/lib/studio/planes";
@@ -38,6 +39,7 @@ export const SeatPlan = memo(function SeatPlan({
   over,
   choosing,
   onUnit,
+  phone = false,
 }: {
   plan: SeatingPlan;
   units: readonly SeatingUnit[];
@@ -47,6 +49,9 @@ export const SeatPlan = memo(function SeatPlan({
   /** A table is being chosen for guests already picked: every unit is marked as an answer. */
   choosing: boolean;
   onUnit: (unit: SeatingUnit) => void;
+  /** Framed on the one zone the tables stand in: with the whole property in a phone's width, a table is
+   *  narrower than its own seat count and the figures ran into each other. */
+  phone?: boolean;
 }) {
   // Primed before the canvas draws, and again when the designer's drawing was fetched anew.
   const [primed, setPrimed] = useState<SeatingPlan["products"] | null>(null);
@@ -68,11 +73,19 @@ export const SeatPlan = memo(function SeatPlan({
             return t ? [{ id, at: t.position, turn: t.rotation, mirrored: t.mirrored, footprint: tableFootprint(t) }] : [];
           });
       // The letter that tells this table with no number from the others (units.ts), over its count.
-      const members = unit.mark && !bench ? unit.tableIds.flatMap((id) => tables.get(id) ?? []) : [];
+      const members = bench ? [] : unit.tableIds.flatMap((id) => tables.get(id) ?? []);
       const block = members.length > 1 ? tableBlock(members) : null;
-      return { unit, parts, letterAt: block ? blockLabelRoom(block) : members[0] ? tableLabelPoint(members[0]) : null };
+      const labelAt = bench ? placementLabelPoint(bench) : block ? blockLabelRoom(block) : members[0] ? tableLabelPoint(members[0]) : null;
+      const shortMm = Math.max(0, ...parts.map((p) => Math.min(footprintBounds(p.footprint).w, footprintBounds(p.footprint).h)));
+      return { unit, parts, labelAt, shortMm };
     });
   }, [plan.content, units]);
+
+  const zoneId = useMemo(() => {
+    const at = spots.flatMap((s) => s.parts.map((p) => p.at));
+    if (!phone || at.length === 0) return null;
+    return room.all.find((z) => z.boundary.length >= 3 && at.every((p) => pointInPolygon(p, z.boundary)))?.zone.id ?? null;
+  }, [phone, spots, room]);
 
   // The walk, and the one unit Tab stops at: the last one in focus, else the first in reading order.
   const rows = useMemo(
@@ -120,16 +133,17 @@ export const SeatPlan = memo(function SeatPlan({
         {spots.map(({ unit, parts }) => (
           <UnitSpot key={unit.id} unit={unit} parts={parts} people={seated.get(unit.id) ?? 0} over={over} choosing={choosing} stop={unit.id === stop} onUnit={onUnit} onKey={onKey} onFocus={setActive} />
         ))}
-        {spots.map(({ unit, letterAt }) =>
-          letterAt ? (
-            <text key={unit.id} aria-hidden x={letterAt.x} y={letterAt.y - ctx.mm(11)} fontSize={ctx.mm(14)} textAnchor="middle" dominantBaseline="central" fontWeight={600} fill="var(--color-ink)" pointerEvents="none">
+        {phone && spots.map(({ unit, labelAt, shortMm }) => labelAt && <PhoneLabel key={unit.id} unit={unit} at={labelAt} shortMm={shortMm} people={seated.get(unit.id) ?? 0} ctx={ctx} />)}
+        {spots.map(({ unit, labelAt }) =>
+          labelAt && unit.mark && !unit.placementId && !phone ? (
+            <text key={unit.id} aria-hidden x={labelAt.x} y={labelAt.y - ctx.mm(11)} fontSize={ctx.mm(14)} textAnchor="middle" dominantBaseline="central" fontWeight={600} fill="var(--color-ink)" pointerEvents="none">
               {unit.mark}
             </text>
           ) : null,
         )}
       </g>
     ),
-    [spots, seated, over, choosing, stop, onUnit, onKey, leave],
+    [spots, seated, over, choosing, stop, phone, onUnit, onKey, leave],
   );
 
   return (
@@ -140,7 +154,7 @@ export const SeatPlan = memo(function SeatPlan({
       layerVisible={ALL_PLANES_VISIBLE}
       spin="together"
       activeLayer={null}
-      focusZoneId={null}
+      focusZoneId={zoneId}
       onSelect={NOOP}
       onSelectMany={NOOP}
       onMoveTable={NOOP}
@@ -164,11 +178,36 @@ export const SeatPlan = memo(function SeatPlan({
       armed={null}
       onPlaceArmed={NOOP}
       onDisarm={NOOP}
-      showTableNumbers
+      showTableNumbers={!phone}
       pressOverlay={overlay}
     />
   );
 });
+
+/** The width "12/12" needs inside a table, in screen pixels. */
+const COUNT_PX = 30;
+
+/** A table's figures on a phone. The canvas's own never shrink under what can be read, so on a table
+ *  smaller than its count they ran over its edge and its neighbour's. Here the count waits until the table
+ *  is wide enough on screen (a pinch away); until then the number alone, whose ink says full or over. */
+function PhoneLabel({ unit, at, shortMm, people, ctx }: { unit: SeatingUnit; at: { x: number; y: number }; shortMm: number; people: number; ctx: CanvasLayerContext }) {
+  const name = unit.mark ?? (unit.reserve || (!unit.unnumbered && unit.number > 0) ? unit.short : null);
+  const counted = unit.seats > 0 && shortMm >= ctx.mm(COUNT_PX);
+  const number = Math.max(ctx.mm(12), Math.min(shortMm * 0.36, ctx.mm(26)));
+  const count = Math.max(ctx.mm(10), number * 0.6);
+  const state = people > unit.seats ? "var(--color-alert-ink)" : people === unit.seats && people > 0 ? "var(--color-success-ink)" : "var(--color-ink)";
+  const line = (text: string, y: number, size: number, fill: string) => (
+    <text x={at.x} y={at.y + y} textAnchor="middle" dominantBaseline="central" direction="ltr" fill={fill} style={{ fontSize: size, fontWeight: 700, paintOrder: "stroke", stroke: "var(--color-surface)", strokeWidth: size * 0.16, strokeLinejoin: "round" }}>
+      {text}
+    </text>
+  );
+  return (
+    <g aria-hidden pointerEvents="none">
+      {name && line(name, counted ? -count * 0.42 : 0, number, counted ? "var(--color-ink)" : state)}
+      {counted && line(`${people}/${unit.seats}`, name ? number * 0.42 : 0, count, state)}
+    </g>
+  );
+}
 
 const UnitSpot = memo(function UnitSpot({
   unit,

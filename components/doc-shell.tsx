@@ -1,9 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Check, Eye, type LucideIcon } from "lucide-react";
 import { buttonClass } from "@/components/button";
 import { Skeleton } from "@/components/skeleton";
+import { useSheets } from "@/lib/ui/panel-sheets";
 
 // The pieces the outputs and 3D screens share (2026-11-11, the user's claude.ai/design board
 // "Outputs and 3D Drawers", turn 2: "one drawer system for Outputs & 3D"). Both wear the studio's
@@ -33,7 +34,7 @@ export function PanelFoot({
   side?: ReactNode;
   action?: FootAction;
   extras?: FootAction[];
-  /** Under the buttons, centred and quiet (the 3D view's scene figures). */
+  /** Under the buttons, centred and quiet (the 3D view's scene figures, in development). */
   below?: ReactNode;
 }) {
   return (
@@ -83,6 +84,9 @@ export function PanelFoot({
 
 export interface FootAction {
   label: string;
+  /** What it is doing, or needs next, while that is not its name ("מכין PDF…", "לחצו שוב לשיתוף"). On a
+   *  phone the button can be the only part of the foot in sight, so there it says this in words. */
+  say?: string;
   icon: LucideIcon;
   onClick?: () => void;
   disabled?: boolean;
@@ -102,6 +106,40 @@ export function CollapsedAction({ action }: { action: FootAction }) {
     >
       <action.icon className="h-4 w-4" strokeWidth={2} />
     </button>
+  );
+}
+
+/** The foot's action on a phone, in the row under the work (components/panel-sheet.tsx): one press away
+ *  with the panel down. `wide`: alone in the row (the client view), so it says its name. Beside the two
+ *  tabs it is an icon until it has something to `say`, and then one width whatever the words, on two
+ *  lines, so the tabs move once and keep their names at 360px. */
+export function DockAction({ action, wide }: { action: FootAction; wide: boolean }) {
+  const { open } = useSheets();
+  const say = action.say ?? "";
+  // Read out once: by the panel's own status line when the panel is up, else here. Settled when the words
+  // change, so putting the panel away does not read them again.
+  const [told, setTold] = useState({ say: "", aloud: "" });
+  if (told.say !== say) setTold({ say, aloud: open === "panel" ? "" : say });
+  return (
+    <>
+      <button
+        type="button"
+        onClick={action.onClick}
+        disabled={action.disabled}
+        aria-label={say || action.label}
+        className={
+          "flex h-11 shrink-0 items-center justify-center gap-2 rounded-pill bg-cta font-bold text-on-cta transition-[width,background-color] duration-150 active:bg-cta-hover motion-reduce:transition-none " +
+          (wide ? "flex-1 px-4 text-sm " : say ? "w-[132px] px-3 text-[13px] leading-[1.15] " : "w-[50px] ") +
+          (say ? "" : "disabled:opacity-50")
+        }
+      >
+        <action.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} aria-hidden />
+        {wide ? <span className="truncate">{say || action.label}</span> : say && <span className="min-w-0 text-start text-balance">{say}</span>}
+      </button>
+      <span role="status" className="sr-only">
+        {told.aloud}
+      </span>
+    </>
   );
 }
 
@@ -190,7 +228,7 @@ export function PanelSkeleton() {
 /** The strip that floats at the top centre of the work. */
 export function FloatStrip({ children, under }: { children: ReactNode; under?: ReactNode }) {
   return (
-    <div className="no-print pointer-events-none absolute inset-x-0 top-3 z-20 flex flex-col items-center gap-2.5">
+    <div className="float-strip no-print pointer-events-none absolute inset-x-0 top-3 z-20 flex flex-col items-center gap-2.5">
       <div className="pointer-events-auto flex items-center gap-1 rounded-pill bg-inset p-1 shadow-lifted">{children}</div>
       {under}
     </div>
@@ -228,7 +266,7 @@ export function ClientChip({ on, onChange }: { on: boolean; onChange: (on: boole
         (on ? "bg-accent-tint font-bold text-accent" : "font-semibold text-ink-soft hover:bg-surface hover:text-ink")
       }
     >
-      <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />
+      <Eye className="phone-hide h-3.5 w-3.5" strokeWidth={1.75} />
       תצוגת לקוח
     </button>
   );

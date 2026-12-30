@@ -122,7 +122,7 @@ import { MIN_EDGE_ITEM_MM, separateEdgeItems, isRoundPiece, isShapedPiece, piece
 const ROOM_FRAME: Frame = { position: { x: 0, y: 0 }, rotation: 0 };
 /** What the fill tool's layout is laid FROM — a change to any of these lays it afresh. */
 const FILL_LAID_FROM = ["polygon", "front", "smooth", "chosen", "exceed", "roundedMm", "roundedAt", "bowMm", "pieces"] as const satisfies readonly (keyof Extract<StageFillState, { phase: "pick" }>)[];
-import { drawHint, StageDrawBar, StageFillPanel, sameDeckRef, type DeckAction, type DeckRef, type PickedDeck, type StageFillPanelProps, type StageFillState } from "./stage-fill-panel";
+import { DrawHint, StageDrawBar, StageFillPanel, sameDeckRef, type DeckAction, type DeckRef, type PickedDeck, type StageFillPanelProps, type StageFillState } from "./stage-fill-panel";
 import { growStage } from "@/lib/studio/stage-grow";
 import { EDGE_KIND_LABEL } from "./inspector";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
@@ -154,8 +154,12 @@ import { areaEditProblem, penShape, shapeMm2, shapeRing, type AreaShape as Flowe
 import { areaSizeWords } from "@/lib/studio/flower-area";
 import { FLOWER_AREAS_OPEN, type FlowerDensity } from "@/lib/design-document/flower-area";
 import { areaPanelOf } from "./area-panel";
-import { AreaDrawBar, AreaMixBar } from "./area-draw-bar";
-import { closedShape, fillWaiting, mixForNewArea, type AreaSurface } from "@/lib/studio/flower-area-tool";
+import { Ban } from "lucide-react";
+import { CLEAR_REASON_LABEL, clearReasonOf } from "@/lib/venues/clear-area";
+import { keepOutBreaches, meantAreas } from "@/lib/studio/keep-out";
+import { AreaDrawBar, AreaMixBar, ClearDrawBar } from "./area-draw-bar";
+import { type AreaSurface, areaToolRefusal, closedShape, fillWaiting, mixForNewArea } from "@/lib/studio/flower-area-tool";
+import { holdLeaving } from "@/lib/ui/leave-guard";
 import { newPrint } from "@/lib/studio/rug-print";
 import { pictureAspect } from "@/lib/files/picture-aspect";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
@@ -169,9 +173,11 @@ import { carrySetting, changedFromSet, cleanSetting, nearestSeat, PRESET_LABEL, 
 import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, seatDelta } from "@/lib/studio/setting-edit";
 import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
-import { CatalogRail } from "./catalog-rail";
+import { SheetDock } from "@/components/panel-sheet";
+import { CatalogRail, studioSheets } from "./catalog-rail";
 import { KANT_CATEGORY, kantSidePoints, sideCount } from "@/lib/catalog/kant";
 import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
+import { isTouch, useTouch } from "@/lib/ui/use-touch";
 import { Menu } from "@/components/menu";
 import { ProductDrawer, blankProduct } from "../catalog/product-drawer";
 import { clipOf, compositeShell, fromSelection, isTableSet, settingRow } from "@/lib/catalog/composition";
@@ -180,12 +186,15 @@ import { AlignCenterVertical, BringToFront, ClipboardPaste, Copy, FlipHorizontal
 import { duplicateBeside, edgeClipLabel, edgeClipOf, pasteEdgeAt, type EdgeClip } from "@/lib/design-document/edge-copy";
 import { alignItems, type AlignPanel } from "./align-menu";
 import { ProposalReview } from "./proposal-review";
+import { useComments } from "@/components/comments/use-comments";
+import { CommentPins, CommentsButton } from "@/components/comments/comment-pins";
+import { CommentsCard } from "@/components/comments/comments-card";
 import { fetchSubmittedProposal, resolveProposal, type SubmittedProposal } from "@/lib/proposals/actions";
-import { diffDocuments } from "@/lib/design-document/delta";
+import { changeRows, diffDocuments } from "@/lib/design-document/delta";
 // A plain import now that the canvas is the app's shared SVG one: it renders on the server like any
 // other component, so there is nothing left to defer and no "loading the studio" flash to cover.
 import { CanvasStage, type SelectionKind, type SelectionRef, type SpinMode } from "./canvas-stage";
-import type { ContextMenuItem, MarqueeMode } from "@/components/plan-canvas";
+import type { CanvasLayerContext, ContextMenuItem, MarqueeMode } from "@/components/plan-canvas";
 import { VenueAccessNotice, NoEventNotice, VenueUnsetNotice } from "@/components/venue-access-notice";
 import { WorkspaceFailed } from "@/components/workspace-failed";
 import { EventPalette } from "@/components/event-palette";
@@ -197,11 +206,11 @@ import { Note } from "@/components/inspector-bar";
 import { useRoleCan } from "@/components/studio-role-context";
 import { listCrumb, planListRows, type PlanListRow } from "@/lib/studio/plan-list";
 import { groupMemory } from "@/lib/studio/panel-groups";
-import { clearanceRows, missingRows, type CheckRow } from "@/lib/studio/plan-checks";
+import { clearanceRows, keepOutRows, missingRows, type CheckRow } from "@/lib/studio/plan-checks";
 import { missingByShape } from "@/lib/design-document/stage";
 import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { pieceName } from "@/lib/studio/stage-rim";
-import { NumberingFields, RemovedFeaturesList, SketchList } from "./document-groups";
+import { NumberingFields, ClearAreasList, RemovedFeaturesList, SketchList } from "./document-groups";
 import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Palette, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useViewOnly } from "@/components/view-only";
 
@@ -793,6 +802,10 @@ export function StudioScreen({
     return () => primeCovers({});
   }, [plan.structure]);
 
+  // What the client and the studio wrote on the sketch, pinned to it (EVE-212, lib/comments/).
+  const comments = useComments(workspace?.event?.id ?? null);
+  const pins = useCallback((ctx: CanvasLayerContext) => <CommentPins comments={comments} doc={doc} ctx={ctx} />, [comments, doc]);
+
   // A CLIENT'S PROPOSAL waiting on this event (lib/proposals/, the client side): read when the event
   // resolves and whenever the window comes back into focus — the bell tells the designer, this is
   // what opens on the event itself. `?review=<id>` (the bell's link) opens the review straight away.
@@ -925,6 +938,8 @@ export function StudioScreen({
   };
   // THE FLOWER AREA TOOL (EVE-211): the pen, the surface it draws on and the mix it fills with (absent =
   // the one mixForNewArea picks); and a drawn shape waiting for the studio's first mix, never in the document.
+  /** The pen for an area kept clear of tables is out, in this shape (lib/venues/clear-area.ts). */
+  const [clearTool, setClearTool] = useState<DrawShape | null>(null);
   const [areaTool, setAreaTool] = useState<{ surface: AreaSurface; shape: DrawShape; productId?: string } | null>(null);
   const [areaDraft, setAreaDraft] = useState<{ surface: AreaSurface; shape: FlowerAreaShape } | null>(null);
   /** The drawing ended: the new sail or drape placed on its rail, or the redrawn one's rail replaced
@@ -1826,6 +1841,7 @@ export function StudioScreen({
     },
     [act],
   );
+  const venueClear = useMemo(() => plan.structure.features.filter((f) => f.kind === "clear").map((f) => CLEAR_REASON_LABEL[clearReasonOf(f)]), [plan.structure]);
   const removedVenueFeatures = useMemo(() => removedFeatures(plan.structure, doc).map((f) => ({ id: f.id, label: f.label || FEATURE_KIND_LABEL[f.kind] })), [plan.structure, doc]);
 
   // --- clipboard ---------------------------------------------------------------------------------
@@ -2751,6 +2767,10 @@ export function StudioScreen({
   }, [canvasDoc, arranged, plan.structure, layerVisible]);
 
   /** The breaches the one selected thing is party to — what its bar lists by name. */
+  /** The tables standing in floor meant to stay free (lib/studio/keep-out.ts): a venue's or this event's
+   *  clear areas, and in front of a door. Told, never stopped. */
+  const keepOutHits = useMemo(() => keepOutBreaches(meantAreas(arranged, { clearAreas: doc.clearAreas }), { tables: doc.tables }), [arranged, doc.clearAreas, doc.tables]);
+  const keepOut = useMemo(() => (sole?.kind === "table" ? keepOutHits.filter((b) => b.tableIds.includes(sole.id)).map((b) => b.label) : []), [sole, keepOutHits]);
   const breaches = useMemo(() => {
     if (!sole) return [];
     const key = `${sole.kind}:${sole.id}`;
@@ -3954,13 +3974,14 @@ export function StudioScreen({
   /** `clip`: the stair / banquette copied off a stage (Ctrl+C on it), placed by this click instead of
    *  a fresh one of `edgeKind` (lib/design-document/edge-copy.ts pasteEdgeAt). */
   const [stageTool, setStageTool] = useState<{ kind: "level" | "stair"; stageId: string; edgeKind?: EdgeKindId; clip?: EdgeClip } | null>(null);
-  // Placing a flight ends the moment the stage it was for stops being the selection — adjusted
-  // during render, like the area tool's reset, rather than in an effect a frame later.
-  if (stageTool?.kind === "stair" && soleStage?.id !== stageTool.stageId) setStageTool(null);
+  // Either ends the moment the stage it was for stops being the selection (the bar's ✕ is a finger's
+  // Escape) — adjusted during render, like the area tool's reset, rather than in an effect a frame later.
+  if (stageTool && soleStage?.id !== stageTool.stageId) setStageTool(null);
   // THE RUG PEN (EVE-127): the rug whose FREE shape is being drawn with the area pen — the stage
   // fill's corners, held to the room's 45° and whole 10cm, the walls kept out. Null when none. The
   // drawn outline replaces the rug's shape in one undo entry; Escape leaves the rug as it was.
   const [rugDraw, setRugDraw] = useState<string | null>(null);
+  const touch = useTouch();
   // A rug deleted (or undone away) while its pen is up ends the pen — and so does another area tool
   // (the stage fill, a level, a flight) or the selection leaving that rug: the pen is checked first
   // where a drawn area lands, so left up it would take the stage drawn next as the rug's shape.
@@ -3977,7 +3998,7 @@ export function StudioScreen({
     setStageFill(null);
     setStageTool(null);
     setRugDraw(id);
-    showHint(`ציירו את ${what}: לחיצה בכל פינה, Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול`);
+    showHint(`ציירו את ${what}: לחיצה בכל פינה, ${isTouch() ? "ולחיצה על הפינה הראשונה לסיום" : "Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול"}`);
   };
   /** The flower area being drawn again, when that is what the pen is on. */
   const areaDrawn = rugDraw ? doc.placements.find((x) => x.id === rugDraw && !!x.flowerArea) : undefined;
@@ -4442,34 +4463,19 @@ export function StudioScreen({
     setAreaTool(null);
     setAreaDraft(null);
   }
+  if (clearTool && (areaTool || areaDraft || stageFill || stageTool || rugDraw || rodDraw || rodTool || clothDraw || armedId || placing)) setClearTool(null);
   const areaMix = areaTool ? mixForNewArea(catalog, doc.placements, areaTool.productId) : null;
   const areaGhost = useMemo(() => (areaDraft ? shapeRing(areaDraft.shape) : null), [areaDraft]);
-  // A drawn shape that waits for its mix is not in the drawing yet, so no save keeps it. A closing tab asks;
-  // a link out of the studio stops once and says what would be lost, and the next click on one leaves.
-  const warnedOf = useRef<typeof areaDraft>(null);
+  // A drawn shape that waits for its mix is not in the drawing yet, so no save keeps it: the first way out
+  // says so and stops, the next one leaves (lib/ui/leave-guard.ts).
   useEffect(() => {
     if (!areaDraft) return;
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || a.target === "_blank" || a.pathname === window.location.pathname || e.metaKey || e.ctrlKey || e.shiftKey || warnedOf.current === areaDraft) return;
-      warnedOf.current = areaDraft;
-      e.preventDefault();
-      e.stopPropagation();
-      // Longer than a hint's own time: it is read before the second click.
-      setHint("האזור שציירתם עוד לא מולא במיקס ויימחק ביציאה. לחיצה נוספת יוצאת בלעדיו");
+    return holdLeaving(() => {
+      setHint("האזור שציירתם עוד לא מולא במיקס, ויימחק אם תמשיכו. לחיצה נוספת ממשיכה בלעדיו");
       clearTimeout(hintTimer.current);
+      // Longer than a hint's own time: it is read before the second click.
       hintTimer.current = setTimeout(() => setHint(null), 6000);
-    };
-    const onUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("click", onClick, true);
-    window.addEventListener("beforeunload", onUnload);
-    return () => {
-      window.removeEventListener("click", onClick, true);
-      window.removeEventListener("beforeunload", onUnload);
-    };
+    });
   }, [areaDraft]);
   // Escape lets go of a drawn shape that has no mix (the pen's own Escape is the canvas').
   useEffect(() => {
@@ -5352,8 +5358,12 @@ export function StudioScreen({
       const feature = key.startsWith("feature:") ? plan.structure.features.find((f) => `feature:${f.id}` === key) : undefined;
       return feature ? FEATURE_KIND_LABEL[feature.kind] : undefined;
     };
-    return [...clearanceRows(clearance.issues, labelOf), ...missingChecks];
-  }, [clearance, missingChecks, plan.structure]);
+    const tableName = (id: string) => {
+      const t = doc.tables.find((x) => x.id === id);
+      return t && tableLabel(doc, t);
+    };
+    return [...clearanceRows(clearance.issues, labelOf), ...keepOutRows(keepOutHits, tableName), ...missingChecks];
+  }, [clearance, keepOutHits, doc, missingChecks, plan.structure]);
   // The list folds to one line while something is selected (the selection's groups go under it);
   // its folded row unfolds it for THAT selection, and a new pick folds it again (halls' pattern).
   const [unfoldedFor, setUnfoldedFor] = useState<SelectionRef[] | null>(null);
@@ -6878,7 +6888,7 @@ export function StudioScreen({
     onBows: (id, bows) => act({ type: "setPlacementBows", id, bows }),
     onCorners: (id, corners) => act({ type: "setPlacementCorners", id, corners }),
     onRugForm: setRugForm,
-    rugDrawing: rugDraw,
+    penOn: rugDraw ?? (stageTool?.kind === "level" ? stageTool.stageId : null),
     area: areaPanel,
     onAreaDensity: (id, density) => act({ type: "setPlacementDensity", id, density }),
     onAreaPrice: canCatalog
@@ -6929,6 +6939,7 @@ export function StudioScreen({
     onCopyDressing: copyDressingToSelection,
     onMirror: canMirror ? mirrorSelection : undefined,
     breaches,
+    keepOut,
     sizePanel,
     onSize: resizeSole,
     heightPanel,
@@ -7010,7 +7021,7 @@ export function StudioScreen({
   const stageJoinOn = stageFill?.phase === "draw" && stageTool?.kind !== "level" && !rugDraw;
   const stageJoinExcept = stageFill?.phase === "draw" ? stageFill.editing : undefined;
   const stageJoin = useMemo(() => (stageJoinOn ? { except: stageJoinExcept } : undefined), [stageJoinOn, stageJoinExcept]);
-  const fillToolOut = (stageFill?.phase === "draw" && stageTool?.kind !== "level") || stageFill?.phase === "pick" || !!areaTool || !!areaDraft;
+  const fillToolOut = (stageFill?.phase === "draw" && stageTool?.kind !== "level") || stageFill?.phase === "pick" || !!areaTool || !!areaDraft || !!clearTool;
   // The fill tool's pick phase is, like the selection, ONE component rendered twice over ONE object:
   // its quick bar in the dock, its groups in the end panel (in place of the selection's).
   const fillProps: StageFillPanelProps | null =
@@ -7046,8 +7057,9 @@ export function StudioScreen({
           own questions — numbering, saved sketches, removed venue features — are end-panel groups.
           The canvas card's three columns: the catalog rail | the canvas (and the 3D pane beside it)
           | the end panel. */}
-      <div className="relative flex min-h-0 flex-1">
+      <div className="phone-canvas relative flex min-h-0 flex-1">
         <CatalogRail
+          sheet="rail"
           products={catalog}
           groups={RAIL[mode].groups}
           pass={mode === "hall" || mode === "design" ? mode : undefined}
@@ -7179,18 +7191,21 @@ export function StudioScreen({
             // top-start corner went unseen (the user, 2026-11-10: "the 3D toggle cannot be seen — also
             // relocate it"). Pressed, in the segment look, while the card is up.
             stripExtras={
-              <SceneToggleButton
-                open={scenePane.open}
-                onToggle={toggleScene}
-                title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של הסקיצה - עוקב אחרי מה שנבחר"}
-              />
+              <>
+                {workspace?.event && <CommentsButton comments={comments} />}
+                <SceneToggleButton
+                  open={scenePane.open}
+                  onToggle={toggleScene}
+                  title={scenePane.open ? "סגירת התלת־ממד" : "התלת־ממד של הסקיצה - עוקב אחרי מה שנבחר"}
+                />
+              </>
             }
             onResizeTable={(id, sizeMm, position) => {
               drag({ type: "resizeTable", id, sizeMm });
               drag({ type: "moveTable", id, position });
             }}
-            drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level" || !!rugDraw || !!areaTool}
-            drawWhat={areaDrawn || areaTool ? "area" : rugDraw ? "rug" : "stage"}
+            drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level" || !!rugDraw || !!areaTool || !!clearTool}
+            drawWhat={clearTool ? "clear" : areaDrawn || areaTool ? "area" : rugDraw ? "rug" : "stage"}
             drawPlane={areaTool?.surface ?? areaDrawn?.layer}
             areaGhost={areaGhost}
             rodDraw={
@@ -7225,14 +7240,15 @@ export function StudioScreen({
                   : undefined
             }
             clothDraw={clothDraw ? { id: clothDraw.id, kind: clothDraw.kind, star: !!clothDraw.placementId && doc.placements.find((x) => x.id === clothDraw.placementId)?.rail?.type === "star", start: clothDraw.start, onFinish: finishClothDraw, onCancel: () => setClothDraw(null) } : undefined}
-            areaShape={areaTool ? areaTool.shape : !rugDraw && stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners"}
-            onArea={areaTool ? finishAreaTool : rugDraw ? finishRugDraw : stageTool?.kind === "level" ? addLevel : openStageFill}
+            areaShape={clearTool ?? (areaTool ? areaTool.shape : !rugDraw && stageFill?.phase === "draw" && stageTool?.kind !== "level" ? (stageFill.shape ?? "corners") : "corners")}
+            onArea={clearTool ? finishClearTool : areaTool ? finishAreaTool : rugDraw ? finishRugDraw : stageTool?.kind === "level" ? addLevel : openStageFill}
             stageJoin={stageJoin}
             onCancelArea={() => {
               setStageFill(null);
               setStageTool(null);
               setRugDraw(null);
               setAreaTool(null);
+              setClearTool(null);
             }}
             // While a rectangle is rounded or bowed the canvas shows the SHAPED outline (and the decks
             // held to it); the state underneath stays the plain rectangle.
@@ -7285,7 +7301,7 @@ export function StudioScreen({
                 : (polygon, front) => setStageFill((cur) => (cur?.phase === "pick" ? { ...cur, polygon, front } : cur))
             }
             // A rug is cut to any length: the decks' lengths are a stage's.
-            areaLengthSnap={rugDraw || areaTool ? undefined : stageTool?.kind === "level" ? levelLengthSnap : areaLengthSnap}
+            areaLengthSnap={rugDraw || areaTool || clearTool ? undefined : stageTool?.kind === "level" ? levelLengthSnap : areaLengthSnap}
             stageRailings={stageRailings}
             activeEdgeItem={activeEdge}
             stageWallDistance={wallDistanceFor}
@@ -7330,11 +7346,13 @@ export function StudioScreen({
             // The number and seat count on each table: the hall pass is ABOUT the numbering and the
             // seating, the design pass is about the dressing and is drawn clean.
             showTableNumbers={mode !== "design"}
+            pressOverlay={comments.on ? pins : undefined}
             onExitDressing={() => setDressing(null)}
             onArrangeDressing={(tableId, positions) => drag({ type: "arrangeDressing", tableId, positions })}
             onArrangeBlock={(positions) => drag({ type: "arrangeOnTables", positions })}
             onSetEdgeSides={setKantSides}
           />
+          {comments.on && !reviewing && <CommentsCard comments={comments} doc={doc} />}
           {/* A client sent changes: the review over the canvas (the line that says so is in the hint
               row, below). */}
           {proposal && reviewing && (
@@ -7343,6 +7361,7 @@ export function StudioScreen({
               current={doc}
               plan={plan}
               seated={people}
+              comments={comments}
               onClose={() => setReviewing(false)}
               onApply={async (merged, accepted, rejected, reply) => {
                 // Answered FIRST — resolveProposal writes the merged drawing before it marks the
@@ -7375,9 +7394,11 @@ export function StudioScreen({
               because its own popovers open upwards and centred on their chip: from a corner, half
               of them would open past the edge of the plane. The dock is /halls' (`ps-[124px]`
               keeps the bar clear of the save pill in the bottom-start corner). */}
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
+          <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
             <div className="pointer-events-auto flex min-w-0 justify-center">
-              {areaTool ? (
+              {clearTool ? (
+                <ClearDrawBar shape={clearTool} onShape={setClearTool} onClose={() => setClearTool(null)} />
+              ) : areaTool ? (
                 <AreaDrawBar
                   surface={areaTool.surface}
                   onSurface={(surface) => setAreaTool({ ...areaTool, surface })}
@@ -7416,7 +7437,7 @@ export function StudioScreen({
               isn't drawn at all. No venue chip (the venue is the event's, chosen in its details); the
               3D toggle is the strip's. */}
           {zoneOptions.length > 1 && (
-            <ViewCluster>
+            <ViewCluster narrowed={!!focusZoneId}>
               {/* The board's "zone ▾": the chip the view cluster is made for (components/menu.tsx), the
                   toolbar's height. The chip names the zone being worked in. */}
               <Menu
@@ -7525,7 +7546,7 @@ export function StudioScreen({
               <HintPill tone="quiet" interactive>
                 <span className="flex items-center gap-3">
                   <span className="min-w-0">
-                    <span className="font-bold text-ink">{proposal.submittedBy}</span> הציע/ה {diffDocuments(proposal.base, proposal.content).length} שינויים בסקיצה
+                    <span className="font-bold text-ink">{proposal.submittedBy}</span> הציע/ה {changeRows(diffDocuments(proposal.base, proposal.content, { items: true }), proposal.base).length} שינויים בסקיצה
                   </span>
                   <button
                     type="button"
@@ -7539,9 +7560,10 @@ export function StudioScreen({
             )}
             {/* What the area tool is waiting for. */}
             {stageFill?.phase === "draw" && (
-              <HintPill>{drawHint(stageFill.shape ?? "corners", "הבמה")}</HintPill>
+              <HintPill><DrawHint shape={stageFill.shape ?? "corners"} of="הבמה" /></HintPill>
             )}
-            {areaTool && <HintPill>{drawHint(areaTool.shape, "האזור")}</HintPill>}
+            {clearTool && <HintPill><DrawHint shape={clearTool} of="השטח" /></HintPill>}
+            {areaTool && <HintPill><DrawHint shape={areaTool.shape} of="האזור" /></HintPill>}
             {stageFill?.phase === "pick" && (
               <HintPill>
                 {stageFill.smooth?.length
@@ -7554,10 +7576,12 @@ export function StudioScreen({
             {stageTool && (
               <HintPill>
                 {stageTool.kind === "level"
-                  ? "סמנו את פינות המפלס על הבמה · הקלדת מספר ו־Enter קובעת אורך בס״מ · לחיצה כפולה או Enter לסגירה · Esc ליציאה"
+                  ? touch
+                    ? "לחצו על הבמה להוספת פינות המפלס · לחיצה על הפינה הראשונה סוגרת אותו"
+                    : "סמנו את פינות המפלס על הבמה · הקלדת מספר ו־Enter קובעת אורך בס״מ · לחיצה כפולה או Enter לסגירה · Esc ליציאה"
                   : stageTool.clip
-                    ? `הדבקת ${edgeClipLabel(stageTool.clip)}: לחצו על צד של הבמה או של מפלס · Esc ליציאה`
-                    : `לחצו על צד של הבמה או של מפלס - שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו · Esc ליציאה`}
+                    ? `הדבקת ${edgeClipLabel(stageTool.clip)}: לחצו על צד של הבמה או של מפלס${touch ? "" : " · Esc ליציאה"}`
+                    : `לחצו על צד של הבמה או של מפלס - שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו${touch ? "" : " · Esc ליציאה"}`}
               </HintPill>
             )}
             {/* A קאנט picked on a table: its sides are lines on the plan (KantSideHandles). */}
@@ -7651,9 +7675,9 @@ export function StudioScreen({
           {/* Stable live region so the drop hint / smart-apply confirmation is announced, not just shown. */}
           {/* Above the inspector bar, not under it: both are centred along the bottom edge (the dock
               under it is z-10) — and above the 3D card (z-30), which stands in the bottom-start
-              corner: a refusal is never read through a picture of the room. */}
+              corner: a refusal is never read through a picture of the room. `said`: app/phone-canvas.css. */}
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-20 z-40 flex justify-center"
+            className="pointer-events-none said absolute inset-x-0 bottom-20 z-40 flex justify-center"
             aria-live="polite"
           >
             {hint && (
@@ -7663,7 +7687,7 @@ export function StudioScreen({
         </div>
         {/* The end panel (components/end-panel.tsx): what is on the plan, plane by plane, and with
             nothing selected the sketch's own groups under it. */}
-        <EndPanel screen="studio" collapsible>
+        <EndPanel screen="studio" title={selected.length > 0 ? "פרטי הבחירה" : undefined} collapsible>
           {/* Held still while something is dragged on the canvas (./hold-while-dragging.tsx). */}
           <HoldWhileDragging area={columnRef}>
             {/* Nothing selected: the sketch's own groups FIRST, the list under them (the user,
@@ -7705,11 +7729,11 @@ export function StudioScreen({
                     summary: checkRows.length === 0 ? "הכול תקין" : checkRows.length === 1 ? "בעיה אחת" : `${checkRows.length} בעיות`,
                     body:
                       checkRows.length === 0 ? (
-                        <Note>אין חריגה ממרחק ביטחון, ולכל במה יש בקטלוג כל הפלטות.</Note>
+                        <Note>אין חריגה ממרחק ביטחון, אין שולחן בשטח שנשמר פנוי, ולכל במה יש בקטלוג כל הפלטות.</Note>
                       ) : (
                         <div className="-mx-1.5 flex flex-col gap-px">
                           {checkRows.map((row) => {
-                            const RowIcon = row.kind === "clearance" ? ArrowLeftRight : Puzzle;
+                            const RowIcon = row.kind === "clearance" ? ArrowLeftRight : row.kind === "keepout" ? Ban : Puzzle;
                             return (
                               // A row selects what it describes — both sides of a breach, the stage.
                               <button
@@ -7765,6 +7789,25 @@ export function StudioScreen({
                       />
                     ),
                   },
+                  {
+                    key: "clear",
+                    icon: Ban,
+                    title: "שטחים בלי שולחנות",
+                    summary: doc.clearAreas?.length || venueClear.length ? String((doc.clearAreas?.length ?? 0) + venueClear.length) : "לא סומנו",
+                    body: (
+                      <ClearAreasList
+                        areas={doc.clearAreas ?? []}
+                        venue={venueClear}
+                        drawing={!!clearTool}
+                        onDraw={toggleClearTool}
+                        onReason={(id, reason) => {
+                          const a = doc.clearAreas?.find((c) => c.id === id);
+                          if (a) act({ type: "setClearArea", area: { ...a, reason } });
+                        }}
+                        onRemove={(id) => act({ type: "removeClearArea", id })}
+                      />
+                    ),
+                  } satisfies PanelGroup,
                   ...(removedVenueFeatures.length > 0
                     ? [
                         {
@@ -7873,6 +7916,11 @@ export function StudioScreen({
             onPlace={({ widthPx, pos }) => patchScene({ widthPx, pos })}
           />
         )}
+        {/* A phone's: the two panels as sheets, put away when something is taken up to draw or place. */}
+        <SheetDock
+          tabs={studioSheets(selected.length > 0)}
+          tool={armedId ?? (clearTool ? "clear" : null) ?? (areaTool ? `area ${areaTool.productId ?? ""}` : null) ?? clothDraw?.id ?? rodTool?.id ?? rodDraw ?? rugDraw ?? placing?.id ?? (stageTool ? `${stageTool.kind} ${stageTool.edgeKind ?? ""}` : null) ?? (stageFill?.phase === "draw" ? "fill" : null)}
+        />
       </div>
       <ConfirmDialog
         open={!!unseating}
@@ -7949,14 +7997,9 @@ export function StudioScreen({
   /** The flower area tool taken up, with `mixId` when a mix was picked for it. It opens on the plane being
    *  worked in, else the one the mix is filed on. */
   function startAreaTool(mixId?: string) {
-    // Not offered for now (FLOWER_AREAS_OPEN): the areas and mixes there are stay as they are.
-    if (!FLOWER_AREAS_OPEN) {
-      showHint("ציור של אזורי פרחים חדשים לא זמין כרגע");
-      return;
-    }
-    // Crew draws with the studio's mixes and makes none: said before a shape is drawn for nothing.
-    if (!canCatalog && !mixForNewArea(catalog, doc.placements, mixId)) {
-      showHint("אין בקטלוג מיקס לאזור פרחים - בעלי העסק או המעצבים יכולים להוסיף אותו");
+    const refusal = areaToolRefusal(FLOWER_AREAS_OPEN, canCatalog, mixForNewArea(catalog, doc.placements, mixId));
+    if (refusal) {
+      showHint(refusal);
       return;
     }
     setStageFill(null);
@@ -7972,6 +8015,28 @@ export function StudioScreen({
     setAreaDraft(null);
     const plane = activeLayer ?? (mixId ? productById(mixId)?.layer : undefined);
     setAreaTool({ surface: plane === "ceiling" ? "ceiling" : "floor", shape: "corners", productId: mixId });
+  }
+  /** The pen for an area this event keeps clear of tables: taken up, or put away when it is out. */
+  function toggleClearTool() {
+    const next = clearTool ? null : "corners";
+    setStageFill(null);
+    setStageTool(null);
+    setRugDraw(null);
+    setRodDraw(null);
+    setRodTool(null);
+    setClothDraw(null);
+    setArmedId(null);
+    setPlacing(null);
+    setDressing(null);
+    setAreaTool(null);
+    setAreaDraft(null);
+    setClearTool(next);
+  }
+  function finishClearTool(outline: Point[]) {
+    setClearTool(null);
+    if (outline.length < 3) return;
+    act({ type: "setClearArea", area: { id: uid(), outline: outline.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })), reason: doc.clearAreas?.some((c) => c.reason === "dance") ? "service" : "dance" } });
+    showHint("השטח סומן. את הסיבה בוחרים בפאנל, ב״שטחים בלי שולחנות״.");
   }
   function closeAreaTool() {
     setAreaTool(null);

@@ -8,7 +8,7 @@ import { AREA_MAX_POINTS, isAreaMix, withAreaMix } from "@/lib/design-document/f
 import type { Placement, Point } from "@/lib/design-document/types";
 import { areaOutline } from "./flower-area";
 import { carpetAreaMm2 } from "./cover";
-import { closedShape, fillWaiting, mixForNewArea, newArea } from "./flower-area-tool";
+import { areaToolRefusal, closedShape, fillWaiting, mixForNewArea, newArea } from "./flower-area-tool";
 import { ellipseArea, halfRoundArea } from "./stage-draw";
 import { AREA_EDIT_REFUSED, areaEditProblem, areaFields, areaShapeProblem, ringProblem, ellipseAt, penShape, rectangleAt, shapeRing, zoneShape } from "./flower-area-shape";
 
@@ -105,11 +105,19 @@ assert(near(carpetAreaMm2(circle)! / 1e6, Math.PI * 4, 0.05), "a circle 4 m acro
   assert("waiting" in waits && fillWaiting("m", waits.waiting, rows[0]) === null, "…a row saved as anything else does not");
   const screen = readFileSync("app/(app)/studio/studio-screen.tsx", "utf8");
   for (const [what, line] of [
-    ["the pen's shape goes to the tool", "onArea={areaTool ? finishAreaTool :"],
+    ["the pen's shape goes to the tool", "onArea={clearTool ? finishClearTool : areaTool ? finishAreaTool :"],
     ["what it makes is asked here", "const made = closedShape(uid(), areaTool.surface, shape, areaMix);\n    if (\"area\" in made) placeArea(made.area);\n    else setAreaDraft(made.waiting);"],
     ["the area is added to the drawing", "act({ type: \"addPlacement\", placement: area });"],
     ["a row saved for it fills it", "const area = fillWaiting(uid(), areaDraft, p);\n      if (area) placeArea(area);"],
   ]) assert(screen.replaceAll("\r", "").includes(line), `the studio: ${what}`);
+  // The switch off: neither the tool's button nor a mix's own row, clicked or dropped, starts one.
+  const live = mixForNewArea(rows, []);
+  assert(!!areaToolRefusal(false, true, live) && !!areaToolRefusal(false, false, null), "with the switch off no area is started, with a mix or without");
+  assert(areaToolRefusal(true, true, null) === null && areaToolRefusal(true, false, live) === null && !!areaToolRefusal(true, false, null), "…on, it is, except by crew with no mix to draw with");
+  const code = screen.replaceAll("\r", "");
+  assert(/function startAreaTool\(mixId\?: string\) \{\s*const refusal = areaToolRefusal\(FLOWER_AREAS_OPEN, [^;]*;\s*if \(refusal\) \{\s*showHint\(refusal\);\s*return;/.test(code), "the studio asks it before it takes the tool up");
+  const taken = [...code.matchAll(/setAreaTool\(\{ (?!\.\.\.areaTool)/g)];
+  assert(taken.length === 1 && taken[0].index > code.indexOf("const refusal = areaToolRefusal("), `…and takes it up nowhere else (${taken.length})`);
   const start = withAreaMix(starterMix({ id: "", name: "", category: "flower-arrangements", layer: "table", dimensions: { heightMm: 0 }, categoryFields: {}, styleTags: [], variants: [] }, () => crypto.randomUUID()));
   assert(isAreaMix(start) && start.flowers!.length === 3 && start.flowers!.every((f) => f.plant) && start.priceUnit === "m2" && start.unitPrice === undefined && productProblem({ ...start, id: "x" }) === null, "the starter mix can be saved as it is, and has no price");
 }

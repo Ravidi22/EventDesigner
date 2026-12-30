@@ -11,6 +11,7 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { designDocuments, productVariants, products, studioSettings, venueStructures, venues, zones } from "@/lib/db/schema";
+import type { Product } from "@/lib/catalog/types";
 import { toProducts } from "@/lib/catalog/db-mapping";
 import { toZone } from "@/lib/venues/db-mapping";
 import { emptyStructure, type VenueStructure } from "@/lib/venues/structure";
@@ -93,13 +94,18 @@ export async function catalogOf(organizationId: string) {
   return toProducts(rows, variantRows);
 }
 
-/** What the client's canvas is sent: the rows the drawings use, plus WHOLE_CATEGORIES — each one
- *  through the allow-list. */
+/** What the client's canvas is sent: the rows the drawings use, plus WHOLE_CATEGORIES, plus what is open
+ *  to them (EVE-212) — each one through the allow-list. */
 export async function clientCatalog(organizationId: string, ...docs: DesignDocumentContent[]) {
+  return clientRows(await catalogOf(organizationId), () => false, ...docs);
+}
+
+/** …of a catalog already read. */
+export function clientRows(catalog: readonly Product[], open: (p: Product) => boolean, ...docs: DesignDocumentContent[]): Product[] {
   const used = variantIdsOf(...docs);
-  return (await catalogOf(organizationId))
+  return catalog
     // A row with no variants is placed under its OWN id (defaultVariantId), so both are looked for.
-    .filter((p) => used.has(p.id) || p.variants.some((v) => used.has(v.id)) || (WHOLE_CATEGORIES.includes(p.category) && !p.archived))
+    .filter((p) => used.has(p.id) || p.variants.some((v) => used.has(v.id)) || (WHOLE_CATEGORIES.includes(p.category) && !p.archived) || open(p))
     .map(clientProduct);
 }
 

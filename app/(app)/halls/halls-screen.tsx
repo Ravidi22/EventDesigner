@@ -104,7 +104,7 @@ import { OutlineBar } from "./outline-bar";
 import type { OutlinePart } from "@/components/venue-plan";
 import { PergolaPostHandles } from "@/components/pergola-post-handles";
 import { pergolaOf, pergolaPatch, type PergolaPostSpot } from "@/lib/venues/pergola";
-import { setWallHeight } from "@/lib/venues/structure";
+import { isGroundFeature, setWallHeight } from "@/lib/venues/structure";
 import { structureWrites, zoneWrites } from "@/lib/venues/colour-writes";
 import { detectFaces, faceAt, pointInPolygon, type Face } from "@/lib/venues/faces";
 import { venueJoinTargets } from "@/lib/venues/join-targets";
@@ -113,6 +113,7 @@ import {
   isOpenAir,
   newZone,
   resolveZones,
+  zoneBounds,
   zoneAreaM2,
   type ZoneKind,
   type ZoneSource,
@@ -138,7 +139,8 @@ import { VenueDims } from "@/components/venue-dims";
 import { UnderlayCropModal } from "@/components/underlay-crop-modal";
 import { Note, PanelRow } from "@/components/inspector-bar";
 import { NumberField } from "@/components/number-field";
-import { HallsRail } from "./halls-rail";
+import { SheetDock } from "@/components/panel-sheet";
+import { HallsRail, hallsSheets } from "./halls-rail";
 import { HALLS_CARD, HallsPendingColumns } from "./halls-pending";
 import { WallDrawBar } from "./wall-draw-bar";
 import { HintPill, HintRow, SavePill } from "@/components/canvas-chrome";
@@ -647,6 +649,20 @@ export function HallsScreen() {
   const faces = useMemo(() => detectFaces(structure), [structure]);
   // A zone made of features follows them the same way (lib/venues/feature-zones.ts).
   const resolved = useMemo(() => resolveZones(zones, faces, structure.features), [zones, faces, structure.features]);
+  /** The selection's boxes, for the canvas to keep out from under a phone's details sheet. */
+  const keepInView = useMemo(() => {
+    const at = (x: number, y: number, w = 0, h = 0) => ({ minX: x - w / 2, minY: y - h / 2, maxX: x + w / 2, maxY: y + h / 2 });
+    const corner = (id: string) => structure.nodes.filter((n) => n.id === id).map((n) => at(n.x, n.y));
+    const wall = (id: string) => structure.walls.filter((w) => w.id === id).flatMap((w) => [...corner(w.a), ...corner(w.b)]);
+    const boxesOf = ({ kind, id }: PlanSelection) => {
+      if (kind === "node") return corner(id);
+      if (kind === "wall") return wall(id);
+      if (kind === "door") return structure.entrances.filter((e) => e.id === id).flatMap((e) => wall(e.wallId));
+      if (kind === "zone") return resolved.filter((z) => z.zone.id === id && z.boundary.length > 0).map(zoneBounds);
+      return structure.features.filter((f) => f.id === id).map(featureBox).map((b) => at(b.x, b.y, b.widthMm, b.depthMm));
+    };
+    return { key: selection.map((r) => `${r.kind}:${r.id}`).join(), boxes: selection.flatMap(boxesOf) };
+  }, [selection, structure, resolved]);
   // What holds a curtain's rod up: the walls that reach it and what roofs it (lib/studio/rail.ts).
   const curtainOver = useMemo(() => railOver(structure, resolved), [structure, resolved]);
   // What a drawn point, a dragged corner and the tape land on (lib/venues/join-targets.ts, EVE-155):
@@ -874,8 +890,8 @@ export function HallsScreen() {
       const members = group ? structure.features.filter((o) => isSelected(selection, "feature", o.id) && !o.locked && !followsWalls(o)) : [f];
       // A dragged lawn lines up with the walls and with the other GROUND — a paved path butted
       // against a bed — never with the palm standing on it; and nothing else lines up with the ground.
-      const ground = members.every((m) => m.kind === "surface");
-      const boxes = structure.features.filter((o) => o.id !== id && (o.kind === "surface") === ground && !isSelected(selection, "feature", o.id)).map(featureBox);
+      const ground = members.every(isGroundFeature);
+      const boxes = structure.features.filter((o) => o.id !== id && isGroundFeature(o) === ground && !isSelected(selection, "feature", o.id)).map(featureBox);
       if (!group || members.length < 2) {
         const self = featureBox(f);
         return snap(p, { boxes, self: { widthMm: self.widthMm, depthMm: self.depthMm } });
@@ -2391,6 +2407,7 @@ export function HallsScreen() {
                 the wall graph itself; this screen supplies only the zone tints beneath, the doors
                 above, and what a click means in the current mode. */}
           <PlanCanvas
+            keepInView={keepInView}
             // Mid-drawing the button is the keys' Backspace (spec §6, K2): the trace's last point, the
             // run's last click; a plain history undo would leave the run going on from a gone corner.
             onUndo={readOnly ? undefined : drawingOpen ? removeLastPoint : hist.undo}
@@ -2739,7 +2756,7 @@ export function HallsScreen() {
               "החלקה" (app/(app)/halls/outline-bar.tsx). Its ✕ ends the editing: a feature goes back
               to its own bar, a zone is let go. */}
           {outlineBarShown && outlineShapeNow && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
+            <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
               <div className="pointer-events-auto flex min-w-0 justify-center">
                 <OutlineBar
                   title={editableRegion ? `עריכת הקווים · ${editableRegion.name || "אזור"}` : "עריכת הקווים"}
@@ -2762,7 +2779,7 @@ export function HallsScreen() {
               studio-screen.tsx), built from the same Bar and chips. A lone zone is the one selection
               with nothing to show here: its fields live in its edit dialog (the ✎ on its row). */}
           {(draftZone || selection.length > 0) && !outlineBarShown && !readOnly && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
+            <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
               <div className="pointer-events-auto flex min-w-0 justify-center">
                 <HallsSelection part="bar" {...selectionProps} />
               </div>
@@ -2781,7 +2798,7 @@ export function HallsScreen() {
           <SavePill state={readOnly ? "readonly" : saveState} onRetry={retrySave} />
           {/* Drawing walls: the quick bar is the drawing bar — קיר / גבול שטח, ביטול, סיום. */}
           {mode === "walls" && !readOnly && !draftZone && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
+            <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
               <div className="pointer-events-auto flex min-w-0 justify-center">
                 <WallDrawBar
                   kind={wallKind}
@@ -2800,7 +2817,7 @@ export function HallsScreen() {
 
         {/* The end panel (components/end-panel.tsx): the zones, and with nothing selected the traced
             plan; the selection's groups below them. */}
-        <EndPanel screen="halls" collapsible>
+        <EndPanel screen="halls" title={selection.length > 0 ? "פרטי הבחירה" : undefined} collapsible>
           {/* THE LIST: the venue's zones, folded to one line while something that is not a zone is
               selected (its groups below need the room). A zone selected keeps it open, its row lit. */}
           {listOpen ? (
@@ -2947,6 +2964,11 @@ export function HallsScreen() {
             onPlace={placeScene}
           />
         )}
+        {/* A phone's: the two panels as sheets, put away when a tool is taken up. */}
+        <SheetDock
+          tabs={hallsSheets(!readOnly, selection.length > 0)}
+          tool={armedTool?.id ?? (mode !== "select" ? mode : null) ?? (region !== null || rodFrom ? "trace" : null) ?? (calib ? "calib" : null)}
+        />
           </>
         )}
       </section>

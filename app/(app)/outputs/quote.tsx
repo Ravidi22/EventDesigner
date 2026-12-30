@@ -10,12 +10,9 @@ import type { EventSummary } from "@/lib/events/types";
 import { numberedUnits, reserveLabels } from "@/lib/design-document/groups";
 import { quoteSections } from "@/lib/outputs/quote-sections";
 import type { ZoneSheet } from "@/lib/outputs/zone-sheets";
-import type { PlanSheet } from "@/lib/outputs/sheets";
 import { measureContext, placeSettingQuote, priceLookup } from "@/lib/outputs/lookup";
 import { recordExport } from "@/lib/outputs/actions";
 import {
-  CONCEPT_PHOTO,
-  COVER_PHOTO,
   DEFAULT_CLOSING,
   DEFAULT_LAYOUT,
   PRICE_MODES,
@@ -29,6 +26,8 @@ import {
   type ResolvedSection,
 } from "@/lib/quotes/layout";
 import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft, type IssuedQuote } from "@/lib/quotes/actions";
+import { eventPhotosOf, pagePhotoOf, photoPoolOf, quotePalette, relatedPhotos, sectionPhotos, type PickablePhoto } from "@/lib/quotes/pictures";
+import { fetchClientAccess } from "@/lib/client-portal/access-actions";
 import { DraftQueue } from "@/lib/quotes/draft-queue";
 import { fetchSettings } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
@@ -41,9 +40,7 @@ import type { GalleryImage } from "@/lib/gallery/types";
 import { fetchVenues } from "@/lib/venues/actions";
 import { loadProducts } from "@/lib/catalog/storage";
 import { chairOf, defaultChair } from "@/lib/catalog/chairs";
-import { catalogShades, shadeKey } from "@/lib/catalog/shades";
-import { isRunner } from "@/lib/catalog/categories";
-import { resolve, seatLookups } from "@/lib/studio/catalog-resolver";
+import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
 import { formatPrice } from "@/lib/catalog/format";
 import { panelGroup as G, type PanelGroup } from "@/components/end-panel";
@@ -53,11 +50,11 @@ import { TextField } from "@/components/text-field";
 import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { VenueAccessNotice } from "@/components/venue-access-notice";
-import { QuoteDocument, type QuotePalette, type QuotePhoto, type QuoteSketch } from "./quote-document";
+import { QuoteDocument, type QuotePalette, type QuotePhoto } from "./quote-document";
 import { QuotePhotoPicker } from "./quote-photo-picker";
 import { QuoteExtras } from "./quote-extras";
 import { QuoteStudioDetails, missingDetails } from "./quote-studio-details";
-import { PlacementMap, mapWorld } from "./placement-map";
+import { quoteSketches } from "./quote-sketches";
 import { saveFile } from "@/lib/ui/save-file";
 import { buildQuotePdf, quoteFileName, shareFile } from "./quote-pdf";
 import type { DocParts } from "./doc-parts";
@@ -79,12 +76,6 @@ import { useViewOnly } from "@/components/view-only";
 // (sealing the drawing it was made from), builds the PDF in the browser (./quote-pdf.ts) and opens
 // the device's share sheet. A draft never leaves the studio, because nothing else sends anything.
 
-/** How many photographs a section shows before the designer picks. */
-const DEFAULT_PHOTOS = 2;
-/** Furniture photos are offered but never picked by default — a bare table is not a design. */
-const NOT_BY_DEFAULT = new Set(["tables", "chairs"]);
-/** Categories whose colour is not the event's palette — furniture and construction. */
-const NOT_PALETTE = new Set(["tables", "chairs", "stages", "stage-decks", "stage-stairs", "stage-skirts", "stage-benches", "stage-barriers", "stage-backdrops", "stage-ramps", "stage-surfaces"]);
 const SAVE_DELAY_MS = 700;
 /** Said when the draft changed elsewhere (an AI app, another device) and the screen took it (EVE-154). */
 const RELOADED = "טיוטת ההצעה עודכנה ממקום אחר - נטענה מחדש";
@@ -96,15 +87,6 @@ const STOPPED = `${RELOADED}. בדקו אותה ולחצו שוב`;
  *  screen that has gone (a switch to the placement map and back, the meeting's steps) is in the same
  *  line as the next screen's read of the draft. */
 const drafts = new DraftQueue<QuoteLayout>({ save: saveQuoteDraft, delayMs: SAVE_DELAY_MS });
-
-/** The sketch: what stands on the floor, numbered, with chairs and each table's people count, in the
- *  studio's colours — and no measurements, which are the crew's (lib/outputs/sheets.ts has the set). */
-const SKETCH_SHEET: PlanSheet = { id: "quote-sketch", label: "סקיצה", layers: ["floor"], tables: "full", chairs: true, numbers: true };
-
-interface PickablePhoto extends QuotePhoto {
-  productId: string;
-  category?: string;
-}
 
 export function Quote({
   doc,
@@ -175,6 +157,8 @@ export function Quote({
   // is the defaults or another event's, so an edit made on it is not saved: at the revision just
   // read it would land, and write that layout over the event's draft.
   const loadedFor = useRef<string | null>(null);
+  // Whether the client reads the issued quote in their portal (EVE-212): sending one shows it there too.
+  const [inPortal, setInPortal] = useState(false);
   const viewOnly = useViewOnly();
   // The same, for drawing (PR #104 QA): until the draft is on screen the panel is locked, the page
   // margins have no tools and share / download / print wait, because what they would act on is
@@ -194,15 +178,17 @@ export function Quote({
     void (async () => {
       // The draft is read in line behind every save already asked for (PR #104 review), so it is
       // never older than this screen's own last write, nor read at a revision that write moves on.
-      const [q, draft, folder, by] = await Promise.all([
+      const [q, draft, folder, by, portal] = await Promise.all([
         fetchIssuedQuote(eventId),
         drafts.read(eventId, () => fetchQuoteDraft(eventId)),
         fetchFolder(eventId).catch(() => []),
         // An unreadable issuer still quotes — under the studio's own letterhead, as before.
         fetchEventIssuer(eventId).catch(() => undefined),
+        fetchClientAccess(eventId).then((v) => v.access.prices !== "off").catch(() => false),
       ]);
       if (!live) return;
       setIssued(q);
+      setInPortal(portal);
       setIssuer(by);
       setLiked(folder);
       setLayout(draft?.layout ?? q?.layout ?? DEFAULT_LAYOUT);
@@ -290,95 +276,18 @@ export function Quote({
   // A reserve table's name over the whole event, as the studio shows it — a zone's drawing holding
   // one of two still says R2 (EVE-175).
   const reserveOf = useMemo(() => reserveLabels(doc), [doc]);
-  const sketches: QuoteSketch[] = useMemo(() => {
-    const shown = zonePlans.filter((z) => z.doc.tables.length > 0 || z.doc.placements.some((p) => p.layer === "floor"));
-    return shown.map((z) => {
-      const world = mapWorld(z.bounds);
-      return {
-        key: z.zone?.zone.id ?? "all",
-        title: shown.length > 1 ? (z.zone?.zone.name ?? "") : "",
-        aspect: world.heightMm / Math.max(1, world.widthMm),
-        render: (widthMm: number, h: number) => (
-          <PlacementMap
-            doc={z.doc}
-            plan={{ ...plan, zones: z.zone ? [z.zone] : plan.zones, bounds: z.bounds }}
-            sheet={SKETCH_SHEET}
-            paper={{ widthMm, heightMm: h }}
-            marginMm={0}
-            bare
-            colour
-            seatCounts
-            title=""
-            reserve={reserveOf}
-          />
-        ),
-      };
-    });
-  }, [zonePlans, plan, reserveOf]);
+  const sketches = useMemo(() => quoteSketches(zonePlans, plan, reserveOf), [zonePlans, plan, reserveOf]);
 
   // ── Photographs ─────────────────────────────────────────────────────────────────────────────
   const products = loadProducts();
-  const photoPool = useMemo(() => {
-    const gallery: PickablePhoto[] = images
-      .filter((i) => i.imageUrl || i.productImageUrl)
-      .map((i) => ({ id: i.id, src: (i.imageUrl || i.productImageUrl)!, name: i.name || i.productName, productId: i.productId }));
-    const catalog: PickablePhoto[] = products
-      .filter((p) => p.imageUrl && !p.archived)
-      .map((p) => ({ id: `product:${p.id}`, src: p.imageUrl!, name: p.name, productId: p.id, category: p.category }));
-    return { gallery, catalog, byId: new Map([...gallery, ...catalog].map((p) => [p.id, p])) };
-  }, [images, products]);
+  const photoPool = useMemo(() => photoPoolOf(images, products), [images, products]);
   const likedSet = useMemo(() => new Set(liked), [liked]);
-  const relatedOf = (s: ResolvedSection): PickablePhoto[] => {
-    const pids = new Set(s.lines.map((l) => l.productId).filter(Boolean));
-    const gallery = photoPool.gallery.filter((p) => pids.has(p.productId));
-    gallery.sort((a, b) => Number(likedSet.has(b.id)) - Number(likedSet.has(a.id)));
-    return [...gallery, ...photoPool.catalog.filter((p) => pids.has(p.productId))];
-  };
-  const photosOf = (s: ResolvedSection): QuotePhoto[] => {
-    const chosen = layout.photos[s.key];
-    if (chosen) return chosen.map((id) => photoPool.byId.get(id)).filter((p): p is PickablePhoto => !!p);
-    if (s.kind === "chairs" || s.kind === "extras") return [];
-    return relatedOf(s)
-      .filter((p) => !p.category || !NOT_BY_DEFAULT.has(p.category))
-      .slice(0, DEFAULT_PHOTOS);
-  };
-
-  // The pages that are not sections. The cover and the concept take the event's own photographs by
-  // default — liked ones first, then any of a section's — never a bare catalog shot; the closing
-  // photo is only ever chosen.
-  const eventPhotos = useMemo(() => {
-    const pids = new Set(raw.flatMap((s) => s.lines.map((l) => l.productId)).filter(Boolean));
-    const likedFirst = liked.map((id) => photoPool.byId.get(id)).filter((p): p is PickablePhoto => !!p && !p.id.startsWith("product:"));
-    const related = photoPool.gallery.filter((p) => pids.has(p.productId) && !likedFirst.includes(p));
-    return [...likedFirst, ...related];
-  }, [raw, liked, photoPool]);
-  const pagePhoto = (key: string): QuotePhoto | null => {
-    const chosen = layout.photos[key];
-    if (chosen) return chosen.map((id) => photoPool.byId.get(id)).find((p): p is PickablePhoto => !!p) ?? null;
-    if (key === COVER_PHOTO) return eventPhotos[0] ?? null;
-    if (key === CONCEPT_PHOTO) return eventPhotos[1] ?? null;
-    return null;
-  };
-
-  // ── The palette: the event's shades — or, when none were picked, the drawing's own ─────────────
-  const palette: QuotePalette = useMemo(() => {
-    const known = catalogShades(products);
-    let shades = (event?.shades ?? []).map((name) => ({ name, swatch: known.find((k) => shadeKey(k.name) === shadeKey(name))?.swatch }));
-    const cloths = new Set<string>();
-    const used = new Map<string, { name: string; swatch?: string; n: number }>();
-    for (const p of doc.placements) {
-      const r = resolve(p.variantId);
-      if (!r) continue;
-      if (r.product.category === "tablecloths" && !isRunner(r.product)) cloths.add(r.variant?.name || r.product.name);
-      if (!r.variant?.swatch || NOT_PALETTE.has(r.product.category)) continue;
-      const key = shadeKey(r.variant.name);
-      const u = used.get(key) ?? { name: r.variant.name, swatch: r.variant.swatch, n: 0 };
-      u.n += p.quantity;
-      used.set(key, u);
-    }
-    if (shades.length === 0) shades = [...used.values()].sort((a, b) => b.n - a.n).slice(0, 5).map(({ name, swatch }) => ({ name, swatch }));
-    return { shades, cloths: [...cloths] };
-  }, [products, event?.shades, doc]);
+  const relatedOf = (s: ResolvedSection): PickablePhoto[] => relatedPhotos(s, photoPool, likedSet);
+  const photosOf = (s: ResolvedSection): QuotePhoto[] => sectionPhotos(s, layout, photoPool, likedSet);
+  const eventPhotos = useMemo(() => eventPhotosOf(raw, photoPool, liked), [raw, liked, photoPool]);
+  const pagePhoto = (key: string): QuotePhoto | null => pagePhotoOf(key, layout, photoPool, eventPhotos);
+  // The event's shades, or, when none were picked, the drawing's own.
+  const palette: QuotePalette = useMemo(() => quotePalette(products, event?.shades, doc), [products, event?.shades, doc]);
 
   // ── Issued, changed since, or never sent ─────────────────────────────────────────────────────
   const layoutKey = layoutSignature(layout);
@@ -396,10 +305,10 @@ export function Quote({
   const issue = async (): Promise<boolean> => {
     if (!event) return false;
     if (loadedFor.current !== event.id) {
-      setNotice({ tone: "warn", text: "ההצעה עוד נטענת - נסו שוב בעוד רגע" });
+      setNotice({ tone: "warn", text: "ההצעה עוד נטענת - נסו שוב בעוד רגע", button: "עוד נטענת - נסו שוב" });
       return false;
     }
-    const stopped = () => setNotice({ tone: "warn", text: STOPPED, reloaded: true });
+    const stopped = () => setNotice({ tone: "warn", text: STOPPED, reloaded: true, button: "עודכנה - בדקו ולחצו שוב" });
     if ((await drafts.flush()).has(event.id)) {
       stopped();
       return false;
@@ -428,7 +337,9 @@ export function Quote({
   const [ready, setReady] = useState<{ doc: DesignDocumentContent; key: string; file: File } | null>(null);
   const readyFile = ready && ready.doc === doc && ready.key === layoutKey && !needsIssue ? ready.file : null;
   // `reloaded`: a word about a draft that changed elsewhere, cleared by the next save that lands.
-  const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string; reloaded?: true } | null>(null);
+  // `button`: what a phone's share button says of it, the only part of the foot in sight there.
+  // `kept`: only while the file it speaks of is still the page's.
+  const [notice, setNotice] = useState<{ tone: "ok" | "warn"; text: string; reloaded?: true; button?: string; kept?: true } | null>(null);
   // A save refused because the draft changed elsewhere (EVE-154): the draft as it now stands, and a
   // word. The next save of this event that lands takes the word away (PR #104 QA).
   useEffect(() => {
@@ -473,7 +384,7 @@ export function Quote({
     return file;
   };
 
-  const run = async (deliver: (file: File) => Promise<void>) => {
+  const run = async (way: "share" | "download", deliver: (file: File) => Promise<void>) => {
     if (busy || !event) return;
     setNotice(null);
     try {
@@ -484,21 +395,21 @@ export function Quote({
       console.error("quote PDF failed", e);
       // Said out loud rather than swallowed: a designer who believes a quote went out, and a
       // client who never received one, is the worst outcome this screen has.
-      setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה - נסו שוב" });
+      setNotice({ tone: "warn", text: "הפקת ה-PDF נכשלה - נסו שוב", button: way === "share" ? "נכשל - נסו שוב" : undefined });
     } finally {
       setBusy(null);
     }
   };
 
   const share = () =>
-    run(async (file) => {
+    run("share", async (file) => {
       const outcome = await shareFile(file, [quoteTitle(event?.eventType), event?.clientName?.trim()].filter(Boolean).join(" - "));
       if (outcome === "shared") setNotice({ tone: "ok", text: "ההצעה שותפה" });
       else if (outcome === "downloaded") setNotice({ tone: "ok", text: "הדפדפן לא תומך בשיתוף קבצים - ה-PDF הורד" });
-      else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על שיתוף" });
+      else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על שיתוף", button: "לחצו שוב לשיתוף", kept: true });
     });
   const download = () =>
-    run(async (file) => {
+    run("download", async (file) => {
       const outcome = await saveFile(file);
       if (outcome === "saved") setNotice({ tone: "ok", text: "ה-PDF הורד" });
       else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על הורדה" });
@@ -583,7 +494,7 @@ export function Quote({
     info: working ?? (loaded ? null : "טוען את ההצעה…") ?? notice?.text ?? status.short,
     warn: !working && loaded && (notice ? notice.tone === "warn" : status.warn),
     side: currentVersion !== null ? `גרסה ${currentVersion}` : undefined,
-    action: { label: working ?? "שיתוף PDF", icon: Share2, onClick: share, disabled: off, title: "מפיק את ההצעה, חותם את גרסת העיצוב ופותח את חלון השיתוף" },
+    action: { label: working ?? "שיתוף PDF", say: working ?? (notice?.kept && !readyFile ? undefined : notice?.button), icon: Share2, onClick: share, disabled: off, title: "מפיק את ההצעה, חותם את גרסת העיצוב ופותח את חלון השיתוף" },
     extras: [
       { label: "הורדת PDF", icon: Download, onClick: download, disabled: off },
       { label: "הדפסה", icon: Printer, onClick: print, disabled: off },
@@ -820,7 +731,10 @@ export function Quote({
     lead: (
       <p className={"flex items-start gap-1.5 px-4 pb-3 text-[13px] leading-snug " + (status.warn ? "text-warn-ink" : "text-muted")}>
         {status.warn ? <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2} /> : issued ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2.5} /> : null}
-        {status.long}
+        <span>
+          {status.long}
+          {inPortal && <span className="block text-muted">הלקוחות רואים בפורטל את ההצעה האחרונה שנשלחה.</span>}
+        </span>
       </p>
     ),
     after: <p className="border-t border-border-soft px-4 py-3 text-xs leading-relaxed text-muted">כותרות, הערות, תמונות וסדר - בכלים שמעל כל אזור בעמוד. מתנה או הסתרה - ב״…״ שליד כל שורה.</p>,

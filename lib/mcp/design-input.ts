@@ -19,6 +19,8 @@ export interface Occupied {
   y: number;
   widthMm: number;
   depthMm: number;
+  /** Clear space to it when it is not the request's own: an area kept free of tables. */
+  gapMm?: number;
 }
 
 export interface LayoutRequest {
@@ -62,7 +64,7 @@ function free(req: LayoutRequest, c: Point, placed: readonly Occupied[], gap: nu
   const me = { x: c.x, y: c.y, widthMm: req.widthMm, depthMm: req.depthMm };
   return (
     insideZone(req.zone, c, req.widthMm + 2 * margin, req.depthMm + 2 * margin) &&
-    !req.occupied.some((o) => overlaps(me, o, gap)) &&
+    !req.occupied.some((o) => overlaps(me, o, o.gapMm ?? gap)) &&
     !placed.some((o) => overlaps(me, o, gap))
   );
 }

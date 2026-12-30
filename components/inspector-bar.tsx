@@ -48,7 +48,7 @@ export function Bar({
         {facts && (
           // Truncated rather than wrapped, with the whole of it in the tooltip: this line is context,
           // and context that pushes the controls down a row is no longer context.
-          <span className="min-w-0 max-w-64 shrink truncate text-xs text-muted" title={facts}>
+          <span className="bar-facts min-w-0 max-w-64 shrink truncate text-xs text-muted" title={facts}>
             {facts}
           </span>
         )}

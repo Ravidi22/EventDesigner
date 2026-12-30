@@ -1,4 +1,6 @@
 import { candleSpecOf } from "@/lib/catalog/candles";
+import { ClearAreaMark } from "@/components/clear-area-mark";
+import { clearReasonOf } from "@/lib/venues/clear-area";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { VenueItemGlyph, itemHasPicture } from "@/components/venue-item";
 import { BackToStudio } from "./back-to-studio";
@@ -20,7 +22,7 @@ import {
   wallSegmentD,
 } from "@/lib/studio/geometry";
 import type { EventPlan } from "@/lib/events/plan";
-import { featureFootprint, isDoor, isWindow, nodeMap, plantSpecies, surfaceMaterial, wallPoints, type StructureFeature } from "@/lib/venues/structure";
+import { featureFootprint, groundFirst, isDoor, isGroundFeature, isWindow, nodeMap, plantSpecies, surfaceMaterial, wallPoints, type StructureFeature } from "@/lib/venues/structure";
 import { WindowGlazing } from "@/components/window-glazing";
 import { DoorSymbol } from "@/components/door-symbol";
 import { doorLookOf, isGlazedLeaf } from "@/lib/venues/door-look";
@@ -111,7 +113,7 @@ import { sheetById, type PlanSheet } from "@/lib/outputs/sheets";
 import { FlowerAreaDrawing, FlowerAreaHatch, FlowerAreaName, hatchOf } from "@/components/flower-area-mark";
 import { areaCorners, areaHangOf, areaLabelPoint, areaNameFit, areaOutline, areaSizeWords, DENSITY_WORD, type FlowerAreaView } from "@/lib/studio/flower-area";
 import { roofHeightAt, sketchPergolas } from "@/lib/venues/roofs";
-import { SheetFrame, HIDDEN_DASH, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
+import { SheetFrame, HIDDEN_DASH, LED_DASH, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
 
 // The B&W print ink — matches SheetFrame's own tokens, so the drawing and the frame around it read
 // as one document rather than two components that each remembered the palette separately.
@@ -947,7 +949,10 @@ export function PlacementMap({
           {/* Venue features in their own colours, as the quote and the studio draw them — the crew
               sheets too: a lawn, a palm and a pool read faster in colour than as labelled outlines.
               Flattened to one pale tone each in the B&W booklet (`mono`). */}
-          {groundFirst(structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f, over) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
+          {/* An area kept clear of tables is the crew's to know, never the client's quote. */}
+          {groundFirst(colour ? structure.features.filter((f) => f.kind !== "clear") : structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f, over) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
+
+          {!colour && doc.clearAreas?.map((c) => <ClearAreaMark key={c.id} outline={c.outline} reason={c.reason} id={`p-${c.id}`} labelPx={2.6 * den} ink={INK_SOFT} print />)}
 
           {/* THE FLOOR, back to front (stackOrder). Tables: "full" is the studio's own shape and style;
               "ghost" flattens every table to the same faint dot pattern, numbered only where the
@@ -1272,7 +1277,7 @@ export function PlacementMap({
             return (
               <g key={p.id}>
                 {lines.map((line, i) => (
-                  <LedPrintLine key={i} path={railClothLine(line, LED_DEPTH_MM)} colour={r?.swatch ?? r?.product.appearance?.style?.fill ?? LED_COLOUR} den={den} mono={!colour} />
+                  <LedPrintLine key={i} path={railClothLine(line, LED_DEPTH_MM)} colour={r?.swatch ?? r?.product.appearance?.style?.fill ?? LED_COLOUR} mono={!colour} />
                 ))}
               </g>
             );
@@ -1817,11 +1822,6 @@ export function TableGlyph({
   );
 }
 
-/** The ground first, so a lawn laid after the palms never buries them (venue-plan.tsx's rule). */
-function groundFirst(features: StructureFeature[]): StructureFeature[] {
-  return [...features.filter((f) => f.kind === "surface"), ...features.filter((f) => f.kind !== "surface")];
-}
-
 /** A venue feature as the studio draws it (venue-plan.tsx, FeatureNode): a plant is its picture, a
  *  surface its material, anything else its outline in its own style with its name. Every sheet —
  *  crew and quote — draws the venue this way.
@@ -1869,6 +1869,8 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
                   />
                 )}
               </>
+            ) : f.kind === "clear" ? (
+              <ClearAreaMark footprint={fp} reason={clearReasonOf(f)} id={`m-${f.id}`} labelPx={2.6 * den} turnDeg={f.rotationDeg} ink={INK_SOFT} print />
             ) : f.kind === "surface" ? (
               <FootprintShape footprint={fp} fill={MONO.ground} stroke={MUTED} strokeWidth={LINE_WEIGHTS.annotation} vectorEffect="non-scaling-stroke" />
             ) : isClimb(f.kind) ? (
@@ -1927,7 +1929,7 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
             )}
           </g>
         </g>
-        {f.kind !== "plant" && f.kind !== "surface" && f.kind !== "seating" && f.kind !== "column" && f.kind !== "fountain" && f.kind !== "curtain" && f.kind !== "pergola" && !(f.kind === "item" && itemHasPicture(f)) && !isClimb(f.kind) && f.label && (
+        {f.kind !== "plant" && !isGroundFeature(f) && f.kind !== "seating" && f.kind !== "column" && f.kind !== "fountain" && f.kind !== "curtain" && f.kind !== "pergola" && !(f.kind === "item" && itemHasPicture(f)) && !isClimb(f.kind) && f.label && (
           <text x={f.x} y={f.y} textAnchor="middle" dominantBaseline="central" fontSize={2.6 * den} fontFamily="Assistant, sans-serif" fill={INK_SOFT} stroke="#ffffff" strokeWidth={0.5 * den} strokeLinejoin="round" paintOrder="stroke">
             {f.label}
           </text>
@@ -1951,6 +1953,8 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
           {rim ? (
             // The band in its own material, the water (or the surface's own) inside — as the screen.
             <RimFill f={f} seed={`q-${f.id}`} />
+          ) : f.kind === "clear" ? (
+            <ClearAreaMark footprint={featureFootprint(f)} reason={clearReasonOf(f)} id={`q-${f.id}`} labelPx={2.6 * den} turnDeg={f.rotationDeg} ink={INK_SOFT} print />
           ) : f.kind === "surface" || f.kind === "pool" ? (
             // The pool is water (the same texture the screen draws it in); the booklet's mono look
             // above hatches it instead, as its key says.
@@ -2007,7 +2011,7 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
         </g>
       </g>
       {/* Upright, outside the turn — a name drawn at the feature's angle reads as a mark. */}
-      {f.kind !== "plant" && f.kind !== "surface" && f.kind !== "seating" && f.kind !== "column" && f.kind !== "fountain" && f.kind !== "curtain" && f.kind !== "pergola" && !(f.kind === "item" && itemHasPicture(f)) && !isClimb(f.kind) && f.label && (
+      {f.kind !== "plant" && !isGroundFeature(f) && f.kind !== "seating" && f.kind !== "column" && f.kind !== "fountain" && f.kind !== "curtain" && f.kind !== "pergola" && !(f.kind === "item" && itemHasPicture(f)) && !isClimb(f.kind) && f.label && (
         <text x={f.x} y={f.y} textAnchor="middle" dominantBaseline="central" fontSize={2.6 * den} fontFamily="Assistant, sans-serif" fill={INK_SOFT}>
           {f.label}
         </text>
@@ -2017,11 +2021,11 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
 }
 
 /** An LED strip's line on a sheet (components/led-glyph.tsx): glowing in its colour, or — `mono`, every
- *  crew sheet's hired strip and the B&W booklet's — an ink dash-dot line, the key's "LED". Weights in
- *  printed px like every line here; the dash in printed mm × the denominator (OVERHEAD_DASH's way). */
-function LedPrintLine({ path, colour, den, mono }: { path: Point[]; colour: string; den: number; mono: boolean }) {
+ *  crew sheet's hired strip and the B&W booklet's — an ink dash-dot line, the key's "LED". Weights
+ *  and dash in printed px, like every line here (./sheet-frame.tsx LED_DASH). */
+function LedPrintLine({ path, colour, mono }: { path: Point[]; colour: string; mono: boolean }) {
   return mono ? (
-    <LedLine path={path} core={LINE_WEIGHTS.feature} glow={LINE_WEIGHTS.feature} nonScaling mono ink={INK} dash={`${4 * den} ${1.2 * den} ${0.8 * den} ${1.2 * den}`} />
+    <LedLine path={path} core={LINE_WEIGHTS.feature} glow={LINE_WEIGHTS.feature} nonScaling mono ink={INK} dash={LED_DASH} />
   ) : (
     <LedLine path={path} colour={colour} core={LINE_WEIGHTS.wall} glow={LINE_WEIGHTS.wall * 4} nonScaling />
   );
@@ -2037,7 +2041,7 @@ function VenueLedPrint({ f, den, mono, pieces }: { f: StructureFeature; den: num
         {f.kind === "screen" ? (
           <ScreenGlyph w={f.widthMm} h={f.depthMm} label={f.label} tone={mono ? MONO.feature : f.style?.fill} print={mono} ink={INK} textMm={2.6 * den} />
         ) : (
-          (pieces ?? []).map((pc, i) => <LedPrintLine key={i} path={pc.line} colour={ledColour(f)} den={den} mono={mono} />)
+          (pieces ?? []).map((pc, i) => <LedPrintLine key={i} path={pc.line} colour={ledColour(f)} mono={mono} />)
         )}
       </g>
     </g>

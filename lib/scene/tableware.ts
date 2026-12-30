@@ -21,8 +21,10 @@
 import type { Point } from "@/lib/studio/hall";
 import { pointInPolygon } from "@/lib/venues/faces";
 import type { SceneCollector, InstanceRequest } from "./collect";
+import { pieceProfile } from "@/lib/catalog/piece-look";
 import { headingDeg, turn } from "./frame";
-import { glassMaterial, glossMaterial, metalMaterial, clothMaterial } from "./materials";
+import { glossMaterial, metalMaterial, clothMaterial } from "./materials";
+import { cutleryParts, drinkingGlass, napkinParts, rounded, underneath } from "./table-pieces";
 import { type MaterialRef, type Part, transform, vec3 } from "./types";
 
 /** The charger's radius, and how far its near rim stands in from the table's edge. */
@@ -40,19 +42,42 @@ const CHARGER: MaterialRef = { colour: "#d8c7a2", kind: "matte" };
 const PLATE = glossMaterial("#fbfbfa");
 const NAPKIN = clothMaterial("#f6f3ee");
 const SILVER = metalMaterial("#cfcfd4");
-const GLASS = glassMaterial("#eef4f7");
 
-/** One setting in its own frame: the diner at −y, the table's middle at +y, the table top at z 0. */
+/** A piece laid at `x`, `y`, `z` of the setting. Its head points away from the diner, who sits at −y. */
+const laid = (parts: Part[], x: number, y: number, z: number): Part[] =>
+  parts.map((p) => {
+    // The pieces are built with the diner at +y (./table-pieces.ts): turned half round here.
+    if (p.shape === "sheet") return { ...p, at: vec3(x, y, z), rows: p.rows.map((row) => row.map((q) => vec3(-q.x, -q.y, q.z))) };
+    return { ...p, at: vec3(x - p.at.x, y - p.at.y, z + p.at.z) };
+  });
+const turned = (profile: { r: number; z: number }[], x: number, y: number, z: number, segments: number, material: MaterialRef): Part => ({ shape: "lathe", profile: rounded(profile, segments > 30 ? 1 : 2), at: vec3(x, y, z), segments, material });
+const PLATE_LOOK = { kind: "plate", shape: "round", rim: "plain", band: "none", pattern: "none", finish: "gloss" } as const;
+
+/** One setting in its own frame: the diner at −y, the table's middle at +y, the table top at z 0 —
+ *  the pieces a designed setting is laid with (./table-pieces.ts), in white and silver. */
 export function settingParts(): Part[] {
+  const charger = pieceProfile({ ...PLATE_LOOK, role: "charger" }, { R: CHARGER_R_MM, H: 16 })!;
+  const plate = pieceProfile({ ...PLATE_LOOK, role: "dinner" }, { R: 132, H: 22 })!;
+  const well = charger[charger.length - 1].z;
   return [
-    { shape: "cylinder", rTop: CHARGER_R_MM, rBottom: CHARGER_R_MM, h: 6, at: vec3(0, 0, 0), segments: 28, material: CHARGER },
-    { shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 95, z: 0 }, { r: 112, z: 6 }, { r: 128, z: 14 }, { r: 132, z: 16 }, { r: 120, z: 12 }, { r: 0, z: 9 }], at: vec3(0, 0, 6), segments: 28, material: PLATE },
-    { shape: "box", w: 100, d: 150, h: 10, at: vec3(0, -10, 18), material: NAPKIN },
-    { shape: "box", w: 16, d: 215, h: 3, at: vec3(185, 0, 0), material: SILVER },
-    { shape: "box", w: 22, d: 200, h: 3, at: vec3(-185, 0, 0), material: SILVER },
+    turned(charger, 0, 0, 0, 36, CHARGER),
+    turned(plate, 0, 0, well, 36, PLATE),
+    ...laid(napkinParts("flat", 100, 150, 12, NAPKIN, false), 0, -4, well + plate[plate.length - 1].z),
+    underneath(2 * CHARGER_R_MM, 2 * CHARGER_R_MM),
+  ];
+}
+
+/** …and what lies beside the plates, nothing on it: the cutlery and, but for a `bare` place, two glasses. */
+export function besideParts(bare = false): Part[] {
+  const glass = drinkingGlass();
+  return [
+    ...laid(cutleryParts("knife", "classic", 22, 225, SILVER), 182, 0, 0),
+    ...laid(cutleryParts("fork", "classic", 25, 205, SILVER), -184, 0, 0),
     // A water glass and a wine glass, up and to the diner's right.
-    { shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 34, z: 0 }, { r: 34, z: 3 }, { r: 6, z: 8 }, { r: 5, z: 70 }, { r: 30, z: 88 }, { r: 40, z: 130 }, { r: 38, z: 185 }, { r: 35, z: 185 }, { r: 0, z: 182 }], at: vec3(120, 215, 0), segments: 12, material: GLASS },
-    { shape: "lathe", profile: [{ r: 0, z: 0 }, { r: 30, z: 0 }, { r: 30, z: 3 }, { r: 5, z: 8 }, { r: 4, z: 85 }, { r: 26, z: 100 }, { r: 36, z: 135 }, { r: 30, z: 170 }, { r: 28, z: 170 }, { r: 0, z: 167 }], at: vec3(200, 160, 0), segments: 12, material: GLASS },
+    ...(bare ? [] : [
+    turned(pieceProfile({ kind: "glass", form: "water", band: "none" }, { R: 40, H: 175 })!, 120, 215, 0, 24, glass),
+    turned(pieceProfile({ kind: "glass", form: "wine", band: "none" }, { R: 37, H: 190 })!, 200, 160, 0, 24, glass),
+    ]),
   ];
 }
 
@@ -321,14 +346,18 @@ const REQUEST: Omit<InstanceRequest, "at"> = {
   tag: { type: "tableware", label: "כלי שולחן להמחשה" },
   castShadow: false,
 };
-/** The same setting without its two glasses (the last two parts). */
-const BARE_REQUEST: Omit<InstanceRequest, "at"> = { ...REQUEST, key: "tableware:setting:bare", parts: settingParts().slice(0, -2) };
+const LOOSE_TAG: InstanceRequest["tag"] = { ...REQUEST.tag, loose: true };
+const BESIDE: Omit<InstanceRequest, "at"> = { ...REQUEST, key: "tableware:beside", parts: besideParts(), material: SILVER, tag: LOOSE_TAG };
+/** …without the two glasses. */
+const BARE_BESIDE: Omit<InstanceRequest, "at"> = { ...BESIDE, key: "tableware:beside:bare", parts: besideParts(true) };
 
 /** The room is cut into squares this wide, the settings of each one body that hides past
  *  SETTINGS_LOD_MM from the camera: from across a hall a plate is a pixel, and six hundred of them
  *  were a quarter of plan A's triangles (2026-10-24). A few more draw calls, none drawn far off. */
 export const SETTINGS_CELL_MM = 12000;
-export const SETTINGS_LOD_MM = 22000;
+/** 22 m until EVE-228: a hall over twenty metres opened with bare tables. A far setting is drawn in a far
+ *  form now (components/scene/scene-forms.ts), so it is seen from across any hall. */
+export const SETTINGS_LOD_MM = 40000;
 
 /** The settings of one ring, laid by `laySettings`, on a top `topZ` above the venue floor. */
 export function placeSettings(seats: readonly SettingSeat[], tops: readonly Point[][], keepouts: readonly Keepout[], topZ: number | ((at: Point) => number), out: SceneCollector): number {
@@ -337,9 +366,8 @@ export function placeSettings(seats: readonly SettingSeat[], tops: readonly Poin
     if (!place) continue;
     // A block whose tables stand at different heights (EVE-203) hands the top under each place.
     const z = typeof topZ === "number" ? topZ : topZ(place);
-    const base = place.bare ? BARE_REQUEST : REQUEST;
     const cell = `${Math.floor(place.x / SETTINGS_CELL_MM)}_${Math.floor(place.y / SETTINGS_CELL_MM)}`;
-    out.instance({ ...base, key: `${base.key}:${cell}`, lod: { tier: "near", beyondMm: SETTINGS_LOD_MM }, at: transform(vec3(place.x, place.y, z), place.rotationDeg, false, place.scale) });
+    for (const base of [REQUEST, place.bare ? BARE_BESIDE : BESIDE]) out.instance({ ...base, key: `${base.key}:${cell}`, lod: { tier: "near", beyondMm: SETTINGS_LOD_MM }, at: transform(vec3(place.x, place.y, z), place.rotationDeg, false, place.scale) });
     n++;
   }
   return n;

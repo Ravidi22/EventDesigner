@@ -22,6 +22,12 @@ export function mixForNewArea(catalog: readonly Product[], placements: readonly 
   return mixes[0] ? { product: mixes[0], variantId: defaultVariantId(mixes[0]) } : null;
 }
 
+/** Why the tool is not taken up, in words, or null. `open` is FLOWER_AREAS_OPEN: off, the areas and mixes there
+ *  are stay as they are, and no new area is drawn, from a mix's own row neither. Crew draws with the studio's
+ *  mixes and makes none, so with none in the catalog it is said before a shape is drawn for nothing. */
+export const areaToolRefusal = (open: boolean, canCatalog: boolean, mix: object | null): string | null =>
+  !open ? "ציור של אזורי פרחים חדשים לא זמין כרגע" : !canCatalog && !mix ? "אין בקטלוג מיקס לאזור פרחים - בעלי העסק או המעצבים יכולים להוסיף אותו" : null;
+
 /** What the pen's closing does: the shape filled with the mix at once as area `id`, or, with no mix in the
  *  catalog, kept waiting for one to be made. */
 export function closedShape(id: string, surface: AreaSurface, shape: AreaShape, mix: { variantId: string } | null): { area: Placement } | { waiting: { surface: AreaSurface; shape: AreaShape } } {

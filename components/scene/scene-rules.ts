@@ -76,8 +76,9 @@ export function pickLit(candidates: LitCandidate[], n: number): number[] {
 
 // --- level of detail ------------------------------------------------------------------------------
 
-/** Past this a chair is drawn as its box (spec §8). */
-export const CHAIR_BOX_MM = 25000;
+/** Past this a chair is drawn as its box (spec §8). 25 m until EVE-228: a far chair's own form
+ *  (./scene-forms.ts) costs little more than the box did. */
+export const CHAIR_BOX_MM = 40000;
 
 export interface LodVisibility {
   /** The body as built. */
@@ -153,6 +154,11 @@ export function polygonOffsetOf(rank: number): number {
 export function renderOrderOf(rank: number): number {
   return rank - 10;
 }
+
+/** A contact shadow on the room's floor: after every floor (rank ≤ MAX_SURFACE_RANK), before anything that
+ *  stands — so it darkens the floor alone. Pulled over the floors by its polygon offset, it used to be
+ *  drawn over the last 2 cm of every hem and chair foot too: a grey band under each cloth. */
+export const CONTACT_ORDER = -0.5;
 
 // --- picking --------------------------------------------------------------------------------------
 

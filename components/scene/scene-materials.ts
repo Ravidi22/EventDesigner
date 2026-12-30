@@ -22,11 +22,13 @@ import {
   MeshStandardMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
+  SrcAlphaFactor,
   RepeatWrapping,
   RGBADepthPacking,
   SRGBColorSpace,
   Texture as ThreeTexture,
   TextureLoader,
+  Vector3,
   ZeroFactor,
 } from "three";
 import { pictureMayBeClear, sameOriginUrl } from "@/lib/files/keys";
@@ -35,9 +37,10 @@ import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
-import type { BodyNode, MaterialRef, SceneTexture } from "@/lib/scene/types";
+import type { BodyNode, MaterialRef, Mood, SceneTexture } from "@/lib/scene/types";
 import { BOUNCE_BY_MOOD, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
+import { CUT_BY_MOOD, LAMPLIT_METAL, cutCrystal, cutLevel, cutVessel, isCutVessel, lampMetal, VESSEL_BY_MOOD, vesselLevel } from "./cut-crystal";
 import { GRAIN_ROUGHNESS, grainTexture } from "./timber-grain";
 
 /** A contact shadow's polygon offset: in front of the highest-ranked floor surface. */
@@ -1361,12 +1364,14 @@ function contactTexture(): CanvasTexture | null {
 
 /** How rough each floor and furniture material is: the plan's materials, given a finish. A hall's
  *  tiles are polished (they mirror the chandeliers), marble is honed, timber oiled, a lawn not at all. */
-const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: number; metalness?: number; env?: number }>> = {
+const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: number; metalness?: number; env?: number; polished?: true }>> = {
   // Polished, but reflecting the studio environment only faintly: its bright ceiling panel mirrored
   // in the tile as a white pool at grazing angles (headless, 2026-10-23); the room's own lights and
-  // the sheen of the grid are what a polished hall floor shows.
-  tile: { roughness: 0.27, env: 0.3 },
-  marble: { roughness: 0.22, env: 0.6 },
+  // the sheen of the grid are what a polished hall floor shows. Faint was not enough: seen low along a dark
+  // floor the panel is still ten times white. So what a `polished` surface mirrors is held under
+  // SHEEN_CEILING (`calmSheen`, 2026-12-30).
+  tile: { roughness: 0.27, env: 0.3, polished: true },
+  marble: { roughness: 0.22, env: 0.6, polished: true },
   wood: { roughness: 0.55 },
   timber: { roughness: 0.6 },
   deck: { roughness: 0.7 },
@@ -1377,6 +1382,18 @@ const FINISH: Partial<Record<NonNullable<MaterialRef["texture"]>, { roughness: n
   soil: { roughness: 1 },
 };
 
+/** The most light a polished floor gives back from the environment, however bright what it mirrors. */
+const SHEEN_CEILING = 0.4;
+/** The mirrored light bent under SHEEN_CEILING: dim things as they were, a lamp panel a soft gleam. */
+export const SHEEN_ANCHOR = "#include <lights_fragment_maps>";
+const calmSheen: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
+  if (!shader.fragmentShader.includes(SHEEN_ANCHOR)) {
+    if (process.env.NODE_ENV !== "production") console.warn(`scene-materials: the physical shader has no "${SHEEN_ANCHOR}" - a polished floor mirrors the lamps as a white pool`);
+    return;
+  }
+  shader.fragmentShader = shader.fragmentShader.replace(SHEEN_ANCHOR, `${SHEEN_ANCHOR}\n#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )\n  radiance = radiance / ( 1.0 + radiance / ${SHEEN_CEILING.toFixed(2)} );\n#endif`);
+};
+
 /** The warmth of a bulb on the cloth it shines through: the glow is the cloth's colour times this —
  *  never mixed toward it, which turned a black shade brown. */
 const LIT_WARMTH = new Color("#fff0dc");
@@ -1385,6 +1402,7 @@ type LitLevel = { glow: number; albedo: number };
 /** A lit shade at a mood's level: its glow, and its colour at the mood's albedo of its own. */
 function litLevel(mat: MeshStandardMaterial, level: LitLevel): void {
   mat.emissiveIntensity = level.glow;
+  (mat.userData.hotAt as Vector3 | undefined)?.setZ(level.glow);
   const base = mat.userData.base as Color | undefined;
   if (base) mat.color.copy(base).multiplyScalar(level.albedo);
 }
@@ -1409,6 +1427,25 @@ function litFalloff(shader: { fragmentShader: string }): void {
     return;
   }
   shader.fragmentShader = patched;
+}
+
+/** A lit shade with its bulb showing through (MaterialRef.hot): the falloff, and the cloth warmed round the
+ *  bulb's height — a uniform, so every such shade is one program and one draw. */
+function litHot(mat: MeshStandardMaterial, hot: NonNullable<MaterialRef["hot"]>): void {
+  const at = { value: new Vector3(hot.zMm / MM_PER_M, Math.max(1, hot.mm) / MM_PER_M, 0.4) };
+  mat.userData.hotAt = at.value;
+  const colour = { value: new Color(hot.colour) };
+  mat.onBeforeCompile = (shader) => {
+    litFalloff(shader);
+    shader.uniforms.litHotAt = at;
+    shader.uniforms.litHotColour = colour;
+    shader.vertexShader = `varying float vLitUp;\n${shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vLitUp = position.y;")}`;
+    shader.fragmentShader = `varying float vLitUp;\nuniform vec3 litHotAt;\nuniform vec3 litHotColour;\n${shader.fragmentShader.replace(
+      LIT_FALLOFF_ANCHOR,
+      `${LIT_FALLOFF_ANCHOR}\n  float litUp = ( vLitUp - litHotAt.x ) / litHotAt.y;\n  totalEmissiveRadiance = mix( totalEmissiveRadiance, litHotColour * litHotAt.z, exp( - litUp * litUp ) * pow( clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 2.2 ) );`,
+    )}`;
+  };
+  mat.customProgramCacheKey = () => "lit-hot";
 }
 
 // Glass and crystal — physical glass, the sheet, a glass's draw order and the glass KINDS — are
@@ -1502,6 +1539,7 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.emissiveIntensity = 0.4;
       mat.onBeforeCompile = litFalloff;
       mat.customProgramCacheKey = () => "lit";
+      if (ref.hot) litHot(mat, ref.hot);
       break;
     case "glow":
       // An LED strip's or a screen's face (lib/scene/led.ts): its own light, brightened by the MOOD
@@ -1517,6 +1555,10 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
     mat.roughness = finish.roughness;
     if (finish.metalness !== undefined) mat.metalness = finish.metalness;
     if (finish.env !== undefined) mat.envMapIntensity = finish.env;
+    if (finish.polished) {
+      mat.onBeforeCompile = calmSheen;
+      mat.customProgramCacheKey = () => "polished";
+    }
   }
   if (ref.grain && ref.texture === "timber") mat.roughness = GRAIN_ROUGHNESS[ref.grain];
   // The finish's shine (מט · סאטן · מבריק) over the kind's roughness and a texture's own finish —
@@ -2050,7 +2092,47 @@ export class MaterialCache {
    *  same tint may be the ground under one venue and a zone's floor in the next. */
   /** What a body's mesh wears: `get`'s material, or for a contact shadow the one unlit contact sheet. */
   forBody(ref: MaterialRef, mirrored: boolean, floorRank = 0, detail: SurfaceDetail | null = null): MeshStandardMaterial | MeshBasicMaterial {
-    return ref.kind === "contact" ? this.contactMaterial() : this.get(ref, mirrored, floorRank, detail);
+    if (ref.kind === "contact") return ref.floor ? this.floorContact() : ref.laid ? this.laidContact() : this.contactMaterial();
+    if (isCutVessel(ref)) return this.vesselMaterial(ref);
+    return ref.cut ? this.cutMaterial(ref.colour) : this.get(ref, mirrored, floorRank, detail);
+  }
+
+  /** Cut crystal (./cut-crystal.ts), one material per colour, all on one level. */
+  private readonly cuts = new Map<string, MeshBasicMaterial>();
+  private readonly cutAt = cutLevel("evening");
+  private cutMaterial(colour: string): MeshBasicMaterial {
+    let mat = this.cuts.get(colour);
+    if (!mat) this.cuts.set(colour, (mat = cutCrystal(colour, this.cutAt)));
+    return mat;
+  }
+
+  /** Pressed and cut vessels, seen through: one per colour and side. */
+  private readonly vessels = new Map<string, MeshBasicMaterial>();
+  private readonly vesselAt = vesselLevel("evening");
+  private vesselMaterial(ref: MaterialRef): MeshBasicMaterial {
+    const key = `${ref.colour}|${ref.twoSided ? 2 : 1}|${ref.thin ? 1 : 0}`;
+    let mat = this.vessels.get(key);
+    if (!mat) this.vessels.set(key, (mat = cutVessel(ref, this.vesselAt)));
+    return mat;
+  }
+
+  /** The metals, and whether they reflect the hall of lamps (LAMPLIT_METAL) or the room's environment. */
+  private readonly metals = new Set<MeshStandardMaterial>();
+  private lamplit = false;
+  /** The lamps in crystal and metal at `mood`; true when anything changed. */
+  setLamps(mood: Mood): boolean {
+    const { lamps, air } = CUT_BY_MOOD[mood];
+    const lamplit = LAMPLIT_METAL[mood];
+    if (this.cutAt.lamps.value === lamps && this.cutAt.air.value === air && this.vesselAt.shade.value === VESSEL_BY_MOOD[mood].shade && this.vesselAt.edge.value === VESSEL_BY_MOOD[mood].edge && this.lamplit === lamplit) return false;
+    this.cutAt.lamps.value = lamps;
+    this.cutAt.air.value = air;
+    const vessel = VESSEL_BY_MOOD[mood];
+    this.vesselAt.lamps.value = vessel.lamps;
+    this.vesselAt.edge.value = vessel.edge;
+    this.vesselAt.shade.value = vessel.shade;
+    this.lamplit = lamplit;
+    for (const m of this.metals) lampMetal(m, lamplit);
+    return true;
   }
 
   /** `detail`: a surface detail's relief (scene-rules.ts surfaceDetailOf) — its own material, so the
@@ -2060,6 +2142,10 @@ export class MaterialCache {
     const hit = this.materials.get(key);
     if (hit) return hit;
     const mat = baseMaterial(ref, this.physicalGlass);
+    if (ref.kind === "metal") {
+      if (this.lamplit) lampMetal(mat, true);
+      this.metals.add(mat);
+    }
     if (ref.kind === "glow") {
       mat.emissiveIntensity = this.glow;
       this.glows.add(mat);
@@ -2232,7 +2318,8 @@ export class MaterialCache {
   /** `mat` as a physical-glass vessel's INSIDE piece draws it: a cached twin that writes depth
    *  (glass-materials.ts insideWritesDepth), freed with its source; any other mesh, `mat` itself. */
   insideGlass<M extends MeshStandardMaterial | MeshBasicMaterial>(mat: M, ref: MaterialRef, piece?: string | null): M {
-    if (!insideWritesDepth(ref, this.physicalGlass, piece)) return mat;
+    // A cut vessel adds its light over whatever is behind it: both walls show, in any order.
+    if (isCutVessel(ref) || !insideWritesDepth(ref, this.physicalGlass, piece)) return mat;
     let twin = this.insideTwins.get(mat);
     if (!twin) {
       const made = mat.clone();
@@ -2281,13 +2368,40 @@ export class MaterialCache {
     return mat;
   }
 
+  /** The one under something LAID on a table (MaterialRef.laid): the same shadow, not pulled toward the
+   *  camera, or it would show through the plate that throws it. */
+  private laid: MeshBasicMaterial | null = null;
+  private laidContact(): MeshBasicMaterial {
+    if (this.laid) return this.laid;
+    this.laid = this.contactMaterial().clone();
+    this.laid.polygonOffset = false;
+    return this.laid;
+  }
+
+  /** The one on the room's floor: in the OPAQUE pass (not `transparent`, blended all the same), where its
+   *  mesh's CONTACT_ORDER puts it between the floors and what stands on them. */
+  private floored: MeshBasicMaterial | null = null;
+  private floorContact(): MeshBasicMaterial {
+    if (this.floored) return this.floored;
+    const mat = (this.floored = this.contactMaterial().clone());
+    mat.transparent = false;
+    mat.blending = CustomBlending;
+    mat.blendEquation = AddEquation;
+    mat.blendSrc = SrcAlphaFactor;
+    mat.blendDst = OneMinusSrcAlphaFactor;
+    // The canvas stays opaque under it (the note on `cutOut`).
+    mat.blendSrcAlpha = ZeroFactor;
+    mat.blendDstAlpha = OneFactor;
+    return mat;
+  }
+
   /** How dark every contact shadow is (scene-rules.ts CONTACT_BY_MOOD) — written in place, no
    *  recompile. True when it changed and there is a contact to show it. */
   setContact(level: number): boolean {
     if (level === this.contactLevel) return false;
     this.contactLevel = level;
     // No map = Node (the smoke check): the sheet stays pinned at opacity 0, so the level is only kept.
-    if (this.contact && this.contact.map) this.contact.opacity = level;
+    for (const mat of [this.contact, this.laid, this.floored]) if (mat?.map) mat.opacity = level;
     return this.contact !== null;
   }
 
@@ -2329,7 +2443,14 @@ export class MaterialCache {
     for (const m of this.materials.values()) m.dispose();
     this.materials.clear();
     this.contact?.dispose();
+    this.laid?.dispose();
+    this.laid = null;
     this.contact = null;
+    for (const m of this.cuts.values()) m.dispose();
+    this.cuts.clear();
+    for (const m of this.vessels.values()) m.dispose();
+    this.vessels.clear();
+    this.metals.clear();
     for (const m of this.shadowDepths.values()) m.dispose();
     this.shadowDepths.clear();
     // A picture still on its way dresses nothing after this, and makes nothing (no canvas, no bleed).

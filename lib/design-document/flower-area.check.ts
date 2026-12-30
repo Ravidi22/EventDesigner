@@ -55,7 +55,7 @@ assert(withAreaMix(plain) === plain && withAreaMix(row("y", { priceUnit: "m", ap
 const filed = { ...mix, category: "arches" };
 assert(switchesMix(plain, mix) && switchesMix(mix, plain) && switchesMix(mix, filed) && switchesMix({ ...mix, appearance: null }, mix), "marked, unmarked or filed elsewhere, a mix has switched");
 assert(!switchesMix(mix, { ...mix, name: "x" } as Product) && !switchesMix(plain, { ...plain, category: "arches" }), "…and any other save has not");
-assert(/transaction\([^]*leaveOutGoneFiles\(tx[^]*\.for\("no key update"\);\s*if \(stored && switchesMix\(stored, row\)\) \{[^]{0,400}isPlacedIn\([^]{0,90}, tx\)\) throw new AreaMixPlaced/.test(readFileSync("lib/catalog/product-write.ts", "utf8")), "…the save compares the STORED row, held inside its own transaction once the file store has answered, and refuses one in use");
+assert(/transaction\([^]*newlyNamedGone\(tx[^]*\.for\("no key update"\);\s*if \(stored\) replaced = stored\.imageUrl;\s*if \(stored && switchesMix\(stored, row\)\) \{[^]{0,400}isPlacedIn\([^]{0,90}, tx\)\) throw new AreaMixPlaced[^]{0,60}leaveOutGoneFiles\(tx/.test(readFileSync("lib/catalog/product-write.ts", "utf8")), "…the save compares the STORED row, held inside its own transaction once the file store has answered, and refuses one in use");
 
 // ── the placement ──
 assert(same(cleanFlowerArea({ density: "dense" }), { density: "dense" }) && same(cleanFlowerArea({ density: "light", x: 1 }), { density: "light" }), "a known density is kept, nothing else");

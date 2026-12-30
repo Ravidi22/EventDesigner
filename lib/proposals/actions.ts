@@ -15,8 +15,10 @@ import { db } from "@/lib/db";
 import { currentActor, currentOrg } from "@/lib/db/org";
 import { events, organizations, sketchProposals, users, venues } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
-import { diffDocuments } from "@/lib/design-document/delta";
-import { clientProposal, leftBehind } from "@/lib/client-portal/filter";
+import { changeRows, diffDocuments, splitsLayout } from "@/lib/design-document/delta";
+import { canOpen } from "@/lib/client-portal/access";
+import { readAccess, rulesFor } from "@/lib/client-portal/access-store";
+import { clientProposal, closedChanges, leftBehind } from "@/lib/client-portal/filter";
 import { catalogOf } from "@/lib/client-portal/reads";
 import { hasGuestList } from "@/lib/seating/listed";
 import { saveDocument } from "@/lib/studio/actions";
@@ -39,6 +41,8 @@ export interface SubmittedProposal {
   submittedBy: string;
   /** Something of what was sent does not fit today's rules and is not in `content`. */
   trimmed: boolean;
+  /** Keys of changes to items that are not open to the client any more. */
+  closed: string[];
 }
 
 /** The event's proposal waiting for review, if there is one. */
@@ -54,13 +58,17 @@ export async function fetchSubmittedProposal(eventId: string): Promise<Submitted
   if (!row) return null;
   // Filtered again on the way in: what is reviewed, and so what an approval writes, is held to today's
   // rules even when the row was stored before them (EVE-225).
-  const tables = (await catalogOf(organizationId)).filter((p) => p.category === "tables");
-  const content = clientProposal(row.p.base, row.p.content, tables, row.p.content, await hasGuestList({ organizationId, eventId: row.p.eventId }));
+  const [catalog, listed, access] = await Promise.all([catalogOf(organizationId), hasGuestList({ organizationId, eventId: row.p.eventId }), readAccess(organizationId, row.p.eventId)]);
+  const tables = catalog.filter((p) => p.category === "tables");
+  // Any row that CAN be opened is kept, so what was closed since it was sent is seen and decided here
+  // (`closed`) rather than gone without a word.
+  const content = clientProposal(row.p.base, row.p.content, tables, row.p.content, listed, { products: catalog, open: canOpen });
   return {
     id: row.p.id,
     eventId: row.p.eventId,
     base: row.p.base,
     content,
+    closed: closedChanges(diffDocuments(row.p.base, content, { items: true }), rulesFor(catalog, access)),
     trimmed: leftBehind(row.p.base, row.p.content, content),
     note: row.p.note,
     submittedAt: row.p.submittedAt?.toISOString() ?? "",
@@ -92,7 +100,7 @@ export async function fetchPendingProposals(): Promise<PendingProposal[]> {
     eventId: r.eventId,
     clientName: r.clientName,
     submittedAt: r.submittedAt?.toISOString() ?? "",
-    changes: diffDocuments(r.base, r.content).length,
+    changes: changeRows(diffDocuments(r.base, r.content, { items: true }), r.base).length,
   }));
 }
 
@@ -116,7 +124,7 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
   const actor = await currentActor();
   const database = db();
   const [p] = await database
-    .select({ status: sketchProposals.status })
+    .select({ status: sketchProposals.status, base: sketchProposals.base, content: sketchProposals.content })
     .from(sketchProposals)
     .where(and(eq(sketchProposals.id, id), eq(sketchProposals.organizationId, actor.organizationId)))
     .limit(1);
@@ -126,6 +134,8 @@ export async function resolveProposal(id: string, resolution: Resolution): Promi
   const keys = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is string => typeof k === "string").slice(0, 2000) : []);
   const accepted = keys(resolution?.accepted);
   const rejected = keys(resolution?.rejected);
+  // Half of a new layout is two layouts on one floor: the review's one tick is held here too.
+  if (splitsLayout(diffDocuments(p.base, p.content, { items: true }), p.base, accepted, rejected)) return { error: "פריסה חדשה של השולחנות מאשרים או דוחים בשלמותה" };
   const reply = String(resolution?.reply ?? "").trim().slice(0, 2000);
 
   // MARKED FIRST, conditionally, so a client withdrawing at the same moment (or a colleague answering)

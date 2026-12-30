@@ -432,7 +432,7 @@ export interface OrthoFrame {
   far: number;
 }
 
-/** How far the camera stands off the item — inside the scene's near level of detail (22 m). */
+/** How far the camera stands off the item — inside the scene's near level of detail (40 m). */
 const CAMERA_OUT_M = 15;
 
 /** The camera that shows exactly what the canvas shows: `visible` is the canvas's settled world box
