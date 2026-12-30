@@ -241,6 +241,11 @@ export function bloomMesh(form: BloomForm, r: number, seed: number, opts: { peta
   else if (form === "rosette-full") roseInto(m, rnd, "full");
   else if (form === "rosette-far") roseInto(m, rnd, "far");
   else if (form === "bump") bumpInto(m);
+  else if (form === "ray") {
+    // A daisy: two rows of broad rays, nearly touching, round a small warm heart.
+    for (const [open, len, turn] of [[1.38, 0.74, 0], [1.12, 0.62, Math.PI / 9]] as const) ring(m, 9, turn, rnd, { base: 0.18, z0: turn ? 0.04 : 0, len, wid: 0.2, open, curl: 0.12, cup: 0.2, twist: 0.04, rows: 2, dark: 0.72, light: turn ? 1 : 0.93 });
+    discInto(m, 0.22, opts.disc ?? "#ffd75e");
+  }
   // To the plan's size — the widest ring is r — and centred on the middle of its height, so a head
   // leans and flips about its own middle.
   normalise(m, r);

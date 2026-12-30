@@ -14,6 +14,7 @@ import { AREA_MIN_MM2 } from "@/lib/catalog/flower-cover";
 import type { Product } from "@/lib/catalog/types";
 import { carpetAreaMm2, carpetPolygon, carpetShape } from "@/lib/studio/cover";
 import { selfIntersects } from "@/lib/studio/geometry";
+import { outlineAreaMm2 } from "@/lib/studio/shaped-outline";
 import type { DesignDocumentContent, FlowerArea, Placement, Point } from "./types";
 
 export { AREA_MIX_CATEGORY, isAreaMix };
@@ -56,12 +57,31 @@ export const areaTooSmall = (p: Placement): boolean => {
   return mm2 === null || !(mm2 >= AREA_MIN_MM2);
 };
 
+/** The floor inside a closed outline as it is FILLED (even-odd, `insidePoly`'s rule), where no two of its
+ *  sides cross: strips between its corners' heights, each the runs between every other side. */
+function filledMm2(poly: readonly Point[]): number {
+  const ys = [...new Set(poly.map((q) => q.y))].sort((a, b) => a - b);
+  return ys.slice(1).reduce((sum, y1, i) => {
+    const mid = (ys[i] + y1) / 2;
+    const xs = poly.flatMap((a, k) => {
+      const b = poly[(k + 1) % poly.length];
+      return a.y > mid !== b.y > mid ? [a.x + ((mid - a.y) * (b.x - a.x)) / (b.y - a.y)] : [];
+    }).sort((a, b) => a - b);
+    return sum + (y1 - ys[i]) * xs.reduce((n, x, k) => n + (k % 2 ? x : -x), 0);
+  }, 0);
+}
+
 /** Whether an outline crosses itself, its curves followed: a figure eight has two sides to be inside of, so
- *  its m² are one number and its flowers another. The pen and the AI's tools are to refuse one as it is
- *  drawn; the cleaning below lets go of the mark and leaves the shape, so nothing drawn is lost. */
+ *  its m² are one number and its flowers another. A crossing exactly AT a corner is none to `selfIntersects`,
+ *  so the two numbers are compared too; an outline that only touches itself (a ring drawn round a dance
+ *  floor, in along a line and out along it) fills what it bills, and is an area. The pen and the AI's tools
+ *  are to refuse one as it is drawn; the cleaning below lets go of the mark and leaves the shape. */
 export const areaCrosses = (p: Placement): boolean => {
   const shape = carpetShape(p);
-  return !!shape && selfIntersects(carpetPolygon(shape));
+  if (!shape) return false;
+  const poly = carpetPolygon(shape);
+  const filled = filledMm2(poly);
+  return selfIntersects(poly) || Math.abs(filled - outlineAreaMm2(poly)) > Math.max(1, filled * 1e-4);
 };
 
 /** The most corners an area's outline has, and the farthest it reaches either way: past any hall, and

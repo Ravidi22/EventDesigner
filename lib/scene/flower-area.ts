@@ -51,6 +51,10 @@ const CLUMP_OVER_MM = 80;
 /** …and how near it, and how near its middle, overhead: at the top of a ceiling's edge are flowers. */
 const CLUMP_HUNG_MM = -25;
 const HUNG_RIM_MM = 90;
+/** Overhead, the row of small ones right behind the edge's flowers: what those stand in. */
+const RIM_HUNG_MM = [105, 190];
+/** …and in a high one a row of them under its very top too, once that is this far from the first. */
+const TOP_ROW_MM = 50;
 /** The rim's own clumps, this far apart, a row at each distance in: the wide ones inside cannot reach it. */
 const RIM_STEP_MM = 150;
 const RIM_IN_MM = [45, 190];
@@ -68,8 +72,10 @@ const LOW_R = 65;
 const LOW_LIFT_MM = 22;
 /** The rows of flowers along the edge: how far in, and how far apart; the share of the budget they may take;
  *  and how uneven they stand. */
-const EDGE_ROWS = [[12, 125], [70, 150]] as const;
-const EDGE_SHARE = 0.1;
+const EDGE_ROWS = [[12, 115], [70, 125], [140, 125], [215, 135]] as const;
+/** …overhead: its top line, its foot, and between the two. */
+const EDGE_ROWS_HUNG = [[12, 125], [70, 150], [35, 150]] as const;
+const EDGE_SHARE = 0.2;
 const EDGE_RAGGED_MM = 90;
 /** The slope at the edge is filled in with one more of every flower on it no wider than this. */
 const EDGE_MOST_R = 100;
@@ -136,11 +142,19 @@ function skin(look: Look, colour: string, hung: boolean, as: "near" | "far" | "o
   return { colour, kind, ...(hung ? { hung: true as const } : {}) };
 }
 
+/** A daisy's heart, before the flower's own colour tints it. */
+const DAISY_HEART = "#ffd75e";
+/** How much wider or narrower than the mix's size one mophead is than the next. */
+const MOP_VARIES = 0.15;
+const mopScale = (look: Look, x: number, y: number) => (look === "mop" ? 1 + MOP_VARIES * Math.sin(x * 0.0371 + y * 0.0523) : 1);
+
 /** The simple near head. */
 function simple(it: Head): Part {
   const look = lookOf(it);
   const p = headPart(it);
-  return look && "seed" in p ? { shape: "bloom", form: look, r: it.r, at: vec3(0, 0, 0), seed: p.seed ?? 1 } : p;
+  if (look && "seed" in p) return { shape: "bloom", form: look, r: it.r, at: vec3(0, 0, 0), seed: p.seed ?? 1 };
+  // A daisy's sixteen thin rays round a brown button were a burr from a metre off.
+  return it.kind === "daisy" && p.shape === "bloom" ? { ...p, form: "ray", petals: undefined, disc: DAISY_HEART } : p;
 }
 
 /** Sprigs over a clump `r` wide and `up` high: leaves are what the eye finds between the flowers, not a
@@ -160,6 +174,16 @@ function sprigs(r: number, up: number): LeafCard[] {
   });
 }
 
+/** …and over the BACK of one near a ceiling's edge, where it is open above: seen from outside its smooth back
+ *  was a green hump behind the flowers. In the clump's frame, z up into the room below. */
+const BACK_MM = 420;
+const BACK_OPEN_MM = 100;
+const backs = (r: number, up: number): LeafCard[] =>
+  [0, 70].flatMap((turn) => sprigs(r, up).map((c, i) => {
+    const [s, k] = [Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)];
+    return { ...c, x: Math.round(c.x * k - c.y * s), y: Math.round(c.x * s + c.y * k), yawDeg: (c.yawDeg + turn) % 360, z: 4 - Math.round(c.z * 0.85), size: Math.round(c.size * (turn ? 0.95 : 1.25)), pitchDeg: 180 - c.pitchDeg, shade: c.shade * (i % 2 ? 1 : 0.8) };
+  }));
+
 /** One sprig of the mix's own greens at the edge: from its foot out along +x and up, 100 long. */
 const EDGE_SPRIG: LeafCard[] = [[34, 0, 0, 58], [22, 24, 42, 46], [22, -24, -42, 50]].map(([x, y, turn, pitchDeg], i) => ({ x, y, z: 26, size: 92 - i * 8, yawDeg: (270 + turn) % 360, pitchDeg, tile: i, shade: 1 - i * 0.08 }));
 
@@ -169,14 +193,21 @@ const EDGE_SPRIG: LeafCard[] = [[34, 0, 0, 58], [22, 24, 42, 46], [22, -24, -42,
 const TRAIL_STEP_MM = 210;
 const TRAIL_LONG_MM = [130, 210, 300, 430];
 /** No strand reaches further than this under the underside the crew hangs it by. */
-const TRAIL_UNDER_MM = 120;
+const TRAIL_UNDER_MM = 140;
+/** Along a strand, a card every this many mm: closer than a card is long, so it never comes apart. */
+const TRAIL_CARD_MM = 34;
+/** One from under the layer starts this far up in it, where even its hollows have flowers. */
+const TRAIL_FROM_MM = 90;
+const trailCards = (long: number) => Math.round(long / TRAIL_CARD_MM);
+const trailSize = (i: number, of: number) => Math.round(104 - (36 * i) / of);
+/** How far down a strand's last leaf reaches from where it starts. */
+const trailReach = (long: number) => (trailCards(long) - 1) * TRAIL_CARD_MM + 30 + trailSize(trailCards(long) - 1, trailCards(long)) / 2;
 export function areaTrails(spec: FlowerDrawSpec, H: number, tag: NodeTag, max: number, overMm: number): InstanceRequest[] {
   const { clusters } = composeArea(spec);
   const col = clusters.flat().find((it): it is Extract<FlowerItem, { t: "green" }> => it.t === "green")?.col ?? LEAF;
   const material: MaterialRef = { colour: mixHex(col, UNDER_GREEN, 0.7), kind: "leaves" };
-  const strand = (long: number): LeafCard[] => Array.from({ length: Math.round(long / 46) }, (_, i) => {
-    const t = (i * 46) / long;
-    return { x: Math.round(9 * Math.sin(i * 1.9)), y: Math.round(9 * Math.cos(i * 2.3)), z: -Math.round(i * 46 + 30), size: Math.round(104 - 44 * t), yawDeg: (i * 97) % 360, pitchDeg: 168, tile: i % 4, shade: 1 - 0.22 * ((i * 5) % 3) / 2 };
+  const strand = (long: number): LeafCard[] => Array.from({ length: trailCards(long) }, (_, i) => {
+    return { x: Math.round(9 * Math.sin(i * 1.9)), y: Math.round(9 * Math.cos(i * 2.3)), z: -(i * TRAIL_CARD_MM + 30), size: trailSize(i, trailCards(long)), yawDeg: (i * 97) % 360, pitchDeg: 168, tile: i % 4, shade: 1 - 0.22 * ((i * 5) % 3) / 2 };
   });
   const out: InstanceRequest[] = [];
   const put = (key: string, cards: LeafCard[], x: number, y: number, z: number, turn: number) => out.push({ key: `area-trail:${col}:${key}`, parts: [{ shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, 60), cards }], material, tag, at: transform(vec3(x, y, z), turn), castShadow: false });
@@ -187,15 +218,53 @@ export function areaTrails(spec: FlowerDrawSpec, H: number, tag: NodeTag, max: n
       // Even numbers of their own, from the place alone, so the same drawing trails the same.
       const j = Math.abs(Math.sin(i * 12.9898 + spec.seed + k) * 43758.5453) % 1;
       const from = H * (0.72 + 0.25 * ((j * 7) % 1));
-      const long = TRAIL_LONG_MM.filter((l) => l <= from + TRAIL_UNDER_MM);
+      const long = TRAIL_LONG_MM.filter((l) => trailReach(l) <= from + TRAIL_UNDER_MM);
       if (long.length) put(`l${long[Math.floor(j * long.length)]}`, strand(long[Math.floor(j * long.length)]), q.x, q.y, from, j * 360);
       if (j > 0.35 && overMm > 100) put("up", UP_SPRIG, q.x, q.y, H - 75 + 75 * ((j * 13) % 1), (j * 1777) % 360);
     });
-    coverSpots([s], { step: 620, inset: 260, seed: spec.seed + 5, max: Math.floor(each * 0.2) }).spots.forEach((q, i) => put(`l${TRAIL_LONG_MM[i % 2]}`, strand(TRAIL_LONG_MM[i % 2]), q.x, q.y, i % 2 ? 100 : 20, (i * 137) % 360));
+    coverSpots([s], { step: 620, inset: 260, seed: spec.seed + 5, max: Math.floor(each * 0.2) }).spots.forEach((q, i) => put(`l${TRAIL_LONG_MM[i % 2]}`, strand(TRAIL_LONG_MM[i % 2]), q.x, q.y, Math.max(TRAIL_FROM_MM, trailReach(TRAIL_LONG_MM[i % 2]) - TRAIL_UNDER_MM), (i * 137) % 360));
   }
   return out;
 }
 const UP_SPRIG: LeafCard[] = [0, 1, 2].map((i) => ({ x: i * 14 - 14, y: 12 - i * 12, z: 34, size: 150 - i * 16, yawDeg: i * 120, pitchDeg: 32 + i * 9, tile: i + 1, shade: 0.94 - i * 0.07 }));
+
+/** A clump of foliage as what a flower may stand in: a ball `r` wide, `squash` of it high. */
+interface Mound {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  squash: number;
+}
+/** The sprigs on a clump stand this far over it, and a head sits in them by this share of itself. */
+const HELD_OVER_MM = 35;
+const HELD_SHARE = 0.65;
+/** The height nearest to `z` at which a head `r` wide at (`x`, `y`) touches one of `mounds`; null where none is in reach: no flower can be there. */
+function settler(mounds: readonly Mound[]): (x: number, y: number, z: number, r: number) => number | null {
+  if (!mounds.length) return (_x, _y, z) => z;
+  const cell = mounds.reduce((n, m) => Math.max(n, m.r), 0) + HELD_OVER_MM + 120;
+  const cells = new Map<string, Mound[]>();
+  const key = (i: number, j: number) => `${i}:${j}`;
+  for (const m of mounds) {
+    const k = key(Math.floor(m.x / cell), Math.floor(m.y / cell));
+    cells.set(k, [...(cells.get(k) ?? []), m]);
+  }
+  return (x, y, z, r) => {
+    let best = Infinity;
+    const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let b = j - 1; b <= j + 1; b++)
+        for (const m of cells.get(key(a, b)) ?? []) {
+          const reach = (m.r + HELD_OVER_MM + r * HELD_SHARE) ** 2 - (x - m.x) ** 2 - (y - m.y) ** 2;
+          if (reach < 0) continue;
+          const half = m.squash * Math.sqrt(reach);
+          const near = Math.max(m.z - half, Math.min(m.z + half, z));
+          if (near === z) return z;
+          if (Math.abs(near - z) < Math.abs(best - z)) best = near;
+        }
+    return best === Infinity ? null : best;
+  };
+}
 
 /** `spec` (an area) as a bed at the bottom and height `pieceAt` says, in the footprint's frame, z up. `hungMm`:
  *  its caller turns it over for a ceiling, with this much open above it, and it is seen from below. */
@@ -215,6 +284,8 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
   const leafy = foliageMaterial(mixHex(mixHex(greenCol, UNDER_GREEN, 0.9), "#1d2a1c", 0.45));
   // Overhead its flowers bulge out of the bed in soft clouds, so the bed itself is that much shallower.
   const bulge = hung ? BULGE_MM : 0;
+  const ph = [spec.seed % 6.28, (spec.seed >>> 7) % 6.28];
+  const cloud = (x: number, y: number) => bulge * (0.5 + 0.5 * Math.sin(x / 260 + ph[1]) * Math.cos(y / 230 + x / 700 + ph[0]));
   const heightOf = (shape: number) => Math.max(20, pieceAt(shape).heightMm - Math.min(bulge, pieceAt(shape).heightMm / 4));
 
   // The foliage.
@@ -253,34 +324,47 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
     return { shape: "bloom" as const, form: k.look === "mop" ? ("mop-low" as const) : farForm(k.look), r: k.r, seed: 1, at: vec3(r * out * Math.cos(a), r * out * Math.sin(a), up * Math.sqrt(1 - out * out) + k.r * (k.r > LOW_R ? -0.12 : 0.2) + LOW_LIFT_MM), // The mound casts the shadow; its flowers do not, as none of the others does.
       material: { ...skin(k.look, k.col, hung, k.look === "mop" ? "near" : "far"), noShadow: true } };
   }) : []);
-  const clump = (shape: number, x: number, y: number, d: number, wide: number, inner = false) => {
+  // Room above it for leaves on the back of the clumps by its edge, which from outside are its top line.
+  const ragged = hung && hungMm >= BACK_OPEN_MM;
+  const mounds: Mound[] = [];
+  const clump = (shape: number, x: number, y: number, d: number, wide: number, inner = false, atTop = false) => {
     const piece = pieceAt(shape);
     if (piece.skip) return;
     // Its top lies under the heads. In a low bed it is flat, and no wider than it can be flat for.
-    const under = (at: number) => Math.max(LOWEST_TOP_MM, bedAt(heightOf(shape), deep[shape], Math.max(0, at)).z - rbar * 1.1);
+    const swell = cloud(x, y);
+    const under = (at: number) => Math.max(LOWEST_TOP_MM, bedAt(heightOf(shape), deep[shape], Math.max(0, at)).z + swell - rbar * 1.1);
     // A few sizes and a few squashes only: each is one geometry.
-    const flat = (top: number, r: number) => Math.max(1, Math.min(CLUMP_SQUASH * 10, Math.floor((Math.min(top / 1.1, CLUMP_UP_MM) / r) * 10))) / 10;
+    const flat = (top: number, r: number) => Math.max(1, Math.min(CLUMP_SQUASH * 10, Math.floor((Math.min(top / (hung ? 2 : 1.1), CLUMP_UP_MM) / r) * 10))) / 10;
     const r = Math.max(50, Math.floor(Math.min(wide, d + (hung ? CLUMP_HUNG_MM : CLUMP_OVER_MM), under(d) / 0.11) / 25) * 25);
     // On the slope the bed falls away toward the rim faster than the clump does: under it there too.
     const up = r * flat(under(d), r);
     const top = Math.max(LOWEST_TOP_MM, Math.min(...[0, 0.3, 0.6, 0.8].map((t) => under(d - t * r) + up * (1 - Math.sqrt(1 - t * t)))));
     const squash = flat(top, r);
+    const middle = atTop ? r * squash : top - r * squash;
+    if (atTop && top - r * squash - middle < TOP_ROW_MM) return;
+    mounds.push({ x, y, z: piece.zMm + middle, r, squash });
     put({
-      key: `area-mass:${tag.id ?? ""}:${greenCol}:${r}:${squash}${inner && low ? ":low" : ""}`,
+      key: `area-mass:${tag.id ?? ""}:${greenCol}:${r}:${squash}${d < BACK_MM && ragged ? ":back" : ""}${inner && low ? ":low" : ""}`,
       parts: [
         { shape: "blob", r, at: vec3(0, 0, 0), seed: 5, lumps: 9, rough: 0.2, squash, detail: 1, flatUv: true },
-        { shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, -r), cards: sprigs(r, r * squash), material: { colour: mixHex(greenCol, UNDER_GREEN, 0.92), kind: "leaves" } },
+        { shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, -r), cards: d < BACK_MM && ragged ? [...sprigs(r, r * squash), ...backs(r, r * squash)] : sprigs(r, r * squash), material: { colour: mixHex(greenCol, UNDER_GREEN, 0.92), kind: "leaves" } },
         ...(inner ? lowOnes(r, r * squash) : []),
       ],
       material: leafy,
-      at: transform(vec3(x, y, piece.zMm + top - r * squash), (build.instanced.length * 67) % 360),
+      at: transform(vec3(x, y, piece.zMm + middle), (build.instanced.length * 67) % 360),
       castShadow: true,
     });
   };
   for (const s of mass.spots) if (!hung || s.d > HUNG_RIM_MM) clump(s.shape, s.x, s.y, s.d, mass.step * 0.9, s.d > mass.step * 0.9 + LOW_R);
   // Overhead the outermost row would be a green rope along the top: there the flowers themselves are the edge.
-  const rows = hung ? RIM_IN_MM.slice(1) : RIM_IN_MM;
-  shapes.forEach((s, i) => rows.forEach((inMm) => rimSpots(s.poly, RIM_STEP_MM, inMm, Math.min(RIM_MAX, share(RIM_SHARE) / shapes.length / RIM_IN_MM.length)).forEach((q) => clump(i, q.x, q.y, q.d, 125))));
+  const rows = hung ? RIM_HUNG_MM : RIM_IN_MM;
+  shapes.forEach((s, i) => rows.forEach((inMm, row) => rimSpots(s.poly, RIM_STEP_MM, inMm, Math.min(RIM_MAX, share(RIM_SHARE) / shapes.length / (hung ? 3 : 2))).forEach((q) => {
+    clump(i, q.x, q.y, q.d, 125);
+    if (hung && !row) clump(i, q.x, q.y, q.d, 125, false, true);
+  })));
+
+  // Overhead nothing hides a head that stands in nothing: each is drawn in to the leaves nearest to it.
+  const settle = hung ? settler(mounds) : (_x: number, _y: number, z: number) => z;
 
   // THE EDGE is what everyone standing beside it sees, and the plan's even spacing leaves it thin there: rows
   // of the mix's own flowers along it, no two at one height, looking out.
@@ -290,12 +374,15 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
     put({ key: `area-${kind}:${key}:${cell}`, parts: [simple(it)], material: skin(flower, it.col, hung, "near"), at, lod: { tier: "near", beyondMm: budget.nearMm }, castShadow: false });
     put({ key: `area-${kind}-far:${key}:${cell}`, parts: [bump(it)], material: skin(flower, it.col, hung, "far"), at, lod: { tier: "far", beyondMm: budget.nearMm }, castShadow: false });
   };
+  /** How near the top of a ceiling the middle of a head `r` wide may be: half of it over, where that is open. */
+  const topmost = (r: number) => Math.max(0, Math.min(r * 0.5, r - (hungMm ?? 0)));
   if (blooms.length)
     shapes.forEach((s, i) => {
       const piece = pieceAt(i);
       if (piece.skip) return;
-      EDGE_ROWS.forEach(([inMm, step], k) => {
-        const spots = rimSpots(s.poly, step, inMm, share(EDGE_SHARE) / 2 / shapes.length / EDGE_ROWS.length);
+      const edges = hung ? EDGE_ROWS_HUNG : EDGE_ROWS;
+      edges.forEach(([inMm, step], k) => {
+        const spots = rimSpots(s.poly, step, inMm, share(EDGE_SHARE) / 2 / shapes.length / edges.length);
         spots.forEach((q, n) => {
           const it = blooms[(n * 7 + k * 3) % blooms.length];
           const [a, b] = [spots[(n + spots.length - 1) % spots.length], spots[(n + 1) % spots.length]];
@@ -304,16 +391,16 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
           const out = [along + Math.PI / 2, along - Math.PI / 2].find((w) => !insidePoly(s.poly, q.x + Math.cos(w) * (inMm + 20), q.y + Math.sin(w) * (inMm + 20))) ?? along;
           const j = Math.abs(Math.sin((n + k * 71) * 12.9898 + spec.seed) * 43758.5453) % 1;
           const bed = bedAt(heightOf(i), deep[i], q.d);
-          // Overhead the outer row IS the top line: over it and under it.
-          const z = hung && !k ? Math.max(-hungMm, it.r * -0.6, (j - 0.45) * EDGE_RAGGED_MM * 1.7) : Math.max(it.r * 0.35, bed.z - it.r * 0.5 + (j - 0.5) * EDGE_RAGGED_MM);
-          pair(it, "edge", at(q.x, q.y), { ...transform(vec3(q.x, q.y, piece.zMm + z), deg(out) - 90), spinDeg: j * 360, tiltDeg: Math.round(Math.min(88, Math.max(20, bed.lean)) + (j - 0.5) * 24) });
+          // Overhead the outer row IS the top line: uneven, but its middle never over it, where nothing holds it.
+          const z = hung && !k ? topmost(it.r) + j * EDGE_RAGGED_MM : hung && k === 2 ? heightOf(i) * (0.35 + 0.35 * j) : Math.max(it.r * 0.35, bed.z - it.r * 0.5 + (j - (k > 1 ? 0.8 : 0.5)) * EDGE_RAGGED_MM);
+          const held = settle(q.x, q.y, piece.zMm + z, it.r);
+          if (held === null) return;
+          pair(it, "edge", at(q.x, q.y), { ...transform(vec3(q.x, q.y, held), deg(out) - 90, false, mopScale(lookOf(it), q.x, q.y)), spinDeg: j * 360, tiltDeg: Math.round(Math.min(88, Math.max(20, bed.lean)) + (j - 0.5) * 24) });
         });
       });
     });
 
   // The flowers, from the front of their even order until the budget is spent.
-  const ph = [spec.seed % 6.28, (spec.seed >>> 7) % 6.28];
-  const cloud = (x: number, y: number) => bulge * (0.5 + 0.5 * Math.sin(x / 260 + ph[1]) * Math.cos(y / 230 + x / 700 + ph[0]));
   const uneven = (H: number, x: number, y: number) => -cloud(x, y) + Math.min(UNEVEN_MM, H * UNEVEN_SHARE) * (0.5 + 0.25 * Math.sin(x / 210 + ph[0]) + 0.25 * Math.sin(y / 170 + x / 390 + ph[1]));
   // Too many for what is left: the small ones thin out first, then all of them. The clusters come in even
   // order, so the first of them keeping their small flower keeps those even too.
@@ -348,7 +435,8 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
       if (piece.skip) continue;
       const H = heightOf(it.on.shape);
       const bed = bedAt(H, it.on.dep, it.on.d);
-      const z = piece.zMm + Math.max(hung ? Math.max(-hungMm, it.r * 0.6 * Math.sin(it.rot * 5)) : it.r * 0.3, bed.z - it.r * 0.6 - uneven(H, it.x, it.y) - (it.t === "fill" ? rbar * 0.4 : 0));
+      const z = settle(it.x, it.y, piece.zMm + Math.max(hung ? topmost(it.r) + it.r * 0.3 * (1 + Math.sin(it.rot * 5)) : it.r * 0.3, bed.z - it.r * 0.6 - uneven(H, it.x, it.y) - (it.t === "fill" ? rbar * 0.4 : 0)), it.r);
+      if (z === null) continue;
       const cell = at(it.x, it.y);
       // A mophead, a rose or a peony reads better in its picture than as its plant's model, whose open rose is
       // a little bell from a metre off; the others are themselves, as many as the budget has.
@@ -357,7 +445,7 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
       if (own) modelled++;
       // One version of a plant's model to a cell: each would be a body of its own.
       const look = own ? headLook({ ...it, rot: Math.abs(Math.floor(it.x / CELL_MM) + Math.floor(it.y / CELL_MM)) / 7.31 + 0.001 }) : { key: `flower:${it.kind}:${it.col}:${Math.round(it.r)}`, parts: [simple(it)] };
-      const place = { ...transform(vec3(it.x, it.y, z), deg(Math.atan2(it.on.ny, it.on.nx)) - 90), spinDeg: deg(it.rot), ...(bed.lean > 0.5 ? { tiltDeg: Math.round(bed.lean * 10) / 10 } : {}) };
+      const place = { ...transform(vec3(it.x, it.y, z), deg(Math.atan2(it.on.ny, it.on.nx)) - 90, false, mopScale(flower, it.x, it.y)), spinDeg: deg(it.rot), ...(bed.lean > 0.5 ? { tiltDeg: Math.round(bed.lean * 10) / 10 } : {}) };
       const material = skin(flower, it.col, hung, own ? "own" : "near");
       const farOff = skin(flower, it.col, hung, "far");
       put({ key: `area-${own ? "model" : it.t === "fill" ? "fill" : "near"}:${look.key}:${cell}`, parts: look.parts, material, at: place, lod: { tier: "near", beyondMm: budget.nearMm }, castShadow: false });
@@ -370,7 +458,9 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
       const [x, y] = [it.x - it.on.nx * inward - it.on.ny * side * it.r * 1.2, it.y - it.on.ny * inward + it.on.nx * side * it.r * 1.2];
       if (!insidePoly(shapes[it.on.shape].poly, x, y)) continue;
       const slope = bedAt(H, it.on.dep, it.on.d + inward);
-      const also = { ...place, at: vec3(x, y, piece.zMm + Math.max(it.r * 0.3, slope.z - it.r * 0.9)), spinDeg: deg(it.rot) + 90, tiltDeg: Math.max(0.6, Math.round(slope.lean * 10) / 10) };
+      const beside = settle(x, y, piece.zMm + Math.max(it.r * 0.3, slope.z - it.r * 0.9), it.r);
+      if (beside === null) continue;
+      const also = { ...place, at: vec3(x, y, beside), spinDeg: deg(it.rot) + 90, tiltDeg: Math.max(0.6, Math.round(slope.lean * 10) / 10) };
       pair(it, "edge", cell, also);
     }
   }

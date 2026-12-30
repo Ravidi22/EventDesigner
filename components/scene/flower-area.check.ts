@@ -201,17 +201,34 @@ assert(AREA_BUDGET.nearMm === 5500 && AREA_BUDGET_PHONE.nearMm * MODEST.lodScale
   const up = areaBuild(areaOf(20), floor, { type: "flowers" }, AREA_BUDGET, 150);
   assert(!up.parts.some((p) => p.shape === "plane") && up.instanced.filter((r) => ["petal", "florets", "blooms"].includes(r.material.kind)).every((r) => r.material.hung), "a ceiling has no sheet of leaves, and its petals are lit from below");
   const top = of(up, "edge:").filter((r) => rimOf(ell(20), r.at.at.x, r.at.at.y) < 20).map((r) => r.at.at.z);
-  assert(top.length > 60 && Math.max(...top) - Math.min(...top) > 60 && Math.min(...top) < 0, `…${top.length} flowers are its edge, ${Math.round(Math.max(...top) - Math.min(...top))} mm from the lowest to the highest`);
+  assert(top.length > 60 && Math.max(...top) - Math.min(...top) > 60 && Math.min(...top) >= 0, `…${top.length} flowers are its edge, ${Math.round(Math.max(...top) - Math.min(...top))} mm from the lowest to the highest`);
   assert(areaBuild(areaOf(20), floor, { type: "flowers" }, AREA_BUDGET, 0).instanced.every((r) => r.at.at.z >= -1e-9), "…and none through a ceiling it lies against");
+  // None floats: each stands in the leaves (a clump and the sprigs on it), or leans on one that does.
+  const LEAF_OVER_MM = 40;
+  const box = (w: number, d: number) => (): CoverPoint[] => [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, y]) => ({ x: x / 2, y: y / 2 }));
+  for (const [name, shape, m2, high, open] of [["5 × 4 m", box(5000, 4000), 20, 300, 150], ["5 × 4 m, 60 cm high", box(5000, 4000), 20, 600, 150], ["5 × 4 m, 15 cm high", box(5000, 4000), 20, 150, 150], ["an L against the ceiling", ell, 20, 400, 0], ["100 m²", ell, 100, 400, 150], ["a band 60 cm wide", box(6000, 600), 3.6, 300, 150]] as const) {
+    const b = areaBuild(areaOf(m2, lines, 11, shape), () => ({ zMm: 0, heightMm: high }), { type: "flowers" }, AREA_BUDGET, open);
+    const leaves = of(b, "mass:").flatMap((r) => r.parts.flatMap((p) => (p.shape === "blob" ? [{ ...r.at.at, r: p.r, squash: p.squash ?? 1 }] : [])));
+    const heads = b.instanced.filter((r) => isHead(r) || r.key.startsWith("area-edge:")).map((r) => ({ ...r.at.at, r: (r.parts[0] as { r: number }).r }));
+    let held = heads.filter((h) => leaves.some((l) => Math.hypot(h.x - l.x, h.y - l.y, (h.z - l.z) / l.squash) < l.r + LEAF_OVER_MM + h.r * 0.7));
+    let rest = heads.filter((h) => !held.includes(h));
+    for (let more = held; more.length && rest.length; ) {
+      more = rest.filter((h) => held.some((o) => Math.hypot(h.x - o.x, h.y - o.y, h.z - o.z) < (h.r + o.r) * 0.8));
+      held = held.concat(more);
+      rest = rest.filter((h) => !more.includes(h));
+    }
+    const over = heads.filter((h) => h.z < -1e-9).length;
+    assert(heads.length > 60 && rest.length === 0 && over === 0, `…${name}: none of its ${heads.length} heads floats (${rest.length}), nor has its middle over the top (${over})`);
+  }
   const trails = areaTrails(areaOf(20), H, { type: "flowers" }, 420, 150);
   const ends = trails.map((r) => r.at.at.z + Math.min(...r.parts.flatMap((p) => (p.shape === "leaves" ? p.cards.map((c) => c.z - c.size / 2) : []))));
-  assert(trails.length > 80 && trails.length <= 420 && Math.min(...ends) > -260 && new Set(ends.map((z) => Math.round(z / 20))).size > 12, `…${trails.length} trails of greenery, none alike, the longest ${Math.round(-Math.min(...ends))} mm under it`);
+  assert(trails.length > 80 && trails.length <= 420 && Math.min(...ends) >= -141 && new Set(ends.map((z) => Math.round(z / 20))).size > 12, `…${trails.length} trails of greenery, none alike, the longest ${Math.round(-Math.min(...ends))} mm under it`);
 }
 // A full budget lets go of the small flowers first, evenly: about one in four stays.
 {
   const full = areaBuild(areaOf(100), floor, { type: "flowers" });
   const [heads, small] = [full.instanced.filter(isHead).length, of(full, "fill").length];
-  assert(heads > 3400 && small / heads > 0.15 && small / heads < 0.35, `100 m²: ${heads} heads with ${small} small ones`);
+  assert(heads > 3000 && small / heads > 0.15 && small / heads < 0.35, `100 m²: ${heads} heads with ${small} small ones`);
   const third = of(full, "fill").filter((r) => r.at.at.x < ell(100)[0].x / 3).length / small;
   assert(third > 0.35 && third < 0.55, `…the small ones all over it (${third.toFixed(2)} of them on 4/9 of it)`);
 }

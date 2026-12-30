@@ -37,13 +37,16 @@ function floret(m: BloomMesh, at: P3, n: P3, half: number, turn: number, shade: 
 
 /** `count` florets evenly over a dome from its top down to `low` (z), each leaning a little its own way. */
 function florets(m: BloomMesh, rnd: () => number, count: number, low: number, half: number, outOf: () => number, shadeAt: (z: number) => number): void {
+  // No mophead is a ball: a few broad swells of its own, wider than a floret.
+  const [p, q] = [rnd() * 6.28, rnd() * 6.28];
   for (let i = 0; i < count; i++) {
     const z = 1 - ((1 - low) * (i + 0.5)) / count;
     const [ring, phi, out] = [Math.sqrt(1 - z * z), i * GOLDEN + (rnd() - 0.5) * 0.25, outOf()];
+    const swell = out * (1 + 0.13 * ring * Math.sin(2 * phi + p) + 0.09 * Math.sin(3 * phi + q + 2.4 * z));
     const d: P3 = [ring * Math.cos(phi), ring * Math.sin(phi), z];
     const n: P3 = [d[0] + (rnd() - 0.5) * 0.5, d[1] + (rnd() - 0.5) * 0.5, d[2] + (rnd() - 0.5) * 0.3];
     const l = Math.hypot(...n);
-    floret(m, [d[0] * out, d[1] * out, d[2] * out * 0.86], [n[0] / l, n[1] / l, n[2] / l], half * (0.9 + rnd() * 0.2), rnd() * Math.PI, shadeAt(z) * (0.78 + rnd() * 0.22), i % 2);
+    floret(m, [d[0] * swell, d[1] * swell, d[2] * swell * 0.84], [n[0] / l, n[1] / l, n[2] / l], half * (0.9 + rnd() * 0.2), rnd() * Math.PI, shadeAt(z) * (0.78 + rnd() * 0.22), i % 2);
   }
 }
 
