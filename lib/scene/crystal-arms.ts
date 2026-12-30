@@ -18,7 +18,8 @@ type Line = readonly (readonly [number, number])[];
 const rad = (d: number) => (d * Math.PI) / 180;
 const polar = (r: number, deg: number, z: number): Vec3 => vec3(r * Math.cos(rad(deg)), r * Math.sin(rad(deg)), z);
 const CRYSTAL: MaterialRef = { ...crystalMaterial(), glass: "beads" };
-const ENVELOPE_GLASS: MaterialRef = { ...WARM, glass: "bulb" };
+const ENVELOPE_GLASS: MaterialRef = { ...WARM, glass: "bulb", noShadow: true };
+const FILAMENT_LIT: MaterialRef = { ...emissiveMaterial(ENVELOPE.bulb), noShadow: true };
 const SILVER = metalMaterial("#C0C4C8");
 
 /** An arm of glass is a solid of cut crystal in its colour; of anything else, itself. Black glass
@@ -28,7 +29,7 @@ export function cutArm(m: MaterialRef): MaterialRef {
   const n = parseInt(m.colour.slice(1), 16);
   const [low, high] = [Math.min(n >> 16, (n >> 8) & 255, n & 255) / 255, Math.max(n >> 16, (n >> 8) & 255, n & 255) / 255];
   if (high < 0.3) return metalMaterial(m.colour);
-  return { ...crystalMaterial(low > 0.7 ? undefined : m.colour), opacity: low > 0.7 ? 0.28 : 0.62, glass: low > 0.7 ? "clear-solid" : "tinted" };
+  return { ...crystalMaterial(low > 0.7 ? undefined : m.colour), opacity: low > 0.7 ? 0.28 : 0.62, noShadow: true, glass: low > 0.7 ? "clear-solid" : "tinted" };
 }
 
 /** What the kit is told about the piece it builds. */
@@ -66,6 +67,15 @@ function turned(line: Line, r: number, h: number, at: Vec3, material: MaterialRe
 }
 
 const put = (k: Kit, piece: PartKey, p: Part) => k.b.parts.push(tagged(piece, p));
+/** A thing the piece holds many of (an arm, a dish, a lamp), built once at its own origin and stood wherever it
+ *  is wanted: a hall's chandeliers of one size share it, and the viewer draws the far ones simpler
+ *  (components/scene/scene-forms.ts). `what` tells it from the piece's other parts. */
+function repeat(k: Kit, piece: PartKey, what: string, p: Part, at: Vec3, rotationDeg = 0) {
+  const material = p.material!;
+  k.b.instanced.push({ key: `armed:${what}:${JSON.stringify(material)}`, parts: [tagged(piece, p)], material, tag: { type: "item" }, at: { at: vec3(fine(at.x), fine(at.y), fine(at.z)), rotationDeg: fine(rotationDeg) } });
+}
+const fine = (n: number) => Math.round(n * 100) / 100;
+const O = vec3(0, 0, 0);
 const bead = (k: Kit, at: Vec3, r = k.bead, leanDeg = 0) => k.b.instanced.push(octagonBead(r, { at, material: k.stone, piece: "crystal", leanDeg }));
 const pear = (k: Kit, at: Vec3, w: number, len: number) => k.b.instanced.push(pearDrop(w, len, { at, material: k.stone, piece: "crystal" }));
 
@@ -113,9 +123,10 @@ const KNOB: Line = [[0.02, -0.42], [0.2, -0.36], [0.26, -0.24], [0.13, -0.12], [
 /** A candle's place at an arm's end: the knob, the dish, the sleeve. Returns the sleeve's top. */
 function socket(k: Kit, at: Vec3, r: number, sleeve: { r: number; h: number }, glass: MaterialRef, wax: MaterialRef, pans?: MaterialRef): Vec3 {
   const pan = pans ?? glass;
-  put(k, "bobeches", turned(KNOB, r, r, at, pan, 12));
-  put(k, "bobeches", turned(DISH, r, r, at, pan, 36, { count: 12, depthMm: r * 0.07 }));
-  put(k, "candles", { shape: "cylinder", rTop: sleeve.r, rBottom: sleeve.r, h: sleeve.h, at: vec3(at.x, at.y, at.z + r * 0.07), segments: 12, material: wax });
+  const size = `${fine(r)}:${fine(sleeve.r)}:${fine(sleeve.h)}`;
+  repeat(k, "bobeches", `knob:${size}`, turned(KNOB, r, r, O, pan, 12), at);
+  repeat(k, "bobeches", `dish:${size}`, turned(DISH, r, r, O, pan, 36, { count: 12, depthMm: r * 0.07 }), at);
+  repeat(k, "candles", `sleeve:${size}`, { shape: "cylinder", rTop: sleeve.r, rBottom: sleeve.r, h: sleeve.h, at: O, segments: 12, material: wax }, vec3(at.x, at.y, at.z + r * 0.07));
   return vec3(at.x, at.y, at.z + r * 0.07 + sleeve.h);
 }
 
@@ -123,8 +134,8 @@ function socket(k: Kit, at: Vec3, r: number, sleeve: { r: number; h: number }, g
 function flame(k: Kit, at: Vec3, h: number, strength: number) {
   const s = h / 0.081;
   const from = (line: Line): Line => line.map(([r, z]) => [r, z - 0.066]);
-  put(k, "bulb", turned(from(BULB), s, s, at, ENVELOPE_GLASS, 10));
-  put(k, "bulb", turned(from(FILAMENT), s, s, at, emissiveMaterial(ENVELOPE.bulb), 6));
+  repeat(k, "bulb", `bulb:${fine(h)}`, turned(from(BULB), s, s, O, ENVELOPE_GLASS, 8), at);
+  repeat(k, "bulb", `filament:${fine(h)}`, turned(from(FILAMENT), s, s, O, FILAMENT_LIT, 6), at);
   k.b.emitters.push({ at: vec3(at.x, at.y, at.z + h * 0.45), radiusMm: h * 0.6, colour: ENVELOPE.bulb, strength });
 }
 
@@ -198,7 +209,7 @@ export function mariaTheresa(ctx: ItemContext, look: ArmedLook): ItemBuild {
     const at: Vec3[] = [];
     for (let i = 0; i < m; i++) {
       const deg = (360 * i) / m + turn;
-      put(k, "arms", { shape: "tube", points: path.map(([q, z]) => polar(q * R, deg, z * H)), r: R * 0.0125, radialSegments: 8, tubularSegments: 34, at: vec3(0, 0, 0), material: glass });
+      repeat(k, "arms", `arm:${fine(R)}:${fine(H)}:${tiers.length}:${t}:${m}`, { shape: "tube", points: path.map(([q, z]) => vec3(q * R, 0, z * H)), r: R * 0.0125, radialSegments: 7, tubularSegments: 26, at: O, material: glass }, O, deg);
       const p = polar(r, deg, tz * H + dish * 0.3);
       at.push(p);
       const top = socket(k, p, dish, wax, glass, look.candles, look.part("bobeches"));
@@ -247,7 +258,7 @@ export function mariaTheresa(ctx: ItemContext, look: ArmedLook): ItemBuild {
   const lowest = H * 0.045;
   for (const [q, count, foot] of [[0.62, 40, 0.235], [0.5, 34, 0.175], [0.38, 26, 0.12], [0.26, 18, 0.07], [0.14, 10, 0.03]] as const) {
     const top = 0.352 + (0.62 - q) * 0.05;
-    put(k, "frame", { shape: "torus", r: q * R, tube: R * 0.0022, at: vec3(0, 0, top * H), segments: 64, material: metal });
+    put(k, "frame", { shape: "tube", points: Array.from({ length: 49 }, (_, i) => polar(q * R, 7.5 * i, top * H)), r: R * 0.0022, radialSegments: 4, tubularSegments: 48, at: O, material: { ...metal, noShadow: true } });
     const m = Math.max(6, Math.round(count * dense));
     // The outermost ring is a string of stones itself, in small swags between the arms.
     if (q > 0.6) {
@@ -289,9 +300,11 @@ export function ironGold(ctx: ItemContext, look: ArmedLook): ItemBuild {
     const c = curveOf(line as Line, 5).map(([q, z]): [number, number] => [q * R, z * H]);
     const end = c[c.length - 1];
     const w = thick * R;
-    for (let i = 0; i < m; i++) {
-      const deg = (360 * i) / m + turn;
-      put(k, "arms", bar(c, deg, [w * 0.62, w * 0.34], arms, 10));
+    // One arm with its leaves, at bearing 0, and the pan at its end.
+    const arm: Part[] = [];
+    {
+      const deg = 0;
+      arm.push(bar(c, deg, [w * 0.62, w * 0.34], arms, 10));
       // Leaves lying along the arm, over it and under it, each lapping the one before.
       for (let j = 2; j < c.length - 3; j += 2)
         for (const side of [1, -1]) {
@@ -301,15 +314,21 @@ export function ironGold(ctx: ItemContext, look: ArmedLook): ItemBuild {
           const [tx, tz] = [(q1 - q) / l, (z1 - z) / l];
           const [nx, nz] = [-tz * side, tx * side];
           const s = w * (1.15 - (0.45 * j) / c.length);
-          put(k, "arms", bar([0, 0.3, 0.62, 0.85, 1].map((v): [number, number] => [q + tx * s * 3 * v + nx * s * (0.3 + 0.42 * v * v), z + tz * s * 3 * v + nz * s * (0.3 + 0.42 * v * v)]), deg, [s * 0.5, s * 0.06], arms, 6));
+          arm.push(bar([0, 0.3, 0.62, 0.85, 1].map((v): [number, number] => [q + tx * s * 3 * v + nx * s * (0.3 + 0.42 * v * v), z + tz * s * 3 * v + nz * s * (0.3 + 0.42 * v * v)]), deg, [s * 0.5, s * 0.06], arms, 6));
         }
       // The scroll under the arm's shoulder.
-      put(k, "arms", bar(curl(c[7][0], c[7][1] + w * 1.5, w * 1.5, -1.5, side(m) * 5.2), deg, [w * 0.3, w * 0.1], arms, 6));
+      arm.push(bar(curl(c[7][0], c[7][1] + w * 1.5, w * 1.5, -1.5, side(m) * 5.2), deg, [w * 0.3, w * 0.1], arms, 6));
+    }
+    const name = `iron:${fine(R)}:${fine(H)}:${m}:${thick}`;
+    for (let i = 0; i < m; i++) {
+      const deg = (360 * i) / m + turn;
+      const material = arm[0].material!;
+      b.instanced.push({ key: `armed:${name}:${JSON.stringify(material)}`, parts: arm.map((p) => tagged("arms", p)), material, tag: { type: "item" }, at: { at: O, rotationDeg: fine(deg) } });
       const at = polar(end[0], deg, end[1]);
       const r = R * 0.05;
-      put(k, "bobeches", turned(pan, r, r, vec3(at.x, at.y, at.z + r * 0.45), look.part("bobeches") ?? arms, 24, { count: 12, depthMm: r * 0.05 }));
+      repeat(k, "bobeches", `pan:${name}`, turned(pan, r, r, O, look.part("bobeches") ?? arms, 24, { count: 12, depthMm: r * 0.05 }), vec3(at.x, at.y, at.z + r * 0.45));
       const sleeve = H * 0.045;
-      put(k, "candles", { shape: "cylinder", rTop: R * 0.015, rBottom: R * 0.017, h: sleeve, at: vec3(at.x, at.y, at.z + r * 0.55), segments: 12, material: gold });
+      repeat(k, "candles", `sleeve:${name}`, { shape: "cylinder", rTop: R * 0.015, rBottom: R * 0.017, h: sleeve, at: O, segments: 12, material: gold }, vec3(at.x, at.y, at.z + r * 0.55));
       flame(k, vec3(at.x, at.y, at.z + r * 0.55 + sleeve), H * 0.04, lamp);
       // Strands from the arm's belly, a ball and a pear at their ends.
       if (thick > 0.04)
@@ -382,7 +401,7 @@ export function crystalCandelabrum(ctx: ItemContext, look: ArmedCandleLook): Ite
   const at: Vec3[] = [];
   for (let i = 0; i < outer; i++) {
     const deg = (360 * i) / outer + 90;
-    put(k, "arms", { shape: "tube", points: line.map(([q, z]) => polar(q * S, deg, z * V)), r: 9.5 * S, radialSegments: 9, tubularSegments: 36, at: vec3(0, 0, 0), material: glass });
+    repeat(k, "arms", `candelabrum:${fine(S * 1000)}:${fine(H)}`, { shape: "tube", points: line.map(([q, z]) => vec3(q * S, 0, z * V)), r: 9.5 * S, radialSegments: 8, tubularSegments: 28, at: O, material: glass }, O, deg);
     const p = polar(288 * S, deg, 986 * V + dish * 0.3);
     at.push(p);
     stand(p);
