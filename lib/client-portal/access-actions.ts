@@ -104,7 +104,7 @@ export async function saveClientAccess(eventId: string, sent: unknown, asDefault
   });
   // Showing a client prices is a decision about money (EVE-172).
   if (access.prices !== before.prices && !ROLE_CAPABILITIES[actor.role].money) throw new Error("not allowed: this role does not handle the money");
-  await writeAccess(actor.organizationId, event.id, access, actor.userId);
+  await writeAccess(actor.organizationId, event.id, access, actor.userId, before);
   if (asDefault === true) {
     // Saved sketches are one venue's: they do not follow to the next event.
     const start = access.start?.templates ? { ...access.start, templates: { ...access.start.templates, savedSketchIds: [] } } : access.start;
