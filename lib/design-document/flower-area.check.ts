@@ -10,7 +10,7 @@ import { procurementReport } from "@/lib/suppliers/procurement";
 import { ownMeasureWords } from "./placed-size";
 import { switchesMix } from "@/lib/catalog/area-mix";
 import { canBeAislePiece } from "@/lib/catalog/aisle";
-import { AREA_MAX_MM, AREA_MAX_POINTS, cleanFlowerArea, cleanFlowerAreas as cleanAreas, densityOf, DENSITY_FACTOR, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix as asMix } from "./flower-area";
+import { AREA_MAX_MM, AREA_MAX_POINTS, areaCrosses, areaTooSmall, cleanFlowerArea, cleanFlowerAreas as cleanAreas, densityOf, DENSITY_FACTOR, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix as asMix } from "./flower-area";
 import { partsKey } from "./composites";
 import { measureTotals, stemAmounts } from "./measure";
 import type { DesignDocumentContent, Placement } from "./types";
@@ -82,6 +82,15 @@ assert(same(dirty.placements.map((p) => p.flowerArea), [{}, undefined, { density
 const sized = (w: number, d: number): Partial<Placement> => ({ sizeMm: { widthMm: w, depthMm: d }, outline: [{ x: -w / 2, y: -d / 2 }, { x: w / 2, y: -d / 2 }, { x: w / 2, y: d / 2 }, { x: -w / 2, y: d / 2 }] });
 const kept = (patch: Partial<Placement>) => "flowerArea" in cleanFlowerAreas(docOf(area("a", { density: "dense" }, patch))).placements[0];
 assert(kept(sized(400, 250)) && !kept(sized(390, 250)) && !kept(sized(20, 20)) && !kept(sized(4000, 0)) && !kept({ outline: undefined }) && !kept({ outline: [{ x: 0, y: 0 }, { x: NaN, y: 0 }, { x: 0, y: 9 }] }), "an area under 0.1 m², or with no shape at all, is let go of; 0.1 m² is one");
+{
+  // A figure eight measures 1.5 m² by its corners and has flowers on more: refused, its shape kept.
+  const eight = { sizeMm: undefined, outline: [{ x: -1500, y: -1000 }, { x: 1500, y: 1000 }, { x: 1500, y: -1000 }, { x: -1500, y: 1500 }] };
+  const crossed = cleanFlowerAreas(docOf(area("a", {}, eight))).placements[0];
+  assert(areaCrosses(area("a", {}, eight)) && !areaTooSmall(area("a", {}, eight)) && !("flowerArea" in crossed) && same(crossed.outline, eight.outline), "an outline that crosses itself is no area, and is kept as it was drawn");
+  const square = sized(2000, 2000);
+  const loop = { ...square, sizeMm: undefined, edgeCurves: [{ c1: { x: 0, y: 3500 }, c2: { x: 0, y: 3500 } }, null, null, null] };
+  assert(kept(square) && !kept(loop), "…a curve that crosses the far side too");
+}
 assert(cleanFlowerAreas({} as DesignDocumentContent) !== null && cleanFlowerAreas({ ...old, placements: [null as never] }).placements[0] === null, "…and a document that is not one does not throw here");
 
 {
