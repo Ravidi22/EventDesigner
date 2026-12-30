@@ -11,7 +11,7 @@
 // little. A drag is "grab the room": the room follows the finger, so dragging right turns the head
 // LEFT — a pixel of drag is a pixel of the room, at the current field of view. Released, the head
 // stays where it was left; it eases back to centre only when a new viewpoint is chosen.
-import type { Tour, Vec3, Viewpoint } from "@/lib/scene/types";
+import type { SightWall, Tour, Vec3, Viewpoint } from "@/lib/scene/types";
 import { DEFAULT_FOV_DEG, vec3 } from "@/lib/scene/types";
 
 export const HEAD_YAW_MAX_DEG = 35;
@@ -112,36 +112,52 @@ export function uprightReach(verticalDeg: number, aspect: number): number {
 }
 
 /** The eye moved back along its own line of sight (away from `look`) to `reach` × its distance, as far
- *  as the room allows: an eye standing inside `room` stops UPRIGHT_WALL_CLEAR_MM inside its frame
- *  (the look direction is kept — the step is shortened, never bent); an eye already outside it (the
- *  overview, high over the plan) steps the whole way. Never under the floor's sane height. `room`
+ *  as the room allows: an eye standing inside `room` stops UPRIGHT_WALL_CLEAR_MM inside its frame, and
+ *  every eye stops as far short of a WALL that stands across its way (wallStop) — the frame holds the
+ *  whole property, so a hall beside its garden has walls well inside it, and so has an L-shaped hall.
+ *  The look direction is kept: the step is shortened, never bent. An eye already outside the frame (the
+ *  overview, high over the plan) steps the whole way, passing over the walls. Never under the floor's sane height. `room`
  *  null = no frame to keep to. */
 export function uprightEye(eye: Vec3, look: Vec3, reach: number, room: RoomFrame | null): Vec3 {
   if (!(reach > 1)) return eye;
   const d = { x: eye.x - look.x, y: eye.y - look.y, z: eye.z - look.z };
   let t = reach - 1;
   const inside = room !== null && eye.x >= room.minX && eye.x <= room.maxX && eye.y >= room.minY && eye.y <= room.maxY;
-  // TODO(L-shaped halls): `room` is the plan's bounding rectangle, so in an L- or U-shaped hall an
-  // eye in one wing may step back into the bounding box's empty corner — outside the walls. Clamp
-  // against the zone the eye stands in (or a wall-sight test, viewpoints.ts `sightOf`) when a real
-  // venue shows it.
   if (inside) {
     const c = UPRIGHT_WALL_CLEAR_MM;
     const stop = (at: number, dir: number, lo: number, hi: number) =>
       dir > 0 ? Math.max(0, (hi - c - at) / dir) : dir < 0 ? Math.max(0, (lo + c - at) / dir) : Infinity;
     t = Math.min(t, stop(eye.x, d.x, room.minX, room.maxX), stop(eye.y, d.y, room.minY, room.maxY));
   }
+  for (const wall of room?.walls ?? []) t = Math.min(t, wallStop(eye, d, wall));
   if (d.z < 0) t = Math.min(t, Math.max(0, (eye.z - UPRIGHT_MIN_EYE_MM) / -d.z));
   if (!(t > 0)) return eye;
   return vec3(eye.x + d.x * t, eye.y + d.y * t, eye.z + d.z * t);
 }
 
-/** What `uprightEye` keeps an eye inside: the plan's frame (lib/studio/geometry Bounds has these). */
+/** How far along `d` (in lengths of it) an eye may go before it is UPRIGHT_WALL_CLEAR_MM from `wall`,
+ *  measured square to the wall; Infinity when the wall is not across its way, or the eye is over the
+ *  wall's top where they meet. */
+function wallStop(eye: Vec3, d: Vec3, wall: SightWall): number {
+  const w = { x: wall.b.x - wall.a.x, y: wall.b.y - wall.a.y };
+  const cross = d.x * w.y - d.y * w.x;
+  const length = Math.hypot(w.x, w.y);
+  if (length < 1e-6 || Math.abs(cross) < 1e-6) return Infinity; // no wall, or the way runs along it
+  const to = { x: wall.a.x - eye.x, y: wall.a.y - eye.y };
+  const meets = (to.x * w.y - to.y * w.x) / cross;
+  const along = (to.x * d.y - to.y * d.x) / cross;
+  if (meets < 0 || along < 0 || along > 1 || eye.z + d.z * meets > wall.topMm) return Infinity;
+  return Math.max(0, meets - (UPRIGHT_WALL_CLEAR_MM * length) / Math.abs(cross));
+}
+
+/** What `uprightEye` keeps an eye inside: the plan's frame (lib/studio/geometry Bounds has these) and
+ *  the venue's walls (Scene.walls). */
 export interface RoomFrame {
   minX: number;
   maxX: number;
   minY: number;
   maxY: number;
+  walls?: readonly SightWall[];
 }
 
 /** The head held to its limits: yaw ±35°, pitch ±20°, and a zoom inside its range. */

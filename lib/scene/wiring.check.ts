@@ -18,6 +18,7 @@ import { EMPTY_PLAN } from "@/lib/events/plan";
 import type { Product } from "@/lib/catalog/types";
 import { resolve, withResolved } from "@/lib/studio/catalog-resolver";
 import { itemProductId } from "@/lib/venues/item";
+import { bulgeToCurve } from "@/lib/studio/geometry";
 import { newItemFeature } from "@/lib/venues/structure";
 
 const assert = (ok: boolean, msg: string) => {
@@ -41,6 +42,13 @@ assert(byType("ceiling").length === 1 && scene.roofedMm === 4000, "the hall has 
 const wallTops = byType("wall").flatMap((b) => b.parts.map(topOf));
 assert(wallTops.some((h) => near(h, 4000)), "the hall's walls stand 4 m");
 assert(wallTops.some((h) => near(h, KERB_MM)), "the terrace's edges are kerbs");
+// The same walls are handed to the camera, at the heights they are built (camera-rules.ts uprightEye).
+const shared = scene.walls?.find((w) => near(w.a.x, 20000) && near(w.b.x, 20000));
+assert(scene.walls?.length === 7 && shared?.topMm === 4000, "the camera is handed every wall, the one between the hall and the terrace at 4 m");
+assert(scene.walls!.filter((w) => near(w.topMm, KERB_MM)).length === 3, "the terrace's edges reach the camera as kerbs it passes over");
+const bowed = fixtureInput(true);
+bowed.structure = { ...bowed.structure, walls: bowed.structure.walls.map((w) => (w.id === "w-shared" ? { ...w, curve: bulgeToCurve({ x: 20000, y: 0 }, { x: 20000, y: 12000 }, { x: 21500, y: 6000 }) } : w)) };
+assert((buildScene(bowed).walls?.length ?? 0) > 10, "a bowed wall reaches the camera as its chords");
 const door = byType("door");
 // The wall over the door is the wall's own face, cut from the floor to 2.1 m (EVE-168): no lintel body.
 const faces = byType("wall").flatMap((b) => b.parts).flatMap((q) => (q.shape === "panel" ? q.face.flatMap((o) => o.outline.map((p) => q.faceHeightMm / 2 - p.y)) : []));

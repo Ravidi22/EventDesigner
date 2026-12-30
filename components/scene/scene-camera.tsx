@@ -60,6 +60,7 @@ import {
   COMPOSED_ASPECT,
   type CameraPose,
   type Head,
+  type RoomFrame,
   type TourPlace,
   dragHead,
   easedHead,
@@ -87,6 +88,8 @@ export interface SceneCameraProps {
    *  it — the page's arrows are the sketch's otherwise (walkKeysLive). */
   keysOnlyWhileOver?: boolean;
   bounds: Bounds;
+  /** What an eye stepping back on an upright canvas stays inside: the bounds and the walls. */
+  room: RoomFrame;
   /** Accepted for an indoor rig; nothing reads it yet. */
   roofedMm?: number | null;
   viewpoints: Viewpoint[];
@@ -303,7 +306,7 @@ export function SceneCamera(props: SceneCameraProps) {
     // (camera-rules.ts uprightEye). The designer's free camera is never moved for them.
     const composedFov = zoomedFov(b.fovDeg, h.fovDeltaDeg);
     const fov = fitFov(composedFov, aspect);
-    const eye = curated ? uprightEye(b.eye, b.look, uprightReach(composedFov, aspect), latest.current.bounds) : b.eye;
+    const eye = curated ? uprightEye(b.eye, b.look, uprightReach(composedFov, aspect), latest.current.room) : b.eye;
     const look = turnedLook(eye, b.look, h.yawDeg, h.pitchDeg);
     camera.position.set(...toWorld(eye));
     tmp.current.set(...toWorld(look));
@@ -432,7 +435,7 @@ export function SceneCamera(props: SceneCameraProps) {
   const arrive = <P extends Pose | Viewpoint>(v: P): P => {
     if (!latest.current.stepBackUpright || latest.current.mode !== "author") return v;
     const { width, height } = get().size;
-    return arrivalPose(v, width / Math.max(1, height), latest.current.bounds);
+    return arrivalPose(v, width / Math.max(1, height), latest.current.room);
   };
 
   // A canvas resized (a phone turned, a panel collapsed): the field of view is re-fitted to the new
