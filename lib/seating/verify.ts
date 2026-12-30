@@ -15,7 +15,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 config();
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { exportData } from "@/lib/account/export";
 import { actAsUserForScript } from "@/lib/auth/session";
 import { fetchClientSketch, saveProposal, startProposal } from "@/lib/client-portal/actions";
@@ -165,6 +165,19 @@ async function main() {
     const same = await fetchGuestList(eventId);
     check("an update without a number keeps the count, and a heading does not move the party", same.guests.find((g) => g.name === "סבתא רחל")?.count === 2 && !same.groups.some((g) => g.name === "חדשה"));
 
+    // Updates go as one statement: every party takes its own line's facts, and what a line does not say stays.
+    const line = { group: null, side: null, meal: null, note: "" };
+    const [rachel, dani] = ["סבתא רחל", "דני ורותי לוי"].map((name) => same.guests.find((g) => g.name === name)!);
+    const mixed = ok(await importGuests(eventId, [{ ...line, name: rachel.name, count: 4, note: "ליד הדלת", update: rachel.id }, { ...line, name: dani.name, count: null, meal: "vegan", update: dani.id }, { ...line, name: rachel.name, count: null, meal: "other", update: rachel.id }]), "three lines, two parties");
+    const facts = (await fetchGuestList(eventId)).guests;
+    const [rachelNow, daniNow] = [rachel, dani].map((g) => facts.find((x) => x.id === g.id)!);
+    check("many updates each reach their own party, and two lines for one party are both kept", mixed.updated === 2 && rachelNow.count === 4 && rachelNow.note === "ליד הדלת" && rachelNow.meal === "other" && rachelNow.groupId === rachel.groupId && daniNow.count === dani.count && daniNow.meal === "vegan" && daniNow.note === dani.note && facts.length === same.guests.length, [mixed, rachelNow, daniNow]);
+    check("one that is gone refuses them all", !!errorOf(await importGuests(eventId, [{ ...line, name: rachel.name, count: 9, update: rachel.id }, { ...line, name: "איננו", count: 1, update: id() }])) && (await fetchGuestList(eventId)).guests.find((g) => g.id === rachel.id)?.count === 4);
+    ok(await saveGuest(eventId, rachel.id, { count: rachel.count, note: rachel.note, meal: rachel.meal }), "put back");
+    ok(await saveGuest(eventId, dani.id, { meal: dani.meal }), "put back");
+    const crowd = Array.from({ length: 101 }, (_, i) => ({ ...line, name: `אורח ${i}`, count: 1, group: `קבוצה ${i}`, update: null }));
+    check("more categories than an event may have are refused, and none is made", errorOf(await importGuests(eventId, crowd)).includes("100") && (await fetchGuestList(eventId)).groups.length === same.groups.length);
+
     // ── two screens on one party, and one that was deleted ──
     ok(await saveGuest(eventId, uri.id, { count: 5 }), "the count from one screen");
     ok(await saveGuest(eventId, uri.id, { note: "ליד הבמה" }), "the note from another");
@@ -264,9 +277,16 @@ async function main() {
 
     // ── the bell ──
     actAsUserForScript(editor);
+    // The hall's notice alone fails: the sender hears of it, and the next press tells the hall.
+    await database.execute(sql.raw(`create function seating_no_ready() returns trigger language plpgsql as $$ begin if new.kind = 'seating.ready' then raise exception 'refused by db:verify:seating'; end if; return new; end $$`));
+    await database.execute(sql.raw("create trigger seating_no_ready before insert on notifications for each row execute function seating_no_ready()"));
     const sentOnce = ok(await sendSeating(eventId), "send");
+    await database.execute(sql.raw("drop trigger seating_no_ready on notifications"));
+    await database.execute(sql.raw("drop function seating_no_ready()"));
     const sentTwice = ok(await sendSeating(eventId), "…and again, at once");
-    check("the second send says nobody was told", sentOnce.told === true && sentTwice.told === false);
+    const sentAgain = ok(await sendSeating(eventId), "…and once more");
+    check("the second send says the studio was not told again", sentOnce.told === true && sentTwice.told === false);
+    check("a hall that was not told is said, told by the next send, and then left alone", sentOnce.hall === "failed" && sentTwice.hall === "told" && sentAgain.hall === "lately", [sentOnce.hall, sentTwice.hall, sentAgain.hall]);
     const rung = await database.select().from(notifications).where(inArray(notifications.organizationId, [studio, hall]));
     const to = (kind: string) => rung.filter((n) => n.kind === kind).map((n) => n.userId).sort();
     check("an import and a send ring for the owner and the designer, never the crew, and a second send at once rings nobody", [[...new Set(to("seating.imported"))], to("seating.sent")].every((l) => JSON.stringify(l) === JSON.stringify([owner, designer].sort())), rung.map((n) => [n.kind, n.userId]));

@@ -2,7 +2,9 @@
 import { cleanText, parseGuestList, parseMeal, type ParsedParty } from "./parse";
 import { dropContacts } from "./contacts";
 import { checked, groupNameOf, importRowsOf, nameOf, noteOf } from "./input";
-import { asksHowMany, foldName } from "./sort";
+import { assignGroups, tooManyGroups } from "./import-plan";
+import { asksHowMany, compareGuests, foldName } from "./sort";
+import { MAX_GROUPS } from "./types";
 
 let n = 0;
 const eq = (got: unknown, want: unknown, what: string) => {
@@ -108,7 +110,7 @@ for (const line of ["דני לוי 050-1234567", "דני לוי, 0501234567", "�
 }
 // …however the number is broken up, and wherever it stands (PR #220 review, M1).
 const PHONES = [
-  "050:1234567", "050 | 1234567", "050\\1234567", "050~1234567", "050+1234567", "050,1234567", "050, 123-4567",
+  "050:1234567", "050 | 1234567", "050\\1234567", "050~1234567", "050+1234567", "050,1234567", "050, 123-4567", "050;1234567", "050*1234567", "0501234,567",
   "050 - 1234567", "050\u20131234567", "050\u20111234567", "050\u22121234567", "050/1234567", "050--1234567", "050 1234 567", "50-1234567", "0044 7911 123456", "447911123456",
   "(050) 1234567", "050-12-34-567", "0501-234-567", "1-700-123-456", "050.123.4567", "050 123 45 67", "+972 (0)50-1234567", "03-1234567", "04 12 34 56", "٠٥٠١٢٣٤٥٦٧",
 ];
@@ -125,7 +127,10 @@ eq([one("דני לוי 050-1234567 3"), one("דני לוי 5 050-1234567"), one(
 eq(one("1. 050-1234567 דני לוי"), "דני לוי×1", "…nor the line's own number");
 eq(one("דניdani@gmail.com"), "דני×1", "a name glued to an address stays");
 eq(brief(rows("*דני dani@example.com*\nרון")), ["דני×1", "רון×1"], "a bold line with an address is a guest");
-for (const kept of ["משפחת כהן 12", "נולד 01.06.2027", "2027-06-01", "דירה 14/3", "שולחנות 12-14", "מגיעים 19:30-20:15", "כיתה ח2 1998", "09:30-10:15", "גילאים 10 12 14 16 18", "2027 2028 2029", "3, 5, 7", "שולחנות 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9", "2+1"]) eq(dropContacts(kept), { text: kept, found: false }, `not a phone: ${kept}`);
+for (const kept of ["משפחת כהן 12", "נולד 01.06.2027", "2027-06-01", "דירה 14/3", "שולחנות 12-14", "מגיעים 19:30-20:15", "כיתה ח2 1998", "09:30-10:15", "גילאים 10 12 14 16 18", "2027 2028 2029", "3, 5, 7", "שולחן 05, 123", "0, 5; 7", "שולחנות 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9", "2+1"]) eq(dropContacts(kept), { text: kept, found: false }, `not a phone: ${kept}`);
+eq([dropContacts("שולחן 5, 050-1234567, אלרגיה").text, dropContacts("אלרגיה; 050-1234567; ליד הבמה").text], ["שולחן 5, אלרגיה", "אלרגיה; ליד הבמה"], "no comma is left hanging where a phone was");
+eq([one("טל 19:30"), one("טל 19:30 - 4"), one("דני כהן:5"), one("קבלת פנים 19:30 (3)")], ["טל 19:30×1", "טל 19:30×4", "דני כהן×5", "קבלת פנים 19:30×3"], "an hour is no count");
+eq([one("גל 2+1"), one("גל לוי (2+1)"), one("גל 2 + 1 אנשים"), one("דני ורותי 2 +1"), one("דני +1")], ["גל×3", "גל לוי×3", "גל×3", "דני ורותי×3", "דני×2"], "a sum is its sum");
 eq(dropContacts("אמא (050-1234567, אחות)").text, "אמא (אחות)", "brackets stay whole");
 eq(brief(rows("דני כהן\t050-1234567\nרותי לוי\tאין\nגיא בר\tאין\nטל\tאין")), ["דני כהן×1", "רותי לוי×1", "גיא בר×1", "טל×1"], "a phone column that is mostly אין");
 eq(rows("דני כהן\t050-1234567\nרותי לוי\tאין\nגיא בר\tאין").map((p) => [p.group, p.note]), [[null, ""], [null, ""], [null, ""]], "…is no category and no note");
@@ -158,6 +163,31 @@ eq(/\d{5}/.test(JSON.stringify(parseGuestList("050-1234567\n0501234567 (40)"))),
       eq(ms(() => parseGuestList(`שם\tכמות\n${text}\t2`)) < LIMIT_MS, true, `…and as a table`);
     }
   }
+  // The same, in lines and columns: what a line costs must not grow with the paste, nor a column with its rows.
+  const lined = (unit: string, long = 4900) => Array.from({ length: Math.floor(200_000 / new TextEncoder().encode(unit).length / Math.ceil(long / unit.length)) - 1 }, () => unit.repeat(Math.floor(long / unit.length))).join("\n");
+  const shapes: [string, string][] = [
+    ...["א,", "א 0,", "א1", "א 1 ", "א (", "(א", ":", "*", "ו ", "דני ורותי,", "19:30 ", "2+1 ", "א 2+", "050-1234567,"].flatMap((u): [string, string][] => [[`lines of ${u}`, lined(u)], [`short lines of ${u}`, lined(u, 390)]]),
+    ["one wide row over many short ones", `${"\t".repeat(95_000)}\n${"א\t\n".repeat(24_000)}`],
+    ["many rows of two cells", "a\tb\n".repeat(49_000)],
+    ["phones in half a column", `${Array.from({ length: 6000 }, (_, i) => `א\t05${String(10_000_000 + i)}`).join("\n")}\n${"א\t-\n".repeat(12_000)}`],
+    ["a CSV header of colons", `${":".repeat(190_000)}x,b\nא,ב`],
+    ["a table of colons", `${`${":".repeat(990)}x\t`.repeat(195)}\nא`],
+  ];
+  for (const [what, text] of shapes) eq([new TextEncoder().encode(text).length <= 200_000, ms(() => parseGuestList(text)) < LIMIT_MS], [true, true], `read quickly: ${what}`);
+
+  // Categories are matched with the list locked (PR #220 re-check, F1): 2,000 of them took six seconds.
+  const letters = (i: number) => [...String(i)].map((c) => "אבגדהוזחטי"[Number(c)]).join("");
+  for (const [what, nameAt] of [["2,000 Hebrew categories", (i: number) => `קבוצה ${letters(i)}`], ["2,000 of one letter that folds to eighteen", (i: number) => `${"\uFDFA".repeat(55)}${letters(i)}`]] as const) {
+    const wanted = Array.from({ length: 2000 }, (_, i) => ({ group: nameAt(i), side: null }));
+    let made = 0;
+    eq(ms(() => assignGroups([], wanted, [], () => String(made++))) < LIMIT_MS, true, `${what} are matched quickly`);
+    eq([made, tooManyGroups(wanted, MAX_GROUPS), tooManyGroups(wanted.slice(0, MAX_GROUPS), MAX_GROUPS)], [2000, true, false], "…each once, and too many are known before the list is locked");
+    eq(assignGroups([], wanted, [], () => "x", MAX_GROUPS).created.length, MAX_GROUPS + 1, "…and the matching stops there");
+    const guests = wanted.map((w, i) => ({ id: String(i), name: w.group }));
+    eq(ms(() => guests.sort(compareGuests())) < LIMIT_MS, true, "…and 2,000 such names sort quickly");
+  }
+  eq(tooManyGroups(Array.from({ length: 2000 }, (_, i) => ({ group: i % 2 ? "משפחה" : " משפחה " })), 1), false, "one category on every line is one");
+
   eq(checked(() => ({ name: nameOf("א".repeat(1001)) })), { error: "הטקסט ארוך מדי (עד 1000 תווים בשדה)" }, "a field past its length is refused unread");
   eq(parseGuestList(`דני\n${"א".repeat(6000)}\nרון`).skipped.map((l) => l.line), [2], "a line past its length is said, and the rest is read");
   eq(rows(Array.from({ length: 400 }, (_, i) => `אורח${"אבגדהוזחטי"[i % 10]}`).join(", ")).length, 400, "a whole list on one line is read");

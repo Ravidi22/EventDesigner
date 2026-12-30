@@ -45,6 +45,8 @@ export const MAX_TEXT_BYTES = 200_000;
 /** A line of a plain list, and a cell of a table: a whole list on one line fits, a book does not. */
 const MAX_LINE = 5000;
 const MAX_CELL = 1000;
+/** A row of a table: every column is looked through for every row. */
+const MAX_COLUMNS = 100;
 /** Past this a text is no name, and is not searched for a count. */
 const MAX_READ = 400;
 
@@ -123,9 +125,23 @@ const tidyName = (s: string) =>
     .replace(/ {2,}/g, " ")
     .replace(/^[\s\-–—,:;.|+]+|(?<![\s\-–—,:;|+])[\s\-–—,:;|+]+$/g, "");
 
+/** "2+1", written out: three. */
+const SUM = new RegExp(`[([]?\\s*(?<![\\d.+])(\\d{1,2})\\s*\\+\\s*(\\d{1,2})(?![\\d.+])(?:\\s*${PEOPLE_WORD})?\\s*[)\\]]?`);
+/** An hour is no count: "טל 19:30". */
+const HOUR = /(?<![\d:])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])/g;
+
 function countIn(text: string): Counted {
   if (text.length > MAX_READ) return { name: text, count: 1, written: false };
+  // Hours sit out the search (a private-use letter each) and come back as they were.
+  const hours: string[] = [];
+  const found = countWithin(text.replace(HOUR, (h) => (hours.push(h), "\uE001")));
+  return hours.length ? { ...found, name: found.name.replace(/\uE001/g, () => hours.shift() ?? "") } : found;
+}
+
+function countWithin(text: string): Counted {
   let rest = text;
+  const sum = SUM.exec(rest);
+  if (sum) return { name: tidyName(rest.replace(sum[0], " ")), count: Number(sum[1]) + Number(sum[2]), written: true };
   for (const re of COUNTS) {
     const m = re.exec(rest);
     if (!m) continue;
@@ -224,9 +240,12 @@ class Reader {
   rows: ParsedParty[] = [];
   skipped: ParseResult["skipped"] = [];
   contacts = false;
+  private said = { raw: "", text: "" };
 
   skip(line: number, text: string, why: string) {
-    this.skipped.push({ line, text: (dropContacts(capCell(text)).text || (text ? "פרטי קשר" : "")).slice(0, 80), why });
+    // A line of many people is refused person by person: what is said of it is worked out once.
+    if (this.said.raw !== text) this.said = { raw: text, text: (dropContacts(capCell(text)).text || (text ? "פרטי קשר" : "")).slice(0, 80) };
+    this.skipped.push({ line, text: this.said.text, why });
   }
 
   add(line: number, raw: string, p: Omit<ParsedParty, "line">) {
@@ -308,7 +327,7 @@ const HEADERS: [RegExp, Column][] = [
 ];
 
 const columnOf = (cell: string): Column | null => {
-  const t = cell.replace(/[:*]+$/, "").trim();
+  const t = cell.replace(/(?<![:*])[:*]+$/, "").trim();
   return HEADERS.find(([re]) => re.test(t))?.[1] ?? null;
 };
 
@@ -379,25 +398,28 @@ const smallInt = (s: string) => /^\d{1,3}(?:\.0+)?$/.test(s);
 /** What stands in a phone column where there is no phone. */
 const NO_CONTACT = /^(?:אין|אין לי|לא|לא ידוע|ללא|חסר|none|no|n\/a|[-?.–]+)?$/i;
 
+const widest = (rows: readonly string[][]) => rows.reduce((n, r) => Math.max(n, r.length), 0);
+
 /** The columns that hold contacts: every cell a contact or nothing, or most of them. A name with its
  *  phone in one cell is still a name. */
 function contactColumns(rows: string[][]): Set<number> {
   const out = new Set<number>();
-  const width = Math.max(...rows.map((r) => r.length));
+  const width = widest(rows);
   for (let c = 0; c < width; c++) {
     const v = rows.map((r) => r[c] ?? "").filter(Boolean);
     const contacts = v.filter((x) => {
       const { text, found } = dropContacts(x);
       return found && !/\p{L}/u.test(text);
     });
-    if (contacts.length > 0 && (contacts.length * 2 > v.length || v.every((x) => contacts.includes(x) || NO_CONTACT.test(x)))) out.add(c);
+    const known = new Set(contacts);
+    if (contacts.length > 0 && (contacts.length * 2 > v.length || v.every((x) => known.has(x) || NO_CONTACT.test(x)))) out.add(c);
   }
   return out;
 }
 
 /** With no header: which column is the name, which the count, and what the words beside them are. */
 function guessColumns(rows: string[][], contacts: ReadonlySet<number>): (Column | null)[] {
-  const width = Math.max(...rows.map((r) => r.length));
+  const width = widest(rows);
   const filled = (c: number) => rows.map((r) => r[c] ?? "").filter(Boolean);
   const cols: (Column | null)[] = Array.from({ length: width }, () => null);
   const isNumbers = (c: number) => filled(c).length > 0 && filled(c).every(smallInt);
@@ -431,7 +453,7 @@ function countCell(text: string): number | null {
 }
 
 function readTable(table: { cells: string[]; line: number }[], out: Reader) {
-  const rows = table.map((r) => ({ line: r.line, cells: r.cells.map((c) => cleanText(capCell(c))) })).filter((r) => r.cells.some(Boolean));
+  const rows = table.map((r) => ({ line: r.line, cells: r.cells.slice(0, MAX_COLUMNS).map((c) => cleanText(capCell(c))) })).filter((r) => r.cells.some(Boolean));
   if (rows.length === 0) return;
   // A sheet often opens with a title of its own above the header.
   const headerAt = rows.slice(0, 3).findIndex((r) => headerOf(r.cells) !== null);
@@ -493,7 +515,7 @@ function asCsv(text: string): { cells: string[]; line: number }[] | null {
     if (width < 2) continue;
     const steady = rows.filter((r) => r.cells.length === width).length >= rows.length * 0.8;
     if (!steady) continue;
-    if (headerOf(rows[0].cells.map(cleanText)) || rows.filter((r) => r.quoted).length >= rows.length / 2) return rows;
+    if (headerOf(rows[0].cells.slice(0, MAX_COLUMNS).map((c) => cleanText(capCell(c)))) || rows.filter((r) => r.quoted).length >= rows.length / 2) return rows;
   }
   return null;
 }

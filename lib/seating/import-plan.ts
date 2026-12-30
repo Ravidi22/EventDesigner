@@ -24,6 +24,25 @@ export interface PreviewRow extends DraftRow {
   act: "add" | "update" | "skip";
 }
 
+/** `foldText`, each text once: a paste says the same few categories and sides on thousands of lines. */
+function folding(): (text: string) => string {
+  const known = new Map<string, string>();
+  return (text) => {
+    let key = known.get(text);
+    if (key === undefined) known.set(text, (key = foldText(text)));
+    return key;
+  };
+}
+
+/** Whether these lines name more categories than an event may have. Asked BEFORE the list is locked. By
+ *  name alone: a name with a side and without one may be one category. */
+export function tooManyGroups(rows: readonly { group: string | null }[], max: number): boolean {
+  const fold = folding();
+  const names = new Set<string>();
+  for (const { group } of rows) if (group?.trim() && names.add(fold(group)).size > max) return true;
+  return false;
+}
+
 const drawn = new WeakMap<DraftRow, PreviewRow>();
 
 /** The rows against the list AS IT IS: run again on every correction, so a name that is fixed into one
@@ -78,12 +97,13 @@ export function importRows(rows: readonly PreviewRow[]): ImportRow[] {
 export function assignSides(labels: readonly string[], named: readonly (string | null)[]): { labels: string[]; sideOf: (side: string | null) => SideNo | null; lost: string[] } {
   const next = [labels[0]?.trim() ?? "", labels[1]?.trim() ?? ""];
   const at = new Map<string, SideNo | null>();
+  const fold = folding();
   const lost: string[] = [];
   for (const side of named) {
     if (!side) continue;
-    const key = foldText(side);
+    const key = fold(side);
     if (at.has(key)) continue;
-    const known = next.findIndex((l, i) => foldText(l) === key || foldText(sideName(next, (i + 1) as SideNo)) === key);
+    const known = next.findIndex((l, i) => fold(l) === key || fold(sideName(next, (i + 1) as SideNo)) === key);
     const free = known >= 0 ? known : next.findIndex((l) => !l);
     if (free < 0) {
       at.set(key, null);
@@ -94,22 +114,26 @@ export function assignSides(labels: readonly string[], named: readonly (string |
     at.set(key, (free + 1) as SideNo);
   }
   while (next.length && !next[next.length - 1]) next.pop();
-  return { labels: next, sideOf: (side) => (side ? (at.get(foldText(side)) ?? null) : null), lost };
+  return { labels: next, sideOf: (side) => (side ? (at.get(fold(side)) ?? null) : null), lost };
 }
 
 /** The category each pasted (name, side) lands in: the event's own when it has it, else a new one. A
- *  name is unique in an event, so "משפחה" under both sides becomes "משפחה" and "משפחה (צד החתן)". */
+ *  name is unique in an event, so "משפחה" under both sides becomes "משפחה" and "משפחה (צד החתן)". It
+ *  stops once there are more than `max`: the caller refuses the paste then. */
 export function assignGroups(
   groups: readonly Pick<GuestGroup, "id" | "name" | "side">[],
   wanted: readonly { group: string | null; side: SideNo | null }[],
   labels: readonly string[],
   newId: () => string,
+  max = Infinity,
 ): { created: { id: string; name: string; side: SideNo | null }[]; groupOf: (group: string | null, side: SideNo | null) => string | null } {
-  const all = groups.map((g) => ({ ...g }));
+  // By folded name, and never a search through them: this runs with the list locked, once a line.
+  const fold = folding();
+  const all = new Map<string, Pick<GuestGroup, "id" | "name" | "side">>();
+  for (const g of groups) if (!all.has(fold(g.name))) all.set(fold(g.name), g);
   const created: { id: string; name: string; side: SideNo | null }[] = [];
   const at = new Map<string, string>();
-  const keyOf = (group: string, side: SideNo | null) => `${side ?? 0} ${foldText(group)}`;
-  const named = (name: string) => all.find((g) => foldText(g.name) === foldText(name));
+  const keyOf = (group: string, side: SideNo | null) => `${side ?? 0} ${fold(group)}`;
   // A side is a category's, not a party's: a line under "צד הכלה" with no category goes into one named
   // after the side, or its side would be lost.
   const wordFor = (group: string | null, side: SideNo | null) => group?.trim() || (side ? sideName(labels, side) : "");
@@ -117,17 +141,19 @@ export function assignGroups(
     const group = wordFor(said, side);
     if (!group || at.has(keyOf(group, side))) continue;
     let name = group.trim().slice(0, MAX_GROUP_NAME);
-    let hit = named(name);
+    let hit = all.get(fold(name));
     // The same words on the other side are another category. A line with no side joins what exists.
     if (hit && side && hit.side && hit.side !== side) {
       const suffix = ` (${sideName(labels, side)})`;
       name = `${name.slice(0, MAX_GROUP_NAME - suffix.length)}${suffix}`;
-      hit = named(name);
+      hit = all.get(fold(name));
     }
     if (!hit) {
-      hit = { id: newId(), name, side };
-      all.push(hit);
-      created.push(hit);
+      const added = { id: newId(), name, side };
+      hit = added;
+      all.set(fold(name), added);
+      created.push(added);
+      if (groups.length + created.length > max) break;
     }
     at.set(keyOf(group, side), hit.id);
   }
