@@ -31,6 +31,7 @@ import {
 } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { diffDocuments, rebaseDraft } from "@/lib/design-document/delta";
+import { hasGuestList } from "@/lib/seating/listed";
 import { notify, studioRecipients } from "@/lib/notifications/write";
 import { catalogOf, clientCatalog, designerDocument, eventGeometry, studioContact } from "./reads";
 import { clientSceneFor } from "@/lib/scene/reads";
@@ -208,7 +209,7 @@ export async function fetchClientSketch(eventId: string): Promise<ClientSketch> 
   let proposal: ProposalView | null = open ? toView(open) : null;
   const moved = designer.updatedAt && (!open?.baseUpdatedAt || designer.updatedAt.getTime() > open.baseUpdatedAt.getTime());
   if (open && open.status === "draft" && moved) {
-    const { content, dropped } = rebaseDraft(open.base, clientProposal(open.base, open.content, await tableRows(event.organizationId), open.content), designer.content);
+    const { content, dropped } = rebaseDraft(open.base, clientProposal(open.base, open.content, await tableRows(event.organizationId), open.content, await hasGuestList({ organizationId: event.organizationId, eventId: event.id })), designer.content);
     const [row] = await db()
       .update(sketchProposals)
       .set({
@@ -301,7 +302,7 @@ export async function saveProposal(eventId: string, sent: unknown, revision: num
   if (open.status === "submitted") return { error: "השינויים נשלחו למעצב וממתינים לאישור", stale: true };
   if (open.revision !== revision) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
 
-  const content = clientProposal(open.base, sent, await tableRows(event.organizationId), open.content);
+  const content = clientProposal(open.base, sent, await tableRows(event.organizationId), open.content, await hasGuestList({ organizationId: event.organizationId, eventId: event.id }));
   const [row] = await db()
     .update(sketchProposals)
     .set({ content, revision: revision + 1, updatedAt: new Date() })
@@ -319,7 +320,7 @@ export async function submitProposal(eventId: string, note: string, revision: nu
   if (!open || open.status !== "draft") return { error: "אין טיוטה פתוחה לשליחה", stale: true };
   if (open.revision !== revision) return { error: "השינויים נשמרו ממכשיר אחר", stale: true };
   // A draft saved before a rule of the filter existed, or before the studio changed its tables.
-  const content = clientProposal(open.base, open.content, await tableRows(event.organizationId), open.content);
+  const content = clientProposal(open.base, open.content, await tableRows(event.organizationId), open.content, await hasGuestList({ organizationId: event.organizationId, eventId: event.id }));
   if (leftBehind(open.base, open.content, content)) {
     await db()
       .update(sketchProposals)

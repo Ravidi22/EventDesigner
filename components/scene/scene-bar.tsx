@@ -131,13 +131,13 @@ export function SceneBar({ viewpoints, activeId, onActive, playing, onPlay, canP
   };
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
+    <div className="scene-dock pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
       <div
         role="toolbar"
         aria-label="נקודות מבט ותצוגה"
         onKeyDown={onKeyDown}
         onKeyUp={onKeyUp}
-        className="pointer-events-auto flex max-w-[calc(100%-2rem)] items-center gap-1 rounded-pill bg-inset p-1 shadow-lifted"
+        className="scene-bar pointer-events-auto flex max-w-[calc(100%-2rem)] items-center gap-1 rounded-pill bg-inset p-1 shadow-lifted"
       >
         {viewpoints.length > 0 && (
           <>

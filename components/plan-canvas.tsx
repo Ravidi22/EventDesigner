@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Crosshair, Maximize, Minus, Plus, Redo2, Ruler, RulerDimensionLine, Undo2, X, type LucideIcon } from "lucide-react";
+import { Crosshair, Ellipsis, Maximize, Minus, Plus, Redo2, Ruler, RulerDimensionLine, Undo2, X, type LucideIcon } from "lucide-react";
 import type { Point, EdgeCurve, Entrance, Fixture, Column } from "@/lib/studio/hall";
 import { WindowGlazing } from "@/components/window-glazing";
 import { DOOR_LEAF_PX, DoorSymbol } from "@/components/door-symbol";
@@ -29,7 +29,7 @@ import { JOIN_MARK_PX, JOIN_SIDE_PX, joinIndex, lockOnto, snapJoin, type JoinInd
 import { JoinMarkerLayer, type JoinMarkerHandle } from "@/components/join-marker";
 import { addTape, anchorAt, pruneTape, removeTape, resolveTape, tapeId, tapeReadout, type TapeAnchor, type TapeLookup, type TapeMeasurement, type TapeSegment } from "@/lib/studio/tape";
 import { isAdditiveClick, isTypingTarget, keyIsDialogs, keyIsPlanSpace, pointerFocusAt, spaceHold } from "@/lib/keyboard";
-import { cancelAllGestures, startPointerGesture, swallowNextClick } from "@/lib/studio/gesture";
+import { cancelAllGestures, gestureActive, startPointerGesture, swallowNextClick } from "@/lib/studio/gesture";
 import { CLOSE_PX, drawKey } from "@/lib/studio/draw-keys";
 import { resolveStyle } from "@/lib/element-style";
 import { IconButton } from "@/components/icon-button";
@@ -130,6 +130,19 @@ export interface CanvasGuideBox {
 /** DECIDE 1's reach at a zoom: corners and marks JOIN_MARK_PX, sides JOIN_SIDE_PX. */
 const joinReachAt = (mmPerPx: number): JoinReach => ({ markMm: JOIN_MARK_PX * mmPerPx, sideMm: JOIN_SIDE_PX * mmPerPx });
 
+/** `keepInView`: the air left round what is brought into sight, and how far a sheet's rounded top laps
+ *  over the plan (app/phone-canvas.css, `.sheet-room`). */
+const IN_VIEW_PX = 12;
+const SHEET_LAP_PX = 22;
+/** How far a span has to move to lie between `lo` and `hi`: 0 when it does. One that cannot fit only has
+ *  to have its middle there. */
+function intoSight(from: number, to: number, lo: number, hi: number): number {
+  if (to - from > hi - lo) {
+    const mid = (from + to) / 2;
+    return mid >= lo && mid <= hi ? 0 : (lo + hi) / 2 - mid;
+  }
+  return to > hi ? hi - to : from < lo ? lo - from : 0;
+}
 const FOCUS_MS = 300; // long enough to read as travel between two places, short enough not to wait on
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 
@@ -437,6 +450,7 @@ export function PlanCanvas({
   ariaLabel = "תרשים האולם - עריכה",
   drawFrom,
   focus,
+  keepInView,
   padMm = PAD_MM,
   minExtentMm = DEFAULT_EXTENT,
   gridMm = 1000,
@@ -640,6 +654,9 @@ export function PlanCanvas({
    *  event's zones, the hall — and `items` the selection's own boxes. Supplying this is what puts the
    *  button on the canvas at all. */
   centerGuides?: { plan?: CanvasGuideBox | null; items?: CanvasGuideBox[] };
+  /** What is selected, for a phone (EVE-217): the details sheet comes up over the plan's foot, and what it
+   *  is about must not be under it. `key` names the selection, so a drag of it asks for nothing. */
+  keepInView?: { key: string; boxes: CanvasGuideBox[] };
   /** A host's own view toggles, sitting in the canvas's tool strip beside the ruler and the tape —
    *  one strip of view controls, rather than a second one floating somewhere else. */
   toolbarExtras?: ReactNode;
@@ -739,6 +756,7 @@ export function PlanCanvas({
   // The centre-line guides. Off by default: a hall with a crosshair through it all evening is noise,
   // and the question "is this centred" is asked in moments, not continuously.
   const [guidesOn, setGuidesOn] = useState(false);
+  const [moreTools, setMoreTools] = useState(false);
   // The SketchUp value-control-box: type a length (Tab switches to the angle) and Enter commits the
   // next corner at exactly that dimension instead of wherever the cursor happened to be.
   const [entry, setEntry] = useState<{ field: "length" | "angle"; length: string; angle: string } | null>(null);
@@ -918,14 +936,16 @@ export function PlanCanvas({
     commitView();
   };
 
-  // Eased travel to a box, rather than a cut. Any pan or zoom the user starts mid-flight cancels it
-  // — the view is theirs the moment they touch it. Every frame is a live write; the settled view
-  // is committed once, when the flight lands.
+  // Eased travel to a box, rather than a cut.
   const animateTo = (box: { minX: number; minY: number; w: number; h: number }, rw: number, rh: number) => {
+    if (rw === 0 || rh === 0 || box.w <= 0 || box.h <= 0) return cancelFocus();
+    travelTo(focusTarget(box, rw, rh));
+  };
+  // Any pan or zoom the user starts mid-flight cancels it — the view is theirs the moment they touch it.
+  // Every frame is a live write; the settled view is committed once, when the flight lands.
+  const travelTo = (to: { x: number; y: number; mmPerPx: number }) => {
     cancelFocus();
-    if (rw === 0 || rh === 0 || box.w <= 0 || box.h <= 0) return;
     const from = { ...live.current };
-    const to = focusTarget(box, rw, rh);
     let t0: number | null = null; // the first frame's own timestamp — the clock rAF already hands us
     const step = (now: number) => {
       t0 ??= now;
@@ -1019,6 +1039,11 @@ export function PlanCanvas({
   /** A finger came down. True when it started a pinch — the press is the view's then, not the item's. */
   const touchDown = (e: React.PointerEvent): boolean => {
     touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // A view on its way somewhere stops under the finger, or what it grabs would slide from under it.
+    if (focusAnim.current !== null) {
+      cancelFocus();
+      commitView();
+    }
     const svg = svgRef.current;
     if (touches.current.size !== 2 || pinch.current || !svg) return false;
     cancelAllGestures();
@@ -1877,6 +1902,31 @@ export function PlanCanvas({
     else animateTo(box, rect.w, rect.h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusNonce, rect.w, rect.h]);
+
+  // The details sheet came up over the plan's foot, or something else was selected with it up: what it is
+  // about is brought out from under it, by the least the view can move. In sight already, nothing moves;
+  // nor while a finger is on the plan, whose view it is, or a drag is running.
+  const inViewKey = keepInView?.key ?? "";
+  const lastInView = useRef({ key: "", h: 0 });
+  useEffect(() => {
+    const was = lastInView.current;
+    lastInView.current = { key: inViewKey, h: rect.h };
+    const svg = svgRef.current;
+    if (!svg || !hasRect || !keepInView?.boxes.length || (inViewKey === was.key && rect.h >= was.h)) return;
+    if (!document.querySelector('#sheet-panel[data-sheet="half"]') || touches.current.size > 0 || gestureActive() || pan.current || marquee.current) return;
+    const v = live.current;
+    const px = (mmAt: number, centre: number, size: number) => (mmAt - centre) / v.mmPerPx + size / 2;
+    const [left, right] = [px(Math.min(...keepInView.boxes.map((b) => b.minX)), v.cx, rect.w), px(Math.max(...keepInView.boxes.map((b) => b.maxX)), v.cx, rect.w)];
+    const [top, bottom] = [px(Math.min(...keepInView.boxes.map((b) => b.minY)), v.cy, rect.h), px(Math.max(...keepInView.boxes.map((b) => b.maxY)), v.cy, rect.h)];
+    const dx = intoSight(left, right, IN_VIEW_PX, rect.w - IN_VIEW_PX);
+    // The strip lies over the plan's top, but not over all of its width.
+    const at = svg.getBoundingClientRect();
+    const strip = svg.closest(".phone-canvas")?.querySelector(".canvas-strip")?.getBoundingClientRect();
+    const under = strip && left + dx < strip.right - at.left && right + dx > strip.left - at.left;
+    const dy = intoSight(top, bottom, under ? strip.bottom - at.top + IN_VIEW_PX : IN_VIEW_PX, rect.h - SHEET_LAP_PX - IN_VIEW_PX);
+    if (dx || dy) travelTo({ x: v.cx - dx * v.mmPerPx, y: v.cy - dy * v.mmPerPx, mmPerPx: v.mmPerPx });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when the sheet or the selection changes, never as the selection is dragged
+  }, [inViewKey, rect.h]);
 
   // The view follows the drawing: nudge the centre when a fresh point lands near the frame's edge,
   // and only re-fit (which changes zoom) once the whole outline no longer fits at all. Draw mode
@@ -3082,7 +3132,7 @@ export function PlanCanvas({
 
     </div>
 
-    <div className="absolute top-4 end-4 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-floating">
+    <div data-more={moreTools ? "" : undefined} className="canvas-strip absolute top-4 end-4 flex items-center gap-0.5 rounded-md border border-border bg-surface p-1 shadow-floating">
       {onUndo && onRedo && (
         <>
           <IconButton label="ביטול פעולה" onClick={onUndo} disabled={!canUndo}>
@@ -3103,6 +3153,12 @@ export function PlanCanvas({
       <IconButton label="התאמת התצוגה לתרשים" onClick={() => { cancelFocus(); fitTo(contentBox, rect.w, rect.h); }}>
         <Maximize className="h-4 w-4" strokeWidth={2} />
       </IconButton>
+      {/* The view's switches. A drawing screen on a phone keeps them behind a "…", in a second row of
+          the strip (app/phone-canvas.css, EVE-217); everywhere else this wrapper lays nothing out. */}
+      <IconButton label="עוד כלי תצוגה" onClick={() => setMoreTools((on) => !on)} pressed={moreTools} aria-pressed={undefined} aria-expanded={moreTools} className="strip-more hidden">
+        <Ellipsis className="h-4 w-4" strokeWidth={2} />
+      </IconButton>
+      <div className="strip-tools contents">
       <div className="mx-0.5 h-5 w-px bg-border" />
       <IconButton label={showDims ? "הסתרת מידות" : "הצגת מידות"} onClick={() => setDimsOverride(!showDims)} pressed={showDims}>
         <Ruler className="h-4 w-4" strokeWidth={2} />
@@ -3126,6 +3182,7 @@ export function PlanCanvas({
         </IconButton>
       )}
       {toolbarExtras}
+      </div>
     </div>
     {/* How far the one selected thing's centre sits off the plan's — the number the guides are
         asked for. "במרכז" once it is within a centimetre, which is as centred as a crew can set it. */}
@@ -3474,6 +3531,7 @@ export function RotateHandle({
   return (
     <g className="text-accent">
       <line
+        className="pointer-events-none"
         x1={stalkFrom.x}
         y1={stalkFrom.y}
         x2={at.x}

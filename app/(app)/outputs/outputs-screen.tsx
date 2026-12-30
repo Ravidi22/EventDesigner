@@ -49,13 +49,15 @@ import { fetchSettings, fetchStageRules } from "@/lib/settings/actions";
 import { fetchEventIssuer } from "@/lib/billing/entity-actions";
 import { fetchIssuedQuote } from "@/lib/quotes/actions";
 import type { LoadInFacts } from "@/lib/production/actions";
-import { zonesLabelOf } from "@/lib/events/types";
+import { formatEventDate, zonesLabelOf } from "@/lib/events/types";
 import { Button } from "@/components/button";
 import { SheetLoading } from "@/components/sheet-loading";
 import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { EndPanel, PanelGroups, PanelGroupsHeader, panelGroup as G } from "@/components/end-panel";
-import { CheckRow, CollapsedAction, PanelFoot, PanelSkeleton } from "@/components/doc-shell";
+import { SheetDock } from "@/components/panel-sheet";
+import { closeSheet } from "@/lib/ui/panel-sheets";
+import { CheckRow, CollapsedAction, DockAction, PanelFoot, PanelSkeleton } from "@/components/doc-shell";
 import { PackingList } from "./packing-list";
 import { LoadInSheet } from "./load-in-sheet";
 import { KitSchedule, PlacementMap, StageSchedule, mapWorld } from "./placement-map";
@@ -74,10 +76,13 @@ import { makeSheetFile, pagesKey, SheetFileStopped } from "@/lib/outputs/sheet-f
 import { saveFile } from "@/lib/ui/save-file";
 import { isAppleTouch } from "@/lib/install/device";
 import { DocRail, type RailDoc } from "./doc-rail";
-import { HEADS, idleFoot, MARGIN_MM, openingView, shownViews, TRIM, type Paper } from "./outputs-pending";
+import { HEADS, OUTPUTS_SHEETS, idleFoot, MARGIN_MM, openingView, shownViews, TRIM, type Paper, viewOnTable } from "./outputs-pending";
 import { useRoleCan } from "@/components/studio-role-context";
 import { SheetStage } from "./sheet-stage";
 import type { DocParts } from "./doc-parts";
+import { useSeatingDoc } from "./use-seating-doc";
+import { EntrancePages, PRINT_CSS, SeatingPages } from "@/components/seating/sheets/seating-sheets";
+import type { SortBy } from "@/lib/seating/sort";
 
 import { TITLES, type View } from "./views";
 export type { View } from "./views";
@@ -123,7 +128,16 @@ export function OutputsScreen({
   // light table, and the screen opens on the map set (EVE-172, Ravid 2026-12-25). The quote's reads
   // refuse crew whatever this screen shows.
   const money = useRoleCan("money");
-  const [view, setView] = useState<View>(() => openingView(initialView, money));
+  const [chosen, setView] = useState<View>(() => openingView(initialView, money));
+  // THE CLIENT VIEW: both drawers put away, the pages alone (and the quote without its tools).
+  // The meeting opens on it — the client sits beside the designer there. The guest list is not on it.
+  const [client, setClient] = useState(meeting);
+  const view = viewOnTable(chosen, client, money);
+  /** Chosen in the list: on a phone the list is a sheet, and has done its work (the open document too). */
+  const chooseDoc = (id: View) => {
+    setView(id);
+    closeSheet();
+  };
   const [paper, setPaper] = useState<Paper>("A4");
   const [orient, setOrient] = useState<Orient>("auto");
   // The booklet in colour (the venue's lawn, pool, trees) or in black and white for a crew that gets
@@ -381,12 +395,20 @@ export function OutputsScreen({
   const recorded = useRef<{ key: string; number: number } | null>(null);
   const { venues } = useVenues();
   const venueName = venues.find((v) => v.id === event?.venueId)?.name; // on the setup sheet
-  const fileKey = pagesKey([view, event?.id, venueName, railingAboveMm, workspace?.document?.version, entries, withCover, paper, orient, mono, spares, packReady, loadFacts, studioName, studioPhone, docStyle]);
+  // ── The seating (EVE-213): the guest list over this drawing, read when its document is listed. ──
+  const seating = useSeatingDoc(meeting || client ? undefined : event?.id, money, loading ? null : doc);
+  const [seatingSheetKind, setSeatingSheetKind] = useState<"seating" | "entrance">("seating");
+  const [entranceBy, setEntranceBy] = useState<SortBy>("name");
+  const [withNumbersMap, setWithNumbersMap] = useState(true);
+  // What its pages show beside what every sheet's do. The revision moves with every change to the list.
+  const seatingKey = view === "seating" && seating.doc && seating.doc !== "failed" ? [seatingSheetKind, entranceBy, withNumbersMap, seating.doc.revision, event?.clientName, event?.date] : null;
+  const fileKey = pagesKey([view, event?.id, venueName, railingAboveMm, workspace?.document?.version, entries, withCover, paper, orient, mono, spares, packReady, loadFacts, studioName, studioPhone, docStyle, seatingKey]);
   const onPages = useRef({ key: fileKey, view });
   useLayoutEffect(() => {
     onPages.current = { key: fileKey, view };
   }, [fileKey, view]);
-  const fileTitle = view === "map" ? "חוברת הפקה" : TITLES[view];
+  const seatingTitle = seatingSheetKind === "entrance" && money ? "רשימת כניסה" : "סידור הושבה";
+  const fileTitle = view === "map" ? "חוברת הפקה" : view === "seating" ? seatingTitle : TITLES[view];
   const sendFile = async (way: "share" | "download") => {
     if (making) return;
     setFileNote(null);
@@ -480,7 +502,9 @@ export function OutputsScreen({
   );
   const packItems = packGroups.reduce((s, g) => s + g.rows.reduce((n, r) => (r.unit === "unit" ? n + r.quantity + (r.settingSpare ?? 0) + (spares[r.variantId] ?? 0) : n), 0), 0);
 
-  const railDocs: RailDoc<View>[] = shownViews(meeting, money).map(({ id, icon }) => ({
+  const seatingMeta = !eventId ? "אין אירוע פתוח" : seating.doc === "failed" ? "לא נטענה" : !seating.doc ? "" : seating.doc.people === 0 ? "אין רשימת אורחים" : `${seating.doc.people} אורחים${seating.doc.waiting > 0 ? ` · ${seating.doc.waiting} ללא שולחן` : ""}`;
+
+  const railDocs: RailDoc<View>[] = shownViews(meeting, money, client).map(({ id, icon }) => ({
     id,
     icon,
     title: TITLES[id],
@@ -490,14 +514,12 @@ export function OutputsScreen({
       : id === "quote" ? (quoteMeta?.meta ?? "טיוטה")
       : id === "map" ? `חוברת · ${setPages.length} ${setPages.length === 1 ? "עמוד" : "עמודים"}`
       : id === "packing" ? `${packItems} פריטים · ${packGroups.length} קטגוריות`
+      : id === "seating" ? seatingMeta
       : "עמוד אחד לראש הצוות",
     warn: !loading && id === "quote" && !!quoteMeta?.warn,
     pending: loading,
   }));
 
-  // ── THE CLIENT VIEW: both drawers put away, the pages alone (and the quote without its tools).
-  // The meeting opens on it — the client sits beside the designer there. ──
-  const [client, setClient] = useState(meeting);
   const leaveClient = useMemo(() => ({ onOpen: () => setClient(false) }), []);
 
   // ── The page setup, one group for every crew document ──
@@ -528,7 +550,8 @@ export function OutputsScreen({
     const note = fileNote?.view === view && (!fileNote.key || fileNote.key === fileKey) ? fileNote : null;
     const disabled = loading || making || !ready;
     const says = (way: "share" | "download", label: string) => (note?.way === way && note.button) || label;
-    const share = { label: apple && making ? "מכין PDF…" : says("share", missing ? "לא נטען - רעננו את הדף" : "שיתוף PDF"), icon: Share2, onClick: () => void sendFile("share"), disabled };
+    const say = making ? "מכין PDF…" : says("share", missing ? "לא נטען - רעננו את הדף" : "") || undefined;
+    const share = { label: (apple || !making ? say : undefined) ?? "שיתוף PDF", say, icon: Share2, onClick: () => void sendFile("share"), disabled };
     return {
       info: making ? "מכין PDF…" : (note?.text ?? missing ?? info),
       warn: !making && (note ? !!note.warn : !!missing),
@@ -545,6 +568,60 @@ export function OutputsScreen({
   };
 
   // ── The crew documents' parts (the quote builds its own, ./quote.tsx) ──────────────────────────
+  const seatingParts = (): DocParts | null => {
+    const d = seating.doc;
+    if (!d && eventId) return null;
+    const note = (text: string, action?: React.ReactNode) => (
+      <div className="no-print flex flex-col items-center gap-3 bg-canvas px-10 py-20 text-center shadow-lifted" style={{ width: `${TRIM.A4[0]}mm` }}>
+        <p className="text-sm text-ink-soft">{text}</p>
+        {action}
+      </div>
+    );
+    const empty = (pages: React.ReactNode, info: string): DocParts => ({ pages, groups: [], foot: { info, action: { ...printAction("הדפסה / PDF"), disabled: true } } });
+    if (!d) return empty(note("אין אירוע פתוח להדפיס לו הושבה."), "אין מה להפיק");
+    if (d === "failed")
+      return empty(
+        note(
+          "רשימת האורחים לא נטענה.",
+          <Button variant="outline" size="sm" onClick={seating.again}>
+            לנסות שוב
+          </Button>,
+        ),
+        "אין מה להפיק",
+      );
+    const open = money && event && (
+      <Link href={`/seating?event=${event.id}`} className="text-[13px] font-bold text-accent hover:text-accent-hover">
+        לרשימת האורחים
+      </Link>
+    );
+    if (d.people === 0) return empty(note("עוד אין רשימת אורחים לאירוע הזה.", open), "אין מה להפיק");
+    const kind = d.entrance ? seatingSheetKind : "seating";
+    const facts = { theme: crewTheme, event: event?.clientName ?? "", date: event?.date ? formatEventDate(event.date) : "" };
+    return {
+      pages: (
+        <>
+          <style>{PRINT_CSS}</style>
+          {kind === "entrance" && d.entrance ? <EntrancePages facts={facts} list={d.entrance(entranceBy)} /> : <SeatingPages facts={facts} sheet={d.sheet} map={withNumbersMap ? { doc, plan, units: d.units } : undefined} />}
+        </>
+      ),
+      groups: [
+        G(
+          "sheet",
+          FileIcon,
+          "גיליון",
+          kind === "seating" ? "סידור הושבה" : "רשימת כניסה",
+          <div className="flex flex-col gap-3">
+            {d.entrance && <Segmented<"seating" | "entrance"> label="מה להדפיס" value={kind} onChange={setSeatingSheetKind} options={[["seating", "סידור הושבה"], ["entrance", "רשימת כניסה"]]} />}
+            {kind === "seating" ? <SwitchRow checked={withNumbersMap} onChange={setWithNumbersMap} label="מפת מספרים בעמוד הראשון" /> : <Segmented<SortBy> label="לפי מה למיין" value={entranceBy} onChange={setEntranceBy} options={[["name", "כמו שנכתב"], ["last", "לפי שם משפחה"]]} />}
+            {open}
+          </div>,
+        ),
+      ],
+      foot: crewFoot(`${d.people} אורחים${d.waiting > 0 ? ` · ${d.waiting} ללא שולחן` : ""}`, "", "הדפסה / PDF"),
+      defaultOpen: ["sheet"],
+    };
+  };
+
   const crewParts = (): DocParts => {
     if (view === "map") {
       const sheets = selectedSheets.length * shownZones.length;
@@ -886,13 +963,13 @@ export function OutputsScreen({
     const head = HEADS[view];
     const failed = !loading && catalog.error;
     return (
-      <div className="flex h-full min-h-0 print:block print:h-auto">
+      <div className="phone-canvas flex h-full min-h-0 print:block print:h-auto">
         {/* F-6.1: page setup applies when printing. A PLAN SHEET OWNS ITS OWN MARGIN (sheet-frame.tsx
             draws the border and title block inside a full-trim page), so the map and the quote print
             at `margin: 0`; named pages carry each drawing sheet's own orientation into the PDF. */}
         <style>{`@media print { @page { size: ${view === "quote" ? "A4 portrait" : `${paper} ${textOrient}`}; ${view === "map" || view === "quote" ? "margin: 0;" : ""} } @page sheet-portrait { size: ${paper} portrait; margin: 0; } @page sheet-landscape { size: ${paper} landscape; margin: 0; } }`}</style>
 
-        <DocRail docs={railDocs} active={view} onSelect={setView} forcedClosed={client ? leaveClient : undefined} />
+        <DocRail docs={railDocs} active={view} onSelect={chooseDoc} forcedClosed={client ? leaveClient : undefined} />
 
         <SheetStage pageSelector={view === "quote" ? "[data-quote-page]" : "article.sheet"} client={client} onClient={setClient} contentRef={sheetsRef} resetKey={view}>
           {workspaceFailed ? (
@@ -936,6 +1013,7 @@ export function OutputsScreen({
             </>
           )}
         </EndPanel>
+        <SheetDock tabs={client ? [] : OUTPUTS_SHEETS} trailing={parts?.foot.action && <DockAction action={parts.foot.action} wide={client} />} />
       </div>
     );
   };
@@ -959,6 +1037,6 @@ export function OutputsScreen({
         {shell}
       </Quote>
     );
-  return shell(crewParts());
+  return shell(view === "seating" ? seatingParts() : crewParts());
 }
 

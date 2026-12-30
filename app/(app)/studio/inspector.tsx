@@ -137,6 +137,7 @@ import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
 import type { FlowerDensity } from "@/lib/design-document/flower-area";
 import { areaDensityGroup, AreaHangHint, AreaIcon, areaNotesGroup, mixFacts, type AreaPanel } from "./area-panel";
+import { PenBackButton } from "./pen-back";
 import { fieldLabelClassName } from "@/components/control";
 import { VesselPicker, vesselChoices } from "../catalog/vessel-picker";
 import { loadProducts } from "@/lib/catalog/storage";
@@ -448,6 +449,9 @@ export type InspectorProps = {
   onSeated: (id: string, seated: number) => void;
   /** The sides of this table nobody sits at; null hands the question back to its catalog row. */
   onBlockedSides: (id: string, sides: number[] | null) => void;
+  /** The event has a guest list (EVE-213): how many of it sit at each unit, by the unit's id. The typed
+   *  occupancy is then read by nobody, so the panel shows this one and offers no field. */
+  listed?: ReadonlyMap<string, number> | null;
   /** The same, for a whole block — one number for the lot, spread back over its tables. */
   onGroupSeated: (groupId: string, seated: number) => void;
   /** How many chairs go round a whole block — spread evenly back over its tables. */
@@ -529,8 +533,9 @@ export type InspectorProps = {
   /** A rug's FORM (EVE-127, lib/studio/rug-shape.ts RugForm): the rectangle, round, an oval — or
    *  "free", which arms the area pen to draw it. */
   onRugForm?: (id: string, form: RugForm) => void;
-  /** The rug whose free shape the area pen is drawing right now — its bar shows ״חופשי״ meanwhile. */
-  rugDrawing?: string | null;
+  /** What the area pen is drawing right now: a rug's free shape or a flower area's outline (its bar shows
+   *  so meanwhile), or the stage a level is drawn on. Its bar has the pen's "פינה אחורה". */
+  penOn?: string | null;
   /** The one selected placement as a FLOWER AREA (./area-panel.tsx), its density, and its outline drawn again. */
   area?: AreaPanel | null;
   onAreaDensity?: (id: string, density: FlowerDensity) => void;
@@ -752,6 +757,7 @@ export function Inspector({
   onSeats,
   onSeated,
   onBlockedSides,
+  listed,
   onGroupSeated,
   onGroupSeats,
   doc,
@@ -789,7 +795,7 @@ export function Inspector({
   onBows,
   onCorners,
   onRugForm,
-  rugDrawing,
+  penOn,
   area = null,
   onAreaDensity,
   onAreaPrice,
@@ -1119,7 +1125,7 @@ export function Inspector({
             seats={group.seats}
             seated={group.seated}
             onSeats={(v) => onGroupSeats(group.id, v)}
-            onSeated={(v) => onGroupSeated(group.id, v)}
+            onSeated={listed ? undefined : (v) => onGroupSeated(group.id, v)}
             chair={blockChair}
             chairLabel="סוג הכיסא סביב הבלוק"
             onChair={onChairForSelection}
@@ -1895,6 +1901,7 @@ export function Inspector({
             <QuickTurn value={facing} onChange={onFace} />
             <QuickSep />
             <ModeVerb icon={PenLine} label="עריכת הפלטות" onClick={onEditStage} />
+            {penOn === selection.id && <PenBackButton again />}
             {/* Taking it apart into loose decks is one way, so it is a row in the "…", not a verb
                 beside עריכת הפלטות a slip away from it. */}
             <QuickTail
@@ -2155,6 +2162,7 @@ export function Inspector({
     // kind, lib/studio/panel-groups.ts).
     const kind = area ? "area" : drape ? "rail" : aisle ? "aisle" : bench ? "bench" : rowsAllowed ? "rows" : climb ? "climb" : covered ? "cover" : stretch ? "rug" : p.layer === "ceiling" ? "ceiling" : "item";
     const name = r?.product.name ?? "פריט";
+    const benchSeated = listed ? (listed.get(p.id) ?? 0) : (benchPanel?.spec?.seated ?? 0);
     const title = bench ? (benchPanel?.numbered && benchNumber ? `בנקט ${benchNumber}` : "בנקט") : block ? "שורות כיסאות" : name;
     const icon = area ? AreaIcon : aisle ? Route : bench ? RectangleHorizontal : block ? Rows3 : climb ? (climb.kind === "ramp" ? Accessibility : Footprints) : led ? Zap : bareRod ? Minus : clothKind ? (drape?.type === "sail" ? Sailboat : Waves) : Sparkles;
     // Where a rail runs, in words — or, when what it ran along is gone, that.
@@ -2473,8 +2481,9 @@ export function Inspector({
           seg("verb", <ModeVerb icon={PenLine} label={again === "canopy" ? "ציור השטח מחדש" : "ציור מחדש"} onClick={() => onDrawCloth(p.id, again)} />);
         }
       } else if (area) {
-        if (onRedrawArea && !p.locked) seg("verb", <ModeVerb icon={PenLine} label="ציור מחדש" active={rugDrawing === p.id} onClick={() => onRedrawArea(p.id)} />);
+        if (onRedrawArea && !p.locked) seg("verb", <ModeVerb icon={PenLine} label="ציור מחדש" active={penOn === p.id} onClick={() => onRedrawArea(p.id)} />);
       } else if (dressOn && onDressTable) seg("verb", <ModeVerb icon={PaintRoller} label="הלבשה" onClick={() => onDressTable(dressOn.id)} />);
+      if (penOn === p.id) seg("pen", <PenBackButton again />);
       return (
         <Bar icon={icon} title={title} facts={facts} onClose={onClose}>
           {lead.map(({ key, node }, i) => (
@@ -2600,7 +2609,7 @@ export function Inspector({
             "seating",
             Armchair,
             "ישיבה",
-            bench.seats > 0 ? ltr(`${benchPanel.spec?.seated ?? 0}/${bench.seats}`) : "ללא ישיבה",
+            bench.seats > 0 ? ltr(`${benchSeated}/${bench.seats}`) : "ללא ישיבה",
             <>
               <BenchSidesFields
                 idPrefix="bench"
@@ -2619,10 +2628,7 @@ export function Inspector({
                 onSofaHeight={(mm) => onBench(p.id, { sofaHeightMm: mm })}
               />
               {bench.seats > 0 && (
-                <PanelRow label="תפוסה" htmlFor="bench-seated">
-                  <NumberField id="bench-seated" decimals={0} min={0} value={benchPanel.spec?.seated ?? 0} onChange={(v) => onBench(p.id, { seated: v })} className="w-20" />
-                  <span className={"text-xs " + occupancyInk(benchPanel.spec?.seated ?? 0, bench.seats)}>מתוך {bench.seats}</span>
-                </PanelRow>
+                <OccupancyRow id="bench-seated" seated={benchSeated} seats={bench.seats} onSeated={listed ? undefined : (v) => onBench(p.id, { seated: v })} />
               )}
               <Note>
                 הצד האחורי הוא הצד העליון של הבנקט כפי שהונח. כיסאות נספרים ונארזים כמו כיסאות שולחן; ספה נספרת במקומות הישיבה בלבד.
@@ -2686,7 +2692,7 @@ export function Inspector({
               onCorners={onCorners ? (corners) => onCorners(p.id, corners) : undefined}
               onBows={onBows ? (bows) => onBows(p.id, bows) : undefined}
               onForm={onRugForm && r?.product.category === "rugs" ? (form) => onRugForm(p.id, form) : undefined}
-              drawing={rugDrawing === p.id}
+              drawing={penOn === p.id}
             />,
           ),
         // A picture printed on the rug (EVE-129) — one per rug (DECIDE 7).
@@ -3002,13 +3008,13 @@ export function Inspector({
         "seating",
         Armchair,
         "ישיבה",
-        seatingSummary(t.seated ?? 0, seats, chairNameOf(t)),
+        seatingSummary(listed ? (listed.get(t.id) ?? 0) : (t.seated ?? 0), seats, chairNameOf(t)),
         <SeatingFields
           idPrefix="table"
           seats={seats}
-          seated={t.seated ?? 0}
+          seated={listed ? (listed.get(t.id) ?? 0) : (t.seated ?? 0)}
           onSeats={(v) => onSeats(t.id, v)}
-          onSeated={(v) => onSeated(t.id, v)}
+          onSeated={listed ? undefined : (v) => onSeated(t.id, v)}
           chair={t.chairVariantId ?? ""}
           chairLabel="סוג הכיסא"
           onChair={onChair ? (variantId) => onChair(t.id, variantId) : undefined}
@@ -3200,6 +3206,25 @@ function TableNumberFields({
   );
 }
 
+/** How many of the places are taken: typed, or read off the event's guest list when it has one. */
+function OccupancyRow({ id, seated, seats, onSeated }: { id: string; seated: number; seats: number; onSeated?: (n: number) => void }) {
+  if (!onSeated)
+    return (
+      <PanelRow label="תפוסה">
+        <span className={"nums text-sm " + occupancyInk(seated, seats)}>
+          {seated} מתוך {seats}
+        </span>
+        <span className="text-xs text-muted">לפי רשימת האורחים</span>
+      </PanelRow>
+    );
+  return (
+    <PanelRow label="תפוסה" htmlFor={id}>
+      <NumberField id={id} decimals={0} min={0} value={seated} onChange={onSeated} className="w-20" />
+      <span className={"text-xs " + occupancyInk(seated, seats)}>מתוך {seats}</span>
+    </PanelRow>
+  );
+}
+
 /** How many sit at a table (or round a block), how many of them are spoken for, and on which chair
  *  — the chair asked only once there are chairs, and over a block that mixes chairs it says so.
  *  `children` is what only a lone table has: which of its sides are laid. One body for both. */
@@ -3220,7 +3245,8 @@ function SeatingFields({
   seats: number;
   seated: number;
   onSeats: (n: number) => void;
-  onSeated: (n: number) => void;
+  /** Absent = the event's guest list says how many. */
+  onSeated?: (n: number) => void;
   /** The chair round it ("" = the studio's default), null when a block's tables differ. */
   chair: string | null;
   chairLabel: string;
@@ -3240,10 +3266,7 @@ function SeatingFields({
       {/* Occupancy only once there are chairs: a field reading 0/0 on a cocktail table nobody sits at
           is a question with no answer. */}
       {seats > 0 && (
-        <PanelRow label="תפוסה" htmlFor={`${idPrefix}-seated`}>
-          <NumberField id={`${idPrefix}-seated`} decimals={0} min={0} value={seated} onChange={onSeated} className="w-20" />
-          <span className={"text-xs " + occupancyInk(seated, seats)}>מתוך {seats}</span>
-        </PanelRow>
+        <OccupancyRow id={`${idPrefix}-seated`} seated={seated} seats={seats} onSeated={onSeated} />
       )}
       {/* Which chair stands round it. Most rooms are one chair — the default — so the plan only names
           a table's chair where it differs; this is where it is made to differ. */}

@@ -23,7 +23,8 @@
 //      transaction, then sees it, and keeps the file;
 //   7. a copy built from a list read BEFORE the original's photo was replaced and deleted (another
 //      tab): the save checks the store under the files lock and leaves the gone photos out, the
-//      copy's and its shades', says so, and a stale save of the original keeps the photo it has.
+//      copy's and its shades', says so, and a stale save of the original keeps the photo it has, one
+//      another save put there while the store was asked included.
 //
 // ⚠ IN THROWAWAY ORGANISATIONS, created and deleted here, and files of their own under .uploads/.
 // Local databases only (lib/db/isolation/env.ts, imported FIRST: no mail, no bucket, so the local
@@ -311,6 +312,35 @@ async function main() {
     const staleRow = await rowOf(twoTabs.id);
     check("a stale save of the original keeps the photo the row has, not the one that is gone", staleRow.imageUrl === t2.url && alive(t2), JSON.stringify(staleRow));
     check("…and says the current photo stayed", /נשארה התמונה הנוכחית/.test(noteOf(staleOut) ?? ""), String(noteOf(staleOut)));
+
+    // The same stale save, with the other tab's save of a NEW photo still in flight when it comes: it asks
+    // the store, waits for the row, and puts back what the row holds THEN, never what it read before.
+    const t0 = file();
+    rmSync(t0.path, { force: true });
+    const during = async (sent: Partial<Product>) => {
+      const before = file();
+      const row = product("מפה בשתי שמירות (בדיקה)", { imageUrl: before.url });
+      await save(row);
+      const newer = file();
+      let out!: Promise<unknown>;
+      let waited = true;
+      await database.transaction(async (tx) => {
+        await tx.update(products).set({ imageUrl: newer.url }).where(inArray(products.id, [row.id]));
+        out = saveProduct({ ...row, ...sent }).then((answer) => {
+          waited = false;
+          return answer;
+        });
+        await new Promise((r) => setTimeout(r, 1000));
+        check("(the save waits for the row)", waited);
+      });
+      return { newer, answer: await out, row: await rowOf(row.id) };
+    };
+    const late = await during({ imageUrl: t0.url });
+    check("a photo saved while the store was asked stays: the older one is not put back over it", late.row.imageUrl === late.newer.url && alive(late.newer), JSON.stringify(late.row));
+    check("…and the save says the current photo stayed", /נשארה התמונה הנוכחית/.test(noteOf(late.answer) ?? ""), String(noteOf(late.answer)));
+    const own = file();
+    const over = await during({ imageUrl: own.url });
+    check("…a photo of its own replaces it, and the one it replaced goes from the store", over.row.imageUrl === own.url && alive(own) && !alive(over.newer), JSON.stringify(over.row));
 
     // A picture inside the look, gone the same way (removed here by hand: no path deletes one today).
     const tex = file();

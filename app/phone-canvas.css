@@ -1,0 +1,305 @@
+/* THE DRAWING SCREENS ON A PHONE (EVE-217): /studio, /halls, /outputs and /scene below 768px. The card is
+   the drawing, its panels are sheets over its foot (components/panel-sheet.tsx), and what floats on the
+   drawing is laid out for a thumb. One file, all in media queries: nothing in it can reach a wider screen, or
+   paper (`screen`: a printed page is narrower than 768px too).
+
+   Unlayered on purpose, so it wins over the utilities the desktop is written in. `.phone-canvas` is the
+   card; everything is scoped to it, so a canvas in a dialog or on the client's pages is untouched. */
+@media screen and (max-width: 767.98px) {
+  .phone-canvas {
+    --dock-h: 53px;
+    /* Half the card, but never so low that a panel shows only its head, nor so tall that no plan is left. */
+    --sheet-h: min(max(48%, 264px), calc(100% - var(--dock-h) - 96px));
+    position: relative;
+    flex-direction: column;
+    min-height: 0;
+    border-radius: 22px 22px 0 0;
+  }
+  /* The drawing's own column takes the width, and at least a strip of the height. */
+  .phone-canvas > :not([data-sheet], .sheet-room, .sheet-dock, [data-scene-preview]) {
+    width: 100%;
+    min-height: 0;
+  }
+
+  /* --- the sheets ------------------------------------------------------------------------------ */
+  .phone-canvas > [data-sheet] {
+    position: absolute;
+    inset-inline: 0;
+    bottom: var(--dock-h);
+    z-index: 40;
+    width: 100%;
+    height: var(--sheet-h);
+    border-inline-width: 0;
+    border-start-start-radius: 22px;
+    border-start-end-radius: 22px;
+    overflow: hidden;
+    outline: none;
+    box-shadow: var(--elev-dialog);
+    transition: height 200ms var(--ease-fluid);
+    animation: sheet-in 260ms var(--ease-fluid);
+  }
+  .phone-canvas > [data-sheet="tall"] {
+    height: calc(100% - var(--dock-h) - 8px);
+  }
+  .phone-canvas > [data-sheet="closed"] {
+    display: none;
+  }
+  .phone-canvas > [data-sheet][data-pulling] {
+    max-height: calc(100% - var(--dock-h) - 8px);
+    transition: none;
+  }
+  .phone-canvas [data-sheet] :is(.overflow-y-auto) {
+    overscroll-behavior: contain;
+  }
+  .phone-canvas > .sheet-room[data-open] {
+    flex: 0 0 auto;
+    /* The sheet's rounded corners lie on the drawing, not on a bare card. */
+    height: calc(var(--sheet-h) - 22px);
+  }
+  .phone-canvas > .sheet-dock {
+    position: relative;
+    z-index: 41;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: var(--dock-h);
+    padding-inline: 8px;
+  }
+
+  /* The rail's head in one row: its name is the sheet's already. */
+  .phone-canvas [data-sheet] .rail-head {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px 10px;
+  }
+  .phone-canvas [data-sheet] .rail-head > :first-child {
+    display: contents;
+  }
+  .phone-canvas [data-sheet] .rail-head > :first-child > :not(button) {
+    display: none;
+  }
+  .phone-canvas [data-sheet] .rail-head > :nth-child(2) {
+    order: -1;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .phone-canvas [data-sheet] .rail-head > :nth-child(3) {
+    flex: 1 0 100%;
+  }
+  .phone-canvas [data-sheet] .rail-hint {
+    display: none;
+  }
+
+  /* --- a thumb's size inside the sheets and the bars -------------------------------------------- */
+  .phone-canvas :is([data-sheet], .canvas-strip, .quick-dock, .hint-row, .view-cluster, .float-strip, .scene-bar) :is(button, a[href], [role="button"], [role="combobox"], input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], .sr-only), textarea) {
+    min-height: 44px;
+  }
+  /* The floor replaces a button's own minimum, so a column could squeeze a two-line row down to it. */
+  .phone-canvas [data-sheet] .flex-col > :is(button, a) {
+    flex-shrink: 0;
+  }
+  .phone-canvas :is([data-sheet], .canvas-strip, .quick-dock, .view-cluster, .float-strip, .scene-bar) button:has(> svg:only-child) {
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* --- what floats on the drawing --------------------------------------------------------------- */
+  .phone-canvas .canvas-strip {
+    top: 8px;
+    inset-inline: auto 8px;
+    max-width: calc(100% - 16px);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding: 2px;
+  }
+  .phone-canvas .canvas-strip > .strip-more {
+    display: inline-flex;
+  }
+  .phone-canvas .canvas-strip > .strip-tools {
+    display: none;
+  }
+  .phone-canvas .canvas-strip[data-more] > .strip-tools {
+    display: flex;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    border-top: 1px solid var(--color-border-soft);
+    padding-top: 2px;
+  }
+  /* Which zone: an icon in the strip's own line, since its name lay on the tables (Ravid, 2026-12-30). */
+  .phone-canvas .view-cluster {
+    top: 8px;
+    inset-inline-start: 8px;
+    padding: 2px;
+  }
+  .phone-canvas:has(.view-cluster) .canvas-strip {
+    max-width: calc(100% - 66px);
+  }
+  .phone-canvas .view-cluster > div > button {
+    width: 44px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+  .phone-canvas .view-cluster > div > button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .phone-canvas .view-cluster > div > button > svg:last-child {
+    display: none;
+  }
+  .phone-canvas .view-cluster[data-narrowed] > div > button {
+    background: var(--color-accent-tint);
+  }
+  /* Under the strip, at its end: the foot is the selection bar's and the sheets'. */
+  .phone-canvas .save-pill {
+    top: 66px;
+    bottom: auto;
+    inset-inline: auto 8px;
+  }
+  .phone-canvas .hint-row {
+    top: 104px;
+    inset-inline: 8px;
+  }
+  .phone-canvas .hint-pill {
+    max-width: 100%;
+    border-radius: 14px;
+  }
+  .phone-canvas .quick-dock {
+    inset-inline: 8px;
+    bottom: 8px;
+    padding-inline-start: 0;
+  }
+  /* The facts give way before the bar's ✕ wraps to a row of its own. */
+  .phone-canvas .quick-dock .bar-facts {
+    flex: 1 1 0;
+  }
+  .phone-canvas .float-strip {
+    top: 8px;
+    padding-inline: 8px;
+  }
+  .phone-canvas .float-strip > :first-child {
+    gap: 2px;
+  }
+  .phone-canvas .float-strip button {
+    padding-inline: 10px;
+  }
+  .phone-canvas .scene-bar {
+    max-width: calc(100% - 16px);
+  }
+  /* The client view's bar also has the light and the full screen: its viewpoints take a row of their own. */
+  .phone-canvas .scene-bar:has(> [role="group"]) {
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 22px;
+  }
+  .phone-canvas .scene-bar:has(> [role="group"]) > .overflow-x-auto {
+    flex: 1 0 100%;
+    justify-content: safe center;
+  }
+  .phone-canvas .scene-bar:has(> [role="group"]) > .overflow-x-auto + span {
+    display: none;
+  }
+  /* The panel's own fields are up: the bar would cover what is left of the plan. It is back when the
+     panel is put away. Over the catalog it stands clear of the sheet's corners. */
+  .phone-canvas:has(> [data-sheet="half"]) :is(.quick-dock, .scene-dock) {
+    bottom: 30px;
+  }
+  .phone-canvas:has(> #sheet-panel[data-sheet="half"]) .quick-dock {
+    display: none;
+  }
+  /* The studio's passing word. Low, as on a desktop; over the drawing bar while one is up, since a refusal
+     names the button in it; and at the very foot over a half sheet, where little of the plan is left. */
+  .phone-canvas .said {
+    inset-inline: 8px;
+  }
+  .phone-canvas:has(.quick-dock [data-pen-back]):not(:has(> [data-sheet="half"])) .said {
+    bottom: 176px;
+  }
+  .phone-canvas:has(.quick-dock [data-pen-back="again"]):not(:has(> [data-sheet="half"])) .said {
+    bottom: 232px;
+  }
+  .phone-canvas:has(> [data-sheet="half"]) .said {
+    bottom: 26px;
+  }
+  /* The strip's second row is out: what hangs under it steps down. */
+  .phone-canvas:has(.canvas-strip[data-more]) .save-pill {
+    top: 112px;
+  }
+  .phone-canvas:has(.canvas-strip[data-more]) .hint-row {
+    top: 150px;
+  }
+  .phone-canvas .panel-puck,
+  .phone-canvas .phone-hide {
+    display: none !important; /* over the icon buttons' centring above */
+  }
+  .phone-canvas .phone-icon-only {
+    width: 44px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+  .phone-canvas .phone-icon-only > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .phone-canvas > [data-scene-preview] {
+    margin-bottom: var(--dock-h);
+  }
+  /* The 3D card and the selection's bar are both the foot's: with a bar there the card stands over it,
+     small. Its own place and size (inline styles) are back when the bar goes. */
+  .phone-canvas:has(.quick-dock button) > [data-scene-preview] {
+    width: 200px !important;
+    inset-inline-end: 8px !important;
+    bottom: 182px !important;
+  }
+  .phone-canvas:has(.quick-dock button) > [data-scene-preview] > .relative {
+    height: 130px !important;
+  }
+  /* Placed for it, so not by hand: a drag here would store a place and a size nobody can see. */
+  .phone-canvas:has(.quick-dock button) > [data-scene-preview] > button {
+    display: none;
+  }
+  .phone-canvas:has(.quick-dock button) > [data-scene-preview] > .touch-none {
+    pointer-events: none;
+  }
+  .phone-canvas:has(.quick-dock button) > [data-scene-preview] > .touch-none button {
+    pointer-events: auto;
+  }
+  /* A sheet is up: nothing lies half under it, for a finger or for the keyboard. */
+  .phone-canvas:has(> :is([data-sheet="half"], [data-sheet="tall"])) > [data-scene-preview],
+  .phone-canvas:has(> [data-sheet="tall"]) :is(.canvas-strip, .view-cluster, .save-pill, .hint-row, .quick-dock, .float-strip, .scene-dock) {
+    visibility: hidden;
+  }
+}
+
+/* The strip's second row needs a 390px phone to stand beside the zone's icon: on a narrower one the open strip
+   takes the width and the icon steps under it. */
+@media screen and (max-width: 389.98px) {
+  .phone-canvas:has(.canvas-strip[data-more]) .canvas-strip {
+    max-width: calc(100% - 16px);
+  }
+  .phone-canvas:has(.canvas-strip[data-more]) .view-cluster {
+    top: 112px;
+  }
+}
+
+/* Narrower than the strip and the icon together: it is always under the strip. */
+@media screen and (max-width: 359.98px) {
+  .phone-canvas:has(.view-cluster) .canvas-strip {
+    max-width: calc(100% - 16px);
+  }
+  .phone-canvas:not(:has(.canvas-strip[data-more])) .view-cluster {
+    top: 64px;
+  }
+}

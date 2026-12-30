@@ -4,9 +4,11 @@ import { useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronsLeft, Eye, EyeOff, PanelLeftOpen, type LucideIcon } from "lucide-react";
 import { FoldRow } from "@/components/fold-row";
 import { Popover } from "@/components/popover";
+import { SheetPanel } from "@/components/panel-sheet";
 import { Tooltip } from "@/components/tooltip";
 import { groupMemory, orderGroups } from "@/lib/studio/panel-groups";
 import { loadEndPanelOpen, saveEndPanelOpen } from "@/lib/studio/storage";
+import { openSheet } from "@/lib/ui/panel-sheets";
 
 // THE END PANEL — the column at the end of a canvas card (2026-11-09, the user's "Studio + Halls"
 // board, built like the shape editor's side panel): what is on the plan (a LIST — the studio's
@@ -63,9 +65,10 @@ export function useStoredOpen(key: string): [boolean, (open: boolean) => void] {
 }
 
 /** Bring a screen's end panel back if it was put away — for a verb elsewhere that opens a group in
- *  it. */
+ *  it. On a phone it comes up as a sheet (components/panel-sheet.tsx). */
 export function openEndPanel(screen: string) {
   setPanelOpen(screen, true);
+  openSheet("panel");
 }
 
 /** Where an open drawer's round "put away" button stands on its inner edge. "middle" — half-way down,
@@ -111,7 +114,7 @@ export function PanelPuck({
         aria-label={label}
         aria-expanded={expanded}
         style={edge === "start" ? { insetInlineStart: "-14px" } : { insetInlineEnd: "-14px" }}
-        className={`absolute ${place} z-30 flex h-7 w-7 items-center justify-center rounded-full border shadow-puck transition-all duration-150 focus-visible:outline-2 focus-visible:outline-accent ${look}`}
+        className={`panel-puck absolute ${place} z-30 flex h-7 w-7 items-center justify-center rounded-full border shadow-puck transition-all duration-150 focus-visible:outline-2 focus-visible:outline-accent ${look}`}
       >
         <Icon className="h-4 w-4" strokeWidth={2} />
       </button>
@@ -119,8 +122,12 @@ export function PanelPuck({
   );
 }
 
+/** What the panel is called, on a phone where it is a sheet with a head and a button. */
+export const SHEET_TITLE = { studio: "הסקיצה", halls: "המקום", outputs: "הגדרות המסמך", scene: "הגדרות התצוגה" } as const;
+
 export function EndPanel({
   screen,
+  title = SHEET_TITLE[screen],
   collapsible = false,
   foot,
   collapsedTools,
@@ -129,6 +136,8 @@ export function EndPanel({
   children,
 }: {
   screen: "studio" | "halls" | "outputs" | "scene";
+  /** The sheet's name on a phone. */
+  title?: string;
   collapsible?: boolean;
   /** Pinned under the scrolling groups, never scrolled away (the outputs and 3D board, 2026-11-11:
    *  "the foot never scrolls") — the screen's one outward action and its count. */
@@ -158,7 +167,9 @@ export function EndPanel({
   // to nothing it was a sliver with half a puck — "the compact is too much"). The column is the
   // button's well, so the canvas never loses the panel's edge.
   return (
-    <aside
+    <SheetPanel
+      id="panel"
+      title={title}
       data-end-panel
       data-puck={puck}
       className={
@@ -168,7 +179,7 @@ export function EndPanel({
     >
       {collapsible && open && <PanelPuck at={puck} edge="start" label="כיווץ הלוח" icon={ChevronsLeft} onClick={toggle} expanded hoverGroup="panel" />}
       {(collapsible || forcedClosed) && !open && (
-        <div className="flex min-h-0 flex-1 flex-col items-center gap-1 py-3">
+        <div className="flex min-h-0 flex-1 flex-col items-center gap-1 py-3 max-md:hidden">
           <Tooltip label="הרחבת הלוח" side="start">
             <button
               type="button"
@@ -189,9 +200,9 @@ export function EndPanel({
           {collapsedFoot && <div className="mt-auto">{collapsedFoot}</div>}
         </div>
       )}
-      <div className={"scroll-slim min-h-0 flex-1 overflow-y-auto " + (open ? "" : "hidden")}>{children}</div>
-      {open && foot && <div className="shrink-0 border-t border-border bg-surface px-4 pb-4 pt-3">{foot}</div>}
-    </aside>
+      <div className={"scroll-slim min-h-0 flex-1 overflow-y-auto " + (open ? "" : "md:hidden")}>{children}</div>
+      {foot && <div className={(open ? "" : "md:hidden ") + "shrink-0 border-t border-border bg-surface px-4 pb-4 pt-3"}>{foot}</div>}
+    </SheetPanel>
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronsRight, PanelRightOpen, TriangleAlert, type LucideIcon } from "lucide-react";
+import { SheetPanel } from "@/components/panel-sheet";
 import { PanelPuck, useStoredOpen } from "@/components/end-panel";
 import { SkeletonText } from "@/components/skeleton";
 
@@ -48,9 +49,17 @@ export function DocRail<Id extends string>({
   // first icon); open, the puck at the top, level with the light table's strip, and solid — the end
   // panel's on this screen too (EVE-122: half-way down and see-through it sat in the middle of the
   // document).
-  if (!open)
-    return (
-      <aside className="no-print flex w-14 shrink-0 flex-col items-center gap-1 border-e border-border bg-surface pt-3" aria-label="מסמכי האירוע">
+  //
+  // ONE <aside> for both, so on a phone it is a sheet (components/panel-sheet.tsx) that always holds the
+  // list, whatever this device's preference for the column was.
+  return (
+    <SheetPanel
+      id="rail"
+      title="מסמכי האירוע"
+      className={"no-print relative flex shrink-0 flex-col border-e border-border bg-surface " + (open ? "w-[220px]" : "w-14")}
+    >
+      {!open && (
+      <div className="flex flex-col items-center gap-1 pt-3 max-md:hidden">
         <button
           type="button"
           onClick={toggle}
@@ -69,13 +78,10 @@ export function DocRail<Id extends string>({
         {crew.map((d) => (
           <IconRow key={d.id} doc={d} active={d.id === active} onClick={() => onSelect(d.id)} />
         ))}
-      </aside>
-    );
-
-  return (
-    <aside className="no-print relative flex w-[220px] shrink-0 flex-col border-e border-border bg-surface" aria-label="מסמכי האירוע">
-      <PanelPuck at="top" edge="end" label="כיווץ רשימת המסמכים" icon={ChevronsRight} onClick={toggle} expanded />
-      <nav className="scroll-slim flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2.5 pt-3.5">
+      </div>
+      )}
+      {open && <PanelPuck at="top" edge="end" label="כיווץ רשימת המסמכים" icon={ChevronsRight} onClick={toggle} expanded />}
+      <nav className={(open ? "" : "md:hidden ") + "scroll-slim flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2.5 pt-3.5"}>
         {client.length > 0 && <Heading first>ללקוח</Heading>}
         {client.map((d) => (
           <Row key={d.id} doc={d} active={d.id === active} onClick={() => onSelect(d.id)} />
@@ -85,7 +91,7 @@ export function DocRail<Id extends string>({
           <Row key={d.id} doc={d} active={d.id === active} onClick={() => onSelect(d.id)} />
         ))}
       </nav>
-    </aside>
+    </SheetPanel>
   );
 }
 

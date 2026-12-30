@@ -8,6 +8,7 @@ import { Bar } from "@/components/inspector-bar";
 import { SegmentedToggle } from "@/components/plan-canvas";
 import type { AreaSurface } from "@/lib/studio/flower-area-tool";
 import type { AreaShape } from "@/lib/studio/stage-draw";
+import { PenBackButton } from "./pen-back";
 import { DRAW_SHAPES } from "./stage-fill-panel";
 
 const SURFACES: { value: AreaSurface; label: string }[] = [
@@ -34,10 +35,12 @@ export function AreaDrawBar({
   return (
     <Bar icon={Flower2} title="אזור פרחים" facts={mix ?? "עוד אין מיקס"}>
       <SegmentedToggle value={surface} options={SURFACES} onChange={onSurface} ariaLabel="איפה הפרחים" />
-      {/* Four choices: on a canvas narrower than they are, they scroll inside the bar. */}
-      <div className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* Four choices: on a canvas narrower than they are, they scroll inside the bar. On a phone they are
+          always the second row, or the bar grew a third as the chosen word got wider. */}
+      <div className="max-w-full max-md:order-last max-md:basis-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <SegmentedToggle value={shape} options={DRAW_SHAPES.map(([value, label]) => ({ value, label }))} onChange={onShape} ariaLabel="צורת האזור" />
       </div>
+      <PenBackButton />
       <div className="min-w-3 flex-1" />
       <Button size="sm" variant="ghost" onClick={onClose} title="יציאה מהכלי · Esc">
         ביטול

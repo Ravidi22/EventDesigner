@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { db } from "@/lib/db";
-import { oauthClients, organizations } from "@/lib/db/schema";
+import { oauthClients, oauthConsents, organizations } from "@/lib/db/schema";
 import { auth } from "@/lib/auth/auth";
 import { currentSession, sessionStartedAt } from "@/lib/auth/session";
 import { sessionIsFresh } from "@/lib/auth/two-factor";
-import { connectRefusal, EVENT_SCOPES, neverLineFor, returnTarget, scopeLinesFor } from "@/lib/ai-connections/rules";
+import { connectRefusal, neverLineFor, newLinesFor, returnTarget, scopeLinesFor, STUDIO_SCOPES } from "@/lib/ai-connections/rules";
 import { reconnectLogin } from "@/lib/ai-connections/login";
 import { ConsentScreen } from "./consent-screen";
 
@@ -40,10 +40,17 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   const valid = !!clientId && (await verifyOAuthQueryParams(oauthQuery, (await auth().$context).secret));
   if (!valid) return <ConsentScreen kind="expired" />;
 
-  const [[client], [org]] = await Promise.all([
+  const [[client], [org], approved] = await Promise.all([
     db().select({ name: oauthClients.name }).from(oauthClients).where(eq(oauthClients.clientId, clientId)).limit(1),
     session.organizationId
       ? db().select({ name: organizations.name }).from(organizations).where(eq(organizations.id, session.organizationId)).limit(1)
+      : Promise.resolve([]),
+    // What this person approved for this app, for this business, before.
+    session.organizationId
+      ? db()
+          .select({ scopes: oauthConsents.scopes })
+          .from(oauthConsents)
+          .where(and(eq(oauthConsents.clientId, clientId), eq(oauthConsents.userId, session.userId), eq(oauthConsents.referenceId, session.organizationId)))
       : Promise.resolve([]),
   ]);
   if (!client) return <ConsentScreen kind="expired" />;
@@ -58,8 +65,9 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
       business={org?.name ?? ""}
       email={session.email}
       lines={scopeLinesFor(scopes, session.organizationKind)}
+      newLines={newLinesFor(scopes, approved.length ? approved.flatMap((c) => c.scopes) : null, session.organizationKind)}
       never={neverLineFor(scopes, session.organizationKind)}
-      withEvents={session.organizationKind === "studio" && scopes.some((s) => EVENT_SCOPES.includes(s))}
+      withEvents={session.organizationKind === "studio" && scopes.some((s) => STUDIO_SCOPES.includes(s))}
       refusal={connectRefusal(session)}
     />
   );
