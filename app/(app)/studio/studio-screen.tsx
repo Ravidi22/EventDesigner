@@ -23,7 +23,7 @@ import { fromLocalFrame, toLocalFrame } from "@/lib/studio/geometry";
 import { ALL_PLANES_VISIBLE, PLANES, type Plane } from "@/lib/studio/planes";
 import type { Point } from "@/lib/studio/hall";
 import { pointInPolygon } from "@/lib/venues/faces";
-import { benchOf, coverOn, deckOf, defaultVariantId, firstVariantId, primeEventShades, resolve, shadesOf } from "@/lib/studio/catalog-resolver";
+import { lies, benchOf, coverOn, deckOf, defaultVariantId, firstVariantId, primeEventShades, resolve, shadesOf } from "@/lib/studio/catalog-resolver";
 import { BENCH_TABLE_DEPTH_MM, benchIsNumbered, benchSideRows, benchSpecOf, patchBenchSide, sofaFacingTable, standaloneBench, type BenchFrame } from "@/lib/design-document/bench";
 import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reservePlaces, seatCount } from "@/lib/design-document/seat-count";
@@ -279,7 +279,7 @@ const classifyStack = (p: Placement): StackKind | undefined => {
   if (p.layer === "ceiling") return undefined;
   if (p.layer === "table" && p.tableId) return undefined;
   if (p.perch) return undefined;
-  return r?.sizing === "stretch" ? "carpet" : "item";
+  return lies(p);
 };
 
 /** Never swap targets: tables have their own swap, and stages are built, not picked. */

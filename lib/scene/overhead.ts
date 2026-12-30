@@ -48,6 +48,7 @@ import { cageParts, rod, wireOf } from "./cage";
 import { buildSamiPendant } from "./sami-pendants";
 import { strungWithin, type StrandLay } from "./stone-parts";
 import { runDrop, runHalfWidth, runLights, runTop, type ClothRun } from "@/lib/studio/ceiling-cloth";
+import { HANG_OPEN_SKY_MM } from "@/lib/studio/hang";
 import { ROD_ABOVE_MM, roofHolds, type RoofAt } from "@/lib/studio/rail";
 import { type CurtainTie, clothSpanAt, tieGatherMm, tieHeightMm, tiePointsU, tiedCloths } from "@/lib/studio/curtain-tie";
 import { darkened } from "./item-primitives";
@@ -57,7 +58,7 @@ import { darkened } from "./item-primitives";
 /** A ceiling item with no hang height of its own hangs this far under the ceiling (a chandelier
  *  clears a standing guest), or at this height when nothing above it is roofed. Spec §3.5. */
 export const HANG_UNDER_CEILING_MM = 1200;
-export const HANG_OPEN_SKY_MM = 3000;
+export { HANG_OPEN_SKY_MM };
 
 /** A chandelier whose row has no height (the plan draws it flat): a plain one's (lib/catalog/chandelier.ts). */
 export { CHANDELIER_H_MM };

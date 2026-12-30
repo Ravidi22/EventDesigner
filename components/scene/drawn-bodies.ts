@@ -58,6 +58,9 @@ export function instanceMatrixIn(t: Transform, mirroredSet: boolean, out: Matrix
  *  name: the builder's node's (lib/scene/pieces.ts ownerOf), read BEFORE the merge renames it. */
 export type DrawnBody = BodyNode & { owner: string };
 
+const drawnOf = new WeakMap<BodyNode, DrawnBody>();
+const kept = new WeakSet<DrawnBody>();
+
 /** Bodies that would draw the same geometry in the same material with the same shadow and level-of-
  *  detail behaviour are drawn as ONE instanced mesh: forty identical candlesticks, thirty tables of
  *  one type. The builder keeps them apart (each has its own tag for the checks and the author's
@@ -65,18 +68,32 @@ export type DrawnBody = BodyNode & { owner: string };
 export function mergeBodies(nodes: readonly BodyNode[]): DrawnBody[] {
   const out = new Map<string, DrawnBody>();
   for (const b of nodes) {
+    // A body built once and handed over again (BodyNode.kept): the same drawn body, so its mesh stays.
+    const was = b.kept && drawnOf.get(b);
+    if (was && !out.has(was.id)) {
+      out.set(was.id, was);
+      continue;
+    }
     // A body that hides past a distance was cut by REGION on purpose (lib/scene/tableware.ts: the
     // settings of each part of the room): merged, its nearest instance would always be close. The same
     // for one that shows only PAST a distance (a flower area's far flowers): merged, the whole hall's
     // would vanish the moment the camera came near any of them.
     // A `keepPieces` body (the one-item scene) is its own mesh per part: never merged with another.
     const key = `${b.keepPieces ? `${b.id}|` : ""}${geometrySignature(b)}|${b.tag.type}|${b.castShadow ?? true}|${b.lod ? `${b.lod.tier}:${b.lod.beyondMm}|${b.id}` : ""}`;
-    const have = out.get(key);
+    const id = `m:${key}`;
+    const have = out.get(id);
     if (have) {
-      have.instances.push(...b.instances);
+      // Never into a kept one: it is handed to the next rebuild too.
+      if (kept.has(have)) out.set(id, { ...have, instances: [...have.instances, ...b.instances] });
+      else have.instances.push(...b.instances);
       continue;
     }
-    out.set(key, { ...b, id: `m:${key}`, owner: ownerOf(b), instances: [...b.instances] });
+    const drawn = { ...b, id, owner: ownerOf(b), instances: [...b.instances] };
+    if (b.kept) {
+      drawnOf.set(b, drawn);
+      kept.add(drawn);
+    }
+    out.set(id, drawn);
   }
   return [...out.values()];
 }

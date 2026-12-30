@@ -16,7 +16,8 @@ import { pointInPolygon } from "@/lib/venues/faces";
 import { featureFootprint, type VenueStructure } from "@/lib/venues/structure";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
-import { resolve } from "@/lib/studio/catalog-resolver";
+import { flowerAreaIn, resolve } from "@/lib/studio/catalog-resolver";
+import { areaHangOf, areaLabelPoint } from "@/lib/studio/flower-area";
 import { hangHeightOf } from "@/lib/studio/hang";
 import { railOf, starArms } from "@/lib/studio/rail";
 import { wallTrack } from "@/lib/studio/anchor";
@@ -140,6 +141,8 @@ function placementSubject(doc: DesignDocumentContent, p: Placement, structure: V
     // over it, else the open sky's — a guess of 2.5 m looked half a metre under a chandelier the
     // room had hung at 3 m, and a tall one lost its top (seen headless, 2026-11-08). Backed off
     // enough to hold a 1.8 m cascade with the 50° lens.
+    const area = flowerAreaIn(p);
+    if (area) return { centre: areaLabelPoint(p), reachMm, zMm: areaHangOf(p, product, area.heightMm, (q) => roofAt(q, structure, zones)?.heightMm ?? null).zMm };
     const h = placedHeightMm(p, product);
     const hang = hangHeightOf(p, product) ?? ceilingUndersideMm(roofAt(p.position, structure, zones)?.heightMm ?? null, h);
     return { centre: p.position, reachMm: Math.max(reachMm, h * 0.85), zMm: hang + h / 2 };

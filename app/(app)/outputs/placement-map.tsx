@@ -59,7 +59,7 @@ import type { RugJoin } from "@/lib/studio/rug-join";
 import { carpetFootprint, carpetPathD, carpetPolygon, carpetShape, type CarpetShape } from "@/lib/studio/cover";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { autoStack, floorStack, type StackBox } from "@/lib/design-document/stacking";
-import { aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
+import { flowerAreaIn, lies, aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, planRugJoins, resolve, type Resolved } from "@/lib/studio/catalog-resolver";
 import { cornerCarpeted, flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { rugLocalOutline } from "@/lib/studio/rug-print";
 import { RugPrintImage } from "@/components/rug-print-image";
@@ -108,6 +108,9 @@ import type { Extent } from "@/lib/outputs/scale";
 import { vesselOf } from "@/lib/catalog/vessel";
 import { VesselMark } from "@/components/vessel-mark";
 import { sheetById, type PlanSheet } from "@/lib/outputs/sheets";
+import { FlowerAreaDrawing, FlowerAreaHatch, FlowerAreaName, hatchOf } from "@/components/flower-area-mark";
+import { areaCorners, areaHangOf, areaLabelPoint, areaNameFit, areaOutline, areaSizeWords, DENSITY_WORD, type FlowerAreaView } from "@/lib/studio/flower-area";
+import { roofHeightAt, sketchPergolas } from "@/lib/venues/roofs";
 import { SheetFrame, HIDDEN_DASH, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
 
 // The B&W print ink — matches SheetFrame's own tokens, so the drawing and the frame around it read
@@ -128,6 +131,7 @@ const MONO = {
   ground: "#f3f3f3",
   feature: "#ebebeb",
   rug: "#eeeeee",
+  flowers: "#f0f0f0",
   drape: "#e4e4e4",
   stage: "#e2e2e2",
   chair: "#dcdcdc",
@@ -148,6 +152,7 @@ const KEY: Flat = {
   ground: "#f6f5f9",
   feature: "#ecebf2",
   rug: "#efe0c2",
+  flowers: "#f9d5de",
   drape: "#f2bfd0",
   stage: "#f8e39a",
   chair: "#bcd7f2",
@@ -461,6 +466,11 @@ export function PlacementMap({
   // name each kind THIS sheet draws, in the colour it is drawn in. A kind the sheet does not draw is
   // not in its key (the symbol key's own rule, above).
   const flat: Flat | null = mono ? MONO : keyed && !colour ? KEY : null;
+  // THE FLOWER AREAS (EVE-211): laid on the floor under what stands, or a layer under the ceiling.
+  const areaById = new Map([...floorItems, ...ceilingItems].flatMap((p) => {
+    const view = flowerAreaIn(p);
+    return view ? [[p.id, view] as const] : [];
+  }));
   // A stage whose surface is a CARPET runs it down its flights (EVE-126): filled as this sheet fills a rug.
   const carpetOf = (variantId: string | undefined): string | undefined => {
     const r = variantId ? resolve(variantId) : undefined;
@@ -476,16 +486,20 @@ export function PlacementMap({
     const isRug = (p: Placement) => resolve(p.variantId)?.product.category === "rugs";
     if (sheet.id !== "stage" && floorItems.some((p) => p.stage)) row("במות", flat.stage);
     if (floorItems.some((p) => !p.stage && isRug(p))) row("שטיחים", flat.rug);
-    if (floorItems.some((p) => !p.stage && !isRug(p))) row("פריטים על הרצפה", flat.item);
+    if (floorItems.some((p) => !p.stage && !isRug(p) && !areaById.has(p.id))) row("פריטים על הרצפה", flat.item);
     const isCloth = (p: Placement) => isCeilingClothCategory(resolve(p.variantId)?.product.category);
     if (drapes.some((p) => !isCloth(p))) row("וילונות", flat.drape);
     if (drapes.some(isCloth)) row("מפרשים ובדי תקרה", flat.overhead ?? flat.drape);
-    if (ceilingItems.length > 0) row("פריטים תלויים", flat.overhead);
+    if (ceilingItems.some((p) => !areaById.has(p.id))) row("פריטים תלויים", flat.overhead);
   }
   // An LED strip on a crew sheet is an ink dash-dot line (spec §7.1) — the key says what it is: the
   // hired ones on any sheet that is not the client's look, the venue's own in the B&W booklet (the
   // crew's colour sheets draw the venue in colour, its strips glowing as on screen).
   if (!colour && (leds.length > 0 || (mono && framedFeatures.some((f) => f.kind === "led")))) kindKey.push({ label: "LED", swatch: "dash-dot" });
+
+  // Each mix at each density once, in its own hatch. A client's map says neither.
+  if (!colour)
+    for (const [label, swatch] of new Map([...areaById.values()].map((a) => [`${a.name} · ${DENSITY_WORD[a.density]}`, hatchOf(a.density)]))) kindKey.push({ label, swatch });
 
   // The cover each table wears, for the colour mode — read off the whole document, because a sheet
   // that shows only the floor still has tables wearing cloths.
@@ -572,7 +586,7 @@ export function PlacementMap({
   // loaded in) keeps the order it had, and a printed plan with a row of numbers floating on a blank
   // stage is the result. Nothing is written back: this only decides what is painted over what.
   const floorIds = new Set(floorItems.map((p) => p.id));
-  const rawStack = floorStack(doc, (p) => (floorIds.has(p.id) ? (resolve(p.variantId)?.sizing === "stretch" ? "carpet" : "item") : undefined));
+  const rawStack = floorStack(doc, (p) => (floorIds.has(p.id) ? lies(p) : undefined));
   const boxOf = (pts: Pt[]): StackBox => {
     const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
     const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -628,6 +642,11 @@ export function PlacementMap({
   for (const p of floorItems) {
     if (p.stage) {
       solids.push({ id: p.id, kind: "stage", polygon: toWorld(p.stage.outline, p.position, p.rotation, p.mirrored) });
+      continue;
+    }
+    // A flower area is laid out as a rug is: along its outline, to the walls.
+    if (areaById.has(p.id)) {
+      solids.push({ id: p.id, kind: "rug", polygon: areaOutline(p) });
       continue;
     }
     const r = resolve(p.variantId);
@@ -704,7 +723,7 @@ export function PlacementMap({
   // element each hangs over — read off the whole document, not this sheet's filter, because the
   // ceiling sheet shows no floor items and a chandelier is still hung over the bar (lib/studio/hang.ts).
   const hangTargets = ceilingItems.length ? hangTargetsOf(doc, structure) : [];
-  const hung = ceilingItems.map((p) => {
+  const hung = ceilingItems.filter((p) => !areaById.has(p.id)).map((p) => {
     const at = hangPointOf(p);
     const polygon = toWorld(outlineOf(placementFootprint(p)), p.position, p.rotation, p.mirrored, p.scale || 1);
     // Off the table it is LINKED to (Placement.over), even hanging past its rim — else what is under it.
@@ -725,7 +744,7 @@ export function PlacementMap({
   const ownNotes = sheet.measure?.sizes
     ? [
         ...floorItems.flatMap((p) => {
-          const text = p.stage || p.rows ? null : ownHeightNote(p, resolve(p.variantId)?.product);
+          const text = p.stage || p.rows || areaById.has(p.id) ? null : ownHeightNote(p, resolve(p.variantId)?.product);
           return text ? [noteUnder(toWorld(outlineOf(placementFootprint(p)), p.position, p.rotation, p.mirrored, p.scale || 1), text)] : [];
         }),
         // …and a table standing at a height of its own (EVE-203): the bar table at 1.05.
@@ -737,12 +756,47 @@ export function PlacementMap({
           : []),
       ]
     : [];
+  // A FLOWER AREA's words. On the floor: what it is, how much, how high and how dense, inside it when they
+  // fit clear of the tables, else under its edge. Under the ceiling: how high it hangs and how thick it is.
+  const roofOver = roofHeightAt(structure, plan.all, sketchPergolas(doc.placements, (v) => resolve(v)?.product));
+  const areaWords = [...floorItems, ...ceilingItems].flatMap((p) => {
+    const a = areaById.get(p.id);
+    if (!a || colour) return [];
+    const cm = `${Math.round(a.heightMm / 10)} ס״מ`;
+    if (p.layer !== "ceiling") return [{ p, lines: [a.name, `${areaSizeWords(a.mm2)} · גובה ${cm} · ${DENSITY_WORD[a.density]}`] }];
+    const product = resolve(p.variantId)?.product;
+    const { zMm, roofMm } = areaHangOf(p, product, a.heightMm, roofOver);
+    const up = hangHeightOf(p, product) !== undefined ? formatHang(zMm) : roofMm !== null ? "צמוד לתקרה" : null;
+    return [{ p, lines: [`${a.name} · ${areaSizeWords(a.mm2)}`, [up, `עובי ${cm}`, DENSITY_WORD[a.density]].filter(Boolean).join(" · ")] }];
+  });
+  /** Those words placed for a sheet printed at 1:`den`: inside their area, or as a note under it. */
+  const placeAreaWords = (den: number) => {
+    const inside: { key: string; at: Pt; size: number; lines: string[] }[] = [];
+    const under: ReturnType<typeof noteUnder>[] = [];
+    for (const { p, lines } of areaWords) {
+      const clear = (q: Pt) => !furnitureBoxes.some((b) => q.x > b.minX && q.x < b.maxX && q.y > b.minY && q.y < b.maxY);
+      const fit = areaNameFit(p, Math.max(...lines.map((l) => l.length)), lines.length, 2 * den, 3 * den, clear);
+      if (fit) inside.push({ key: p.id, at: areaLabelPoint(p), size: fit.size, lines });
+      else under.push(noteUnder(areaOutline(p), lines.join(" · ")));
+    }
+    // A figure steps round the words as round a table.
+    const boxes: Box[] = inside.map(({ at, size, lines }) => {
+      const w = Math.max(...lines.map((l) => l.length)) * size * 0.56;
+      const h = lines.length * size * 1.3;
+      return { minX: at.x - w / 2, maxX: at.x + w / 2, minY: at.y - h / 2, maxY: at.y + h / 2 };
+    });
+    return { inside, under, boxes };
+  };
   const measureInput: MeasureInput = {
     boundaries: roomZones.map((z) => z.boundary),
     walls,
     solids,
     centres: unitCentres,
-    hung: hung.map(({ p, at, over }) => ({ id: p.id, at, over })),
+    hung: [
+      ...hung.map(({ p, at, over }) => ({ id: p.id, at, over })),
+      // A ceiling area by its corners: what the crew marks on the floor and hangs from.
+      ...ceilingItems.filter((p) => areaById.has(p.id)).flatMap((p) => areaCorners(p).map((at, i) => ({ id: `${p.id}:${i}`, at }))),
+    ],
   };
   const roomCentre = { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
 
@@ -805,7 +859,9 @@ export function PlacementMap({
         {/* A function of the fitted scale, so every figure below is sized in PRINTED millimetres
             (`den * mm`) — the crew reads the page, and a number authored in room millimetres is a
             smudge at 1:500 and a headline at 1:50. */}
-        {(den: number) => (
+        {(den: number) => {
+        const words = placeAreaWords(den);
+        return (
         <g transform={`translate(${offsetX} ${offsetY})`}>
           {/* Zone floors — white ground for the rooms being set up */}
           {plan.zones
@@ -1234,14 +1290,24 @@ export function PlacementMap({
             input={measureInput}
             opts={{ overall: !bare, ...sheet.measure, offsetMm: 900 }}
             den={den}
-            obstacles={doorBoxes}
+            obstacles={[...doorBoxes, ...words.boxes]}
             furniture={furnitureBoxes}
             shapes={[...elementShapes, ...hung.map((h) => h.polygon)]}
             roomCentre={roomCentre}
-            notes={[...hangNotes, ...ownNotes]}
+            notes={[...hangNotes, ...ownNotes, ...words.under]}
           />
+          {words.inside.map(({ key, at, size, lines }) => (
+            <text key={`area-${key}`} textAnchor="middle" dominantBaseline="central" fontSize={size} fontFamily="Assistant, sans-serif" fill={INK} stroke="#ffffff" strokeWidth={size * 0.35} strokeLinejoin="round" paintOrder="stroke" className="nums">
+              {lines.map((l, i) => (
+                <tspan key={i} x={at.x} y={at.y + (i - (lines.length - 1) / 2) * size * 1.3} fontWeight={i ? 500 : 700}>
+                  {l}
+                </tspan>
+              ))}
+            </text>
+          ))}
         </g>
-        )}
+        );
+        }}
       </SheetFrame>
   );
 }
@@ -2040,6 +2106,25 @@ function RugJoinGlyph({ join, colour, mono, dark }: { join: RugJoin; colour: boo
 /** One free-standing placement: a stage, a bar, a chandelier, a loose chair — whatever the catalog
  *  says its shape is, outlined at furniture weight. `overhead` forces it unfilled and dashed
  *  (components/footprint-shape.tsx), the one convention every surface that draws this plan shares. */
+/** A drawn flower area (EVE-211): the studio's own drawing in colour, the hatch on a crew's sheet, whose
+ *  words are placed with the sheet's figures (`placeAreaWords`). */
+function FlowerAreaGlyph({ placement, view, overhead, colour, mono }: { placement: Placement; view: FlowerAreaView; overhead?: boolean; colour: boolean; mono: boolean | Flat }) {
+  const r = resolve(placement.variantId);
+  const fl = flatOf(mono);
+  return (
+    <g transform={`${placed(placement.position, placement.rotation, placement.mirrored)}${placement.scale && placement.scale !== 1 ? ` scale(${placement.scale})` : ""}`}>
+      {colour ? (
+        <>
+          <FlowerAreaDrawing view={view} overhead={overhead} tone={r?.swatch ?? r?.product.appearance?.style?.fill} />
+          <FlowerAreaName view={view} placement={placement} ink={INK} />
+        </>
+      ) : (
+        <FlowerAreaHatch view={view} fill={fl ? (overhead ? (fl.overhead ?? "#ffffff") : fl.flowers) : "#ffffff"} ink={INK} overhead={overhead} width={overhead ? LINE_WEIGHTS.overhead : LINE_WEIGHTS.furniture} />
+      )}
+    </g>
+  );
+}
+
 export function PlacementGlyph({
   placement,
   x,
@@ -2070,6 +2155,8 @@ export function PlacementGlyph({
   /** One of a JOIN's rugs (EVE-128): its fill only — the join draws the outline and contour once. */
   joined?: boolean;
 }) {
+  const area = shape ? null : flowerAreaIn(placement);
+  if (area) return <FlowerAreaGlyph placement={placement} view={area} overhead={overhead} colour={colour} mono={mono} />;
   const r = resolve(placement.variantId);
   // A rug with curved sides (lib/studio/rug-shape.ts) is drawn through its bowed outline. The seams
   // that draw a custom footprint recentre it on its bounds, so `lift` carries it back onto the

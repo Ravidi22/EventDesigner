@@ -20,7 +20,10 @@ export { AREA_MIX_CATEGORY, isAreaMix };
 /** Whether a designer is offered an area mix at all. OFF until step 7 of the spec's §12, the studio's own
  *  tool: until something can draw an area, a mix would be a switch that leads nowhere. While it is off the
  *  drawer shows no switch, and everything WRITTEN loses the marks (`withAreaMix`, `cleanFlowerAreas`):
- *  every server action is a public endpoint. Reading and counting do not ask it. */
+ *  every server action is a public endpoint. Reading and counting do not ask it.
+ *
+ *  ⚠ Turned off again after areas exist, it strips their marks for good, a drawing at a time as each is
+ *  saved, and a mix's as its row is. To hide the feature later, hide the tool, not the writes. */
 export const FLOWER_AREAS_OPEN: boolean = false;
 
 export type FlowerDensity = "light" | "regular" | "dense";

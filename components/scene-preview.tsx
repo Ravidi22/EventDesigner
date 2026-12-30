@@ -56,7 +56,7 @@ import { isEmptyRoom } from "@/lib/studio/scene-room";
 import type { SceneCardPos } from "@/lib/studio/storage";
 import { LazySceneViewer } from "@/components/scene/lazy";
 import type { SceneViewerProps } from "@/components/scene/scene-viewer";
-import { detectDevice } from "@/components/scene/device";
+import { detectDevice, isModest } from "@/components/scene/device";
 import { CloseButton } from "@/components/close-button";
 
 /** How long the drawing must hold still before it is built again — the autosave's own pace. */
@@ -179,8 +179,8 @@ export function ScenePreview({ doc, plan, products, selection, settings, emptyTe
     if (!settled || !structure || empty) return null;
     // The catalog is primed by the studio (useCatalog), so the builder's synchronous resolves see
     // this studio's rows; `settled.products` is why a row edited under the plan rebuilds it.
-    return buildScene({ doc: settled.doc, plan: settled.plan, structure, settings: { ...DEFAULT_SETTINGS, tableware: settings.tableware }, author, railingAboveMm });
-  }, [settled, structure, empty, author, railingAboveMm, settings.tableware]);
+    return buildScene({ doc: settled.doc, plan: settled.plan, structure, settings: { ...DEFAULT_SETTINGS, tableware: settings.tableware }, author, railingAboveMm, phone: isModest(device) });
+  }, [settled, structure, empty, author, railingAboveMm, settings.tableware, device]);
 
   // --- rule 3: the camera follows the selection ---------------------------------------------------
   const sight = useMemo(() => (settled && structure ? sightOf(structure, settled.plan.zones, settled.doc) : null), [settled, structure]);

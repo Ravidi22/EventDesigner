@@ -89,6 +89,7 @@ export function readRight(bodies: readonly BodyNode[]): BodyNode[] {
 export class SceneCollector {
   private readonly oneOffs: BodyNode[] = [];
   private readonly shared = new Map<string, BodyNode>();
+  private readonly whole: BodyNode[] = [];
   private readonly emitters: EmitterNode[] = [];
   private readonly labels: LabelNode[] = [];
   private n = 0;
@@ -146,14 +147,20 @@ export class SceneCollector {
     for (const e of build.emitters) this.emit(e, at);
   }
 
+  /** Bodies already standing in the room (./flower-area-nodes.ts). */
+  add(nodes: readonly BodyNode[]): void {
+    this.whole.push(...nodes);
+  }
+
   nodes(): SceneNode[] {
-    return [...readRight(this.oneOffs), ...readRight([...this.shared.values()]), ...this.emitters, ...this.labels];
+    return [...this.whole, ...readRight(this.oneOffs), ...readRight([...this.shared.values()]), ...this.emitters, ...this.labels];
   }
 
   stats(): { bodies: number; instances: number; emitters: number } {
     let instances = 0;
+    for (const b of this.whole) instances += b.instances.length;
     for (const b of this.oneOffs) instances += b.instances.length;
     for (const b of this.shared.values()) instances += b.instances.length;
-    return { bodies: this.oneOffs.length + this.shared.size, instances, emitters: this.emitters.length };
+    return { bodies: this.whole.length + this.oneOffs.length + this.shared.size, instances, emitters: this.emitters.length };
   }
 }

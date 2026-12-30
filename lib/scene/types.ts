@@ -518,6 +518,9 @@ export interface BodyNode {
    *  recipe NAMED (`Part.piece`) as a geometry of its own, and never merges the body with another, so
    *  a click can say which part it hit. The room never sets it — it keeps merging by material. */
   keepPieces?: boolean;
+  /** Built once and handed to every rebuild as the SAME object (./flower-area-nodes.ts): the viewer keeps
+   *  its mesh while it is. Never written to. */
+  kept?: true;
 }
 
 /** A thing that glows in the evening and at night — a flame, a bulb, a lamp's shade. The viewer
@@ -631,6 +634,9 @@ export interface SceneInput {
   /** The item editor's own view (./item-scene.ts itemScene `seams`, plan 2026-12-16 part shapes 7, G1 b):
    *  every placement's context gets ItemContext.seams. Never set for a room. */
   seams?: boolean;
+  /** A phone or a small machine is looking (components/scene/device.ts): the flower areas take a phone's
+   *  budget. Absent = a capable one. */
+  phone?: boolean;
 }
 
 // --- small constructors, so builders read as geometry rather than as object literals -----------

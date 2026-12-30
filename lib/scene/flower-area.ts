@@ -12,7 +12,7 @@
 // bump in its colour. The two of a pair share a cell and a group, so they swap at the same moment.
 // Pure. Run: npm run check:scene-flower-area
 import { areaShapes, composeArea, type FlowerDrawSpec, type FlowerItem } from "@/lib/catalog/flower-draw";
-import { coverSpots, insidePoly, type CoverPoint } from "@/lib/catalog/flower-cover";
+import { coverSpots, insidePoly, polyArea, type CoverPoint } from "@/lib/catalog/flower-cover";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import type { CoverPiece } from "./flower-cover";
 import { headLook, headPart, massColour, plantOfItem } from "./flowers";
@@ -49,6 +49,10 @@ const CLUMP_OVER_MM = 80;
 const RIM_STEP_MM = 150;
 const RIM_IN_MM = 45;
 const RIM_MAX = 600;
+/** …and neither takes more than this share of the budget, so a small one is flowers before it is leaves. */
+const CLUMP_SHARE = 0.15;
+const RIM_SHARE = 0.1;
+const FOLIAGE_LEAST = 30;
 /** When the budget is full, the small flowers go first, down to this share of them. */
 const FILL_LEAST = 0.25;
 /** The lowest a clump's top may be: at the very rim the bed is lower than its flowers are thick. */
@@ -67,10 +71,10 @@ export function bedAt(heightMm: number, dep: number, d: number): { z: number; le
   return { z: heightMm * s, lean: deg(Math.atan2(u * heightMm, Math.max(1e-6, s * edge))) };
 }
 
-/** Points along an outline, a little inside it, each with how far in it really is (less at a corner). */
-function rimSpots(poly: readonly CoverPoint[]): { x: number; y: number; d: number }[] {
+/** Points along an outline `every` mm (farther, past `max` of them), `inMm` inside it, each with how far in it really is (less at a corner). */
+export function rimSpots(poly: readonly CoverPoint[], every: number, inMm: number, max: number): { x: number; y: number; d: number }[] {
   const sides = poly.map((a, i) => ({ a, b: poly[(i + 1) % poly.length] })).map((e) => ({ ...e, len: Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) })).filter((e) => e.len > 0);
-  const step = Math.max(RIM_STEP_MM, sides.reduce((n, e) => n + e.len, 0) / RIM_MAX);
+  const step = Math.max(every, sides.reduce((n, e) => n + e.len, 0) / Math.max(1, max));
   const out: { x: number; y: number; d: number }[] = [];
   let next = step / 2;
   for (const { a, b, len } of sides) {
@@ -78,7 +82,7 @@ function rimSpots(poly: readonly CoverPoint[]): { x: number; y: number; d: numbe
     for (; next < len; next += step) {
       const [x, y] = [a.x + ux * next, a.y + uy * next];
       // Inside is one side or the other; a band thinner than this has neither, and the clump stands on the line.
-      const q = [1, -1].map((w) => ({ x: x - uy * w * RIM_IN_MM, y: y + ux * w * RIM_IN_MM })).find((c) => insidePoly(poly, c.x, c.y)) ?? { x, y };
+      const q = [1, -1].map((w) => ({ x: x - uy * w * inMm, y: y + ux * w * inMm })).find((c) => insidePoly(poly, c.x, c.y)) ?? { x, y };
       const d = Math.min(...sides.map((e) => {
         const u = Math.max(0, Math.min(1, ((q.x - e.a.x) * (e.b.x - e.a.x) + (q.y - e.a.y) * (e.b.y - e.a.y)) / e.len ** 2));
         return Math.hypot(q.x - e.a.x - u * (e.b.x - e.a.x), q.y - e.a.y - u * (e.b.y - e.a.y));
@@ -116,7 +120,8 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
 
   // The foliage.
   const shapes = areaShapes(spec);
-  const mass = coverSpots(shapes, { step: CLUMP_STEP_MM, inset: CLUMP_STEP_MM * 0.3, seed: spec.seed, max: CLUMP_MAX });
+  const share = (of: number) => Math.max(FOLIAGE_LEAST, Math.floor(budget.instances * of));
+  const mass = coverSpots(shapes, { step: CLUMP_STEP_MM, inset: CLUMP_STEP_MM * 0.3, seed: spec.seed, max: Math.min(CLUMP_MAX, share(CLUMP_SHARE)) });
   const deep = shapes.map(() => 0);
   for (const c of clusters) for (const it of c) if ("on" in it && it.on) deep[it.on.shape] = Math.max(deep[it.on.shape], it.on.dep);
   mass.depth.forEach((d, i) => (deep[i] = Math.max(deep[i], d)));
@@ -141,7 +146,7 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
     });
   };
   for (const s of mass.spots) clump(s.shape, s.x, s.y, s.d, mass.step * 0.9);
-  shapes.forEach((s, i) => rimSpots(s.poly).forEach((q) => clump(i, q.x, q.y, q.d, 125)));
+  shapes.forEach((s, i) => rimSpots(s.poly, RIM_STEP_MM, RIM_IN_MM, Math.min(RIM_MAX, share(RIM_SHARE) / shapes.length)).forEach((q) => clump(i, q.x, q.y, q.d, 125)));
 
   // The flowers, from the front of their even order until the budget is spent.
   const ph = [spec.seed % 6.28, (spec.seed >>> 7) % 6.28];
@@ -190,4 +195,15 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
     }
   }
   return build;
+}
+
+/** At most how many instances an area draws when nothing holds it back: what it asks of the budget. */
+export function areaCost(spec: FlowerDrawSpec): number {
+  const { clusters } = composeArea(spec);
+  const flowers = clusters.reduce((n, c) => n + c.reduce((k, it) => k + (it.t === "head" ? 2 : 1), 0), 0);
+  const clumps = areaShapes(spec).reduce((n, s) => {
+    const round = s.poly.reduce((k, a, i) => k + Math.hypot(s.poly[(i + 1) % s.poly.length].x - a.x, s.poly[(i + 1) % s.poly.length].y - a.y), 0);
+    return n + Math.min(CLUMP_MAX, Math.ceil((Math.abs(polyArea(s.poly)) / CLUMP_STEP_MM ** 2) * 1.4)) + Math.min(RIM_MAX, Math.ceil(round / RIM_STEP_MM) + 1);
+  }, 0);
+  return flowers + clumps;
 }
