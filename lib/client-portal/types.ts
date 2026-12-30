@@ -85,4 +85,6 @@ export interface ClientError {
   error: string;
   /** The row moved on under this device — reload rather than retry. */
   stale?: boolean;
+  /** …because the server took something out of the draft before sending it, not another device. */
+  trimmed?: boolean;
 }

@@ -19,7 +19,8 @@ import { CanvasStage } from "./canvas-stage";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
 import { changeRows, diffDocuments, mergeChanges } from "@/lib/design-document/delta";
-import { CONFLICT_WORD, describeChange } from "@/lib/proposals/describe";
+import { CONFLICT_WORD, describeForReview } from "@/lib/proposals/describe";
+import { resolve } from "@/lib/studio/catalog-resolver";
 import { deltaMarks } from "@/lib/proposals/marks";
 import type { SubmittedProposal } from "@/lib/proposals/actions";
 import { SketchDelta } from "@/components/sketch-delta";
@@ -154,6 +155,8 @@ export function ProposalReview({
             </p>
           )}
 
+          {proposal.trimmed && <p className="mt-2 text-xs text-warn-ink">חלק ממה שנשלח לא מתאים לסקיצה ולא נכלל כאן.</p>}
+
           <div className="mt-4 flex items-center justify-between">
             <h3 className="text-[13px] font-bold text-ink">{rows.length === 1 ? "שינוי אחד" : `${rows.length} שינויים`}</h3>
             <div className="flex gap-3 text-xs font-semibold">
@@ -167,7 +170,7 @@ export function ProposalReview({
           </div>
           <ul className="mt-1 flex flex-col">
             {rows.map(({ key, keys, change: c }) => {
-              const w = describeChange(c, proposal.base, proposal.content);
+              const w = describeForReview(c, proposal.base, proposal.content, (v) => resolve(v)?.label);
               const why = keys.map((k) => conflicts.get(k)).find((x) => !!x);
               const on = keys.some((k) => ticked.has(k));
               return (
