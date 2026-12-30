@@ -34,10 +34,11 @@ const NEXT_ROUND = "EVE-224";
 
 /** How many gaps there may be, `missing` parts included. Lower it as they close; raise it only in a PR
  *  that says why. */
-export const GAP_MAX = 62;
+export const GAP_MAX = 65;
 
 const tools = (names: readonly ToolName[], via?: string): Coverage => (via ? { tools: names, via } : { tools: names });
 const why = (reason: Reason, note: string): Coverage => ({ why: reason, note });
+const partly = (names: readonly ToolName[], note: string): Coverage => ({ tools: names, missing: { gap: NEXT_ROUND, note } });
 const gap = (note: string): Coverage => ({ gap: NEXT_ROUND, note });
 
 // ── The drawing ─────────────────────────────────────────────────────────────────────────────────
@@ -49,7 +50,7 @@ const CURTAIN = "Part of a curtain or a rod, which the person draws (round 2, D4
 export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   // Sent by a tool.
   addTable: tools(["place_items"]),
-  addPlacement: tools(["place_items"]),
+  addPlacement: tools(["place_items", "draw_flower_area"]),
   removeTable: tools(["remove_items"]),
   removePlacement: tools(["remove_items", "dress_tables"]),
   moveMany: tools(["move_items"]),
@@ -58,7 +59,9 @@ export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   setTableChair: tools(["place_items", "dress_tables"]),
   setTableSetting: tools(["dress_tables"]),
   resizePlacement: tools(["set_item_measures"], "ownMeasureActions"),
-  setPlacementHeight: tools(["set_item_measures"], "ownMeasureActions"),
+  setPlacementHeight: tools(["set_item_measures", "draw_flower_area", "set_flower_area"], "ownMeasureActions"),
+  setPlacementDensity: tools(["set_flower_area"]),
+  setPlacementOutline: tools(["set_flower_area"]), // a flower area's. A rug's is drawn by the person (round 2, D4)
   setPlacementScale: tools(["set_item_measures"], "ownMeasureActions"),
 
   // The same result by another action.
@@ -74,7 +77,7 @@ export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   copyDressing: gap("One table's whole dressing onto others."),
   wearItems: gap("A table pattern put on tables."),
   setPlacementVessel: gap("The vase an arrangement stands in."),
-  setPlacementHang: gap("How high a ceiling item hangs."),
+  setPlacementHang: partly(["draw_flower_area", "set_flower_area"], "How high a ceiling item that is no flower area hangs."),
 
   // Tables.
   renumberTable: gap("A table's number."),
@@ -100,7 +103,7 @@ export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   setLocked: why("person", "Pinning says what nobody may move, an AI included. The tools leave pinned things alone."),
   restack: gap("Which item lies in front."),
   setChairRows: gap("Chair rows changed after they are placed."),
-  setPlacementVariant: gap("A placed item in another shade."),
+  setPlacementVariant: partly(["set_flower_area"], "A placed item that is no flower area in another shade."),
   setPlacementOver: gap("Which table a ceiling item hangs over."),
   setPlacementSeating: gap("Whether a sofa counts as seats."),
   composite: gap("A composite row placed as one thing."),
@@ -116,7 +119,6 @@ export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   setPlacementCloth: why("hand", "The parts of a cloth, picked on the drawing. dress_tables lays the cloth itself."),
   setPlacementBorder: why("hand", "The contour of a rug or a cloth, picked on the drawing."),
   setPlacementAisle: why("hand", "An aisle is drawn by the person (round 2, D4)."),
-  setPlacementOutline: why("hand", RUG),
   setPlacementCover: why("hand", RUG),
   setPlacementBows: why("hand", RUG),
   setPlacementCorners: why("hand", RUG),
@@ -157,6 +159,8 @@ const PHOTOS_READ = "Feeds the gallery and its pickers, which show pictures.";
 const VENUE = "A venue's plan and who may open it are changed on /halls alone (round 2, D3).";
 const BELL = "The signed-in person's own bell and mail settings.";
 const GOOGLE = "The person's own Google Calendar connection.";
+const HALL = "The linked venue's side of the guest list. A venue cannot connect an AI app.";
+const GUEST_LIST = "No tool deletes from the guest list: a party or a category goes by a person's hand.";
 const DELETES = "Deletes for good. No tool deletes a business's record.";
 const EVERY_DESIGN_READ: readonly ToolName[] = ["get_event_design", "get_packing_list", "get_quote"];
 const EVERY_DESIGN_WRITE: readonly ToolName[] = ["place_items", "dress_tables", "move_items", "remove_items", "set_item_measures"];
@@ -250,7 +254,7 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/catalog/actions.ts#fetchCatalogShades": why("screen", "Colour chips for the event form. search_catalog lists each product's shades."),
   "lib/catalog/actions.ts#fetchProducts": tools(["search_catalog", "get_product", "find_duplicates"], "readLiveProducts"),
   "lib/catalog/actions.ts#importProducts": {
-    tools: ["create_products"],
+    tools: ["create_products", "create_flower_mix"],
     via: "writeNewProducts",
     missing: { gap: NEXT_ROUND, note: "Flowers on a new arrangement: create_products refuses a flower spec." },
   },
@@ -380,6 +384,33 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/marketplace/actions.ts#fetchMarketShops": why("screen", "The marketplace's shop fronts, a digest of fetchMarketplace."),
   "lib/marketplace/actions.ts#fetchMarketplace": gap("What suppliers publish in the marketplace."),
   "lib/marketplace/actions.ts#fetchSourceStatus": why("screen", "The line under a copied product that offers acceptSourcePrice."),
+
+  // The guest list and the seating.
+  "lib/seating/actions.ts#addGroup": tools(["import_guests"], "importGuests"), // with its first parties
+  "lib/seating/actions.ts#addGuest": tools(["import_guests"], "importGuests"),
+  "lib/seating/actions.ts#applyGuestCount": why("superseded", "The event's guest count set from the list. update_event sets the same count."),
+  "lib/seating/actions.ts#clearGuestList": why("person", "Deletes every guest for good. The person types the number to confirm."),
+  "lib/seating/actions.ts#deleteGroup": why("person", GUEST_LIST),
+  "lib/seating/actions.ts#deleteGuests": why("person", GUEST_LIST),
+  "lib/seating/actions.ts#exportGuestsCsv": why("superseded", "The list as a spreadsheet file to download. get_seating reads the same list."),
+  "lib/seating/actions.ts#fetchGuestList": tools(["get_seating"], "readList"),
+  "lib/seating/actions.ts#fetchHallMeals": why("other", HALL),
+  "lib/seating/actions.ts#fetchHallSeating": why("other", HALL),
+  "lib/seating/actions.ts#fetchSeatedCounts": tools(["get_event_design"], "readCounts"),
+  "lib/seating/actions.ts#fetchSeating": tools(["get_seating"], "readList"),
+  "lib/seating/actions.ts#fetchSeatingPlan": why("superseded", "The plain hall sketch under the seating screen. get_event_design reads the drawing itself."),
+  "lib/seating/actions.ts#fetchSeatingStamp": why("screen", "Tells an open screen that the list has moved."),
+  "lib/seating/actions.ts#importGuests": tools(["import_guests"]),
+  "lib/seating/actions.ts#lockSeating": why("person", "Locked means it was printed or sent. The person locks it."),
+  "lib/seating/actions.ts#moveGuests": tools(["update_guest"], "saveGuest"),
+  "lib/seating/actions.ts#reorderGroups": why("screen", "The order the categories are listed in on the seating screen."),
+  "lib/seating/actions.ts#saveGroup": gap("A category renamed, or given a side."),
+  "lib/seating/actions.ts#saveGuest": tools(["update_guest"]),
+  "lib/seating/actions.ts#seatGuests": tools(["seat_guests"]),
+  "lib/seating/actions.ts#sendSeating": why("person", "Tells the studio and the venue that the seating is finished. The person says so."),
+  "lib/seating/actions.ts#setSideLabels": gap("The names of the two sides."),
+  "lib/seating/actions.ts#splitGuest": gap("One party over two tables."),
+  "lib/seating/actions.ts#unlockSeating": why("person", "Opens a list that was printed or sent. The person decides."),
 
   // An event's daily work.
   "lib/events/actions.ts#confirmEvent": why("person", "The client said yes: the person records it."),

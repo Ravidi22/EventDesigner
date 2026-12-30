@@ -19,13 +19,16 @@ import { CanvasStage } from "./canvas-stage";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
 import { changeRows, diffDocuments, mergeChanges } from "@/lib/design-document/delta";
-import { CONFLICT_WORD, describeChange } from "@/lib/proposals/describe";
+import { CONFLICT_WORD, describeForReview } from "@/lib/proposals/describe";
+import { resolve } from "@/lib/studio/catalog-resolver";
 import { deltaMarks } from "@/lib/proposals/marks";
 import type { SubmittedProposal } from "@/lib/proposals/actions";
 import { SketchDelta } from "@/components/sketch-delta";
 import { CloseButton } from "@/components/close-button";
 import { Button } from "@/components/button";
 import { ALL_PLANES_VISIBLE } from "@/lib/studio/planes";
+import { removalNote } from "@/lib/seating/units";
+import type { Seated } from "@/components/seating/use-seated";
 
 const NOOP = () => {};
 const NO_CLEARANCE = { subjects: [], issues: [] };
@@ -34,12 +37,15 @@ export function ProposalReview({
   proposal,
   current,
   plan,
+  seated,
   onApply,
   onClose,
 }: {
   proposal: SubmittedProposal;
   current: DesignDocumentContent;
   plan: EventPlan;
+  /** The event's guests at its tables (EVE-213), null with no guest list. */
+  seated: Seated | null;
   /** Accepted = what to put into the drawing (`merged`); the rest are answered as not taken. */
   onApply: (merged: DesignDocumentContent, accepted: string[], rejected: string[], reply: string) => Promise<void>;
   onClose: () => void;
@@ -64,6 +70,11 @@ export function ProposalReview({
     () => mergeChanges(current, proposal.base, proposal.content, { accept: ticked, force: [...ticked].filter((k) => conflicts.has(k)) }),
     [current, proposal, ticked, conflicts],
   );
+  // The room as it will be, with the guests where they sit and not the numbers typed before the list.
+  const drawn = useMemo(() => (seated ? seated.drawnIn(merged.doc) : merged.doc), [seated, merged.doc]);
+  /** Whoever sits at the tables a row takes out (spec 2026-12-28 seating §4.3). Said ticked or not: it is
+   *  part of what is being decided. */
+  const sitAt = (keys: readonly string[]) => seated?.peopleAt(changes.filter((c) => c.kind === "table" && c.op === "remove" && keys.includes(c.key)).map((c) => c.id)) ?? 0;
   const marks = useMemo(() => {
     const held = new Set(changes.filter((c) => !ticked.has(c.key)).map((c) => c.key));
     const stillConflicting = new Set([...conflicts.keys()].filter((k) => !ticked.has(k)));
@@ -100,7 +111,7 @@ export function ProposalReview({
     <div className="absolute inset-0 z-30 flex gap-3 bg-bg/70 p-3 backdrop-blur-[1px]">
       <div className="relative min-w-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-card">
         <CanvasStage
-          doc={merged.doc}
+          doc={drawn}
           plan={plan}
           selection={[]}
           layerVisible={ALL_PLANES_VISIBLE}
@@ -154,6 +165,8 @@ export function ProposalReview({
             </p>
           )}
 
+          {proposal.trimmed && <p className="mt-2 text-xs text-warn-ink">חלק ממה שנשלח לא מתאים לסקיצה ולא נכלל כאן.</p>}
+
           <div className="mt-4 flex items-center justify-between">
             <h3 className="text-[13px] font-bold text-ink">{rows.length === 1 ? "שינוי אחד" : `${rows.length} שינויים`}</h3>
             <div className="flex gap-3 text-xs font-semibold">
@@ -167,9 +180,10 @@ export function ProposalReview({
           </div>
           <ul className="mt-1 flex flex-col">
             {rows.map(({ key, keys, change: c }) => {
-              const w = describeChange(c, proposal.base, proposal.content);
+              const w = describeForReview(c, proposal.base, proposal.content, (v) => resolve(v)?.label);
               const why = keys.map((k) => conflicts.get(k)).find((x) => !!x);
               const on = keys.some((k) => ticked.has(k));
+              const sitting = sitAt(keys);
               return (
                 <li key={key} className="border-b border-border-soft last:border-b-0">
                   <label
@@ -181,6 +195,7 @@ export function ProposalReview({
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-semibold text-ink">{w.title}</span>
                       <span className="block text-xs text-muted">{w.detail}</span>
+                      {sitting > 0 && <span className="nums mt-0.5 block text-xs font-semibold text-warn-ink">{removalNote(sitting)}</span>}
                       {why && <span className="mt-0.5 block text-xs font-semibold text-warn-ink">{why[0]}{on ? " - יוחלף בגרסת הלקוח" : ""}</span>}
                     </span>
                   </label>

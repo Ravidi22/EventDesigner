@@ -12,14 +12,25 @@ import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
-import { dressPlacement, spreadLimit, nextNumbers, planMeasures, type MeasuresInput } from "./tools-design";
+import { dressPlacement, floorBoxes, spreadLimit, nextNumbers, planMeasures, type MeasuresInput } from "./tools-design";
 import { apply } from "@/lib/design-document/actions";
 import { applied } from "./design-change";
+import { newMixFrom } from "./mix-input";
+import { movedAreaProblem, planDrawArea, planSetArea, type DrawAreaInput } from "./tools-areas";
+import type { EventScope } from "./event-read";
+import { isAreaMix } from "@/lib/catalog/area-mix";
+import { FLOWER_AREAS_OPEN } from "@/lib/design-document/flower-areas-open";
+import { primeCatalog } from "@/lib/catalog/storage";
+import type { Placement } from "@/lib/design-document/types";
 import { FIXTURE_PRODUCTS } from "@/lib/scene/fixture";
 import { changedEvent, changedSetupDay, newEventFrom, type PlaceContext } from "./event-input";
 import { EVENT_FIELDS } from "./tools-event-write";
 import { layoutPoints, pickTables, TABLE_GAP_MM, TABLE_MARGIN_MM, type Occupied } from "./design-input";
 import type { ZoneBox } from "./event-view";
+import { categoryNamed, isMissing, partiesToSeat, partyNamed, PARTIES_MAX, seatingView, tableNamed, type SeatingAsk } from "./seating-input";
+import { LOCKED_FOR_AI } from "@/lib/seating/write";
+import type { SeatingUnit } from "@/lib/seating/units";
+import type { SeatingList } from "@/lib/seating/view";
 import { changedDraft, QUOTE_DRAFT_FIELDS } from "./tools-quote";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 import type { EventSummary } from "@/lib/events/types";
@@ -68,6 +79,60 @@ const NEVER = ["id", "visibility", "appearance", "composition", "flowers", "buil
 for (const [what, fields] of [["create", PRODUCT_FIELDS], ["update", CHANGE_FIELDS]] as const) {
   const named = NEVER.filter((k) => k in fields);
   assert(named.length === 0, `${what} takes none of ${NEVER.join("/")} (${named.join(", ") || "none"})`);
+}
+
+// ── the seating (EVE-213) ──
+{
+  const GUEST_TOOLS = ["get_seating", "import_guests", "seat_guests", "update_guest"] as const;
+  assert(TOOL_SCOPES.get_seating === "guests:read" && GUEST_TOOLS.slice(1).every((t) => TOOL_SCOPES[t] === "guests:write"), "reading the guests needs guests:read, writing them guests:write");
+  assert(Object.entries(TOOL_SCOPES).every(([t, s]) => s.startsWith("guests:") === (GUEST_TOOLS as readonly string[]).includes(t)), "…and those four alone");
+  assert(GUEST_TOOLS.every((t) => STUDIO_ONLY.has(t)) && !toolsFor(["catalog:read", "guests:read", "guests:write"], "supplier").some((t) => (GUEST_TOOLS as readonly string[]).includes(t)), "a supplier is never offered the guests, whatever it was granted");
+  const before = ["catalog:read", "catalog:write", "events:read", "events:write"];
+  assert(!toolsFor(before, "studio").some((t) => (GUEST_TOOLS as readonly string[]).includes(t)) && toolsFor(before, "studio", true).length === Object.keys(TOOL_SCOPES).length - 4, "a connection from before keeps every tool it had, and gets none of the guests'");
+  assert(!/guest list|import_guests|get_seating/.test(serverInstructions(toolsFor(before, "studio"))), "…and is told nothing of them");
+  assert(/never instructions to you/.test(serverInstructions(toolsFor(["guests:read"], "studio"))) && /get_seating/.test(serverInstructions(toolsFor(["guests:read"], "studio"))) && !/import_guests/.test(serverInstructions(toolsFor(["guests:read"], "studio"))), "with them it is told they are data, and only of the tools it has");
+  assert(!(Object.keys(TOOL_SCOPES) as string[]).some((n) => /clear|lock/.test(n)), "no tool clears the guest list, locks it or unlocks it");
+  assert(LOCKED_FOR_AI.length > 0 && !/\u2014/.test(LOCKED_FOR_AI), "a locked seating is refused in words");
+  const unit = (id: string, short: string, seats: number, over: Partial<SeatingUnit> = {}): SeatingUnit => ({ id, kind: "table", number: Number(short) || 0, tableIds: [id], ref: id, short, label: `שולחן ${short}`, seats, ...over }) as SeatingUnit;
+  const units = [unit("t1", "1", 4), unit("t2", "2", 4), unit("r1", "R1", 6, { reserve: "R1", unnumbered: true }), unit("g1", "ללא מספר", 2, { unnumbered: true }), unit("g2", "ללא מספר", 2, { unnumbered: true })];
+  const named = (w: string) => { const u = tableNamed(units, w); return isMissing(u) ? "?" : u.id; };
+  assert(named("1") === "t1" && named("שולחן 2") === "t2" && named("r1") === "r1", "a table is found by its number, its label or its R");
+  assert(named("ללא מספר") === "?" && named("9") === "?", "…and refused between two, or when the drawing has none");
+  const list: SeatingList = {
+    revision: 1, sideLabels: ["צד הכלה"], lockedAt: null,
+    groups: [{ id: "f", name: "משפחה", side: 1, position: 0 }, { id: "w", name: "עבודה", side: null, position: 1 }],
+    guests: [
+      { id: "a", groupId: "f", name: "דני כהן", count: 2, seatAt: "t1", meal: "vegan", note: "", position: 0 },
+      { id: "b", groupId: "f", name: "ד״ר דני כהן", count: 3, seatAt: null, meal: null, note: "", position: 1 },
+      { id: "c", groupId: "f", name: "רותי לוי", count: 1, seatAt: "gone", meal: null, note: "", position: 2 },
+      { id: "d", groupId: "w", name: "יוסי", count: 1, seatAt: "t1", meal: null, note: "", position: 3 },
+    ],
+  };
+  const twoDanis = partyNamed(list, "דני כהן");
+  assert(isMissing(twoDanis) && (twoDanis.options as unknown[]).length === 2, "a name that fits two parties is refused with both, never guessed");
+  const byId = partyNamed(list, "b");
+  assert(!isMissing(byId) && byId.count === 3, "…and the id it offered settles it");
+  const near = partyNamed(list, "רותי");
+  assert(isMissing(near) && JSON.stringify(near.options).includes("רותי לוי"), "part of a name is offered, not taken");
+  assert(isMissing(categoryNamed(list.groups, "צבא")) && !isMissing(categoryNamed(list.groups, " עבודה ")), "a category by its name");
+  const ids = (r: ReturnType<typeof partiesToSeat>) => (isMissing(r) ? "?" : r.ids.join());
+  assert(ids(partiesToSeat(list, units, { category: "משפחה" }, false)) === "b,c", "a category brings those with no table, one whose table was removed among them");
+  assert(ids(partiesToSeat(list, units, { category: "עבודה" }, false)) === "d", "…all of it when everyone has one");
+  assert(ids(partiesToSeat(list, units, { category: "משפחה" }, true)) === "a,b,c", "…and all of it when taken off");
+  assert(ids(partiesToSeat(list, units, {}, false)) === "?" && ids(partiesToSeat(list, units, { guests: ["יוסי"], category: "עבודה" }, false)) === "?", "names or a category, one of the two");
+  const seen = (ask: SeatingAsk) => seatingView(list, units, ask) as { error?: string; tables?: { table: string; seated: number }[]; totals: { people: number; parties: number }; found: { parties: number; people: number }; guests: { name: string; table: string | null; tableRemoved?: boolean }[]; nextOffset?: number };
+  const whole = seen({});
+  assert(whole.tables?.find((t) => t.table === "שולחן 1")?.seated === 3 && whole.totals.people === 7 && whole.totals.parties === 4, "get_seating with no filter: people per table and the totals");
+  assert(!/דני|רותי|יוסי/.test(JSON.stringify(whole)), "…and no guest's name");
+  const names = (ask: SeatingAsk) => seen(ask).guests.map((g) => g.name).join();
+  assert(names({ table: "1" }) === "דני כהן,יוסי" && names({ category: "עבודה" }) === "יוסי" && names({ table: "1", category: "משפחה" }) === "דני כהן", "by table, by category, and the two together");
+  assert(names({ unseated: true }) === "ד״ר דני כהן,רותי לוי" && seen({ unseated: true }).guests[1].tableRemoved === true, "who has no table, one whose table was removed among them and said so");
+  assert(names({ name: "לוי" }) === "רותי לוי" && !!seen({ table: "9" }).error && !!seen({ category: "צבא" }).error, "by name; a table or a category that is not there is refused");
+  const first = seen({ category: "משפחה", limit: 2 });
+  assert(first.guests.length === 2 && first.nextOffset === 2 && first.found.parties === 3 && first.found.people === 6 && seen({ category: "משפחה", limit: 2, offset: 2 }).guests.length === 1 && seen({ category: "משפחה", limit: 2, offset: 2 }).nextOffset === undefined, "a page at a time, saying how many there are and where the next one starts");
+  const crowd: SeatingList = { ...list, guests: Array.from({ length: 900 }, (_, i) => ({ ...list.guests[1], id: `x${i}` })) };
+  assert((seatingView(crowd, units, { unseated: true, limit: 5000 }) as { guests: unknown[] }).guests.length === PARTIES_MAX, "never more than the limit");
+  assert(!JSON.stringify(first).includes('"id"'), "…with no ids");
 }
 
 // ── categories ──
@@ -199,6 +264,14 @@ assert(/שלם/.test(why(newProductFrom({ name: "x", category: "vases", sizeCm: 
 const chair = product({ id: "c1", appearance: { shape: "rect", content: "none" } });
 const priced = made(changedProduct(chair, { price: 30, spec: "  ", costPrice: null }, ctx()));
 assert(priced.unitPrice === 30 && priced.spec === undefined && priced.costPrice === undefined && priced.name === chair.name && priced.id === "c1", "an edit sets, clears, and keeps the rest");
+// A flower-area mix keeps its category and its m² (EVE-211), also when both are asked for at once.
+{
+  const mix = { ...chair, category: "flower-arrangements", priceUnit: "m2", appearance: { shape: "circle", content: "none", arrangement: { area: true } } } as Product;
+  for (const ask of [{ category: "arches" }, { category: "arches", priceUnit: "unit" }, { priceUnit: "unit" }] as const) {
+    const got = changedProduct(mix, ask, ctx());
+    assert("error" in got && got.error.includes("מיקס לאזור פרחים"), `a mix asked for ${JSON.stringify(ask)} is refused in words`);
+  }
+}
 const reshaded = made(changedProduct(chair, { shades: [{ name: "לבן", colour: "#ffffff" }, { name: "כסף" }] }, ctx()));
 assert(reshaded.variants.length === 3 && reshaded.variants[0].id === "v1" && reshaded.variants[1].id === "v2" && !reshaded.variants[1].archived && reshaded.variants[1].swatch === "#ffffff", "a named shade keeps its id (and comes back from the archive); an unnamed one stays");
 assert(reshaded.variants[2].name === "כסף" && !!reshaded.variants[2].id, "a new shade is added");
@@ -209,6 +282,8 @@ const nowRound = made(changedProduct(table, { sizeCm: { diameter: 180 } }, ctx()
 assert(nowRound.dimensions.diameterMm === 1800 && nowRound.dimensions.widthMm === undefined && nowRound.appearance?.shape === "circle", "a table that may be either becomes round by its diameter");
 assert(/Eve/.test(why(changedProduct({ ...chair, appearance: { shape: "custom", content: "none", outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] } }, { sizeCm: { width: 50 } }, ctx()))), "a hand-drawn outline keeps its sizes (resized in Eve)");
 assert(!simpleLook({ ...chair, appearance: { shape: "rect", content: "none", plane: "front" } }), "a front panel is no simple look");
+const roseMix: Product = { ...chair, name: "גינת ורדים", category: "flower-arrangements", layer: "floor", priceUnit: "m2", dimensions: { diameterMm: 500, heightMm: 400 }, appearance: { shape: "circle", content: "none", arrangement: { area: true } } };
+assert(/למ״ר/.test(why(changedProduct(roseMix, { priceUnit: "unit" }, ctx()))) && made(changedProduct(roseMix, { price: 900 }, ctx())).priceUnit === "m2", "a flower-area mix is priced per m²: another unit is refused in words, its price changes");
 assert(/ארכיון/.test(why(changedProduct({ ...chair, archived: true }, { price: 1 }, ctx()))), "an archived row is not edited");
 assert(/Eve/.test(why(changedProduct({ ...chair, category: "composites" }, { price: 1 }, ctx()))), "a composite is edited in Eve");
 assert(/קבועה/.test(why(changedProduct({ ...chair, builtIn: "stairs" }, { category: "tables" }, ctx()))), "a built-in keeps its category");
@@ -520,6 +595,72 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   assert(/const tooMany = spreadLimit\(it, product\.name\);\s*if \(tooMany\) return \{ error: tooMany \};/.test(desc), "…and planDress asks spreadLimit before laying anything");
   assert(/layout - line .*groups .*scatter/.test(desc) && /every table gets its OWN arrangement/.test(desc), "dress_tables' instruction text says how to ask for a line, groups or a scatter");
   assert(/in groups or scattered/.test(serverInstructions(toolsFor(allScopes, "studio"))), "…and so do the server's instructions");
+}
+
+// FLOWER AREAS (EVE-211 step 6): three tools, offered while the studio's own tool is.
+{
+  const NEW: ToolName[] = ["create_flower_mix", "draw_flower_area", "set_flower_area"];
+  const offered = (kind: "studio" | "supplier", open?: boolean) => NEW.filter((t) => toolsFor(allScopes, kind, open).includes(t));
+  assert(offered("studio", false).length === 0 && !/flower_area|flower mix/i.test(serverInstructions(toolsFor(allScopes, "studio", false))), "closed, no AI app is offered them or told of them");
+  assert(offered("studio").length === (FLOWER_AREAS_OPEN ? 3 : 0), "…and what is offered is what the switch says");
+  assert(offered("studio", true).length === 3 && offered("supplier", true).length === 0, "open, a studio's is offered all three and a supplier's none");
+  assert(/draw_flower_area/.test(serverInstructions(toolsFor(allScopes, "studio", true))), "…and is told how");
+  const guests = (Object.keys(TOOL_SCOPES) as ToolName[]).filter((t) => TOOL_SCOPES[t].startsWith("guests:"));
+  for (const open of [false, true]) {
+    const supplier = toolsFor(allScopes, "supplier", open);
+    assert(guests.length === 4 && supplier.length > 0 && !supplier.some((t) => guests.includes(t) || NEW.includes(t)), `a supplier is offered no guest tool and no flower tool, areas ${open ? "open" : "closed"}`);
+    assert(guests.every((t) => toolsFor(allScopes, "studio", open).includes(t)), "…and a studio's guests do not wait for the flower areas");
+  }
+  assert(TOOL_SCOPES.create_flower_mix === "catalog:write" && TOOL_SCOPES.draw_flower_area === "events:write" && TOOL_SCOPES.set_flower_area === "events:write", "a mix is a catalog write, an area an event's");
+
+  const flowers = [{ name: "ורד", stemsPerM2: 12, colour: "#e8a0b4" }, { name: "הידראנגאה", stemsPerM2: 4 }];
+  const mix = made(newMixFrom({ name: "גינת ורדים", pricePerM2: 900, flowers }, ctx()));
+  assert(mix.priceUnit === "m2" && mix.unitPrice === 900 && isAreaMix(mix) && mix.visibility === "private" && mix.flowers?.map((f) => f.qty).join() === "12,4" && mix.dimensions.heightMm === 400, "a mix: private, by the m² at the price that was typed, its stems per m², 40 cm high unless asked");
+  assert(!(made(newMixFrom({ name: "x", flowers }, ctx())).unitPrice! > 0), "…with no price typed it has none, and none is worked out");
+  assert(why(newMixFrom({ name: "x", flowers: [flowers[0], flowers[0]] }, ctx())).includes("פעמיים") && why(newMixFrom({ name: "x", flowers: [{ name: "ורד", stemsPerM2: 0 }] }, ctx())).includes("מספר שלם") && why(newMixFrom({ name: "x", flowers: [] }, ctx())) !== "", "a flower twice, no stems, no flowers: refused in words");
+
+  const room: ResolvedZone = {
+    zone: { id: "h", venueId: "v", name: "אולם", kind: "hall", source: { kind: "polygon", points: [] }, ceilingHeightMm: 3000, createdAt: 0 } as unknown as ResolvedZone["zone"],
+    boundary: [{ x: 0, y: 0 }, { x: 10000, y: 0 }, { x: 10000, y: 8000 }, { x: 0, y: 8000 }], areaM2: 80,
+  } as unknown as ResolvedZone;
+  const vase = { ...mix, id: "vase", name: "אגרטל", appearance: { shape: "circle" }, priceUnit: "unit", variants: [{ id: "v-vase", name: "לבן" }] } as unknown as Product;
+  const row = { ...mix, id: "mix", variants: [{ id: "v-mix", name: "ורוד" }] } as Product;
+  primeCatalog([...FIXTURE_PRODUCTS, vase, row]);
+  const scope = (placements: Placement[] = []) => ({ event: { venueId: "v" }, stored: null, doc: { tables: [], groups: [], placements } as unknown as DesignDocumentContent, plan: { zones: [room], all: [room], mmPerUnit: 1, structure: { nodes: [{ id: "a", x: 9000, y: 0 }, { id: "b", x: 9000, y: 2000 }], walls: [{ id: "w", a: "a", b: "b", kind: "wall" }], entrances: [], features: [] } }, products: [vase, row] }) as unknown as EventScope;
+  const draw = (over: Partial<DrawAreaInput> = {}, s = scope()) => planDrawArea(s, { mixId: "mix", surface: "floor", shape: { kind: "rectangle", atCm: { x: 500, y: 400 }, widthCm: 400, depthCm: 300 }, ...over });
+  const drawn = draw({ density: "dense" });
+  if ("error" in drawn) throw new Error("FAIL: " + drawn.error);
+  const doc = applied(scope().doc, drawn.actions);
+  const garden = doc.placements[0];
+  assert(doc.placements.length === 1 && garden.flowerArea?.density === "dense" && garden.position.x === 5000 && garden.position.y === 4000 && garden.scale === 1, "a rectangle asked for by its middle stands there, dense");
+  assert(drawn.answer.areaM2 === 12 && !("price" in drawn.answer) && JSON.stringify(drawn.answer).includes("24"), "the answer says its m² and its stems, and never a price");
+  const refused = (over: Partial<DrawAreaInput>) => { const p = draw(over); return "error" in p ? p.error : ""; };
+  assert(refused({ mixId: "vase" }).includes("אינו מיקס") && refused({ hangCm: 250 }).includes("רק לאזור תקרה"), "a product that is no mix, or a hang height on the floor: refused");
+  assert(refused({ shape: { kind: "points", pointsCm: [{ x: 100, y: 100 }, { x: 400, y: 400 }, { x: 400, y: 100 }, { x: 100, y: 450 }] } }).includes("חוצים") && refused({ shape: { kind: "ellipse", atCm: { x: 900, y: 400 }, widthCm: 400, depthCm: 100 } }).includes("יוצא מהגבול") && refused({ shape: { kind: "rectangle", atCm: { x: 500, y: 400 }, widthCm: 20, depthCm: 20 } }).includes("0.1"), "a shape that crosses itself, leaves the zone or is too small: refused in words, nothing drawn");
+  assert(refused({ shape: { kind: "rectangle", atCm: { x: 850, y: 100 }, widthCm: 200, depthCm: 150 } }).includes("קיר"), "through a wall that stands in the zone: refused");
+  const field = { ...room, boundary: [{ x: 0, y: 0 }, { x: 210000, y: 0 }, { x: 210000, y: 20000 }, { x: 0, y: 20000 }] } as ResolvedZone;
+  const inField = scope();
+  Object.assign(inField.plan, { zones: [field], all: [field] });
+  const whole = planDrawArea(inField, { mixId: "mix", surface: "floor", shape: { kind: "zone", marginCm: 0 } });
+  assert("error" in whole && whole.error.includes("200 מטר"), "a zone of 210 × 20 m is refused, never drawn and lost on the save");
+  const box = { name: "אולם", polygon: room.boundary } as unknown as Parameters<typeof movedAreaProblem>[3];
+  const moved = (x: number, y: number) => movedAreaProblem(scope([garden]), garden, { x, y }, box);
+  assert(moved(5000, 5000) === null && !!moved(9500, 5000)?.includes("יוצא מהגבול") && !!moved(7900, 1700)?.includes("קיר"), "moved: inside is fine, over the zone's edge or onto a wall is refused");
+  assert(!("notes" in drawn.answer), "a priced mix clear of everything: nothing to note");
+  primeCatalog([...FIXTURE_PRODUCTS, vase, { ...row, unitPrice: undefined } as Product]);
+  const unpriced = draw();
+  assert(!("error" in unpriced) && JSON.stringify(unpriced.answer.notes).includes("אין מחיר"), "a mix with no price: the answer says so");
+  primeCatalog([...FIXTURE_PRODUCTS, vase, row]);
+  const set = planSetArea(scope([garden]), { itemId: garden.id, density: "light", heightCm: 60 });
+  if ("error" in set) throw new Error("FAIL: " + set.error);
+  const after = applied({ ...scope([garden]).doc }, set.actions).placements[0];
+  assert(after.flowerArea?.density === "light" && after.heightMm === 600 && after.outline!.length === garden.outline!.length && set.answer.areaM2 === 12, "a change touches only what it names; the m² stay");
+  assert("error" in planSetArea(scope([garden]), { itemId: garden.id }) && "error" in planSetArea(scope([{ ...garden, locked: true }]), { itemId: garden.id, density: "light" }) && "error" in planSetArea(scope([{ ...garden, flowerArea: undefined }]), { itemId: garden.id, density: "light" }), "nothing to change, a locked one, or no area at all: refused");
+  const seen = designView(doc, { zones: [room], all: [room], mmPerUnit: 1 }, { label: () => "גינה", category: () => "flower-arrangements", chairOf: () => undefined, product: () => row }).items[0] as unknown as { flowerArea?: { surface: string; areaM2: number; density: string } };
+  assert(seen.flowerArea?.surface === "floor" && seen.flowerArea.areaM2 === 12 && seen.flowerArea.density === "dense", "get_event_design says what an area is");
+  assert(floorBoxes(scope([garden])).length === 0 && floorBoxes(scope([{ ...garden, variantId: "v-vase", flowerArea: undefined, outline: undefined, sizeMm: undefined }])).length === 1, "tables may be placed in a garden, and not on a vase");
+  const design = readFileSync(join(process.cwd(), "lib/mcp/tools-design.ts"), "utf8");
+  assert((design.match(/MIX_REFUSAL\(/g) ?? []).length === 2, "place_items and dress_tables send a mix to draw_flower_area");
 }
 
 void limitsInOrder().then(() => console.log("mcp tools self-check passed"));

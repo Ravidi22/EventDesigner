@@ -1,6 +1,7 @@
 // npm run check:aggregate — the self-check of ./aggregate.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import { createHash } from "node:crypto";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
-import { packingList, placementLegend, UNTYPED_CHAIRS, type ItemLookup } from "./aggregate";
+import { packingList, placementLegend, stemsWithSpare, UNTYPED_CHAIRS, type ItemLookup } from "./aggregate";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -133,5 +134,23 @@ assert(blocked[0].items.join("|") === "מפה ×3", "…carrying what the whole 
   assert(velvet.ties === 3 && velvet.derived === undefined, `two ties for both sides + one to a side; one on a wall is not read; never derived (${velvet.ties})`);
   assert(rows.find((r) => r.variantId === "bare")?.ties === undefined, "a bare rod has no cloth to tie");
   assert(rows.find((r) => r.variantId === "sheer")?.ties === undefined, "an untied row carries no ties");
+}
+
+// A FLOWER AREA's row (EVE-211): one row per mix in m², its stems by density, whole, rounded up once.
+{
+  const mixed: ItemLookup = () => ({ productName: "גינת ורדים", variantLabel: "גינת ורדים", categoryId: "flora", categoryLabel: "פרחים", categoryOrder: 2, priceUnit: "m2", areaMix: true, armsMultiplier: { label: "גבעולים", count: 16 }, components: [{ label: "ורד", count: 12 }, { label: "הידראנגאה", count: 4 }] });
+  const square = (id: string, layer: "floor" | "ceiling", density: "light" | "dense" | undefined, variantId = "mix") => ({ id, variantId, layer, quantity: 1, position: { x: 0, y: 0 }, rotation: 0, scale: 1, sizeMm: { widthMm: 2000, depthMm: 3100 }, outline: [{ x: -1000, y: -1550 }, { x: 1000, y: -1550 }, { x: 1000, y: 1550 }, { x: -1000, y: 1550 }], flowerArea: density ? { density } : {} });
+  const list = (...placements: DesignDocumentContent["placements"]) => packingList({ calibration: { mmPerUnit: 1 }, tables: [], placements }, mixed).flatMap((g) => g.rows);
+  const [regular, ...none] = list(square("a", "floor", undefined), square("b", "ceiling", undefined));
+  assert(none.length === 0 && regular.quantity === 12.4 && regular.unit === "m2", "a floor area and a ceiling one of one mix are one row, in m²");
+  assert(regular.breakdown!.map((b) => `${b.label} ×${b.quantity}`).join(" · ") === "ורד ×149 · הידראנגאה ×50" && regular.derived!.quantity === 199, "…its stems whole, rounded up after summing, the total their sum");
+  const [mixedUp] = list(square("a", "floor", "light"), square("b", "floor", "dense"));
+  assert(mixedUp.quantity === 12.4 && mixedUp.breakdown!.map((b) => b.quantity).join() === "157,53", `…by each area's density (${mixedUp.breakdown!.map((b) => b.quantity).join()})`);
+  assert(stemsWithSpare(flora, 2).breakdown!.map((b) => b.quantity).join() === "264,110" && stemsWithSpare(flora, 2).derived === 374, "an ordinary arrangement's spare is counted as it always was");
+}
+// What every list above printed before flower areas joined this file, taken on that code (4f4f77cd).
+{
+  const print = createHash("sha256").update(JSON.stringify([packingList(doc, lookup), packingList(seated, chairLookup, undefined, (t) => t.chairVariantId ?? "napoleon"), placementLegend(doc, (v) => v)])).digest("hex").slice(0, 16);
+  assert(print === "a1b528d10261db45", `older drawings print the same list, byte for byte (${print})`);
 }
 console.log("aggregate self-check passed");

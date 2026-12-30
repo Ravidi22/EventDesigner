@@ -188,6 +188,14 @@ export function splitComposites(doc: DesignDocumentContent, counted: (productId:
   return { rest, composites };
 }
 
+/** An AREA's outline and density (EVE-211) are what it is, m² and stems: part of the key. Nothing for any
+ *  other placement, whose key stays what it was. */
+function areaKey(p: Placement): string {
+  if (!p.flowerArea) return "";
+  const at = (q: { x: number; y: number } | undefined) => (q ? `${Math.round(q.x)},${Math.round(q.y)}` : "");
+  return `:area ${p.flowerArea.density ?? ""} ${(p.outline ?? []).map(at).join(" ")} ${(p.edgeCurves ?? []).map((c) => (c ? `${at(c.c1)}/${at(c.c2)}` : "-")).join(" ")}`;
+}
+
 /** What a set of tables and items is made of, as a key two sets can be compared by: each catalog row
  *  and how many, what an arrangement stands in, how big a stretched thing was made, and each table's
  *  chair × its seats. Where they stand, how they face and their ids aside. The inspector's "changed
@@ -196,7 +204,7 @@ export function partsKey(c: { tables: readonly DesignTable[]; placements: readon
   const keys = [
     ...c.tables.map((t) => `t:${t.variantId ?? t.type}:${t.widthMm ?? ""}x${t.depthMm ?? ""}x${t.diameterMm ?? ""}:${t.chairVariantId ?? ""}*${t.seats ?? 0}`),
     ...c.placements.map(
-      (p) => `p:${p.variantId}*${p.quantity}:${p.vessel === undefined ? "" : (p.vessel ?? "none")}:${p.sizeMm ? `${p.sizeMm.widthMm}x${p.sizeMm.depthMm}` : ""}:${p.stage ? JSON.stringify(p.stage) : ""}`,
+      (p) => `p:${p.variantId}*${p.quantity}:${p.vessel === undefined ? "" : (p.vessel ?? "none")}:${p.sizeMm ? `${p.sizeMm.widthMm}x${p.sizeMm.depthMm}` : ""}:${p.stage ? JSON.stringify(p.stage) : ""}${areaKey(p)}`,
     ),
   ];
   return keys.sort().join("|");

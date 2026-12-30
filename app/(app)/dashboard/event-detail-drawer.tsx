@@ -49,6 +49,7 @@ import { EventBillingSection } from "./event-billing-section";
 import { useRoleCan } from "@/components/studio-role-context";
 import { ClientAccessCard } from "./client-access-card";
 import { ProductionSection } from "./production-section";
+import { SeatingRow } from "./seating-row";
 import { VenueHostingSection } from "./venue-hosting-section";
 
 // The shell — the floating left-anchored <dialog>, its header and its one scrollbar — is
@@ -476,6 +477,8 @@ export function EventDetailDrawer({
                 <ClientAccessCard key={`clients-${event.id}`} event={event} bare />
               </FoldRow>
             )}
+
+            <SeatingRow key={`seating-${event.id}`} eventId={event.id} names={shares} />
 
             {/* A late installment warns on the closed row — the money is short before anyone opens it.
                 Not drawn for a role without money (crew, EVE-172). */}

@@ -12,7 +12,7 @@ import { groupSeated, groupSeats, reserveLabels } from "@/lib/design-document/gr
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { arrowDelta } from "@/lib/studio/nudge";
 import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
-import { aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, holdKindOf, planRugJoins, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
+import { flowerAreaIn, lies, aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, holdKindOf, planRugJoins, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
 import { ChairBlock } from "@/components/chair-block";
 import { AisleDrawing } from "@/components/placed-piece";
 import { aisleWords } from "@/lib/catalog/aisle";
@@ -46,10 +46,11 @@ import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import type { EventPlan } from "@/lib/events/plan";
 import { zoneBounds } from "@/lib/venues/zone";
 import { isDark, resolveStyle } from "@/lib/element-style";
-import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
+import { isAdditiveClick, isTypingTarget, keyIsDialogs, pointerFocusAt } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
+import { FlowerAreaDrawing, FlowerAreaName } from "@/components/flower-area-mark";
 import { FootprintShape, OutlinePath, blockClothOf, blockDressingSpots, blockSpotsEach, canvasSpots, releaseSpreads, spotsHeldWhileLive, spreadAreaOf, spreadEpoch, subscribeSpreadEpoch, type SpreadArea, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, paintOrder, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, spotKey, type DressingSpot } from "@/components/footprint-shape";
 import { parseCopyKey } from "@/lib/design-document/scatter";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
@@ -79,6 +80,10 @@ import { IconButton } from "@/components/icon-button";
 import { ShieldAlert } from "lucide-react";
 import { lengthSnapper, type LengthSnap, type MissingPiece } from "@/lib/studio/stage-fill";
 import { clipToWalls, crossesWalls, wallAt, wallPolylines } from "@/lib/studio/wall-clip";
+import { AreaSideGrips } from "./area-side-grips";
+import { penBackName, usePenCorners } from "./pen-back";
+import { AREA_MAX_WORDS, areaShapeProblem, penShape } from "@/lib/studio/flower-area-shape";
+import { AREA_MAX_POINTS, AREA_MIN_WORDS } from "@/lib/design-document/flower-area";
 import { boundsOf, deckBox, snapDeck } from "@/lib/studio/deck-move";
 import { sameDeckRef, type DeckRef } from "./stage-fill-panel";
 import type { StageDeck, StageHole } from "@/lib/design-document/stage";
@@ -128,11 +133,14 @@ import { namedRoomTargets } from "@/lib/venues/join-targets";
 import { ShowJoin } from "@/components/join-marker";
 
 /** What the area pen draws, as its messages name it. */
-export type AreaSubject = "stage" | "rug";
+export type AreaSubject = "stage" | "rug" | "area";
 const AREA_WORDS: Record<AreaSubject, { the: string; she: string; around: string }> = {
   stage: { the: "הבמה", she: "ת", around: "לבמה" },
   rug: { the: "השטיח", she: "", around: "לשטיח" },
+  area: { the: "אזור הפרחים", she: "", around: "לאזור הפרחים" },
 };
+const AREA_TOO_SMALL = `האזור קטן מדי לפרחים: צריך לפחות ${AREA_MIN_WORDS}.`;
+const AREA_TOO_BIG = `האזור גדול מדי: אזור פרחים אחד הוא עד ${AREA_MAX_WORDS} לכל כיוון, ועד ${AREA_MAX_POINTS} פינות.`;
 /** Where the corners tool's next click lands, and the join point it lands on (lib/studio/joins.ts,
  *  EVE-66, EVE-155) — with the drawing's start as a ref on that same room when it lands on the room
  *  the drawing started on. */
@@ -433,6 +441,7 @@ export function CanvasStage({
   onAreaRefused,
   stageJoin,
   drawWhat = "stage",
+  drawPlane = "floor",
   areaRefDeg,
   areaPreview,
   onDeckPick,
@@ -444,6 +453,7 @@ export function CanvasStage({
   stageRailings,
   onStageOutline,
   placeGhost,
+  areaGhost,
   onPlaceStage,
   armed,
   armedSize,
@@ -472,6 +482,7 @@ export function CanvasStage({
   onArrangeBlock,
   showTableNumbers = false,
   extraOverlay,
+  pressOverlay,
 }: {
   doc: DesignDocumentContent;
   plan: EventPlan;
@@ -588,6 +599,8 @@ export function CanvasStage({
   /** What the area pen is drawing — a stage (the fill, a level) or a rug's free shape (EVE-127) — for
    *  the words of its refusals. Absent = a stage. */
   drawWhat?: AreaSubject;
+  /** The plane the area pen works in: a ceiling flower area is drawn with the ceiling lit. */
+  drawPlane?: Placement["layer"];
   /** The angle the area tool squares its sides to — a level is square to its stage. Absent = square
    *  to the wall nearest the first corner (a stage along an angled wall is square to THAT wall). */
   areaRefDeg?: number;
@@ -626,6 +639,8 @@ export function CanvasStage({
   onStageOutline?: (id: string, stage: StageBuild, position: Point) => void;
   /** Placing a saved stage: its outline (in its own frame) follows the pointer; a click puts it down. */
   placeGhost?: Point[] | null;
+  /** A drawn flower area waiting for its first mix (EVE-211): its outline in the room, a picture only. */
+  areaGhost?: Point[] | null;
   /** The catalog item armed on the rail (click-to-place): it follows the pointer, at true scale,
    *  and every click on the plan puts one down where it shows. */
   armed?: Product | null;
@@ -701,6 +716,9 @@ export function CanvasStage({
   /** Drawn over the plan, in world mm, above everything this stage draws and taking no pointer —
    *  the delta of a client's proposal (components/sketch-delta.tsx), for its two hosts. */
   extraOverlay?: (ctx: CanvasLayerContext) => ReactNode;
+  /** Drawn LAST, over the tables themselves, and pressed instead of them: the seating plan's drop targets
+   *  (components/seating/seat-plan.tsx, EVE-213). For a read-only host. */
+  pressOverlay?: (ctx: CanvasLayerContext) => ReactNode;
 }) {
   // THE PLANES FOLLOW THE HAND. With no plane chosen (the end panel's list), the one being worked in is read
   // off the gesture: dragging a table (or a stage, a rug — anything standing on the floor) holds
@@ -716,7 +734,7 @@ export function CanvasStage({
    *  all the way. Its real place is settled when it lands (the host's autoStack). State rather than
    *  the ref below, because the paint order is read during render. */
   const [lifted, setLifted] = useState<string[]>([]);
-  const autoPlane: Plane | null = gesturePlane ?? (armed ? armed.layer : drawArea || stairPick || placeGhost ? "floor" : null);
+  const autoPlane: Plane | null = gesturePlane ?? (armed ? armed.layer : drawArea ? drawPlane : stairPick || placeGhost ? "floor" : null);
   const relevant = (p: Plane): readonly Plane[] => (p === "ceiling" ? ["ceiling"] : p === "table" ? ["tables", "table"] : ["tables", "floor"]);
   const livePlanes = activeLayer !== null ? [activeLayer] : autoPlane ? relevant(autoPlane) : null;
   /** Is this plane accepting the pointer? With nothing chosen and no gesture under way every
@@ -895,7 +913,7 @@ export function CanvasStage({
     if (p.layer === "ceiling") return undefined;
     if (p.layer === "table" && p.tableId) return undefined; // a cloth or a chip belongs to a table
     if (p.perch) return undefined; // …and a candle on a banquette to the banquette
-    return r?.sizing === "stretch" ? "carpet" : "item";
+    return lies(p);
   }, []);
 
   // EVERYTHING ON THE FLOOR, BACK TO FRONT — rugs, tables and objects in one order, so that "bring
@@ -1165,7 +1183,17 @@ export function CanvasStage({
       const { outline: clean, smooth } = tidyOutline(along ? roundAll(along.outline) : squareUp(pts), along?.smooth);
       if (clean.length < 3) return;
       // The same two tests closeFor puts to a close along the walls before it offers one (areaRefusal).
-      const refused = areaRefusal(clean, walls);
+      // A flower area asks its own: one that only touches itself is fine (a garden round a dance floor),
+      // and one too small is not. Here alone, once: it is too slow to ask as the pointer moves.
+      const refused = drawWhat === "area" ? areaShapeProblem(penShape(clean, smooth), walls) : areaRefusal(clean, walls);
+      if (refused === "small") {
+        onAreaRefused?.(`${AREA_TOO_SMALL} ${penBackName()} מחזיר את הפינה האחרונה`);
+        return;
+      }
+      if (refused === "big") {
+        onAreaRefused?.(`${AREA_TOO_BIG} ${penBackName()} מחזיר את הפינה האחרונה`);
+        return;
+      }
       if (refused === "crossed") {
         onAreaRefused?.(`הקווים חוצים זה את זה - סמנו את הפינות לפי הסדר, מסביב ${AREA_WORDS[drawWhat].around}`);
         return;
@@ -1174,7 +1202,7 @@ export function CanvasStage({
       // side is never clipped, nor a wall meeting the first side from the stage's side — the drawing
       // did not yet know which side that was.
       if (refused === "wall") {
-        onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - Backspace מחזיר את הפינה האחרונה, והקיר נשאר מחוץ ${AREA_WORDS[drawWhat].around}`);
+        onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - ${penBackName()} מחזיר את הפינה האחרונה, והקיר נשאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
       areaCtx.current?.endSnap();
@@ -1202,6 +1230,22 @@ export function CanvasStage({
     setAreaStart(null);
     setCloseFlip(false);
   }
+  /** The last corner taken back. The first one going takes the join it started on with it; any corner going
+   *  takes the flip: the next close shown starts from the short way round again. */
+  const oneCorner = areaPts.length <= 1;
+  const dropCorner = useCallback(() => {
+    if (oneCorner) setAreaStart(null);
+    setCloseFlip(false);
+    setAreaPts((p) => p.slice(0, -1));
+    setRoundDraft(null);
+  }, [oneCorner]);
+  // …by the bar's button: what was typed goes too, and the side still drawn to where the finger last was.
+  const penBack = useCallback(() => {
+    dropCorner();
+    setAreaEntry(EMPTY_ENTRY);
+    setAreaCursor(null);
+  }, [dropCorner]);
+  usePenCorners(drawArea, areaPts.length, penBack);
   /** Where the next corner goes, from the pointer: the first corner snaps to walls and items like
    *  any drag; the first SIDE is held to the room's 45° grid (and along or square to a genuinely
    *  angled wall beside it — firstSideLock), every later one to that grid and along or square to
@@ -1397,7 +1441,12 @@ export function CanvasStage({
     const finishing = areaShape === "half" ? areaPts.length === 2 : areaPts.length === 1;
     if (finishing) {
       if (!r.shape) return;
-      if (walls.length && crossesWalls(r.shape.outline, walls)) {
+      const refused = drawWhat === "area" ? areaShapeProblem(penShape(r.shape.outline, r.shape.smooth), walls) : walls.length && crossesWalls(r.shape.outline, walls) ? "wall" : null;
+      if (refused === "small" || refused === "big") {
+        onAreaRefused?.(refused === "small" ? AREA_TOO_SMALL : AREA_TOO_BIG);
+        return;
+      }
+      if (refused) {
         onAreaRefused?.(`${AREA_WORDS[drawWhat].the} עובר${AREA_WORDS[drawWhat].she} דרך קיר - הקיר צריך להישאר מחוץ ${AREA_WORDS[drawWhat].around}`);
         return;
       }
@@ -1411,6 +1460,34 @@ export function CanvasStage({
     if (r.point && (areaShape !== "half" || areaPts.length === 0 || r.shape)) setAreaPts((cur) => [...cur, r.point!]);
   };
 
+  /** What a key brought the focus to while the pen is up; a press anywhere ends it. */
+  const tabbedTo = useRef<EventTarget | null>(null);
+  useEffect(() => {
+    if (!drawArea) return;
+    tabbedTo.current = null;
+    let pressedSinceKey = false;
+    const onFocus = (e: FocusEvent) => {
+      tabbedTo.current = pointerFocusAt(e.target, pressedSinceKey) ? null : e.target;
+    };
+    const onPress = () => {
+      pressedSinceKey = true;
+      tabbedTo.current = null;
+    };
+    // Back from another window the focus may come by a key the page never saw (PlanCanvas does the same).
+    const onKeyOrBlur = () => {
+      pressedSinceKey = false;
+    };
+    window.addEventListener("focusin", onFocus, true);
+    window.addEventListener("pointerdown", onPress, true);
+    window.addEventListener("keydown", onKeyOrBlur, true);
+    window.addEventListener("blur", onKeyOrBlur);
+    return () => {
+      window.removeEventListener("focusin", onFocus, true);
+      window.removeEventListener("pointerdown", onPress, true);
+      window.removeEventListener("keydown", onKeyOrBlur, true);
+      window.removeEventListener("blur", onKeyOrBlur);
+    };
+  }, [drawArea]);
   // Taken in the CAPTURE phase and stopped there: the studio's own window listener would otherwise
   // read the same Backspace as "delete the selection" and Escape as "deselect".
   useEffect(() => {
@@ -1422,6 +1499,9 @@ export function CanvasStage({
       // handler, which only blurs the field (lib/keyboard.ts escapeLeavesField); the next one is the
       // tool's.
       if (isTypingTarget() || keyIsDialogs(e)) return;
+      // Enter on a button TABBED to presses it ("פינה אחורה", "ביטול"). One a click left the focus on (the
+      // tool's own card) is not being asked: there Enter closes the drawing, as ever.
+      if (e.key === "Enter" && e.target instanceof HTMLButtonElement && e.target === tabbedTo.current) return;
       // The contract (spec §6, lib/studio/draw-keys.ts): Escape drops the digits, then the corners,
       // then the tool; Backspace and Ctrl+Z take the last corner (a character of the digits first).
       const act = drawKey(e, { typed: entryOpen(areaEntry), points: areaPts.length });
@@ -1439,12 +1519,7 @@ export function CanvasStage({
         areaCtx.current?.endSnap();
         onCancelArea();
       } else if (act === "removeLast") {
-        // The first corner going takes the join it started on with it; any corner going takes the
-        // flip — the next close shown starts from the short way round again.
-        if (areaPts.length <= 1) setAreaStart(null);
-        setCloseFlip(false);
-        setAreaPts((p) => p.slice(0, -1));
-        setRoundDraft(null);
+        dropCorner();
       } else if (typing) {
         setAreaEntry(typing);
       } else if (e.key === "Enter" && areaShape !== "corners") {
@@ -1478,12 +1553,7 @@ export function CanvasStage({
         // the selection is often what is being drawn on (a level on the selected stage, a rug's
         // outline). Delete is Backspace here, as it always was.
         if (entryOpen(areaEntry)) setAreaEntry(entryKey(areaEntry, "Backspace") ?? EMPTY_ENTRY);
-        else if (areaPts.length) {
-          if (areaPts.length <= 1) setAreaStart(null);
-          setCloseFlip(false);
-          setAreaPts((p) => p.slice(0, -1));
-          setRoundDraft(null);
-        }
+        else if (areaPts.length) dropCorner();
       } else return;
       e.preventDefault();
       e.stopPropagation();
@@ -1492,7 +1562,7 @@ export function CanvasStage({
     return () => window.removeEventListener("keydown", onKey, true);
     // nextCorner and roundStep read areaPts, closeFor areaPts, areaCursor and closeFlip — all in the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawArea, areaShape, areaPts, areaEntry, areaCursor, closeFlip, finishArea, onCancelArea]);
+  }, [drawArea, areaShape, areaPts, areaEntry, areaCursor, closeFlip, finishArea, onCancelArea, dropCorner]);
 
   /** What the tape can pick up whole — everything on a visible plane that has a place of its own on
    *  the floor, as the outline it is drawn with (./plan-geometry.ts). A drape is on it though it is
@@ -1598,6 +1668,13 @@ export function CanvasStage({
       const clamp = (s: { widthMm: number; depthMm: number }, magnetMm = 0) => ({ widthMm: snap(s.widthMm, magnetMm), depthMm: snap(s.depthMm, magnetMm) });
       return { ref, axes: { width: true, depth: true, uniform: false }, clamp, centre: p.position, rotation: p.rotation || 0, size, outset: stageGripOutset(p.stage, size) };
     }
+    // A flower area is any size, in whole centimetres; its outline stretches with its box.
+    if (p && flowerAreaIn(p)) {
+      const whole = (mm: number) => Math.max(100, Math.round(mm / 10) * 10);
+      const box = footprintBounds(placementFootprint(p));
+      // By its box's corners, as a rug: the middle of a side is where it bends (./area-side-grips.tsx).
+      return { ref, axes: { width: true, depth: true, uniform: false, corners: true }, clamp: (s: { widthMm: number; depthMm: number }) => ({ widthMm: whole(s.widthMm), depthMm: whole(s.depthMm) }), centre: p.position, rotation: p.rotation || 0, size: p.sizeMm ?? { widthMm: box.w, depthMm: box.h } };
+    }
     const r = p ? resolve(p.variantId) : undefined;
     // Not a stretch item (a carpet has corners of its own), nothing on a table, nothing on a wall —
     // and not a block of chairs, whose size is its rows (its bar's "שורות").
@@ -1609,6 +1686,12 @@ export function CanvasStage({
     return { ref, axes, clamp, centre: p.position, rotation: p.rotation || 0, size: p.sizeMm ?? catalogBox(product) };
   }, [selection, doc]);
 
+  /** The one selected flower area, whose sides bend: not a locked one, nor while its outline is drawn again. */
+  const bendingArea = useMemo(() => {
+    if (drawArea || selection.length !== 1 || selection[0].kind !== "placement") return null;
+    const p = doc.placements.find((x) => x.id === selection[0].id);
+    return p && !p.locked && flowerAreaIn(p) ? p : null;
+  }, [drawArea, selection, doc.placements]);
   /** The one selected stage, for its edge items' grips and its bare stretches. */
   // A lone STANDALONE banquette picked, with a sofa on a side: its sofa slides along it (§2.1). Not a
   // banquette laid along a shape (its cushions follow the shape's spine), nor a locked one.
@@ -2591,6 +2674,7 @@ export function CanvasStage({
       // not the whole property's: a stage centred on the ballroom is what the designer is checking,
       // and the property's centre may be in the car park.
       centerGuides={{ plan: widthMm || heightMm ? { minX, minY, maxX, maxY } : null, items: guideItems }}
+      keepInView={{ key: selection.map((r) => `${r.kind}:${r.id}`).join(), boxes: guideItems }}
       toolbarExtras={
         <>
           <IconButton
@@ -2952,7 +3036,7 @@ export function CanvasStage({
             const p = placementById.get(entry.ref.id);
             const plane = entry.kind === "carpet" ? "floor" : p?.layer;
             if (!p || !plane || !layerVisible[plane]) return null;
-            return entry.kind === "carpet" ? (
+            return entry.kind === "carpet" && !flowerAreaIn(p) ? (
               <g key={`c-${p.id}`} {...layerAttrs(plane)}>
                 <CarpetNode
                   placement={p}
@@ -3223,6 +3307,10 @@ export function CanvasStage({
             />
           )}
 
+          {/* Under the box's corners: a finger's catch round a side must not take a corner's press. */}
+          {bendingArea && onOutlinePlacement && (
+            <AreaSideGrips key={bendingArea.id} placement={bendingArea} walls={walls} ctx={ctx} onBend={stable.outlinePlacement} onEnd={() => onEndDrag([{ kind: "placement", id: bendingArea.id }])} onRefused={onAreaRefused} />
+          )}
           {resizing && (
             <ResizeHandles
               centre={resizing.centre}
@@ -3379,6 +3467,19 @@ export function CanvasStage({
                 />
               )}
             </g>
+          )}
+
+          {areaGhost && (
+            <polygon
+              className="pointer-events-none"
+              points={areaGhost.map((q) => `${q.x},${q.y}`).join(" ")}
+              fill="var(--color-accent)"
+              fillOpacity={0.12}
+              stroke="var(--color-accent)"
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              vectorEffect="non-scaling-stroke"
+            />
           )}
 
           {rodDraw && <RodDrawPane key={rodDraw.id ?? 0} ctx={ctx} maxPoints={rodDraw.maxPoints} drag={rodDraw.drag} onFinish={rodDraw.onFinish} onCancel={rodDraw.onCancel} />}
@@ -3944,6 +4045,7 @@ export function CanvasStage({
               </g>
             );
           })}
+          {pressOverlay?.(ctx)}
         </>
       )}
     />
@@ -4677,7 +4779,7 @@ function solidKindOf(p: Placement): string | undefined {
   const r = resolve(p.variantId);
   if (!r) return undefined;
   if (r.solid) return r.solid;
-  return p.layer === "floor" && r.sizing === "stretch" && r.anchor === "free" ? FLOOR_COVER : undefined;
+  return p.layer === "floor" && lies(p) === "carpet" && r.anchor === "free" ? FLOOR_COVER : undefined;
 }
 
 /** The hold's kind for a venue feature (collide.ts) — a catalog category's where there is one, so the
@@ -5718,16 +5820,18 @@ function PlacementNodeView({
   // AN AISLE is its lining — the piece its row names, at every spot down both sides, and its runner
   // (lib/catalog/aisle.ts) — never a box with a name in it.
   const aisle = block ? null : aisleOf(placement);
-  const symbol = placement.stage || block || aisle ? null : symbolOf(product, footprint);
+  // A drawn FLOWER AREA (EVE-211) is its flowers, or under the ceiling a light layer: never a picture in a box.
+  const area = shape ? null : flowerAreaIn(placement);
+  const symbol = placement.stage || block || aisle || area ? null : symbolOf(product, footprint);
   // A flight or a ramp on its own draws its steps from the step it covers on THIS plan, and writes
   // its slope at a screen size — passed to it alone, since a zoom-sized prop re-draws every frame.
   const rise = symbol === "stairs" || symbol === "ramp" ? climbRise(product, placement.climb) : undefined;
   // What it is made of (MapAppearance.texture) — timber, marble, a lawn — as its fill. A picture is
   // its own fill, and an overhead item is never filled at all.
   // A stage and a deck are drawn empty (the user asked), so they are never given a look from a material.
-  const look = placement.stage || symbol || block || aisle || overhead ? undefined : materialLook(product?.appearance, placement.variantId, own);
+  const look = placement.stage || symbol || block || aisle || area || overhead ? undefined : materialLook(product?.appearance, placement.variantId, own);
   const surfaced = anySurface(look);
-  const content = placement.stage || symbol || block || aisle
+  const content = placement.stage || symbol || block || aisle || area
     ? { mode: "none" as const }
     : product
       ? resolveContent(product)
@@ -5801,7 +5905,7 @@ function PlacementNodeView({
           colour with a soft edge: the item reads as floating above the table, the footprint is a
           thing a finger can take hold of, and the dashed outline is still the outline. The dot is
           the HANG POINT — the shape's visual centre, where the rigger's mark goes (lib/studio/hang.ts). */}
-      {overhead && !placement.stage && (
+      {overhead && !placement.stage && !area && (
         <>
           <FootprintShape
             footprint={footprint}
@@ -5875,19 +5979,21 @@ function PlacementNodeView({
       )}
       {block && <ChairBlock product={block.product} variantId={placement.variantId} spec={block.spec} tone={own} />}
       {aisle && <AisleDrawing view={aisle} />}
-      {symbol || block || aisle ? (
+      {area && <FlowerAreaDrawing view={area} overhead={overhead} tone={own} />}
+      {symbol || block || aisle || area ? (
         // The picture is the item; its footprint stays as the thing that takes the pointer (an
         // invisible fill) and, once selected, as the accent outline that says how much room it takes.
         <FootprintShape
           footprint={footprint}
-          overhead={overhead}
+          // An area under the ceiling has drawn its own dashed edge.
+          overhead={overhead && !area}
           fill="#ffffff"
           fillOpacity={0}
           className={(overhead && !grabbable) || (symbol === "pergola" && !selected) ? "pointer-events-none" : undefined}
-          stroke={selected ? "var(--color-accent)" : overhead ? style.stroke : "none"}
+          stroke={selected ? "var(--color-accent)" : overhead && !area ? style.stroke : "none"}
           strokeOpacity={selected ? 1 : style.strokeOpacity}
           strokeWidth={selected ? 2 : 1}
-          strokeDasharray={selected && !overhead ? "5 3" : undefined}
+          strokeDasharray={selected && (!overhead || area) ? "5 3" : undefined}
           vectorEffect="non-scaling-stroke"
         />
       ) : (
@@ -5917,6 +6023,7 @@ function PlacementNodeView({
       )}
       </>
       )}
+      {area && <FlowerAreaName view={area} placement={placement} />}
       {placement.stage && (
         <StageMarks
           stage={placement.stage}
@@ -7000,7 +7107,8 @@ function ResizeHandles({
   centre: Point;
   rotation: number;
   size: { widthMm: number; depthMm: number };
-  axes: { width: boolean; depth: boolean; uniform: boolean };
+  /** `corners`: no side grips, the corners alone. */
+  axes: { width: boolean; depth: boolean; uniform: boolean; corners?: boolean };
   /** `magnetMm`: how far a length is pulled to one the item is built in (a stage's decks). */
   clamp: (size: { widthMm: number; depthMm: number }, magnetMm?: number) => { widthMm: number; depthMm: number };
   /** How much further out a SIDE grip is drawn (mm) — a stage's grip stands past the flight or
@@ -7020,8 +7128,8 @@ function ResizeHandles({
     return o > 0 ? o + ctx.mm(10) : 0;
   };
   const grips: [number, number][] = [
-    ...(axes.width ? ([[-1, 0], [1, 0]] as [number, number][]) : []),
-    ...(axes.depth ? ([[0, -1], [0, 1]] as [number, number][]) : []),
+    ...(axes.width && !axes.corners ? ([[-1, 0], [1, 0]] as [number, number][]) : []),
+    ...(axes.depth && !axes.corners ? ([[0, -1], [0, 1]] as [number, number][]) : []),
     ...(axes.width && axes.depth ? (CORNERS.map(([a, b]) => [a, b]) as [number, number][]) : []),
   ];
   const s = ctx.mm(5);

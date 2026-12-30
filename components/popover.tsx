@@ -434,6 +434,7 @@ export function Popover({
 function screenBounds(from: HTMLElement): { left: number; right: number; top: number; bottom: number } {
   const b = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
   const d = from.closest("dialog");
+  if (!d) b.bottom = Math.min(b.bottom, dockTop(from));
   if (d) {
     const r = d.getBoundingClientRect();
     b.left = Math.max(b.left, r.left);
@@ -465,5 +466,13 @@ function clipBounds(from: HTMLElement): { left: number; right: number; top: numb
     if (s.overflowX === "visible" && s.overflowY === "visible") continue;
     cut(el.getBoundingClientRect());
   }
+  if (!from.closest("dialog")) b.bottom = Math.min(b.bottom, dockTop(from));
   return b;
+}
+
+/** On a phone a drawing screen's foot is the row that opens its sheets (components/panel-sheet.tsx), and it
+ *  lies over whatever hangs past the card. Nothing (Infinity) from 768px up, where the row is not drawn. */
+function dockTop(from: HTMLElement): number {
+  const r = from.closest(".phone-canvas")?.querySelector(":scope > .sheet-dock")?.getBoundingClientRect();
+  return r && r.height > 0 ? r.top : Infinity;
 }

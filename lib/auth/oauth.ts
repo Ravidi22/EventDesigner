@@ -21,12 +21,16 @@
 //     person to `loginPage` with its signed query; the proxy sends /connect on to /login?next=…, and
 //     once signed in /connect re-runs the authorization (app/connect/page.tsx).
 import type { oauthProvider } from "@better-auth/oauth-provider";
+import { onWorkers } from "@/lib/platform/workers";
 
 /** The scopes an AI connection may hold: the catalog (round 1), and the studio's events, drawings,
  *  venues and quote drafts (round 2, spec 2026-12-19 D1 — studios only, lib/mcp/tools.ts STUDIO_ONLY).
  *  A scope arrives with the tools that use it (PR #92 review): events:write came with stage 3's write
- *  tools, so no deploy showed an approval for what the connection could not yet do. */
-export const AI_SCOPES = ["catalog:read", "catalog:write", "events:read", "events:write"] as const;
+ *  tools, so no deploy showed an approval for what the connection could not yet do.
+ *  The guest list has its own pair (EVE-213): names, meals and notes of people who never signed up are
+ *  not something an approval of "events" gave. An app from before a scope goes on with what it has, and
+ *  gets the new one when it connects again and a person approves it (./oauth-clients.ts). */
+export const AI_SCOPES = ["catalog:read", "catalog:write", "events:read", "events:write", "guests:read", "guests:write"] as const;
 export type AiScope = (typeof AI_SCOPES)[number];
 
 /** Every scope the server knows: the catalog's, plus offline_access for the refresh token. */
@@ -79,6 +83,9 @@ export function oauthProviderOptions(origin: string): OAuthProviderOptions {
     // /api/mcp (the grant is the requested scopes ∩ the stored row's allowedScopes) until the row
     // was updated by hand. merge rewrites only what this entry names, on each start.
     resourceSeedMode: "merge",
+    // On Cloudflare Workers auth() is built for every request (lib/auth/auth.ts), and "each start" would
+    // be a read and a write of this row each time: there it is once per process instead (EVE-101).
+    resourceSeedScope: onWorkers() ? "process" : "adapter",
     clientRegistrationDefaultResources: [resource],
     clientRegistrationAllowedResources: [resource],
 

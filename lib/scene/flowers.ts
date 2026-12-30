@@ -22,13 +22,14 @@
 // over further), spun by its seeded `rot` so no two are stamped. The mass under them is the shade
 // gone dark and green — the depth between flowers — not a pale ball, and two rings of the main
 // bloom dress its side, where the plan (seen from above) lays none.
+import { bumpInto, cloudInto, mopInto, roseInto } from "./area-heads";
 import { FALL_FLOOR, FORMS, type FlowerDrawSpec, type FlowerItem, composeFlowers, lineColours, lineHeadRadius, stemPoint } from "@/lib/catalog/flower-draw";
 import { FLOWER_KIND_BY_ID, type FlowerKindId } from "@/lib/catalog/flower-kinds";
 import { profileAt, profileTop } from "@/lib/element/revolve";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { foliageMaterial } from "./materials";
 import { seedOf } from "./organic";
-import { type BloomMesh, discInto, emptyMesh, normalise, petalInto, ring, rng } from "./petals";
+import { type BloomMesh, discInto, emptyMesh, meanRim, normalise, petalInto, ring, rng, widestRing } from "./petals";
 import { callaSpadix, HEADED_PLANTS, HANG_FROM_DEG, HANGING_PLANTS, PLANT_ACCENT, plantHangingMesh, plantHeadAccentMesh, plantHeadMesh, plantSprigAccentMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS, type StemMesh } from "./plant-mesh";
 import { PLANT_BY_ID, PLANT_OF_KIND } from "@/lib/catalog/flower-library";
 import { STEMS_PIECE } from "@/lib/catalog/stem-tools";
@@ -117,7 +118,7 @@ const MOUND_RISE = 0.5;
 export const FALL_DROP_MM = 750;
 
 /** `a` a share `t` of the way to `b`, then scaled by `k` (0–1 darker). */
-function mixHex(a: string, b: string, t: number, k = 1): string {
+export function mixHex(a: string, b: string, t: number, k = 1): string {
   const ok = (h: string) => /^#[0-9a-f]{6}$/i.test(h);
   if (!ok(a) || !ok(b)) return a;
   const ch = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
@@ -232,9 +233,23 @@ export function bloomMesh(form: BloomForm, r: number, seed: number, opts: { peta
       petalInto(m, { az: (3 * Math.PI) / 2, base: 0.05, z0: 0.04, len: 0.6, wid: 0.3, open: 1.05, curl: 0.4, cup: 0.9, twist: 0, rows: 3, dark: 0.5, light: 0.85 });
       break;
   }
+  if (form === "mop") mopInto(m, rnd, "near");
+  else if (form === "mop-far") mopInto(m, rnd, "far");
+  else if (form === "mop-low") mopInto(m, rnd, "low");
+  else if (form === "cloud") cloudInto(m, rnd);
+  else if (form === "rosette") roseInto(m, rnd, "near");
+  else if (form === "rosette-full") roseInto(m, rnd, "full");
+  else if (form === "rosette-far") roseInto(m, rnd, "far");
+  else if (form === "bump") bumpInto(m);
+  else if (form === "ray") {
+    // A daisy: two rows of broad rays, nearly touching, round a small warm heart.
+    for (const [open, len, turn] of [[1.38, 0.74, 0], [1.12, 0.62, Math.PI / 9]] as const) ring(m, 9, turn, rnd, { base: 0.18, z0: turn ? 0.04 : 0, len, wid: 0.2, open, curl: 0.12, cup: 0.2, twist: 0.04, rows: 2, dark: 0.72, light: turn ? 1 : 0.93 });
+    discInto(m, 0.22, opts.disc ?? "#ffd75e");
+  }
   // To the plan's size — the widest ring is r — and centred on the middle of its height, so a head
-  // leans and flips about its own middle.
-  normalise(m, r);
+  // leans and flips about its own middle. A mophead with swells is r across on AVERAGE: measured by its
+  // widest swell it would come out about a tenth smaller than its flower, and the bed greener.
+  normalise(m, form === "mop" || form === "mop-low" ? (r * widestRing(m)) / meanRim(m) : r);
   return m;
 }
 

@@ -55,7 +55,11 @@ export interface DesignTable {
    *
    *  Absent on every table drawn before this existed, and on a fresh drop — a new table starts
    *  empty. It is NOT clamped to `seats`: 13 at a table for 12 happens, and the plan says so in
-   *  alert ink rather than quietly refusing the number the designer just typed. */
+   *  alert ink rather than quietly refusing the number the designer just typed.
+   *
+   *  Typed for an event with NO guest list only. Once the event has one (EVE-213) every surface shows
+   *  the people the list puts at the table instead (lib/seating/units.ts `withSeated`, never saved);
+   *  this number stays in the document and is read again if the list is deleted. */
   seated?: number;
   /** The sides of THIS table nobody sits at, overriding its catalog row's (MapAppearance.blockedSides)
    *  — a table pushed against a wall on this plan. Indices into seatSides() of its footprint. Absent
@@ -196,6 +200,11 @@ export interface PlacementSpread {
   edgeMm?: number;
 }
 
+/** See Placement.flowerArea. No density = רגיל. */
+export interface FlowerArea {
+  density?: "light" | "dense";
+}
+
 export interface Placement {
   id: string;
   variantId: string;
@@ -295,6 +304,10 @@ export interface Placement {
   /** …and the places it is cut through — a stage's hole (StagePiece.hole) under a carpet over the
    *  stage — in the same frame, each inside `outline`. */
   holes?: Point[][];
+  /** A drawn FLOWER AREA (EVE-211, ./flower-area.ts): this `outline`, on the floor or under the ceiling,
+   *  filled with its row's flowers. Read only through `densityOf`. Its m² are what is billed; its
+   *  density changes the stems packed and ordered, never a price. Absent = no area. */
+  flowerArea?: FlowerArea;
   /** A CEILING item's height above the floor on THIS plan, mm — overriding its catalog row's default
    *  (categoryFields.hangHeightMm, lib/studio/hang.ts). Absent = the row's. A rigging fact printed on
    *  the ceiling plan, like `scale` a drawing fact: the quote, the packing list and orders never read it. */

@@ -18,6 +18,7 @@
 // the list it may have been laid out from is let go: the arrangement is the item now.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, Box, Copy, Group, Package, PaintRoller, Redo2, Table2, Trash2, Undo2, Ungroup } from "lucide-react";
+import { isAreaMix } from "@/lib/catalog/area-mix";
 import type { Composition, Product } from "@/lib/catalog/types";
 import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib/design-document/types";
 import { amend, initHistory, type Action, type History, type RetypedTable } from "@/lib/design-document/actions";
@@ -280,6 +281,11 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
     if (!product) return false;
     const at = { x: Math.round(x), y: Math.round(y) };
 
+    // An area mix is an amount per m² of a drawn area, never a part put down.
+    if (isAreaMix(product)) {
+      say(`״${product.name}״ הוא מיקס לאזור פרחים - מציירים אותו בסקיצה`);
+      return false;
+    }
     if (product.composition) {
       if (isTableSet(product.composition)) {
         say(`״${product.name}״ הוא עיצוב שולחן - לובשים אותו על שולחן בסקיצה`);

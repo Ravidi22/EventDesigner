@@ -37,6 +37,7 @@ import { Popover } from "@/components/popover";
 import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useSeated } from "@/components/seating/use-seated";
 import { discardProposal, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
 import type { ClientSketch, ProposalView } from "@/lib/client-portal/types";
 
@@ -58,9 +59,11 @@ function tableFields(product: Product): RetypedTable {
 
 const uid = () => crypto.randomUUID();
 
-type SaveState = "saved" | "saving" | "error" | "stale";
+/** `trimmed`: the server took something out of the draft when it was sent, and it was not sent. */
+type SaveState = "saved" | "saving" | "error" | "stale" | "trimmed";
 
-export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
+/** `active`: this tab is the one on the screen. Off it, the sketch hears no keys. */
+export function ClientSketchView({ sketch, active = true }: { sketch: ClientSketch; active?: boolean }) {
   const eventId = sketch.event.id;
   const canEdit = sketch.event.role === "editor";
   // The rows the canvas resolves every placement against WHILE RENDERING (lib/catalog/storage.ts):
@@ -162,7 +165,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
   }, [doc, mode, flush]);
 
   useEffect(() => {
-    if (save === "saved") return;
+    if (save === "saved" || save === "trimmed") return; // a trimmed draft is saved, as the server kept it
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = "";
@@ -179,6 +182,9 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
   // Everyone who sits — at the tables, on the banquettes, on the sofas (lib/design-document/seat-count.ts).
   // A reserve table is not for a guest (EVE-175): it and its places are out of both counts, said on
   // their own.
+  // …and with a guest list, how many of THEM sit at each table: read off it, on the plan and in the bar.
+  const people = useSeated(eventId, doc, seatLookups.benchOf);
+  const drawn = useMemo(() => (people ? people.drawn(doc) : doc), [people, doc]);
   const count = seatCount(doc, seatLookups);
   const seats = count.total;
   const reserve = reserveLine(count);
@@ -215,7 +221,9 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
   const block = selectedTables.length > 1 && selectedTables.every((t) => t.groupId && t.groupId === selectedTables[0].groupId) ? selectedTables[0].groupId! : null;
 
   // ── edits (edit mode only — every handler checks, so a viewer's drag moves nothing) ─────────
-  const editing = mode === "edit";
+  // Nor after a send was refused ("trimmed"): this device saves nothing more until it is reloaded, so an
+  // edit made meanwhile would be lost.
+  const editing = mode === "edit" && save !== "trimmed";
   const moveTable = useCallback((id: string, position: Point) => editing && drag({ type: "moveTable", id, position }), [editing, drag]);
   const moveMany = useCallback(
     (moves: { kind: SelectionRef["kind"]; id: string; position: Point }[]) => {
@@ -270,13 +278,14 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
   const revert = useCallback(
     (key: string) => {
       if (!proposal) return;
-      act({ type: "loadDocument", content: mergeChanges(doc, doc, proposal.base, { accept: [key] }).doc });
+      act({ type: "loadDocument", content: mergeChanges(doc, doc, proposal.base, { accept: [key], restore: true }).doc });
     },
     [proposal, doc, act],
   );
 
   // Keys: the studio's, the few that apply here. Physical keys (isShortcut), so a Hebrew layout works.
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (isTypingTarget()) return;
       if (e.key === "Escape") {
@@ -303,7 +312,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [armed, editing, duplicate, removeSelected, edits]);
+  }, [active, armed, editing, duplicate, removeSelected, edits]);
 
   // ── the proposal's life ─────────────────────────────────────────────────────────────────────
   const begin = async () => {
@@ -329,7 +338,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
       if ("error" in r) {
         if (r.stale) {
           stale.current = true;
-          setSave("stale");
+          setSave(r.trimmed ? "trimmed" : "stale");
         }
         return setMessage(r.error);
       }
@@ -378,7 +387,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
             own `h-full` cannot measure, so the svg fell back to a strip 150px tall (EVE-216). */}
         <div className="absolute inset-0">
           <CanvasStage
-            doc={doc}
+            doc={drawn}
             plan={plan}
             selection={selected}
             layerVisible={ALL_PLANES_VISIBLE}
@@ -463,6 +472,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
             <TableBar
               doc={doc}
               table={sole ?? selectedTables[0]}
+              listed={people ? (people.byUnit.get(sole?.id ?? "") ?? 0) : null}
               block={block}
               editing={editing}
               tableTypes={tableTypes}
@@ -481,7 +491,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
         <section className="rounded-lg bg-surface p-4 shadow-card">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-sm font-bold text-ink">{mode === "view" ? "הסקיצה של המעצב" : mode === "sent" ? "נשלח למעצב" : "ההצעה שלכם"}</h2>
-            {editing && <SaveLabel state={save} />}
+            {mode === "edit" && <SaveLabel state={save} />}
           </div>
           <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
             {ltr(String(tables))} שולחנות · {ltr(String(seats))} מקומות
@@ -554,7 +564,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
             </>
           )}
           {message && <p className="mt-3 text-[13px] font-semibold text-alert-ink">{message}</p>}
-          {save === "stale" && (
+          {(save === "stale" || save === "trimmed") && (
             <Button variant="outline" size="sm" onClick={() => window.location.reload()} className="mt-2 w-full">
               טעינה מחדש
             </Button>
@@ -567,6 +577,13 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
             <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
               {proposal.dropped.length === 1 ? "שינוי אחד שלכם" : `${proposal.dropped.length} שינויים שלכם`} נגעו במה שהמעצב שינה מאז, ולכן לא נשמרו. אפשר לעשות אותם שוב.
             </p>
+            {proposal.dropped
+              .filter((c) => c.reason === "copy-changed")
+              .map((c) => (
+                <p key={c.key} className="mt-1 text-[13px] leading-relaxed text-ink-soft">
+                  {c.number === undefined ? "שולחן חדש" : <>שולחן חדש {ltr(String(c.number))}</>} הוסר: השולחן שהועתק השתנה.
+                </p>
+              ))}
           </section>
         )}
 
@@ -614,7 +631,7 @@ export function ClientSketchView({ sketch }: { sketch: ClientSketch }) {
 }
 
 function SaveLabel({ state }: { state: SaveState }) {
-  const text = state === "saved" ? "נשמר" : state === "saving" ? "שומר…" : state === "stale" ? "נשמר ממכשיר אחר" : "לא נשמר";
+  const text = state === "saved" ? "נשמר" : state === "saving" ? "שומר…" : state === "stale" ? "נשמר ממכשיר אחר" : state === "trimmed" ? "לא נשלח" : "לא נשמר";
   const ink = state === "saved" ? "text-muted" : state === "saving" ? "text-muted" : "text-alert-ink";
   return <span className={`text-xs ${ink}`}>{text}</span>;
 }
@@ -651,6 +668,7 @@ function TableBar({
   doc,
   table,
   block,
+  listed,
   editing,
   tableTypes,
   duplicateNumber,
@@ -662,6 +680,8 @@ function TableBar({
   doc: DesignDocumentContent;
   table: DesignTable;
   block: string | null;
+  /** How many of the guest list sit at a lone table; null = no list, so the number is typed. */
+  listed: number | null;
   editing: boolean;
   tableTypes: Product[];
   duplicateNumber: boolean;
@@ -701,13 +721,20 @@ function TableBar({
         </Popover>
       )}
       {!block && (
-        <Popover label="מקומות" value={ltr(`${table.seated ?? 0}/${table.seats ?? 0}`)}>
+        <Popover label="מקומות" value={ltr(`${listed ?? table.seated ?? 0}/${table.seats ?? 0}`)}>
           <PanelRow label="כמה מקומות סביב השולחן" htmlFor="client-table-seats">
             <NumberField id="client-table-seats" value={table.seats ?? 0} min={0} max={60} decimals={0} className="w-20" onChange={(n) => act({ type: "setTableSeats", id: table.id, seats: n })} />
           </PanelRow>
-          <PanelRow label="כמה אורחים יושבים בו" htmlFor="client-table-seated">
-            <NumberField id="client-table-seated" value={table.seated ?? 0} min={0} max={60} decimals={0} className="w-20" onChange={(n) => act({ type: "setTableSeated", id: table.id, seated: n })} />
-          </PanelRow>
+          {listed === null ? (
+            <PanelRow label="כמה אורחים יושבים בו" htmlFor="client-table-seated">
+              <NumberField id="client-table-seated" value={table.seated ?? 0} min={0} max={60} decimals={0} className="w-20" onChange={(n) => act({ type: "setTableSeated", id: table.id, seated: n })} />
+            </PanelRow>
+          ) : (
+            <PanelRow label="כמה אורחים יושבים בו">
+              <span className="nums text-sm text-ink">{listed}</span>
+              <span className="text-xs text-muted">לפי ההושבה</span>
+            </PanelRow>
+          )}
         </Popover>
       )}
       {!block && tableTypes.length > 1 && (

@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import { ClientChip, FloatStrip, StripDivider, StripIcon } from "@/components/doc-shell";
+import { usePhone } from "@/lib/ui/use-phone";
 
 // THE LIGHT TABLE of /outputs (the "Outputs and 3D Drawers" board, 2026-11-11): the sheets at their
 // true trim size on the lavender plane, scaled to fit the column between the two drawers, with the
@@ -16,6 +17,8 @@ import { ClientChip, FloatStrip, StripDivider, StripIcon } from "@/components/do
 
 const TOP_PX = 64; // clears the strip
 const SIDE_PX = 24;
+/** On a phone the page takes nearly all of the glass. */
+const PHONE_SIDE_PX = 8;
 const STEP = 0.1;
 const MIN = 0.25;
 const MAX = 2;
@@ -38,6 +41,7 @@ export function SheetStage({
   resetKey: string;
   children: ReactNode;
 }) {
+  const side = usePhone() ? PHONE_SIDE_PX : SIDE_PX;
   const scroller = useRef<HTMLDivElement>(null);
   const ownInner = useRef<HTMLDivElement>(null);
   const inner = contentRef ?? ownInner;
@@ -68,7 +72,7 @@ export function SheetStage({
     return () => ro.disconnect();
   }, [inner]);
 
-  const fit = natural.w > 0 && avail > 0 ? Math.min(1, Math.floor(((avail - SIDE_PX * 2) / natural.w) * 100) / 100) : 1;
+  const fit = natural.w > 0 && avail > 0 ? Math.min(1, Math.floor(((avail - side * 2) / natural.w) * 100) / 100) : 1;
   const zoom = Math.max(MIN, manual ?? fit);
 
   // Which page is at the top of the view: the last one whose top has passed a third of the way down
@@ -110,14 +114,19 @@ export function SheetStage({
   const step = (by: number) => setManual(Math.min(MAX, Math.max(MIN, Math.round((zoom + by) * 100) / 100)));
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg print:block">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg print:block print:bg-transparent">
       <style>{`@media print { .sheet-sizer { width: auto !important; height: auto !important; padding: 0 !important; } .sheet-column { position: static !important; transform: none !important; width: auto !important; } }`}</style>
       <FloatStrip>
-        <StripIcon icon={ChevronRight} label="העמוד הקודם" onClick={() => go(page.at - 1)} disabled={page.at <= 0} />
+        {/* A phone pages by scrolling, and the strip has no room for the arrows. */}
+        <span className="phone-hide contents">
+          <StripIcon icon={ChevronRight} label="העמוד הקודם" onClick={() => go(page.at - 1)} disabled={page.at <= 0} />
+        </span>
         <span className="nums whitespace-nowrap px-0.5 text-[13px] font-semibold text-ink-soft">
           עמוד <span dir="ltr">{page.of ? `${page.at + 1} / ${page.of}` : "–"}</span>
         </span>
-        <StripIcon icon={ChevronLeft} label="העמוד הבא" onClick={() => go(page.at + 1)} disabled={page.at >= page.of - 1} />
+        <span className="phone-hide contents">
+          <StripIcon icon={ChevronLeft} label="העמוד הבא" onClick={() => go(page.at + 1)} disabled={page.at >= page.of - 1} />
+        </span>
         <StripDivider />
         <StripIcon icon={Minus} label="הקטנה" onClick={() => step(-STEP)} disabled={zoom <= MIN} />
         <button
@@ -136,7 +145,7 @@ export function SheetStage({
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto print:overflow-visible">
         <div
           className="sheet-sizer relative"
-          style={{ width: `max(100%, ${Math.ceil(natural.w * zoom) + SIDE_PX * 2}px)`, height: Math.ceil(natural.h * zoom) + TOP_PX + 32 }}
+          style={{ width: `max(100%, ${Math.ceil(natural.w * zoom) + side * 2}px)`, height: Math.ceil(natural.h * zoom) + TOP_PX + 32 }}
         >
           <div
             ref={inner}

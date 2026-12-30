@@ -3,7 +3,7 @@
 import { memo, useEffect, useMemo, useState, type RefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { Copy, Grid2x2Plus, Heart, MousePointerClick, Pencil, Plus, SlidersHorizontal, Sparkles, Wrench, X } from "lucide-react";
+import { Copy, Flower2, Grid2x2Plus, Heart, MousePointerClick, Pencil, Plus, SlidersHorizontal, Sparkles, Wrench, X, type LucideIcon } from "lucide-react";
 import { Pin } from "lucide-react";
 import { canDuplicate, railBuiltIns, shownGroups } from "@/lib/catalog/built-in";
 import { Menu } from "@/components/menu";
@@ -15,6 +15,7 @@ import { CompositionPieces, compositionBox } from "@/components/composition-draw
 import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, CATEGORY_GROUPS, categoryInPass, styleTagsOf, type CategoryGroupId } from "@/lib/catalog/categories";
 import { formatDimensions } from "@/lib/catalog/format";
+import { mixFacts } from "./area-panel";
 import { fetchFolder, fetchImages } from "@/lib/gallery/actions";
 import { likedProductIds } from "@/lib/gallery/folder-logic";
 import { activeEvent } from "@/lib/events/storage";
@@ -27,6 +28,8 @@ import { shownPrice } from "../catalog/product-card";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
 import { usePref } from "@/components/use-pref";
 import { useRoleCan } from "@/components/studio-role-context";
+import { SheetPanel, type SheetTab } from "@/components/panel-sheet";
+import type { SheetId } from "@/lib/ui/panel-sheets";
 import { VirtualSectionList } from "@/components/virtual-section-list";
 import type { Section } from "@/lib/ui/section-items";
 import { CATALOG_SORT_IDS, shownSort, sortProducts } from "@/lib/catalog/order";
@@ -61,6 +64,9 @@ export function CatalogRail({
   eventFolder = true,
   onStageFill,
   stageFillActive = false,
+  sheet,
+  onFlowerArea,
+  flowerAreaActive = false,
 }: {
   products?: Product[];
   groups?: CategoryGroupId[];
@@ -99,6 +105,11 @@ export function CatalogRail({
   onStageFill?: () => void;
   /** The fill tool is open — the card wears its pressed look. */
   stageFillActive?: boolean;
+  /** The sheet this rail is on a phone (components/panel-sheet.tsx). Absent = a column at any width. */
+  sheet?: SheetId;
+  /** The flower area tool (EVE-211), a card beside it. Absent = no card. */
+  onFlowerArea?: () => void;
+  flowerAreaActive?: boolean;
 } = {}) {
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
@@ -188,6 +199,12 @@ export function CatalogRail({
     const q = filters.search.trim();
     return !q || FILL_WORDS.some((w) => w.includes(q) || q.includes(w));
   }, [onStageFill, filters.category, filters.search]);
+  const areaCard = useMemo(() => {
+    if (!onFlowerArea) return false;
+    if (filters.category && filters.category !== "grp-florals") return false;
+    const q = filters.search.trim();
+    return !q || AREA_WORDS.some((w) => w.includes(q) || q.includes(w));
+  }, [onFlowerArea, filters.category, filters.search]);
 
   // One heading per department, in the departments' own order, each with how many rows it holds and
   // its rows in the catalog's order. A row whose category is unknown to the lookup lands in a last "אחר".
@@ -248,11 +265,11 @@ export function CatalogRail({
     [added, pinned, liked, departments],
   );
 
-  const empty = added.length === 0 && pinned.length === 0 && liked.length === 0 && rest.length === 0 && !rowsChair && !fillCard;
+  const empty = added.length === 0 && pinned.length === 0 && liked.length === 0 && rest.length === 0 && !rowsChair && !fillCard && !areaCard;
   const active = hasActiveFilters(filters);
 
   return (
-    <aside className={RAIL_FRAME}>
+    <SheetPanel id={sheet} title="קטלוג" className={RAIL_FRAME}>
       <div className={RAIL_HEAD}>
         <div className="flex items-center gap-2">
           <h2 className="text-[13px] font-bold text-ink">קטלוג</h2>
@@ -344,16 +361,21 @@ export function CatalogRail({
         sectionGapPx={16}
         // The TOOLS first — "מילוי במות" and "שורות כיסאות" make things rather than pick a row, and
         // under eleven pinned built-ins the fill tool sat below the fold where nobody found it (the
-        // user, 2026-11-10: "where is the stage fill-out feature"). Two cards: drawn whole.
+        // user, 2026-11-10: "where is the stage fill-out feature"). A few cards: drawn whole.
         before={
-          (fillCard || !!rowsChair) && (
+          (fillCard || areaCard || !!rowsChair) && (
             <>
               <SectionLabel>
                 <Wrench className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
                 כלים
               </SectionLabel>
               <ul className="mb-4 flex flex-col gap-1">
-                {fillCard && <FillCard active={stageFillActive} onClick={onStageFill} />}
+                {fillCard && (
+                  <ToolCard icon={Grid2x2Plus} title="מילוי במות" line="סימון אזור על התוכנית" tip={stageFillActive ? "סגירת מילוי הבמות · Esc" : "מילוי אזור בבמות - סימון האזור על התוכנית"} active={stageFillActive} onClick={onStageFill} />
+                )}
+                {areaCard && (
+                  <ToolCard icon={Flower2} title="אזור פרחים" line="גינה על הרצפה או תקרת פרחים" tip={flowerAreaActive ? "סגירת הכלי · Esc" : "ציור אזור על התוכנית, מלא בפרחים"} active={flowerAreaActive} onClick={onFlowerArea} />
+                )}
                 {rowsChair && <RowsCard chair={rowsChair} mmPerPx={mmPerPx} armed={armedId === rowsToolId(rowsChair.id)} onArm={onArm} />}
               </ul>
             </>
@@ -370,12 +392,12 @@ export function CatalogRail({
         )}
         after={empty && <p className="p-4 text-center text-sm text-muted">אין תוצאות</p>}
       />
-      <p className="border-t border-border px-3 py-2 text-xs leading-relaxed text-muted">
+      <p className="rail-hint border-t border-border px-3 py-2 text-xs leading-relaxed text-muted">
         {armedId
           ? "לחיצה על התוכנית מניחה את הפריט המסומן. Esc, לחיצה ימנית או לחיצה נוספת על הפריט - לסיום."
           : (hint ?? "לחצו על פריט ואז על התוכנית, או גררו אותו. פריטי שולחן - על שולחן; רצפה ותקרה - לכל נקודה.")}
       </p>
-    </aside>
+    </SheetPanel>
   );
 }
 
@@ -450,6 +472,7 @@ function compositeGlyph(product: Product, mmPerPx: number): { node: React.ReactN
 
 const ROWS_WORDS = ["שורות", "כיסא", "כיסאות", "חופה", "טקס"];
 const FILL_WORDS = ["מילוי במות", "במה", "במות", "מילוי", "אזור"];
+const AREA_WORDS = ["אזור פרחים", "גינה", "גינת", "תקרה", "תקרת פרחים", "מיקס"];
 
 /** The block's drag image: its chairs at the canvas's zoom, kept between 30 and 240 px on its longest
  *  side like any item's (plan-glyph.tsx), held by its centre. */
@@ -558,16 +581,16 @@ function RowsCard({
   );
 }
 
-/** The stage fill tool as a card: a tool, not a product — it arms nothing, it opens the area tool on
- *  the plan (and a second click closes it). Pressed while the tool is open. */
-function FillCard({ active, onClick }: { active: boolean; onClick?: () => void }) {
+/** A drawing tool as a card (the stage fill, the flower area): a tool, not a product. It arms nothing, it
+ *  opens the pen on the plan (and a second click closes it). Pressed while the tool is open. */
+function ToolCard({ icon: Icon, title, line, tip, active, onClick }: { icon: LucideIcon; title: string; line: string; tip: string; active: boolean; onClick?: () => void }) {
   return (
     <li>
       <div
         role="button"
         tabIndex={0}
         aria-pressed={active}
-        title={active ? "סגירת מילוי הבמות · Esc" : "מילוי אזור בבמות - סימון האזור על התוכנית"}
+        title={tip}
         onClick={onClick}
         onKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
@@ -580,21 +603,27 @@ function FillCard({ active, onClick }: { active: boolean; onClick?: () => void }
         }
       >
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-inset text-accent">
-          <Grid2x2Plus className="h-[18px] w-[18px]" strokeWidth={1.4} />
+          <Icon className="h-[18px] w-[18px]" strokeWidth={1.4} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className={"truncate text-sm font-medium " + (active ? "text-accent" : "text-ink")}>מילוי במות</p>
-          <p className="truncate text-xs text-muted">סימון אזור על התוכנית</p>
+          <p className={"truncate text-sm font-medium " + (active ? "text-accent" : "text-ink")}>{title}</p>
+          <p className="truncate text-xs text-muted">{line}</p>
         </div>
       </div>
     </li>
   );
 }
 
+/** The studio's two sheets on a phone. With something selected the panel holds ITS fields, and says so. */
+export const studioSheets = (selected: boolean): SheetTab[] => [
+  { id: "rail", label: "קטלוג", icon: Plus },
+  { id: "panel", label: selected ? "פרטי הבחירה" : "הסקיצה", icon: SlidersHorizontal },
+];
+
 // The rail's frame, its head, its two head buttons and its list — shared with CatalogRailPending so
 // the pending rail is this one's geometry (spec 2026-11-29 §3.2).
 const RAIL_FRAME = "flex w-[272px] shrink-0 flex-col border-e border-border bg-surface";
-const RAIL_HEAD = "flex flex-col gap-2.5 border-b border-border p-3";
+const RAIL_HEAD = "rail-head flex flex-col gap-2.5 border-b border-border p-3";
 const RAIL_ADD = "ms-auto inline-flex shrink-0 items-center gap-1 rounded-pill bg-accent-tint px-2.5 py-1 text-xs font-bold text-accent transition-colors hover:bg-accent-wash";
 const RAIL_FILTER = "relative shrink-0 rounded-md border p-2";
 const RAIL_LIST = "scroll-slim flex-1 p-2";
@@ -604,7 +633,7 @@ const RAIL_LIST = "scroll-slim flex-1 p-2";
  *  as bars. Which pass it is, and so its label, is the screen's; /studio has none. */
 export function CatalogRailPending() {
   return (
-    <aside className={RAIL_FRAME}>
+    <SheetPanel id="rail" title="קטלוג" className={RAIL_FRAME}>
       <div className={RAIL_HEAD}>
         <div className="flex items-center gap-2">
           <h2 className="text-[13px] font-bold text-ink">קטלוג</h2>
@@ -625,7 +654,7 @@ export function CatalogRailPending() {
           <RailRowSkeleton key={i} />
         ))}
       </div>
-    </aside>
+    </SheetPanel>
   );
 }
 
@@ -717,7 +746,7 @@ const ProductRow = memo(function ProductRow({
         </div>
         <div className="min-w-0 flex-1">
           <p className={"truncate text-sm font-medium " + (armed ? "text-accent" : "text-ink")}>{p.name}</p>
-          <p className="nums truncate text-xs text-muted">{formatDimensions(p.dimensions)}</p>
+          <p className="nums truncate text-xs text-muted">{mixFacts(p) ?? formatDimensions(p.dimensions)}</p>
         </div>
         {armed ? (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs font-semibold text-accent">

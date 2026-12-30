@@ -19,6 +19,7 @@
 //
 // Pure — no catalog, no React. Self-checked: `npm run check:aisle`.
 import type { Product } from "./types";
+import { isAreaMix } from "./area-mix";
 import { CATEGORY_BY_ID, anchorOf } from "./categories";
 
 export const AISLE_CATEGORY = "aisles";
@@ -133,9 +134,9 @@ export function aislePatch(prev: AisleSpec | undefined, patch: Partial<AisleSpec
 
 /** May this row line an aisle? A thing of a size that stands on something — a flower box, a column, a
  *  lantern, a tree — never a table, a stage part, a cloth, a drape, a hung piece, a composite or
- *  another aisle. */
-export function canBeAislePiece(p: Pick<Product, "category" | "layer" | "name" | "dimensions" | "archived" | "composition"> | undefined): boolean {
-  if (!p || p.archived || p.composition) return false;
+ *  another aisle, nor a flower-area mix (EVE-211), which is an amount per m² and not a piece. */
+export function canBeAislePiece(p: Pick<Product, "category" | "layer" | "name" | "dimensions" | "archived" | "composition" | "appearance"> | undefined): boolean {
+  if (!p || p.archived || p.composition || isAreaMix(p)) return false;
   const cat = CATEGORY_BY_ID[p.category];
   if (!cat || cat.sizing === "stretch" || cat.id === AISLE_CATEGORY || cat.id === "composites") return false;
   if (cat.group === "grp-stages" || cat.group === "grp-seating" || cat.group === "grp-chuppahs") return cat.id === "chairs" || cat.id === "sofas";

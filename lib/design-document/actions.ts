@@ -19,6 +19,7 @@ import { cleanBorder, sameBorder, type Border } from "../catalog/border";
 import { CLOTH_PARTS, patchCloth, sameCloth as sameClothSpec, type ClothPart, type ClothSpec } from "../catalog/cloth";
 import { cleanAisle, type AislePlacement } from "../catalog/aisle";
 import { cleanPlacedHeight, cleanTableHeight } from "./placed-size";
+import { areaCrosses, areaTooSmall, soundOutline, cleanFlowerArea, type FlowerDensity } from "./flower-area";
 
 /** Two small plain objects, key order aside. */
 const sameJson = (x: object, y: object) => {
@@ -26,6 +27,10 @@ const sameJson = (x: object, y: object) => {
   return norm(x) === norm(y);
 };
 import { cleanCover, detachCover, settleCovers } from "../studio/cover";
+
+/** `next`, unless `p` is a flower area whose shape would no longer be one (EVE-211): saved so, it would lose
+ *  its mark without a word (cleanFlowerAreas), and with it the stems its density asks for. */
+const heldArea = (p: Placement, next: Placement): Placement => (p.flowerArea && next !== p && (!soundOutline(next) || areaTooSmall(next) || areaCrosses(next)) ? p : next);
 
 /** A table number as stored: whole and not negative (0 is the head table). Null for nothing usable. */
 const tableNo = (n: number): number | null => (Number.isFinite(n) ? Math.max(0, Math.round(n)) : null);
@@ -112,6 +117,9 @@ export type Action =
   // round. A drawing size, not a different product: the quote, the packing list and the order count
   // it as the row it is. Held to 30%–300%; 1 = the catalog's size.
   | { type: "setPlacementScale"; id: string; scale: number }
+  /** How dense a drawn flower area is planted (EVE-211): its stems alone, never its m² or a price. Its mix,
+   *  height, hang height and shape have actions of their own (…Variant, …Height, …Hang, …Outline). */
+  | { type: "setPlacementDensity"; id: string; density: FlowerDensity }
   /** The vase these arrangements stand in (lib/catalog/vessel.ts): a variant id, null = none on this
    *  plan, undefined = back to what their catalog row says. */
   | { type: "setPlacementVessel"; ids: string[]; vessel: string | null | undefined }
@@ -164,7 +172,8 @@ export type Action =
   // A stretch item resized on the plan (a carpet's corners), or a resizable one stretched to size.
   // null = back to the catalog's size — the field goes, rather than a copy of the catalog's number
   // staying behind to go stale the day the catalog row is edited.
-  | { type: "resizePlacement"; id: string; sizeMm: { widthMm: number; depthMm: number } | null }
+  // `position`: where its middle lands with it, for one stretched by a side (a flower area: held or taken whole).
+  | { type: "resizePlacement"; id: string; sizeMm: { widthMm: number; depthMm: number } | null; position?: Point }
   // How tall THIS copy is (Placement.heightMm, EVE-177 — ./placed-size.ts `heightEdit` builds the
   // number): whole centimetres; null = back to its catalog row's height, the field gone. One field
   // typed, one entry; the same height again is no edit.
@@ -658,7 +667,15 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
           p.id === action.id ? { ...p, quantity: action.quantity } : p,
         ),
       };
+    case "setPlacementDensity": {
+      const p = doc.placements.find((x) => x.id === action.id);
+      const flowerArea = cleanFlowerArea({ density: action.density });
+      if (!p?.flowerArea || !flowerArea || p.flowerArea.density === flowerArea.density) return doc;
+      return { ...doc, placements: doc.placements.map((x) => (x === p ? { ...p, flowerArea } : x)) };
+    }
     case "setPlacementScale": {
+      // A flower area is billed by its outline, which a drawing scale does not touch: it has a size, no scale.
+      if (action.scale !== 1 && doc.placements.some((p) => p.id === action.id && p.flowerArea)) return doc;
       const scale = Math.round(Math.min(3, Math.max(0.3, action.scale)) * 100) / 100;
       return {
         ...doc,
@@ -859,7 +876,7 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         placements: doc.placements.map((p) => {
           if (p.id !== action.id) return p;
           // A rug made smaller keeps its print on it (lib/studio/rug-print.ts withPrintHeld).
-          if (action.sizeMm) return withPrintHeld({ ...p, sizeMm: action.sizeMm });
+          if (action.sizeMm) return heldArea(p, withPrintHeld({ ...p, sizeMm: action.sizeMm, ...(action.position ? { position: action.position } : {}) }));
           const { sizeMm: _catalog, ...rest } = p;
           return rest;
         }),
@@ -949,8 +966,10 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
       let changed = false;
       const placements = doc.placements.map((p) => {
         if (p.id !== action.id) return p;
+        // A flower area is its outline: never without one, nor with holes, nor one it would lose its mark for.
+        if (p.flowerArea && (!action.shape || action.shape.holes?.length)) return p;
         // A shape given in its own frame keeps its mirror, carried by its mirrored box (EVE-184).
-        const laid = layRugOutline(p, action.shape, action.position, action.rotation, action.ownFrame);
+        const laid = heldArea(p, layRugOutline(p, action.shape, action.position, action.rotation, action.ownFrame));
         // Its print stays on it, whatever its new shape (lib/studio/rug-print.ts withPrintHeld).
         const next = laid !== p ? withPrintHeld(laid) : laid;
         if (next !== p) changed = true;

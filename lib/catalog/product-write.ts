@@ -31,6 +31,9 @@ import { BUILT_IN_CATEGORY_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory
 import { IMPORT_MAX_ROWS } from "./csv";
 import { productProblem } from "./product-values";
 import { withStructure } from "./flower-structure";
+import { withAreaMix } from "@/lib/design-document/flower-area";
+import { switchesMix } from "./area-mix";
+import { isPlacedIn } from "./placed";
 import { cleanArrange } from "./arrange";
 import { cleanAddedParts } from "./part-registry";
 import { cleanForms } from "./part-forms";
@@ -109,34 +112,47 @@ function keysNamed(imageUrl: string | null | undefined, shadeUrls: readonly (str
   return [imageUrl, ...shadeUrls, ...appearanceFileUrls(appearance ?? undefined)].map(keyFromUrl).filter((k): k is string => !!k);
 }
 
-/** Leave out of the row each file it names for the FIRST time that the store no longer holds, and
- *  answer how many files that was (EVE-198 follow-up). A copy built from a list read before another
- *  tab replaced the original's photo, and the old file was deleted, names a key that is gone; no lock
- *  can see that, so the store is asked (lib/files/release.ts, THE STALE LIST). Inside the write's
- *  transaction, after `holdFiles`, so the row read here and the store's answer both stand until the
- *  commit. A key the row already names is not asked again: re-saving a row costs no lookup.
- *
- *  A gone photo, the product's or a shade's, falls back to the one the row holds NOW (a stale save of
- *  the original keeps the photo the other tab gave it), else none; a gone picture in the look is taken
- *  out (the part keeps its colour, ./appearance-files.ts). The row is saved either way: a picture is
- *  not worth failing a save over (lib/files/owned.ts), and the answer says what was left out. */
-async function leaveOutGoneFiles(tx: Database, organizationId: string, productId: string, row: ProductInsert, variantRows: VariantInsert[]): Promise<{ dropped: number; kept: number }> {
-  const named = keysNamed(row.imageUrl, variantRows.map((v) => v.imageUrl), row.appearance);
-  if (named.length === 0) return { dropped: 0, kept: 0 };
-  const [before] = await tx
+/** The photos and the look a product's row holds, read through `tx`: its shades' photos with them. */
+async function filesHeld(tx: Database, organizationId: string, productId: string) {
+  const [row] = await tx
     .select({ imageUrl: products.imageUrl, appearance: products.appearance })
     .from(products)
     .where(and(eq(products.id, productId), eq(products.organizationId, organizationId)))
     .limit(1);
-  const shades = before
+  const shades = row
     ? await tx
         .select({ id: productVariants.id, imageUrl: productVariants.imageUrl })
         .from(productVariants)
         .where(and(eq(productVariants.productId, productId), eq(productVariants.organizationId, organizationId)))
     : [];
-  const had = new Set(keysNamed(before?.imageUrl, shades.map((v) => v.imageUrl), before?.appearance));
-  const gone = await goneFiles(named.filter((key) => !had.has(key)));
+  return { imageUrl: row?.imageUrl, appearance: row?.appearance, shades };
+}
+
+/** The files this save names for the FIRST time that the store no longer holds (EVE-198 follow-up). A copy
+ *  built from a list read before another tab replaced the original's photo, and the old file was deleted,
+ *  names a key that is gone; no lock can see that, so the store is asked (lib/files/release.ts, THE STALE
+ *  LIST). Inside the write's transaction, after `holdFiles`, so the store's answer stands until the commit;
+ *  BEFORE the row is held, since it may be asked over the network. A key the row already names is not asked
+ *  again: re-saving a row costs no lookup. */
+async function newlyNamedGone(tx: Database, organizationId: string, productId: string, row: ProductInsert, variantRows: VariantInsert[]): Promise<ReadonlySet<string>> {
+  const named = keysNamed(row.imageUrl, variantRows.map((v) => v.imageUrl), row.appearance);
+  if (named.length === 0) return new Set();
+  const before = await filesHeld(tx, organizationId, productId);
+  const had = new Set(keysNamed(before.imageUrl, before.shades.map((v) => v.imageUrl), before.appearance));
+  return goneFiles(named.filter((key) => !had.has(key)));
+}
+
+/** Leave the files that are `gone` out of the row, and answer how many that was.
+ *
+ *  A gone photo, the product's or a shade's, falls back to the one the row holds NOW (a stale save of
+ *  the original keeps the photo the other tab gave it), else none. NOW is read here, once the row is held:
+ *  read before, a photo another save put there while the store was asked would be written over by the one
+ *  it replaced. A gone picture in the look is taken out (the part keeps its colour, ./appearance-files.ts).
+ *  The row is saved either way: a picture is not worth failing a save over (lib/files/owned.ts), and the
+ *  answer says what was left out. */
+async function leaveOutGoneFiles(tx: Database, organizationId: string, productId: string, row: ProductInsert, variantRows: VariantInsert[], gone: ReadonlySet<string>): Promise<{ dropped: number; kept: number }> {
   if (gone.size === 0) return { dropped: 0, kept: 0 };
+  const now = await filesHeld(tx, organizationId, productId);
   const dropped = new Set<string>();
   const kept = new Set<string>();
   const dead = (url: string | null | undefined) => {
@@ -149,10 +165,10 @@ async function leaveOutGoneFiles(tx: Database, organizationId: string, productId
     return current ?? null;
   };
   const photo = dead(row.imageUrl);
-  if (photo) row.imageUrl = instead(photo, before?.imageUrl);
+  if (photo) row.imageUrl = instead(photo, now.imageUrl);
   for (const v of variantRows) {
     const shade = dead(v.imageUrl);
-    if (shade) v.imageUrl = instead(shade, shades.find((s) => s.id === v.id)?.imageUrl);
+    if (shade) v.imageUrl = instead(shade, now.shades.find((s) => s.id === v.id)?.imageUrl);
   }
   if (row.appearance)
     row.appearance =
@@ -180,7 +196,11 @@ export function photosLeftOutNote(name: string, { dropped, kept }: { dropped: nu
 /** The answer when `unchangedSince` no longer holds: someone saved the row after the caller read it. */
 export const PRODUCT_CHANGED_REFUSAL = "המוצר השתנה מאז שנקרא (אולי נשמר בינתיים ב־Eve). קראו אותו שוב ונסו שוב.";
 
+/** The answer to a save that would turn a row in use into a flower-area mix, or back. */
+export const AREA_MIX_PLACED_REFUSAL = "הפריט כבר בשימוש בסקיצה או בפריט אחר, ולכן אי אפשר להפוך אותו למיקס לאזור פרחים או להפסיק להיות כזה. שכפלו אותו ושנו את העותק.";
+
 class ProductChangedMeanwhile extends Error {}
+class AreaMixPlaced extends Error {}
 
 /** Create or update one product and its variants, atomically — `saveProduct`'s write (./actions.ts
  *  documents it). `{ error }` for a refusal the person can act on; a request no form could have sent
@@ -200,7 +220,8 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // …and any place setting it carries (EVE-132) — a saved set's recipe, a table design's setting —
   // cleaned the same way the studio cleans one it reads out of the catalog.
   // …and a setting piece's design (EVE-147): only the fields and values its kind knows.
-  const product = withCleanPieceDesign(withCleanSetting(withStructure(input)));
+  // …and a flower-area mix (EVE-211): priced per m², whatever was sent.
+  const product = withAreaMix(withCleanPieceDesign(withCleanSetting(withStructure(input))));
   const { organizationId } = await catalogActor();
   // The numbers a row cannot be stored with (./product-values.ts): a stock count of 2.5 or a פחת of
   // 7.5 (integer columns), a negative or absurd size, a price that is no price. The column would
@@ -228,7 +249,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // Read BEFORE the write: an upsert answers with the new row, so the old URL has to be fetched
   // while it is still the current one.
   const [existing] = await db()
-    .select({ imageUrl: products.imageUrl, category: products.category })
+    .select({ imageUrl: products.imageUrl, category: products.category, appearance: products.appearance })
     .from(products)
     .where(and(eq(products.id, product.id), eq(products.organizationId, organizationId)))
     .limit(1);
@@ -251,13 +272,37 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   const since = opts.unchangedSince ? new Date(opts.unchangedSince) : null;
   if (since && Number.isNaN(since.getTime())) throw new Error("unchangedSince must be a date");
   let leftOut = { dropped: 0, kept: 0 };
+  // The photo this save takes the place of: as read above, or as it is once the row is held.
+  let replaced = existing?.imageUrl;
   try {
     await db().transaction(async (tx) => {
       // The row may name a file another row names too (a שכפול keeps its original's photos): a delete
       // of that file waits for this write and then sees it (lib/files/release.ts, EVE-198).
       await holdFiles(tx, organizationId);
-      // …and one already deleted, by a copy built from a list read before the delete: left out.
-      leftOut = await leaveOutGoneFiles(tx, organizationId, product.id, row, variantRows);
+      // …and one already deleted, by a copy built from a list read before the delete: left out. The store is
+      // asked before the row is held (it may be a network call), and what stands in its place read after.
+      const gone = await newlyNamedGone(tx, organizationId, product.id, row, variantRows);
+      // A row in use never turns into an area mix, nor out of one, by the switch or by its category
+      // (EVE-211): its placements would turn from pieces into m² on every quote and order. The drawer asks
+      // first; this holds for whoever writes. Asked of the row as it is NOW, held until this commits, so two
+      // saves at once cannot slip past each other. NO KEY: the id does not change, so a row being written
+      // elsewhere that points at this one does not wait.
+      if (existing) {
+        const [stored] = await tx
+          .select({ category: products.category, appearance: products.appearance, imageUrl: products.imageUrl })
+          .from(products)
+          .where(and(eq(products.id, product.id), eq(products.organizationId, organizationId)))
+          .for("no key update");
+        if (stored) replaced = stored.imageUrl;
+        if (stored && switchesMix(stored, row)) {
+          const shades = await tx
+            .select({ id: productVariants.id })
+            .from(productVariants)
+            .where(and(eq(productVariants.productId, product.id), eq(productVariants.organizationId, organizationId)));
+          if (await isPlacedIn(organizationId, [product.id, ...shades.map((v) => v.id)], tx)) throw new AreaMixPlaced();
+        }
+      }
+      leftOut = await leaveOutGoneFiles(tx, organizationId, product.id, row, variantRows, gone);
       // The UPDATE's columns: the row, less its stock count when this save did not change it (EVE-192).
       const { stockQty: _stock, ...rowButStock } = row;
       void _stock;
@@ -296,6 +341,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
     });
   } catch (error) {
     if (error instanceof ProductChangedMeanwhile) return { error: PRODUCT_CHANGED_REFUSAL };
+    if (error instanceof AreaMixPlaced) return { error: AREA_MIX_PLACED_REFUSAL };
     throw error;
   }
 
@@ -303,7 +349,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // doing it inside would risk destroying a file for a save that then failed (and the delete waits
   // for the files lock this transaction held). Kept while any row still names it: a copy's photo is
   // the original's file (lib/files/release.ts, EVE-198).
-  await removeReplacedFile(existing?.imageUrl, row.imageUrl, organizationId);
+  await removeReplacedFile(replaced, row.imageUrl, organizationId);
 
   revalidateCatalog();
   return leftOut.dropped || leftOut.kept ? { ok: true, note: photosLeftOutNote(product.name, leftOut) } : { ok: true };
@@ -331,7 +377,7 @@ export async function writeNewProducts(list: Product[], afterWrite?: AfterWrite)
   // The rows are written as they came, but an image only if this studio uploaded it (QA PR-12): a
   // sheet names none, a request may name anybody's.
   // A setting piece's design kept to what its kind knows (EVE-147) — the same cleaning a save gets.
-  const clean = list.map(withCleanPieceDesign);
+  const clean = list.map((p) => withAreaMix(withCleanPieceDesign(p)));
   await db().transaction(async (tx) => {
     await holdFiles(tx, organizationId); // its rows may name files that exist (lib/files/release.ts)
     await tx.insert(products).values(clean.map((p) => ({ ...toProductRow(p, organizationId), imageUrl: ownedFileUrl(p.imageUrl, organizationId), appearance: ownedAppearance(p.appearance, organizationId, p.category) ?? null })));

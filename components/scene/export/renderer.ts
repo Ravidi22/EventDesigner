@@ -77,6 +77,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
   let skyTarget: { key: string; target: WebGLRenderTarget } | null = null;
   let acc: Accumulator | null = null;
   let detailSet = false;
+  let rigged = false;
   try {
     // No preserveDrawingBuffer: whatever reads the canvas — a VideoFrame, the run's 2D copy, a
     // thumbnail — does it in the SAME task as render(); after that the buffer may read back blank.
@@ -116,6 +117,7 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     // The sky's PMREM now, not on the first outdoor frame: a story that walks out of the hall would
     // otherwise stall on that frame. Asked of the rig with the live camera (render() asks again for
     // its own pose; dispose() hands the rig back).
+    rigged = true;
     const first = handle.rig(camera);
     if (first.moodSky) skyTarget = { key: first.moodSky.key, target: bakeSky(r, first.moodSky) };
 
@@ -333,8 +335,9 @@ export async function createExportRenderer(handle: ViewerHandle, w: number, h: n
     };
     return out;
   } catch (e) {
-    // Half-built: let go of what was made (and the live view's detail back), then tell the caller.
+    // Half-built: let go of what was made (and the live view's detail and light back), then tell the caller.
     if (detailSet) handle.setDetail(null);
+    if (rigged) handle.rig(null);
     envTarget?.dispose();
     acc?.dispose();
     if (renderer) {

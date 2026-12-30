@@ -5,7 +5,7 @@ import { chairOf, defaultChair } from "@/lib/catalog/chairs";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { BackToStudio } from "./back-to-studio";
 import { tiesLabel } from "@/lib/outputs/ties-label";
-import { packingList, partsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
+import { copySpareOf, packingList, partsWithSpare, stemsWithSpare, UNTYPED_CHAIRS } from "@/lib/outputs/aggregate";
 import { itemLookup, measureContext, ownMeasureOf, tableOwnMeasureOf } from "@/lib/outputs/lookup";
 import { activeEvent } from "@/lib/events/storage";
 import { eventPlan } from "@/lib/events/plan";
@@ -24,6 +24,8 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 // metric covers reserves too, instead of pen-on-paper additions.
 /** `meeting`: see Quote — the empty state points back into the flow rather than out to /studio. */
 /** `theme`: the studio's document direction, in ink (./crew-doc.tsx). */
+/** `onReady`: whether the reserves and the venue's walls, which the counts and metres come from, are in
+ *  (`failed`: they will not be). Null when the list is put away. */
 /** `onSpares`: the reserves as saved and typed, for the end panel's "רזרבה" group (outputs-screen). */
 export function PackingList({
   theme: t,
@@ -31,12 +33,14 @@ export function PackingList({
   eventId,
   meeting = false,
   onSpares,
+  onReady,
 }: {
   theme: DocTheme;
   doc: DesignDocumentContent;
   eventId: string | null;
   meeting?: boolean;
   onSpares?: (spares: Spares) => void;
+  onReady?: (state: "ready" | "failed" | null) => void;
 }) {
   const [spares, setSpares] = useState<Spares>({});
   const spareKey = JSON.stringify(spares);
@@ -76,12 +80,13 @@ export function PackingList({
 
   useEffect(() => {
     let live = true;
-    if (eventId) {
-      void fetchSpares(eventId).then((saved) => {
-        if (live) setSpares(saved);
-      });
-    }
-    void (async () => {
+    onReady?.(null);
+    const reserves = eventId
+      ? fetchSpares(eventId).then((saved) => {
+          if (live) setSpares(saved);
+        })
+      : null;
+    const walls = (async () => {
       const ev = await activeEvent();
       const geometry = await fetchVenueGeometry(ev?.venueId);
       if (live) {
@@ -89,9 +94,15 @@ export function PackingList({
         setVenueDenied(geometry.access === "denied");
       }
     })();
+    Promise.all([reserves, walls]).then(
+      () => live && onReady?.("ready"),
+      () => live && onReady?.("failed"),
+    );
     return () => {
       live = false;
+      onReady?.(null);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onReady is the screen's own setter
   }, [eventId]);
 
   // Whatever is still waiting on its debounce when this screen closes goes out now — a reserve
@@ -151,7 +162,7 @@ export function PackingList({
     <div className="flex flex-col" style={{ ...crewBody(t), gap: 28 * t.k }}>
       {venueDenied && <VenueAccessNotice tone="measure" className="no-print" />}
       <p style={{ ...crewNums(t), fontSize: 13, color: t.soft, textAlign: t.dir === "stationery" ? "center" : undefined }}>
-        סה״כ {total} פריטים (כולל רזרבה)
+        סה״כ {total === 1 ? "פריט אחד" : `${total} פריטים`} (כולל רזרבה)
       </p>
       {groups.map((g, gi) => (
         <CrewSection key={g.categoryId} t={t} n={gi + 1} title={g.label}>
@@ -170,23 +181,24 @@ export function PackingList({
                 // The place settings' own spare (EVE-132) rides with the count; the typed one comes on top.
                 const spare = (spares[r.variantId] ?? 0) + (r.settingSpare ?? 0);
                 // Multiplier math covers spares too: candles = holders × arms (F-6.2).
-                const withSpare = (perPlan: number) => Math.round((perPlan / r.quantity) * (r.quantity + spare));
-                const derivedTotal = r.derived ? withSpare(r.derived.quantity) : 0;
+                // …and a spare copy of a composite brings its flower areas, counted in the mix's own row (EVE-211).
+                const copies = copySpareOf(r, spares);
+                const stems = stemsWithSpare(r, spare, copies);
                 return (
                   <tr key={r.variantId} style={{ borderTop: rowLine }}>
                     <td className="py-2">
                       {r.label}
                       {r.derived && (
                         <span className="mt-0.5 block" style={{ fontSize: 11, color: t.muted }}>
-                          כולל <span style={crewNums(t)}>{derivedTotal}</span> {r.derived.label}
+                          כולל <span style={crewNums(t)}>{stems.derived}</span> {r.derived.label}
                           {/* The flower spec, totalled for the whole event: what the florist is
                               asked for, flower by flower, under the stem total it adds up to. */}
-                          {r.breakdown && (
+                          {stems.breakdown && (
                             <span className="block" style={crewNums(t)}>
-                              {r.breakdown.map((b, i) => (
+                              {stems.breakdown.map((b, i) => (
                                 <span key={`${b.label}-${i}`}>
                                   {i > 0 && " · "}
-                                  {b.label} ×{withSpare(b.quantity)}
+                                  {b.label} ×{b.quantity}
                                 </span>
                               ))}
                             </span>
@@ -206,6 +218,18 @@ export function PackingList({
                           ))}
                         </span>
                       )}
+                      {/* A flower mix (EVE-211): whose areas these are, when they are a composite's. */}
+                      {r.inside && (
+                        <span className="mt-0.5 block" style={{ ...crewNums(t), fontSize: 11, color: t.muted }}>
+                          מתוכם{" "}
+                          {r.inside.map((o, i) => (
+                            <span key={o.productId}>
+                              {i > 0 && " · "}
+                              {formatAmount(o.m2, r.unit)} ב״{o.label}״
+                            </span>
+                          ))}
+                        </span>
+                      )}
                       {/* A placed COMPOSITE (EVE-125): one row for it, and what its copies hold under
                           it — what the crew loads — spares included, as the multiplier is. */}
                       {r.parts && (
@@ -215,6 +239,7 @@ export function PackingList({
                             <span key={`${b.label}-${i}`}>
                               {i > 0 && " · "}
                               {b.label} {b.unit === "unit" ? `×${b.quantity}` : formatAmount(b.quantity, b.unit)}
+                              {b.countedApart && " (נספר בשורה שלו)"}
                             </span>
                           ))}
                         </span>
@@ -225,6 +250,11 @@ export function PackingList({
                       {r.settingSpare ? (
                         <span className="block whitespace-nowrap" style={{ fontSize: 11, color: t.muted }}>
                           +{r.settingSpare} רזרבה
+                        </span>
+                      ) : null}
+                      {copies.m2 > 0 ? (
+                        <span className="block whitespace-nowrap" style={{ fontSize: 11, color: t.muted }}>
+                          +{formatAmount(copies.m2, r.unit)} רזרבה
                         </span>
                       ) : null}
                       {/* The ties that hold this row's curtains on their rods (PackRow.ties) — loaded
@@ -248,11 +278,11 @@ export function PackingList({
                         onChange={(v) => setSpare(r.variantId, v)}
                         placeholder="0"
                         aria-label={`רזרבה עבור ${r.label}`}
-                        className="w-14 print:border-transparent"
+                        className="w-14 print:border-transparent print:bg-transparent"
                       />
                       )}
                     </td>
-                    <td className="py-2" style={{ ...crewNums(t), fontWeight: 600 }}>{formatAmount(round1(r.quantity + spare), r.unit)}</td>
+                    <td className="py-2" style={{ ...crewNums(t), fontWeight: 600 }}>{formatAmount(round1(r.quantity + spare + copies.m2), r.unit)}</td>
                     <td className="py-2 text-center">
                       <Tick t={t} size={15} />
                     </td>

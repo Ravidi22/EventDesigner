@@ -135,6 +135,9 @@ import { tableLookGroup } from "./table-look";
 import type { ClothPart } from "@/lib/catalog/cloth";
 import { LedRailPopover } from "./led-popover";
 import { isLedStrip } from "@/lib/venues/led";
+import type { FlowerDensity } from "@/lib/design-document/flower-area";
+import { areaDensityGroup, AreaHangHint, AreaIcon, areaNotesGroup, mixFacts, type AreaPanel } from "./area-panel";
+import { PenBackButton } from "./pen-back";
 import { fieldLabelClassName } from "@/components/control";
 import { VesselPicker, vesselChoices } from "../catalog/vessel-picker";
 import { loadProducts } from "@/lib/catalog/storage";
@@ -446,6 +449,9 @@ export type InspectorProps = {
   onSeated: (id: string, seated: number) => void;
   /** The sides of this table nobody sits at; null hands the question back to its catalog row. */
   onBlockedSides: (id: string, sides: number[] | null) => void;
+  /** The event has a guest list (EVE-213): how many of it sit at each unit, by the unit's id. The typed
+   *  occupancy is then read by nobody, so the panel shows this one and offers no field. */
+  listed?: ReadonlyMap<string, number> | null;
   /** The same, for a whole block — one number for the lot, spread back over its tables. */
   onGroupSeated: (groupId: string, seated: number) => void;
   /** How many chairs go round a whole block — spread evenly back over its tables. */
@@ -527,8 +533,15 @@ export type InspectorProps = {
   /** A rug's FORM (EVE-127, lib/studio/rug-shape.ts RugForm): the rectangle, round, an oval — or
    *  "free", which arms the area pen to draw it. */
   onRugForm?: (id: string, form: RugForm) => void;
-  /** The rug whose free shape the area pen is drawing right now — its bar shows ״חופשי״ meanwhile. */
-  rugDrawing?: string | null;
+  /** What the area pen is drawing right now: a rug's free shape or a flower area's outline (its bar shows
+   *  so meanwhile), or the stage a level is drawn on. Its bar has the pen's "פינה אחורה". */
+  penOn?: string | null;
+  /** The one selected placement as a FLOWER AREA (./area-panel.tsx), its density, and its outline drawn again. */
+  area?: AreaPanel | null;
+  onAreaDensity?: (id: string, density: FlowerDensity) => void;
+  /** Its mix opened at the price per m², with the density it was asked from. Absent = the price is only read. */
+  onAreaPrice?: (productId: string, density: FlowerDensity) => void;
+  onRedrawArea?: (id: string) => void;
   /** A rug's PRINT (EVE-129, lib/studio/rug-print.ts): a picture uploaded onto it — the answer is a
    *  Hebrew reason when it could not be — and the print moved, sized, turned or taken off (null). */
   onRugPrintUpload?: (id: string, file: File) => Promise<string | null>;
@@ -744,6 +757,7 @@ export function Inspector({
   onSeats,
   onSeated,
   onBlockedSides,
+  listed,
   onGroupSeated,
   onGroupSeats,
   doc,
@@ -781,7 +795,11 @@ export function Inspector({
   onBows,
   onCorners,
   onRugForm,
-  rugDrawing,
+  penOn,
+  area = null,
+  onAreaDensity,
+  onAreaPrice,
+  onRedrawArea,
   onRugPrintUpload,
   onRugPrint,
   onCoverInset,
@@ -1107,7 +1125,7 @@ export function Inspector({
             seats={group.seats}
             seated={group.seated}
             onSeats={(v) => onGroupSeats(group.id, v)}
-            onSeated={(v) => onGroupSeated(group.id, v)}
+            onSeated={listed ? undefined : (v) => onGroupSeated(group.id, v)}
             chair={blockChair}
             chairLabel="סוג הכיסא סביב הבלוק"
             onChair={onChairForSelection}
@@ -1883,6 +1901,7 @@ export function Inspector({
             <QuickTurn value={facing} onChange={onFace} />
             <QuickSep />
             <ModeVerb icon={PenLine} label="עריכת הפלטות" onClick={onEditStage} />
+            {penOn === selection.id && <PenBackButton again />}
             {/* Taking it apart into loose decks is one way, so it is a row in the "…", not a verb
                 beside עריכת הפלטות a slip away from it. */}
             <QuickTail
@@ -2141,10 +2160,11 @@ export function Inspector({
 
     // Which kind it is — its bar's lead, its own groups, and which of them it opens on (remembered per
     // kind, lib/studio/panel-groups.ts).
-    const kind = drape ? "rail" : aisle ? "aisle" : bench ? "bench" : rowsAllowed ? "rows" : climb ? "climb" : covered ? "cover" : stretch ? "rug" : p.layer === "ceiling" ? "ceiling" : "item";
+    const kind = area ? "area" : drape ? "rail" : aisle ? "aisle" : bench ? "bench" : rowsAllowed ? "rows" : climb ? "climb" : covered ? "cover" : stretch ? "rug" : p.layer === "ceiling" ? "ceiling" : "item";
     const name = r?.product.name ?? "פריט";
+    const benchSeated = listed ? (listed.get(p.id) ?? 0) : (benchPanel?.spec?.seated ?? 0);
     const title = bench ? (benchPanel?.numbered && benchNumber ? `בנקט ${benchNumber}` : "בנקט") : block ? "שורות כיסאות" : name;
-    const icon = aisle ? Route : bench ? RectangleHorizontal : block ? Rows3 : climb ? (climb.kind === "ramp" ? Accessibility : Footprints) : led ? Zap : bareRod ? Minus : clothKind ? (drape?.type === "sail" ? Sailboat : Waves) : Sparkles;
+    const icon = area ? AreaIcon : aisle ? Route : bench ? RectangleHorizontal : block ? Rows3 : climb ? (climb.kind === "ramp" ? Accessibility : Footprints) : led ? Zap : bareRod ? Minus : clothKind ? (drape?.type === "sail" ? Sailboat : Waves) : Sparkles;
     // Where a rail runs, in words — or, when what it ran along is gone, that.
     const railWhere = !drape
       ? null
@@ -2179,6 +2199,7 @@ export function Inspector({
       block ? `${p.quantity} כיסאות · ${block.spec.rows} שורות × ${block.spec.perRow}` : null,
       aisle ? (aisle.piece ? `${aisle.piece.label} · ${aisleWords(aisle.layout)}` : "לא נבחר פריט") : null,
       bench || block ? r?.product.name : LAYER_LABEL[p.layer],
+      area ? area.size : null,
       bench ? `${(bench.widthMm / 1000).toFixed(2)} מ׳` : null,
       bench && bench.seats > 0 ? `${bench.seats} מקומות ישיבה` : null,
       table ? tableLabel(doc, table) : null,
@@ -2196,7 +2217,7 @@ export function Inspector({
     // to size a copy. A copy still carrying a legacy scale keeps the control, to be seen and reset (a
     // saved drawing is never folded on open, placed-size.ts); a typed measure folds it in. Never for what
     // stretches, hangs on a rail, a climb (its run follows its step) or a block of chairs (its rows).
-    const scaled = (!sizePanel || (p.scale || 1) !== 1) && !stretch && !drape && !p.stage && !climb && !block && !aisle;
+    const scaled = (!sizePanel || (p.scale || 1) !== 1) && !stretch && !drape && !p.stage && !climb && !block && !aisle && !area;
     // THIS copy's own height (EVE-177): the bar's first number, and the head of its ״מידות״ group.
     const ownHeight = heightPanel && onHeight ? { panel: heightPanel, set: onHeight } : null;
     const heightQuick = ownHeight ? (
@@ -2214,7 +2235,7 @@ export function Inspector({
         ? {
             own: p.hangHeightMm,
             fallback: hangHeightOf({}, r?.product),
-            underRoof: roofOf ? ceilingUndersideMm(roofOf(p.position), placedHeightMm(p, r?.product)) : undefined,
+            underRoof: area ? area.underRoofMm : roofOf ? ceilingUndersideMm(roofOf(p.position), placedHeightMm(p, r?.product)) : undefined,
             set: (mm: number | null) => onHang(p.id, mm),
           }
         : null;
@@ -2459,7 +2480,10 @@ export function Inspector({
           const again = drape.type === "sail" ? "sail" : drape.type === "canopy" ? "canopy" : "run";
           seg("verb", <ModeVerb icon={PenLine} label={again === "canopy" ? "ציור השטח מחדש" : "ציור מחדש"} onClick={() => onDrawCloth(p.id, again)} />);
         }
+      } else if (area) {
+        if (onRedrawArea && !p.locked) seg("verb", <ModeVerb icon={PenLine} label="ציור מחדש" active={penOn === p.id} onClick={() => onRedrawArea(p.id)} />);
       } else if (dressOn && onDressTable) seg("verb", <ModeVerb icon={PaintRoller} label="הלבשה" onClick={() => onDressTable(dressOn.id)} />);
+      if (penOn === p.id) seg("pen", <PenBackButton again />);
       return (
         <Bar icon={icon} title={title} facts={facts} onClose={onClose}>
           {lead.map(({ key, node }, i) => (
@@ -2481,6 +2505,7 @@ export function Inspector({
     }
 
     const opens: Record<typeof kind, string[]> = {
+      area: ["density", "size", "hang"],
       rail: ["rail", "item"],
       aisle: ["aisle", "size"],
       bench: ["seating", "number"],
@@ -2536,7 +2561,9 @@ export function Inspector({
       facts,
       [
         breaches.length > 0 && G("clearance", ShieldAlert, "מרחק ביטחון", breaches.length === 1 ? "חריגה אחת" : `${breaches.length} חריגות`, <BreachList breaches={breaches} />, true),
+        !!area && areaNotesGroup(area),
         railGroup,
+        !!area && !!onAreaDensity && areaDensityGroup(area, (density) => onAreaDensity(p.id, density), onAreaPrice && r ? () => onAreaPrice(r.product.id, area.density) : undefined),
         // AN AISLE: which piece lines it, a piece every so far, one side or both, its runner — warn
         // while no piece is chosen (it stands bare and counts nothing).
         !!aisle &&
@@ -2582,7 +2609,7 @@ export function Inspector({
             "seating",
             Armchair,
             "ישיבה",
-            bench.seats > 0 ? ltr(`${benchPanel.spec?.seated ?? 0}/${bench.seats}`) : "ללא ישיבה",
+            bench.seats > 0 ? ltr(`${benchSeated}/${bench.seats}`) : "ללא ישיבה",
             <>
               <BenchSidesFields
                 idPrefix="bench"
@@ -2601,10 +2628,7 @@ export function Inspector({
                 onSofaHeight={(mm) => onBench(p.id, { sofaHeightMm: mm })}
               />
               {bench.seats > 0 && (
-                <PanelRow label="תפוסה" htmlFor="bench-seated">
-                  <NumberField id="bench-seated" decimals={0} min={0} value={benchPanel.spec?.seated ?? 0} onChange={(v) => onBench(p.id, { seated: v })} className="w-20" />
-                  <span className={"text-xs " + occupancyInk(benchPanel.spec?.seated ?? 0, bench.seats)}>מתוך {bench.seats}</span>
-                </PanelRow>
+                <OccupancyRow id="bench-seated" seated={benchSeated} seats={bench.seats} onSeated={listed ? undefined : (v) => onBench(p.id, { seated: v })} />
               )}
               <Note>
                 הצד האחורי הוא הצד העליון של הבנקט כפי שהונח. כיסאות נספרים ונארזים כמו כיסאות שולחן; ספה נספרת במקומות הישיבה בלבד.
@@ -2668,7 +2692,7 @@ export function Inspector({
               onCorners={onCorners ? (corners) => onCorners(p.id, corners) : undefined}
               onBows={onBows ? (bows) => onBows(p.id, bows) : undefined}
               onForm={onRugForm && r?.product.category === "rugs" ? (form) => onRugForm(p.id, form) : undefined}
-              drawing={rugDrawing === p.id}
+              drawing={penOn === p.id}
             />,
           ),
         // A picture printed on the rug (EVE-129) — one per rug (DECIDE 7).
@@ -2686,28 +2710,31 @@ export function Inspector({
           ),
         // How high it hangs — the bar's number, with the row's height back and what the room does
         // when neither says.
-        !!hang && !!hung && G("hang", ArrowDownToLine, "תלייה", hung.shown ? ltr(hung.words) : hung.words, <HangFields own={hang.own} fallback={hang.fallback} underRoof={hang.underRoof} onHang={hang.set} />),
+        !!hang && !!hung && G("hang", ArrowDownToLine, "תלייה", hung.shown ? ltr(hung.words) : hung.words, <>
+              <HangFields own={hang.own} fallback={hang.fallback} underRoof={hang.underRoof} onHang={hang.set} />
+              {area && <AreaHangHint />}
+            </>),
         // ITS ״מידות״ — a resizable row's size, and (EVE-177) any copy's own height and width × depth,
         // height first. Each changed field has its own way back to the catalog's.
         (!!sizePanel || !!ownHeight) &&
           G(
             "size",
-            Ruler,
-            "מידות",
-            <>
+            area ? MoveVertical : Ruler,
+            area ? "גובה" : "מידות",
+            area && ownHeight ? `${cm(ownHeight.panel.heightMm)} ס״מ` : <>
               {ownHeight && <>גובה {ltr(String(cm(ownHeight.panel.heightMm)))}</>}
               {ownHeight && sizePanel && " · "}
               {sizePanel && ltr(sizePanel.axes.uniform ? `⌀${cm(sizePanel.size.widthMm)}` : `${cm(sizePanel.size.widthMm)}×${cm(sizePanel.size.depthMm)}`)}
             </>,
-            <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} height={ownHeight?.panel} onHeight={ownHeight?.set} />,
+            <SizeFields panel={sizePanel} onSize={onSize} labels={aisle ? { width: "אורך", depth: "רוחב" } : undefined} height={ownHeight?.panel} onHeight={ownHeight?.set} area={!!area} />,
           ),
         G(
           "item",
-          Sparkles,
-          "פריט",
+          area ? AreaIcon : Sparkles,
+          area ? "מיקס" : "פריט",
           !block && p.quantity > 1 ? `${name} · ${iso(`×${p.quantity}`)}` : name,
           // A block's count is its rows — no stepper.
-          <ItemFields product={r?.product} swap={swap} onSwap={onSwap} quantity={block ? undefined : p.quantity} onQuantity={(d) => onQuantity(p.id, d)} />,
+          <ItemFields product={r?.product} swap={swap} onSwap={onSwap} quantity={block || area ? undefined : p.quantity} onQuantity={(d) => onQuantity(p.id, d)} />,
         ),
         // A SOFA's places, and whether the sketch's seating counts them (U6).
         sofaSeatCount !== null &&
@@ -2734,6 +2761,7 @@ export function Inspector({
         // a hung arrangement stands in none (lib/catalog/vessel.ts vesselOf).
         !!onVessel &&
           !!r &&
+          !area &&
           takesVessel(r.product) &&
           r.product.layer !== "ceiling" &&
           G("vessel", Amphora, "כלי", vesselView(p.vessel, rowVessel).name, <VesselPickRow own={p.vessel} rowVessel={rowVessel} onVessel={(v) => onVessel([p.id], v)} />),
@@ -2980,13 +3008,13 @@ export function Inspector({
         "seating",
         Armchair,
         "ישיבה",
-        seatingSummary(t.seated ?? 0, seats, chairNameOf(t)),
+        seatingSummary(listed ? (listed.get(t.id) ?? 0) : (t.seated ?? 0), seats, chairNameOf(t)),
         <SeatingFields
           idPrefix="table"
           seats={seats}
-          seated={t.seated ?? 0}
+          seated={listed ? (listed.get(t.id) ?? 0) : (t.seated ?? 0)}
           onSeats={(v) => onSeats(t.id, v)}
-          onSeated={(v) => onSeated(t.id, v)}
+          onSeated={listed ? undefined : (v) => onSeated(t.id, v)}
           chair={t.chairVariantId ?? ""}
           chairLabel="סוג הכיסא"
           onChair={onChair ? (variantId) => onChair(t.id, variantId) : undefined}
@@ -3178,6 +3206,25 @@ function TableNumberFields({
   );
 }
 
+/** How many of the places are taken: typed, or read off the event's guest list when it has one. */
+function OccupancyRow({ id, seated, seats, onSeated }: { id: string; seated: number; seats: number; onSeated?: (n: number) => void }) {
+  if (!onSeated)
+    return (
+      <PanelRow label="תפוסה">
+        <span className={"nums text-sm " + occupancyInk(seated, seats)}>
+          {seated} מתוך {seats}
+        </span>
+        <span className="text-xs text-muted">לפי רשימת האורחים</span>
+      </PanelRow>
+    );
+  return (
+    <PanelRow label="תפוסה" htmlFor={id}>
+      <NumberField id={id} decimals={0} min={0} value={seated} onChange={onSeated} className="w-20" />
+      <span className={"text-xs " + occupancyInk(seated, seats)}>מתוך {seats}</span>
+    </PanelRow>
+  );
+}
+
 /** How many sit at a table (or round a block), how many of them are spoken for, and on which chair
  *  — the chair asked only once there are chairs, and over a block that mixes chairs it says so.
  *  `children` is what only a lone table has: which of its sides are laid. One body for both. */
@@ -3198,7 +3245,8 @@ function SeatingFields({
   seats: number;
   seated: number;
   onSeats: (n: number) => void;
-  onSeated: (n: number) => void;
+  /** Absent = the event's guest list says how many. */
+  onSeated?: (n: number) => void;
   /** The chair round it ("" = the studio's default), null when a block's tables differ. */
   chair: string | null;
   chairLabel: string;
@@ -3218,10 +3266,7 @@ function SeatingFields({
       {/* Occupancy only once there are chairs: a field reading 0/0 on a cocktail table nobody sits at
           is a question with no answer. */}
       {seats > 0 && (
-        <PanelRow label="תפוסה" htmlFor={`${idPrefix}-seated`}>
-          <NumberField id={`${idPrefix}-seated`} decimals={0} min={0} value={seated} onChange={onSeated} className="w-20" />
-          <span className={"text-xs " + occupancyInk(seated, seats)}>מתוך {seats}</span>
-        </PanelRow>
+        <OccupancyRow id={`${idPrefix}-seated`} seated={seated} seats={seats} onSeated={onSeated} />
       )}
       {/* Which chair stands round it. Most rooms are one chair — the default — so the plan only names
           a table's chair where it differs; this is where it is made to differ. */}
@@ -3608,6 +3653,8 @@ export interface SwapPanel {
   options: Product[];
   /** What the picker is titled, when it is not a swap — a bare rod's list hangs a curtain on it. */
   label?: string;
+  /** They are flower areas: the rows are mixes, and what stays is the room's. */
+  areas?: boolean;
 }
 
 /** What a swap list remembers while its trigger stays up: what was typed into its search, and whether
@@ -3631,7 +3678,7 @@ type SwapScope = ReturnType<typeof useSwapScope>;
 /** "120×180 · 12 כסאות" — a swap row's facts. */
 function swapFacts(swap: SwapPanel, p: Product): string {
   const seats = Number(p.categoryFields?.seats);
-  return [formatDimensions(p.dimensions), swap.kind === "tables" && seats > 0 ? `${seats} כסאות` : null].filter(Boolean).join(" · ");
+  return [mixFacts(p) ?? formatDimensions(p.dimensions), swap.kind === "tables" && seats > 0 ? `${seats} כסאות` : null].filter(Boolean).join(" · ");
 }
 
 /** "Change these for that" as a group's pick row: what they are now, and "החלפה" opens the same list
@@ -3650,7 +3697,7 @@ function SwapPickRow({
 }) {
   const state = useSwapScope(swap);
   const current = swap.options.find((p) => p.id === swap.current);
-  const many = swap.kind === "tables" ? "שולחנות" : "פריטים";
+  const many = swap.kind === "tables" ? "שולחנות" : swap.areas ? "אזורים" : "פריטים";
   return (
     <PickRow
       glyph={current ? <span className="block h-full w-full overflow-hidden rounded-sm"><ProductImage product={current} /></span> : <Replace className="h-4 w-4 text-muted" strokeWidth={1.75} />}
@@ -3699,7 +3746,7 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
     const sections = categories.map((c) => ({ id: c, label: CATEGORY_BY_ID[c]?.label ?? c, headless, items: byCategory.get(c)! }));
     return { shown, sections };
   }, [swap.options, q, currentCategory]);
-  const [one, many] = swap.kind === "tables" ? ["שולחן", "שולחנות"] : ["פריט", "פריטים"];
+  const [one, many] = swap.kind === "tables" ? ["שולחן", "שולחנות"] : swap.areas ? ["אזור", "אזורים"] : ["פריט", "פריטים"];
   const renderRow = useCallback(
     (p: Product) => (
       <div role="listitem">
@@ -3725,7 +3772,7 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
         </div>
       )}
       {swap.options.length > 8 && (
-        <SearchInput value={query} onChange={setQuery} placeholder="חיפוש…" aria-label={`חיפוש ${many}`} className="mb-2" />
+        <SearchInput value={query} onChange={setQuery} placeholder="חיפוש…" aria-label={`חיפוש ${swap.areas ? "מיקסים" : many}`} className="mb-2" />
       )}
       {/* Only the rows in view are drawn (2026-12-10, the user: "the lists are getting slow to
           scroll"): a class like "on the table" offers hundreds of rows, each a photo or the item as
@@ -3737,7 +3784,7 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
         estimateHeadingPx={30}
         rowGapPx={2}
         sectionGapPx={0}
-        listLabel={swap.label ?? (swap.kind === "tables" ? "שולחנות להחלפה" : "פריטים להחלפה")}
+        listLabel={swap.label ?? (swap.kind === "tables" ? "שולחנות להחלפה" : swap.areas ? "מיקסים להחלפה" : "פריטים להחלפה")}
         renderHeading={renderSwapHeading}
         renderRow={renderRow}
         after={shown.length === 0 && <p className="p-3 text-center text-sm text-muted">אין תוצאות</p>}
@@ -3745,7 +3792,9 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
       <Note>
         {swap.kind === "tables"
           ? "המספר, הקבוצה, התפוסה והעיצוב שעל השולחן נשארים; הגודל והכסאות באים מהשולחן החדש. שולחנות צמודים בקבוצה נשארים צמודים."
-          : "המקום והכמות נשארים; הגוון חוזר לברירת המחדל של הפריט החדש."}
+          : swap.areas
+            ? "השטח, הצפיפות, הגובה וגובה התלייה נשארים; הגוון חוזר לברירת המחדל של המיקס החדש."
+            : "המקום והכמות נשארים; הגוון חוזר לברירת המחדל של הפריט החדש."}
       </Note>
     </>
   );
@@ -4120,6 +4169,7 @@ function SizeFields({
   labels,
   height,
   onHeight,
+  area,
 }: {
   panel: SizePanel | null;
   onSize: (size: { widthMm: number; depthMm: number } | null) => void;
@@ -4127,6 +4177,8 @@ function SizeFields({
   labels?: { width: string; depth: string };
   height?: HeightPanel | null;
   onHeight?: (heightMm: number | null) => void;
+  /** It is a flower area, not an item. */
+  area?: boolean;
 }) {
   return (
     <>
@@ -4136,7 +4188,7 @@ function SizeFields({
         </PanelRow>
       )}
       {panel && <SizeRows panel={panel} onSize={onSize} labels={labels} />}
-      {(height || panel?.free) && <Note>{panel ? "המידות" : "הגובה"} של הפריט הזה בתוכנית בלבד - הפריט בקטלוג לא משתנה.</Note>}
+      {(height || panel?.free) && <Note>{panel ? "המידות" : "הגובה"} של {area ? "האזור" : "הפריט"} הזה בתוכנית בלבד - {area ? "המיקס" : "הפריט"} בקטלוג לא משתנה.</Note>}
       {height?.custom && onHeight && (
         <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onHeight(null)}>
           <Undo2 className="h-3.5 w-3.5" strokeWidth={2} />
@@ -5002,7 +5054,7 @@ function ItemFields({
   return (
     <>
       {swap ? (
-        <SwapPickRow swap={swap} onSwap={onSwap} label="החלפה בפריט אחר" />
+        <SwapPickRow swap={swap} onSwap={onSwap} label={swap.areas ? "החלפה במיקס אחר" : "החלפה בפריט אחר"} />
       ) : product ? (
         <div className="flex items-center gap-2.5 rounded-md border border-inset-border bg-inset p-2">
           <span className="h-10 w-10 shrink-0 overflow-hidden rounded-sm border border-border bg-surface">
@@ -5010,7 +5062,7 @@ function ItemFields({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-semibold text-ink">{product.name}</span>
-            <span className="nums block truncate text-xs text-muted">{formatDimensions(product.dimensions)}</span>
+            <span className="nums block truncate text-xs text-muted">{mixFacts(product) ?? formatDimensions(product.dimensions)}</span>
           </span>
         </div>
       ) : null}

@@ -19,6 +19,7 @@ import { StudioScreen } from "@/app/(app)/studio/studio-screen";
 import { OutputsScreen } from "@/app/(app)/outputs/outputs-screen";
 import { SceneScreen } from "@/app/(app)/scene/scene-screen";
 import { SketchPickStage } from "./sketch-pick-stage";
+import { mayLeave } from "@/lib/ui/leave-guard";
 
 // The guided client-meeting flow (F-1.1–F-1.9). One resumable stepper: every stage autosaves,
 // exiting mid-flow is always safe, and an existing event re-enters at the stage in the URL
@@ -102,6 +103,7 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
    *  stepper, and יציאה. */
   const guarded = useCallback(
     (action: () => void) => {
+      if (!mayLeave()) return;
       if (sketchSave === "error") setLeaving(() => action);
       else action();
     },
@@ -348,7 +350,7 @@ function QuoteStage({ owner }: { owner: boolean }) {
 /** The drawing stages get the same white sheet the rest of the app's content sits on, clipped to
  *  the radius the chrome above and below it already uses. */
 function CanvasCard({ children }: { children: ReactNode }) {
-  return <div className="h-full overflow-hidden rounded-lg bg-surface shadow-card print:h-auto print:overflow-visible print:rounded-none print:shadow-none">{children}</div>;
+  return <div className="h-full overflow-hidden rounded-lg bg-surface shadow-card print:h-auto print:overflow-visible print:rounded-none print:bg-transparent print:shadow-none">{children}</div>;
 }
 
 function Stepper({

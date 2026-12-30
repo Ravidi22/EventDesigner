@@ -22,19 +22,20 @@ import { SceneBar } from "@/components/scene/scene-bar";
 import { MOVED, OPENING, chosenView, standingViewpoint, type CameraPose, type ViewChoice } from "@/components/scene/camera-rules";
 import type { ViewerHandle } from "@/components/scene/viewer-handle";
 import { Button } from "@/components/button";
-import { detectDevice } from "@/components/scene/device";
+import { detectDevice, isModest } from "@/components/scene/device";
 import { previewScene } from "@/components/scene/preview-scene";
 import { Segmented } from "@/components/segmented";
 import { SwitchRow } from "@/components/toggle";
 import { WorkspaceFailed } from "@/components/workspace-failed";
 import { EndPanel, PanelGroups, PanelGroupsHeader, openEndPanel, panelGroup as G } from "@/components/end-panel";
 import { groupMemory } from "@/lib/studio/panel-groups";
-import { ClientChip, CollapsedAction, FloatStrip, PanelFoot, PanelSkeleton, StripDivider, type FootAction } from "@/components/doc-shell";
+import { SheetDock } from "@/components/panel-sheet";
+import { ClientChip, CollapsedAction, DockAction, FloatStrip, PanelFoot, PanelSkeleton, StripDivider, type FootAction } from "@/components/doc-shell";
 import { fetchStageRules } from "@/lib/settings/actions";
 import { useSceneSettings, type SceneSaveStatus } from "./use-scene-settings";
 import { TourEditor, ViewpointsList, cameraWork, tourSummary } from "./viewpoints-panel";
 import { ShareLink, linkStatus, useSceneLink } from "./share-panel";
-import { CameraLabel, MOOD_ICON, MoodColumn, ViewerPlane } from "./scene-pending";
+import { CameraLabel, MOOD_ICON, MoodColumn, SCENE_SHEETS, ViewerPlane } from "./scene-pending";
 import { TAB_LABEL, exportSummary } from "./export-words";
 
 // The export dialog (./export-dialog.tsx) is its own chunk, fetched when it first opens; it loads the
@@ -133,9 +134,9 @@ export function SceneScreen({
     // synchronous resolves see this studio's rows — catalog.products is the dependency that
     // rebuilds the scene when a row changes under the plan.
     // Only the place-settings switch reaches the builder; the mood and the camera work are the viewer's.
-    return buildScene({ doc, plan, structure, settings: { ...DEFAULT_SETTINGS, tableware: settings.tableware }, author: !curated, railingAboveMm });
+    return buildScene({ doc, plan, structure, settings: { ...DEFAULT_SETTINGS, tableware: settings.tableware }, author: !curated, railingAboveMm, phone: isModest(device) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, empty, doc, plan, structure, railingAboveMm, curated, catalog.products, settings.tableware]);
+  }, [loading, empty, doc, plan, structure, railingAboveMm, curated, catalog.products, settings.tableware, device]);
 
   // The viewpoints a client is shown when the designer has saved none — generated from the plan
   // (the example room frames its own bounds). Built only once the data is here, like the scene.
@@ -313,10 +314,10 @@ export function SceneScreen({
       onClick={work.saveCurrent}
       disabled={!editable || work.full}
       title={work.full ? `אפשר לשמור עד ${MAX_VIEWPOINTS} נקודות מבט` : "שומר את מה שהמצלמה רואה עכשיו"}
-      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill px-3 py-1.5 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint disabled:cursor-not-allowed disabled:opacity-40"
+      className="phone-icon-only inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill px-3 py-1.5 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint disabled:cursor-not-allowed disabled:opacity-40"
     >
       <Camera className="h-3.5 w-3.5" strokeWidth={1.75} />
-      שמירת נקודת מבט
+      <span>שמירת נקודת מבט</span>
     </button>
   );
 
@@ -326,7 +327,7 @@ export function SceneScreen({
       onClick={openExport}
       disabled={!scene}
       title="תמונות ווידאו מהתלת־ממד, נוצרים כאן במחשב"
-      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill bg-accent-tint px-3 py-1.5 text-[13px] font-bold text-accent transition-colors hover:bg-accent-wash focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-accent-tint"
+      className="phone-hide inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill bg-accent-tint px-3 py-1.5 text-[13px] font-bold text-accent transition-colors hover:bg-accent-wash focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-accent-tint"
     >
       <Download className="h-3.5 w-3.5" strokeWidth={2} />
       ייצוא
@@ -334,7 +335,7 @@ export function SceneScreen({
   );
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="phone-canvas flex h-full min-h-0">
       <div ref={box} className="relative min-w-0 flex-1 bg-surface">
         {scene ? (
           <LazySceneViewer
@@ -409,6 +410,7 @@ export function SceneScreen({
         )}
       </div>
 
+      {!meeting && <SheetDock tabs={client ? [] : SCENE_SHEETS} trailing={shareAction && <DockAction action={shareAction} wide={client} />} />}
       {!meeting && (
         <EndPanel
           screen="scene"
@@ -423,7 +425,8 @@ export function SceneScreen({
               warn={!!link.error}
               side={saveLine}
               action={shareAction}
-              below={scene && !client ? <span dir="ltr">{`${scene.stats.bodies} bodies · ${scene.stats.instances} instances · ${scene.stats.emitters} emitters`}</span> : undefined}
+              // What the renderer is carrying: a developer's line, never a studio's.
+              below={process.env.NODE_ENV === "development" && scene && !client ? <span dir="ltr">{`${scene.stats.bodies} bodies · ${scene.stats.instances} instances · ${scene.stats.emitters} emitters`}</span> : undefined}
             />
           }
         >

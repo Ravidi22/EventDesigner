@@ -83,11 +83,13 @@ function OutlineBody({ outline, edgeCurves, open, ...props }: { outline: Point[]
   );
 }
 
-/** The dash pattern for anything overhead, in world millimetres — 12cm on, 9cm off, which reads as
- *  a dashed line from a whole-hall zoom down to one table. The architectural convention for
+/** The dash pattern for anything overhead, in SCREEN px (printed px on a sheet, where 6 is 1.6 mm): it is
+ *  only ever drawn with `non-scaling-stroke`, which measures a dash as it measures the line's width, after
+ *  the zoom. It was written in world mm once ("120 90"), so an outline shorter than 120 px had no gap at all
+ *  (EVE-226, `check:plan-dash`). The architectural convention for
  *  something above the cut plane, and the reason a ceiling plan is legible when it is photocopied
  *  in black and white: an overhead item and a floor item cannot be told apart by fill alone. */
-export const OVERHEAD_DASH = "120 90";
+export const OVERHEAD_DASH = "6 4.5";
 
 /** A footprint centred on (0,0) in its own local frame — the caller's <g> carries the position,
  *  rotation and scale. Custom outlines are translated so their bounding-box centre sits at (0,0),
@@ -227,6 +229,15 @@ export function tableLabelPoint(table: DesignTable): Point {
   const cos = Math.cos(rad);
   const sin = Math.sin(rad);
   return { x: table.position.x + x * cos - a.y * sin, y: table.position.y + x * sin + a.y * cos };
+}
+
+/** …and where a numbered banquette's is: the same, for a placement (a crescent's band, not the air inside
+ *  it; a straight strip's middle). */
+export function placementLabelPoint(p: Placement): Point {
+  const a = labelAnchor(placementFootprint(p));
+  const x = p.mirrored ? -a.x : a.x;
+  const rad = ((p.rotation || 0) * Math.PI) / 180;
+  return { x: p.position.x + x * Math.cos(rad) - a.y * Math.sin(rad), y: p.position.y + x * Math.sin(rad) + a.y * Math.cos(rad) };
 }
 
 /** Where a BLOCK's one number is written, in plan millimetres: the visual centre of the one outline

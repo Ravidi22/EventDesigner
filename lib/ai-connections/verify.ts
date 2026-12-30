@@ -40,6 +40,7 @@ import { emptyStructure } from "@/lib/venues/structure";
 import { actAsOrgForScript } from "@/lib/db/org";
 import { importProducts } from "@/lib/catalog/actions";
 import type { Product } from "@/lib/catalog/types";
+import { FLOWER_AREAS_OPEN } from "@/lib/design-document/flower-area";
 import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 import { GET as mcpGet, POST as mcpPost } from "@/app/api/mcp/route";
 import { GET as authGet, POST as authPost } from "@/app/api/auth/[...all]/route";
@@ -52,7 +53,7 @@ import { actAsUserForScript, type Session } from "@/lib/auth/session";
 import { showsAiSection } from "@/lib/ai-connections/section";
 import { setMemberRole } from "@/lib/team/actions";
 import { decideConnection, disconnectAi, fetchAiConnections } from "./actions";
-import { authorizeQuery, BETA_REFUSAL } from "./rules";
+import { authorizeQuery, BETA_REFUSAL, newLinesFor, SCOPE_LINES, scopeLinesFor } from "./rules";
 import { recordConnected } from "./audit";
 import sharp from "sharp";
 import { rm } from "node:fs/promises";
@@ -63,7 +64,7 @@ import { keyFromUrl } from "@/lib/files/keys";
 import { REMOTE_IMAGE_ERRORS } from "@/lib/files/remote-image";
 import { attachPhoto } from "@/lib/mcp/photo";
 import { readProduct } from "@/lib/mcp/catalog-read";
-import { PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-write";
+import { AREA_MIX_PLACED_REFUSAL, PRODUCT_CHANGED_REFUSAL, writeProduct } from "@/lib/catalog/product-write";
 import { limitKey, MCP_LIMITS } from "@/lib/mcp/rate-limit";
 import { TOOL_SCOPES, toolsFor } from "@/lib/mcp/tools";
 import { saveEvent } from "@/lib/events/actions";
@@ -71,6 +72,7 @@ import { readEvent, writeEvent } from "@/lib/events/event-write";
 import { fetchDocument, saveDocument } from "@/lib/studio/actions";
 import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
 import { writeQuoteDraft } from "@/lib/quotes/draft-write";
+import { lockSeating } from "@/lib/seating/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 
 let failures = 0;
@@ -271,7 +273,7 @@ async function main() {
       response_type: "code",
       client_id: clientId,
       redirect_uri: redirectUri,
-      scope: "catalog:read catalog:write events:read events:write offline_access",
+      scope: "catalog:read catalog:write events:read events:write guests:read guests:write offline_access",
       state: "state-1",
       code_challenge: challenge,
       code_challenge_method: "S256",
@@ -411,6 +413,101 @@ async function main() {
       await database.delete(oauthClients).where(eq(oauthClients.clientId, gptId));
     }
 
+    // 7d. Apps connected BEFORE the guests' permission (EVE-213): one from round 2, one from round 1. Each
+    //     goes on doing all it did, refreshes included, with no guest tool. When it connects again it asks
+    //     for everything our 401 names, as a client that keeps its id does: it reaches the approval page
+    //     (its registration is brought up to date, lib/auth/oauth-clients.ts), and only a yes there gives it more.
+    for (const [round, oldScopes] of [["round 2", ["catalog:read", "catalog:write", "events:read", "events:write"]], ["round 1", ["catalog:read", "catalog:write"]]] as const) {
+      const say = (ok: boolean, what: string) => check(ok, `7d. ${round}: ${what}`);
+      const res = await authPost(
+        new Request(`${base()}/oauth2/register`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...fwd() },
+          body: JSON.stringify({ client_name: `connected in ${round}`, redirect_uris: [redirectUri], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
+        }),
+      );
+      const oldId = String(((await res.json().catch(() => ({}))) as { client_id?: string }).client_id ?? "");
+      const cookie = await signIn(emailOf(designerId), password);
+      const v = randomBytes(32).toString("base64url");
+      const askFor = async (scopes: readonly string[], as = cookie) => {
+        const query = new URLSearchParams({ response_type: "code", client_id: oldId, redirect_uri: redirectUri, scope: scopes.join(" "), state: "s", code_challenge: createHash("sha256").update(v).digest("base64url"), code_challenge_method: "S256", resource });
+        const answer = await authGet(new Request(`${base()}/oauth2/authorize?${query}`, { headers: { accept: "text/html", cookie: as, ...fwd() } }));
+        return new URL(answer.headers.get("location") ?? "/", origin);
+      };
+      const decide = async (page: URL, accept: boolean) => {
+        const said = await auth().handler(
+          new Request(`${base()}/oauth2/consent`, { method: "POST", headers: { "content-type": "application/json", cookie, origin, ...fwd() }, body: JSON.stringify({ accept, oauth_query: page.searchParams.toString() }) }),
+        );
+        return new URL(((await said.json().catch(() => ({}))) as { url?: string }).url ?? "https://x.invalid/");
+      };
+      const buy = (back: URL) => form("/oauth2/token", { grant_type: "authorization_code", code: back.searchParams.get("code") ?? "", redirect_uri: redirectUri, client_id: oldId, code_verifier: v, resource });
+      const renew = (token: unknown, more: Record<string, string> = {}) => form("/oauth2/token", { grant_type: "refresh_token", refresh_token: String(token ?? ""), client_id: oldId, resource, ...more });
+      const toolsOf = async (token: unknown) => (((await mcp(String(token ?? ""), "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
+      const consentOf = async () => (await database.select({ scopes: oauthConsents.scopes }).from(oauthConsents).where(eq(oauthConsents.clientId, oldId))).map((c) => [...c.scopes].sort().join(" "));
+      const guest = (names: string[]) => names.filter((n) => /guest|seating/.test(n));
+      const before: string[] = [...toolsFor(oldScopes, "studio")].sort(); // the flower areas' tools only once they are open
+
+      const had = await buy(await decide(await askFor([...oldScopes, "offline_access"]), true));
+      // A registration is given every scope the server knows on its day, so an old app's row is this.
+      await database.update(oauthClients).set({ scopes: [...oldScopes, "offline_access"] }).where(eq(oauthClients.clientId, oldId));
+      const oldConsent = await consentOf();
+
+      const kept = await renew(had.body.refresh_token);
+      const offered = await toolsOf(kept.body.access_token);
+      say(kept.status === 200 && offered.join() === before.join() && offered.includes("search_catalog"), `it refreshes and keeps every tool it had (${offered.length})`);
+      say(guest(offered).length === 0 && !toolRefused(await mcp(String(kept.body.access_token), "tools/call", { name: "list_categories", arguments: {} })), "…which work as before, and is offered none of the guests'");
+      const called = await mcp(String(kept.body.access_token), "tools/call", { name: "get_seating", arguments: { eventId: randomUUID() } });
+      say(toolRefused(called) || !!called.body?.error, "…calling one anyway is refused");
+
+      // It connects again, asking for all our 401 names.
+      const hint = /scope="([^"]*)"/.exec((await mcp(null, "tools/list")).challenge)?.[1].split(" ") ?? [];
+      if (round === "round 2") {
+        // An app that cannot be brought up to date is still answered by the plugin, and the log says no id.
+        const lines: string[] = [];
+        const log = console.error;
+        await database.execute(sql.raw(`create function verify_no_scopes() returns trigger language plpgsql as $$ begin raise exception 'scopes refused (db:verify:ai-connections)'; end $$`));
+        await database.execute(sql.raw(`create trigger verify_no_scopes before update on oauth_clients for each row execute function verify_no_scopes()`));
+        console.error = (...said: unknown[]) => void lines.push(said.map(String).join(" "));
+        const refused = await askFor(hint).finally(async () => {
+          console.error = log;
+          await database.execute(sql.raw(`drop trigger verify_no_scopes on oauth_clients`));
+          await database.execute(sql.raw(`drop function verify_no_scopes()`));
+        });
+        say(refused.searchParams.get("error") === "invalid_scope" && lines.some((l) => l.includes("not brought up to date")) && !lines.some((l) => l.includes(oldId)), "a failed update is logged without the app's id, and the plugin answers");
+        const odd = await authGet(new Request(`${base()}/oauth2/authorize?response_type=code&client_id=%00&redirect_uri=${encodeURIComponent(redirectUri)}&state=s`, { headers: { accept: "text/html", cookie, ...fwd() } }));
+        say(odd.status < 500, `a client_id no app has is the plugin's to answer (${odd.status})`);
+      }
+      const page = await askFor(hint);
+      say(hint.includes("guests:write") && page.pathname === CONNECT_CONSENT_PAGE && (page.searchParams.get("scope") ?? "").includes("guests:read"), `asking for everything, it reaches the approval page (${page.pathname} ${page.searchParams.get("error") ?? ""})`);
+      const asked = (page.searchParams.get("scope") ?? "").split(" ");
+      say(scopeLinesFor(asked, "studio").includes(SCOPE_LINES["guests:read"]) && !scopeLinesFor(asked, "supplier").some((l) => l === SCOPE_LINES["guests:read"] || l === SCOPE_LINES["guests:write"]), "…which tells a studio of the guests, and a supplier is never offered them");
+      const [stored] = await database.select({ scopes: oauthConsents.scopes }).from(oauthConsents).where(eq(oauthConsents.clientId, oldId));
+      const fresh = newLinesFor(asked, stored?.scopes ?? null, "studio");
+      say(fresh.includes(SCOPE_LINES["guests:read"]) && fresh.includes(SCOPE_LINES["events:write"]) === (round === "round 1") && !fresh.includes(SCOPE_LINES["catalog:read"]), "…and marks as new only what was not approved before");
+      const still = await renew(kept.body.refresh_token);
+      say(still.status === 200 && (await toolsOf(still.body.access_token)).join() === before.join(), "before the answer it has what it had, and a refresh adds nothing");
+      const greedy = await renew(still.body.refresh_token, { scope: hint.join(" ") });
+      say(greedy.status === 400 && guest(await toolsOf(greedy.body.access_token)).length === 0, `…not even one that asks for more (${greedy.status} ${greedy.body.error ?? ""})`);
+
+      const no = await decide(page, false);
+      say(no.searchParams.get("error") === "access_denied" && (await consentOf()).join() === oldConsent.join() && (await toolsOf(still.body.access_token)).join() === before.join(), "a no leaves everything as it was");
+
+      const crewPage = await askFor(hint, await signIn(emailOf(crewId), password));
+      actAsUserForScript(crewId);
+      const crewSaid = await decideConnection({ oauthQuery: crewPage.searchParams.toString(), accept: true });
+      actAsUserForScript(null);
+      say("error" in crewSaid && (await consentOf()).length === 1, "a crew member cannot say yes");
+
+      const more = await buy(await decide(await askFor(hint), true));
+      const now = await toolsOf(more.body.access_token);
+      say(more.status === 200 && guest(now).length === 4 && before.every((t) => now.includes(t)), `a yes gives it the guests' tools beside its own (${now.length})`);
+      await database.update(organizations).set({ kind: "supplier" }).where(eq(organizations.id, org.id));
+      const supplier = await toolsOf(more.body.access_token);
+      await database.update(organizations).set({ kind: "studio" }).where(eq(organizations.id, org.id));
+      say(supplier.length > 0 && guest(supplier).length === 0, "…and a supplier's connection none of them, whatever it was granted");
+      await database.delete(oauthClients).where(eq(oauthClients.clientId, oldId));
+    }
+
     // 8. Crew reaches the approval page too (it says why not); the page's action refuses "yes"
     //    (lib/ai-connections/actions.ts, connectRefusal — check:ai-connections).
     const crew = await signIn(emailOf(crewId), password);
@@ -493,14 +590,14 @@ async function main() {
     check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
     const listed = await mcp(live, "tools/list");
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
-    const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read", "events:write"], "studio")].sort();
-    check(names.join() === studioTools.join() && names.includes("list_events"), `10. tools/list: ${names.join(", ")}`);
+    const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read", "events:write", "guests:read", "guests:write"], "studio")].sort();
+    check(names.join() === studioTools.join() && names.includes("list_events") && names.includes("get_seating"), `10. tools/list: ${names.join(", ")}`);
     // A supplier's token may HOLD the event scopes (its page hides them, the grant is what was asked);
     // what keeps a supplier out is toolsFor's per-request check of the business's kind (PR #92 review).
     await database.update(organizations).set({ kind: "supplier" }).where(eq(organizations.id, org.id));
     const asSupplier = ((await mcp(live, "tools/list")).body?.result as { tools?: { name: string }[] } | undefined)?.tools?.map((t) => t.name) ?? [];
     await database.update(organizations).set({ kind: "studio" }).where(eq(organizations.id, org.id));
-    check(asSupplier.length > 0 && asSupplier.every((n) => !n.includes("event") && !n.includes("venue") && !n.includes("quote")), `10. a supplier holding the event scopes is listed no event tool (${asSupplier.join(", ")})`);
+    check(asSupplier.length > 0 && asSupplier.every((n) => !n.includes("event") && !n.includes("venue") && !n.includes("quote") && !n.includes("guest") && !n.includes("seating")), `10. a supplier holding the event and guest scopes is listed none of their tools (${asSupplier.join(", ")})`);
 
     const cats = toolJson(await mcp(live, "tools/call", { name: "list_categories", arguments: {} }));
     check(Array.isArray(cats?.categories) && cats.categories.some((c: { id: string }) => c.id === "tables"), "10. list_categories answers the categories");
@@ -744,6 +841,57 @@ async function main() {
     const undone = await call("undo_last_change", { eventId: madeId });
     check(!toolRefused(undone) && (await drawing())?.tables?.length === 10, `12h. undo_last_change puts it back (${JSON.stringify(toolJson(undone)).slice(0, 120)})`);
     check(toolRefused(await call("undo_last_change", { eventId: madeId })), "12h. …once: an undo is not undone by another");
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%"));
+    // 12i. The guest list and the seating (EVE-213): as the person, by names and table numbers, one
+    //      audit row a write with no guest in it, and nothing once the studio locked it.
+    {
+      const added = await call("import_guests", { eventId: madeId, text: "חברים:\nעומר ומאיה 2\nליאור שחר 1\nמשפחת אדלר - 9\n050-1234567" });
+      check(!toolRefused(added) && toolJson(added)?.added === 3 && toolJson(added)?.people === 12, `12i. import_guests adds the list (${JSON.stringify(toolJson(added)).slice(0, 200)})`);
+      const again = await call("import_guests", { eventId: madeId, text: "ליאור שחר 1" });
+      check(toolRefused(again) && toolJson(again)?.alreadyListed?.length === 1, "12i. …a name already there is not added twice");
+      const sat = await call("seat_guests", { eventId: madeId, category: "חברים", table: "1" });
+      const view = toolJson(await call("get_seating", { eventId: madeId }));
+      const first = view?.tables?.find((t: { table: string }) => t.table === "שולחן 1");
+      check(view?.totals?.people === 12 && !/עומר|ליאור|אדלר/.test(JSON.stringify(view)), "12i. get_seating with no filter tells the counts and no name");
+      const atOne = toolJson(await call("get_seating", { eventId: madeId, table: "1" }));
+      const paged = toolJson(await call("get_seating", { eventId: madeId, category: "חברים", limit: 1 }));
+      check(atOne?.guests?.length > 0 && atOne.guests.every((g: { table: string | null }) => g.table === "שולחן 1") && paged?.guests?.length === 1, "12i. …with one, whom it asked for and no more than its limit");
+      check(toolRefused(await call("get_seating", { eventId: madeId, table: "99" })), "12i. …and a table that is not there is refused");
+      const drawn = toolJson(await call("get_event_design", { eventId: madeId }));
+      check(JSON.stringify(drawn).includes(`"seated":${first?.seated}`), "12i. get_event_design counts the people of the list at table 1");
+      check(!toolRefused(sat) && first?.seated > 0 && first.seated <= first.seats && first.seated === toolJson(sat)?.seated, `12i. seat_guests fills table 1 and says who did not fit (${JSON.stringify(toolJson(sat)).slice(0, 200)})`);
+      const edited = await call("update_guest", { eventId: madeId, guest: "ליאור שחר", changes: { count: 2, meal: "vegan" } });
+      check(!toolRefused(edited) && toolJson(edited)?.updated?.count === 2 && toolJson(edited)?.updated?.category === "חברים", "12i. update_guest changes what it names and keeps the rest");
+      check(toolRefused(await call("update_guest", { eventId: madeId, guest: "אין כזה", changes: { count: 2 } })), "12i. …and a guest who is not listed is refused, not added");
+      check(toolRefused(await call("seat_guests", { eventId: madeId, guests: ["ליאור שחר"], table: "99" })), "12i. a table the drawing does not have is refused");
+      for (const [tool, args] of [["get_seating", {}], ["import_guests", { text: "זר 1" }], ["seat_guests", { guests: ["x"], table: null }], ["update_guest", { guest: "x", changes: { count: 1 } }]] as const) {
+        check(toolRefused(await call(tool, { eventId: strangerEvent, ...args })), `12i. ${tool} finds no event of another business`);
+      }
+      const rows = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.seating_changed")));
+      check(rows.length === 3 && rows.every((r) => r.targetId === madeId) && !/עומר|ליאור|אדלר/.test(JSON.stringify(rows)), `12i. one audit row a write, and no guest in it (${rows.length})`);
+      // A name listed by somebody else between the tool's reading and its writing: the event's row is held
+      // until the tool waits for it, and by then the name is there.
+      let racing: ReturnType<typeof call> | undefined;
+      await database.transaction(async (tx) => {
+        await tx.execute(sql`select 1 from event_seating where event_id = ${madeId} for update`);
+        racing = call("import_guests", { eventId: madeId, text: "נועם פרץ 4\nגילי רז 3" });
+        for (let i = 0; i < 100; i++) {
+          const [held] = (await database.execute(sql`select count(*)::int as n from pg_locks where not granted`)) as unknown as { n: number }[];
+          if (held.n > 0) break;
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        // By hand: the guest tables are lib/seating's to import (check:guest-boundary), and its actions wait for this row.
+        await tx.execute(sql`insert into guests (organization_id, event_id, name, count, position) values (${org.id}, ${madeId}, 'נועם פרץ', 4, 99)`);
+      });
+      const raced = toolJson(await racing!);
+      const noams = (await database.execute(sql`select 1 from guests where event_id = ${madeId} and name = 'נועם פרץ'`)) as unknown as unknown[];
+      check(raced?.added === 1 && raced?.people === 3 && raced?.alreadyListed?.join() === "נועם פרץ" && raced?.inferred?.length === 1 && noams.length === 1, `12i. a name listed while the tool was at it is not added twice, is said, and is not counted (${JSON.stringify(raced)})`);
+      actAsUserForScript(ownerId);
+      await lockSeating(madeId ?? "");
+      actAsUserForScript(null);
+      check(toolRefused(await call("seat_guests", { eventId: madeId, guests: ["ליאור שחר"], table: null })) && toolRefused(await call("update_guest", { eventId: madeId, guest: "ליאור שחר", changes: { count: 5 } })), "12i. a locked seating takes nothing from an AI");
+      check(!toolRefused(await call("get_seating", { eventId: madeId })), "12i. …and is still read");
+    }
     const designAudits = await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.design_changed")));
     check(designAudits.length === 5 && designAudits.every((r) => typeof (r.details as { fromVersion?: number }).fromVersion === "number"), `12h. every change is audited with the version it was made on (${designAudits.length})`);
     const draftSaved = await call("update_quote_draft", { eventId: madeId, agreedPrice: 48_000, priceMode: "sections", extras: [{ label: "הובלה", price: 800 }], concept: "ערב לבן וזהב" });
@@ -847,6 +995,46 @@ async function main() {
       !!quietEvent && quietOpen === null && quietIssue.conflict === true && quietIssue.layout.finalPrice === 9_000 && (await fetchIssuedQuote(quietEvent)) === null,
       "12h. …and at \"\": a share from a screen that opened before the AI wrote the first draft issues nothing",
     );
+
+    // 12i. FLOWER AREAS (EVE-211): a mix made, a garden and a ceiling drawn, one changed, what the crew
+    //      packs and the client pays read back, one change undone. While FLOWER_AREAS_OPEN is off the tools
+    //      are neither listed nor answered; run once more with it on, the walk is made.
+    await database.delete(authRateLimits).where(like(authRateLimits.key, "mcp:%")); // a fresh minute for this block
+    const areaTools = ["create_flower_mix", "draw_flower_area", "set_flower_area"];
+    if (!FLOWER_AREAS_OPEN) {
+      check(areaTools.every((t) => !names.includes(t)), "12i. flower areas are off: none of their three tools is listed");
+      const shut = await call("create_flower_mix", { name: "מיקס סגור", flowers: [{ name: "ורד", stemsPerM2: 10 }] });
+      check(!toolJson(shut)?.created && !(await catalogOf(org.id)).some((r) => r.name === "מיקס סגור"), "12i. …and one called by name makes nothing");
+    } else {
+      check(areaTools.every((t) => names.includes(t)), "12i. the three flower area tools are listed");
+      const flowerEvent = toolJson(await call("create_event", { name: "אירוע עם גינה", date: "2027-10-12", venue: "אולמי הבדיקה", zones: ["אולם"] }))?.eventId as string | undefined;
+      const mixMade = await call("create_flower_mix", { name: "גינת ורדים", pricePerM2: 1000, flowers: [{ name: "ורד", stemsPerM2: 18 }, { name: "אקליפטוס", stemsPerM2: 10 }] });
+      const mix = (await catalogOf(org.id)).find((r) => r.name === "גינת ורדים");
+      check(!toolRefused(mixMade) && mix?.priceUnit === "m2" && Number(mix.unitPrice) === 1000, `12i. create_flower_mix makes a mix priced per m² (${JSON.stringify(toolJson(mixMade)).slice(0, 160)})`);
+      const areas = async () => ((toolJson(await call("get_event_design", { eventId: flowerEvent }))?.items ?? []) as { id: string; flowerArea?: { surface: string; areaM2: number; density: string; stemsPerM2: number } }[]).filter((i) => i.flowerArea);
+      const garden = await call("draw_flower_area", { eventId: flowerEvent, mixId: mix?.id, surface: "floor", zone: "אולם", shape: { kind: "rectangle", atCm: { x: 500, y: 500 }, widthCm: 400, depthCm: 250 } });
+      const ceiling = await call("draw_flower_area", { eventId: flowerEvent, mixId: mix?.id, surface: "ceiling", zone: "אולם", shape: { kind: "ellipse", atCm: { x: 1300, y: 700 }, widthCm: 200, depthCm: 200 }, density: "light" });
+      const drawn = await areas();
+      const floorArea = drawn.find((i) => i.flowerArea!.surface === "floor");
+      check(!toolRefused(garden) && !toolRefused(ceiling) && drawn.length === 2 && floorArea?.flowerArea?.areaM2 === 10, `12i. a garden of 10 m² and a ceiling are drawn, and read back as areas (${JSON.stringify(drawn.map((i) => i.flowerArea)).slice(0, 200)})`);
+      check(toolRefused(await call("draw_flower_area", { eventId: flowerEvent, mixId: mix?.id, surface: "floor", zone: "אולם", shape: { kind: "rectangle", atCm: { x: 100, y: 100 }, widthCm: 400, depthCm: 250 } })) && (await areas()).length === 2, "12i. …one that leaves its zone is refused, and nothing is drawn");
+      const priceNow = async () => (toolJson(await call("get_quote", { eventId: flowerEvent }))?.figures ?? {}) as Record<string, unknown>;
+      const before = await priceNow();
+      const denser = await call("set_flower_area", { eventId: flowerEvent, itemId: floorArea?.id, density: "dense" });
+      const after = await priceNow();
+      const packed = JSON.stringify(toolJson(await call("get_packing_list", { eventId: flowerEvent })));
+      // Roses: (10 m² × 1.5 on the floor + π m² × 0.6 under the ceiling) × 18, rounded up.
+      check(!toolRefused(denser) && (await areas()).find((i) => i.id === floorArea?.id)?.flowerArea?.stemsPerM2 === 42, "12i. set_flower_area makes the garden dense: 42 stems per m²");
+      check(JSON.stringify(before) === JSON.stringify(after) && JSON.stringify(after).includes("1314"), `12i. …and the price stays 13.14 m² × 1,000 ₪ (${JSON.stringify(after).slice(0, 200)})`);
+      check(packed.includes("גינת ורדים") && packed.includes("ורד") && packed.includes("304"), `12i. …while the packing list counts the denser stems (${packed.slice(0, 400)})`);
+      // The mix is in use: no save turns it back into an arrangement.
+      const inUse = mix ? await readProduct(mix.id) : null;
+      actAsOrgForScript(org.id);
+      const switched = inUse ? await writeProduct({ ...inUse, appearance: { ...inUse.appearance!, arrangement: undefined } }) : null;
+      check(!!switched && "error" in switched && switched.error === AREA_MIX_PLACED_REFUSAL && ((await catalogOf(org.id)).find((r) => r.id === mix?.id)?.appearance as Product["appearance"])?.arrangement?.area === true, "12i. a mix on a drawing is not switched back, asked inside the save");
+      const undoneArea = await call("undo_last_change", { eventId: flowerEvent });
+      check(!toolRefused(undoneArea) && (await areas()).find((i) => i.id === floorArea?.id)?.flowerArea?.density === "regular", "12i. undo_last_change puts its density back");
+    }
 
     // 12b. An empty change changes nothing and leaves no line (PR #53 review).
     const auditedEdits = async () => (await database.select({ id: auditLog.id }).from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).length;

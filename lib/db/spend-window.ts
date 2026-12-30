@@ -10,7 +10,7 @@
 // lib/auth/auth.ts makes a day (EVE-220). A window longer than a day here needs that line raised too.
 //
 // A FIXED window: one atomic upsert either starts a new window (count 1) or adds one to the current.
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { authRateLimits } from "@/lib/db/schema";
 
@@ -32,4 +32,9 @@ export async function spendWindow(key: string, windowSeconds: number, max: numbe
     .returning({ count: authRateLimits.count, startedAt: authRateLimits.lastRequest });
   if (!row || row.count <= max) return { ok: true };
   return { retryAfter: Math.max(1, Math.ceil((row.startedAt + windowMs - now) / 1000)) };
+}
+
+/** Give a window back whole: what it was spent on did not happen. */
+export async function forgetWindow(key: string): Promise<void> {
+  await db().delete(authRateLimits).where(eq(authRateLimits.key, key));
 }

@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { fitScale, scaleBarSteps, type Extent } from "@/lib/outputs/scale";
 import type { PlanSheet } from "@/lib/outputs/sheets";
+import { FlowerHatchDefs } from "@/components/flower-area-mark";
 import { OVERHEAD_DASH } from "@/components/footprint-shape";
 import { docTheme, type DocTheme } from "@/lib/documents/theme";
 
@@ -64,28 +65,18 @@ const NORTH_BOX_MM = 18;
 const SWATCH_MM = 4;
 const LEGEND_FONT_MM = 2.8;
 
-/** The legend's "overhead" swatch is a few millimetres wide, not a whole plan — OVERHEAD_DASH's 120/90
- *  world-mm pair is reused at the same on:off ratio, scaled down to fit, rather than a second dash
- *  pattern invented just for this box. */
-const OVERHEAD_SWATCH_DASH = OVERHEAD_DASH.split(" ")
-  .map(Number)
-  .map((n) => (n / 120) * 1.6)
-  .join(" ");
+/** A HIDDEN edge on a sheet — a rug's edge running under the stage painted over it (placement-map,
+ *  EVE-124): the draughtsman's hidden line, longer than OVERHEAD_DASH's so the two never read as one.
+ *  In printed px, as every dash here (OVERHEAD_DASH has why); the legend draws both as the plan does. */
+export const HIDDEN_DASH = "11 5.5";
 
-/** A HIDDEN edge on a sheet, in world mm — a rug's edge running under the stage painted over it
- *  (placement-map, EVE-124): the draughtsman's hidden line, longer than OVERHEAD_DASH's so the two
- *  never read as one. Its legend swatch is scaled down the way the overhead one is. */
-export const HIDDEN_DASH = "220 110";
-const HIDDEN_SWATCH_DASH = HIDDEN_DASH.split(" ")
-  .map(Number)
-  .map((n) => (n / 120) * 1.6)
-  .join(" ");
+/** An LED strip's line on a crew sheet: dash-dot, 4 · 1.2 · 0.8 · 1.2 mm on the paper. */
+export const LED_DASH = [4, 1.2, 0.8, 1.2].map((mm) => mm * MM).join(" ");
 
-export type LegendSwatch = "hatch-diagonal" | "hatch-cross" | "dot-ghost" | "solid" | "outline" | "overhead" | "hidden" | "mark" | "fill" | "dash-dot";
+export type LegendSwatch = "hatch-diagonal" | "hatch-cross" | "dot-ghost" | "solid" | "outline" | "overhead" | "hidden" | "mark" | "fill" | "dash-dot" | "flowers-light" | "flowers-regular" | "flowers-dense";
 
-/** The "dash-dot" swatch — an LED strip's line on a crew sheet (placement-map LED_DASH), at the
- *  legend box's size. */
-const LED_SWATCH_DASH = "1.4 0.45 0.3 0.45";
+/** The "dash-dot" swatch: LED_DASH at a third, so the legend's 4 mm box shows more than its one dash. */
+const LED_SWATCH_DASH = [1.4, 0.45, 0.3, 0.45].map((mm) => mm * MM).join(" ");
 
 export interface LegendRow {
   label: string;
@@ -246,7 +237,7 @@ export function SheetFrame({
     { weight: 1.7, label: "אירוע", value: subtitle || title, sub: subtitle ? title : undefined },
     { weight: 1.5, label: "גיליון", value: sheet.label, sub: `${sheetNumber} מתוך ${sheetCount}` },
     { weight: 0.7, label: "קנה מידה", value: `1:${denominator}` },
-    { weight: 1, label: "תאריך", value: date, sub: `גרסה ${version}` },
+    { weight: 1, label: "הודפס", value: date, sub: `גרסה ${version}` },
     { weight: 1.1, label: "סטודיו", value: studio ?? "" },
   ];
   const cellUnit = (right - left) / cells.reduce((s, c) => s + c.weight, 0);
@@ -286,6 +277,7 @@ export function SheetFrame({
             is what makes the key legible. */}
         {hatchDefs("", 1)}
         {hatchDefs("-sw", 1 / 60)}
+        <FlowerHatchDefs ink={INK} />
       </defs>
 
       {/* The border — the drafting frame's printed edge, one line inside the paper margin. */}
@@ -451,7 +443,7 @@ function TitleBlock({ t, cells, top, left, right }: { t: DocTheme; cells: LaidCe
         const x = centred ? c.x + c.w / 2 : c.x + c.w - 2;
         const anchor = centred ? "middle" : "start";
         // Figures — the scale, the date, the sheet's number — are Plex Mono in the studio direction.
-        const figures = t.dir === "studio" && (c.label === "קנה מידה" || c.label === "תאריך");
+        const figures = t.dir === "studio" && (c.label === "קנה מידה" || c.label === "הודפס");
         return (
           <g key={i}>
             {i > 0 &&
@@ -621,10 +613,10 @@ function LegendSwatchGlyph({ swatch, mark, color, x, y, size = 5 }: { swatch: Le
     );
   }
   if (swatch === "overhead") {
-    return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.overhead} strokeDasharray={OVERHEAD_SWATCH_DASH} vectorEffect="non-scaling-stroke" />;
+    return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.overhead} strokeDasharray={OVERHEAD_DASH} vectorEffect="non-scaling-stroke" />;
   }
   if (swatch === "hidden") {
-    return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} strokeDasharray={HIDDEN_SWATCH_DASH} vectorEffect="non-scaling-stroke" />;
+    return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} strokeDasharray={HIDDEN_DASH} vectorEffect="non-scaling-stroke" />;
   }
   if (swatch === "dash-dot") {
     return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.feature} strokeDasharray={LED_SWATCH_DASH} vectorEffect="non-scaling-stroke" />;

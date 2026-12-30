@@ -153,13 +153,15 @@ export async function cancelDesignerLink(venueEventId: string): Promise<void> {
 
 /** The designer's plain hall sketch for this booking — tables, chairs, stage, bars; never the
  *  design, never a price. Null while there is no active link. */
-export async function fetchDesignerSketch(venueEventId: string): Promise<HallSketch | null> {
+export async function fetchDesignerSketch(venueEventId: string): Promise<(HallSketch & { studioEventId: string }) | null> {
   const actor = await requireVenueActor();
   await ownBooking(actor.organizationId, venueEventId);
   const link = await linkRowOf(venueEventId);
   if (!link || link.state !== "active" || !link.studioEventId || !link.studioOrgId) return null;
   if (await closureOf(link.studioOrgId)) return null;
-  return designerHallSketch(link.studioOrgId, link.studioEventId);
+  const sketch = await designerHallSketch(link.studioOrgId, link.studioEventId);
+  // Its event, so the page can ask how many guests sit at each table (lib/seating/actions.ts).
+  return sketch && { ...sketch, studioEventId: link.studioEventId };
 }
 
 // ── the designer's side ────────────────────────────────────────────────────────────────────────
