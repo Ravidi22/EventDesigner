@@ -12,7 +12,7 @@
 // This module never reads a price: `Resolved.price`, `unitPrice`, the studio's cost and
 // `supplierId` are not read anywhere under lib/scene (`check:costs` scans the folder), and the
 // check proves the fixture's secret price never reaches the scene.
-import { resolve, aisleOf, chairBlockOf, planRugJoins, withResolved } from "@/lib/studio/catalog-resolver";
+import { flowerAreaIn, resolve, aisleOf, chairBlockOf, planRugJoins, withResolved } from "@/lib/studio/catalog-resolver";
 import { itemProductOf, itemVariantId } from "@/lib/venues/item";
 import { placementFootprint } from "@/components/footprint-shape";
 import { catalogBox, type Footprint } from "@/lib/studio/footprint";
@@ -28,6 +28,9 @@ import { pointInPolygon } from "@/lib/venues/faces";
 import { footprintPolygons } from "@/lib/studio/proximity";
 import type { StructureFeature } from "@/lib/venues/structure";
 import { typedHeightAlong } from "@/lib/venues/wall-split";
+import { areaHangOf, type FlowerAreaView } from "@/lib/studio/flower-area";
+import { areaBudgets, areaNodes } from "./flower-area-nodes";
+import type { AreaBudget } from "./flower-area";
 import { CURTAIN_FILL, curtainGapHeights, curtainGaps, curtainLines, curtainOf, curtainPieces, curtainRail } from "@/lib/venues/curtain";
 import { type RoofAt, isRailed, isRodRow, offsetPath, railLines, railOf, rodPostMm, rodThickMm, rodTopMm, sketchRailContext } from "@/lib/studio/rail";
 import type { Placement } from "@/lib/design-document/types";
@@ -88,8 +91,14 @@ export function buildScene(input: SceneInput): Scene {
     const t = tables.get(tableId);
     return t ? elevation.floorUnder(topsOf(t)) : 0;
   });
+  const areas = areasOf(input);
   for (const p of input.doc.placements) {
     if (p.tableId || p.layer === "table") continue; // on a table: tables.ts drew it
+    const area = areas.get(p.id);
+    if (area) {
+      flowerArea(out, p, area, elevation, roofOf);
+      continue;
+    }
     // An LED strip rides a rail as a drape does, and is built as light, not cloth (./led.ts).
     if (isLedStrip(resolve(p.variantId)?.product)) {
       ledStrip(input, out, p);
@@ -114,6 +123,29 @@ export function buildScene(input: SceneInput): Scene {
     });
   }
   return { nodes: out.nodes(), bounds: input.plan.bounds, roofedMm, stats: out.stats() };
+}
+
+/** The scene's drawn FLOWER AREAS (EVE-211), each with its share of what they may draw together. */
+function areasOf(input: SceneInput): Map<string, { view: FlowerAreaView; budget: AreaBudget }> {
+  const found = input.doc.placements.flatMap((p) => {
+    if (p.layer === "table") return [];
+    const view = flowerAreaIn(p);
+    return view ? [{ id: p.id, view }] : [];
+  });
+  const budgets = areaBudgets(found.map((f) => f.view), !!input.phone);
+  return new Map(found.map((f, i) => [f.id, { view: f.view, budget: budgets[i] }]));
+}
+
+/** One area: a garden on whatever floor is under it, or a layer against the ceiling. */
+function flowerArea(out: SceneCollector, p: Placement, { view, budget }: { view: FlowerAreaView; budget: AreaBudget }, elevation: Elevation, roofOf: RoofAt): void {
+  const tag = { type: "flowers" as const, id: p.id, label: view.name };
+  if (p.layer === "ceiling") {
+    const { zMm, roofMm } = areaHangOf(p, resolve(p.variantId)?.product, view.heightMm, roofOf);
+    out.add(areaNodes(view, tag, roomTransform(p, zMm), budget, { roofAt: roofOf, roofMm }));
+    return;
+  }
+  const z = elevation.floorUnder(footprintPolygons(view.footprint, p.position, p.rotation ?? 0, !!p.mirrored, p.scale || 1), p.id);
+  out.add(areaNodes(view, tag, roomTransform(p, z), budget));
 }
 
 /** What every stage is built with: the room's walls (which edges hug one), who is looking, the

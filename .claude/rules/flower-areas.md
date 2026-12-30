@@ -1,6 +1,7 @@
 ---
 paths:
   - "**/flower-area*"
+  - "lib/scene/area-heads*"
   - "lib/design-document/measure*"
   - "lib/outputs/aggregate*"
   - "lib/suppliers/demand*"
@@ -18,5 +19,11 @@ One drawn outline on the floor (a garden) or under the ceiling, filled with a ca
 - **A client's proposal never adds an area.** `broughtWith` (`lib/design-document/delta.ts`) leaves it behind for the merge and for the portal's filter alike.
 - **No mix is offered before the studio can draw an area.** `FLOWER_AREAS_OPEN` (`lib/design-document/flower-area.ts`) is off: the drawer shows no switch, and `withAreaMix` and `cleanFlowerAreas` drop the marks from everything written. A new server write of a row or a drawing must pass through one of them. Step 7 turns it on, with the line of `check:flower-area-model` that holds it off.
 - **The net or frame that holds ceiling flowers is mentioned nowhere** — not on a list, a map or a quote (Ravid, 2026-12-29).
+- **Every surface asks one view (step 5).** `flowerAreaOf` / `flowerAreaIn` (`lib/studio/flower-area.ts`) gives the outline, flowers, m², height and name to the plan node, the map and the room. The flowers are seeded by the placement's id, so a move changes none of them.
+- **A flower keeps its real size, everywhere.** Too many to draw means fewer, or a second layer, never bigger ones. The plan draws 700 and fills between them with one repeating tile (`areaTile`).
+- **The areas of a scene share one budget** (`splitBudget`, `lib/scene/flower-area-nodes.ts`): 12,000 instances, 400 modelled (a phone 150), the ground and foliage included. Near head ≤ 170 triangles, far 24, a phone ≤ 700,000. Everything `areaBuild` puts must be counted against `budget.instances`.
+- **An area's bodies are `kept`:** built once per outline, mix, shade, density and height, and handed back while other items change.
+- **What makes it read as flowers:** florets on a mophead (`MaterialKind "florets"`), leaves on the ground and at the rim, more flowers on the slope, a second layer on the clumps where the budget is short. Judge a change in pictures, from the door and close.
+- **On the map:** the "flowers" hatch, closer the denser, and dashed on the ceiling sheet. A dash on a `non-scaling-stroke` is in PRINTED px ("6 4"), not `OVERHEAD_DASH`'s millimetres.
 
-Checks: `check:flower-area-model`, and the flower-area cases in `check:measure`, `check:aggregate`, `check:quote-sections`.
+Checks: `check:flower-area` (layout), `check:flower-area-look`, `check:scene-flower-area` (one area), `check:scene-flower-areas` (a room), `check:flower-area-model`, and the flower-area cases in `check:measure`, `check:aggregate`, `check:quote-sections`.

@@ -21,6 +21,10 @@
 //
 // Pure, seeded, no React. Run: npm run check:flower-cover
 
+/** The smallest flower area there is (EVE-211, spec §10), mm²: 0.1 m². Under it, or with an outline whose
+ *  corners are on one line, there is nothing to fill. */
+export const AREA_MIN_MM2 = 100_000;
+
 export type CoverPoint = { x: number; y: number };
 
 /** One outline to cover: a closed polygon (curves already flattened — a keyhole's seam is fine), or,

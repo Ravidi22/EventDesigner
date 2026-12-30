@@ -21,6 +21,8 @@ import type { SeatLookups } from "@/lib/design-document/seat-count";
 import { SOFA_CATEGORY, sofaSeatsOf, type SofaLookup } from "@/lib/catalog/sofa";
 import { isRailed } from "./rail";
 import { FLOOR_COVER } from "./collide";
+import { isAreaMix } from "@/lib/catalog/area-mix";
+import { flowerAreaOf, type FlowerAreaView } from "./flower-area";
 import { AISLE_CATEGORY, AISLE_PIECE_FIELD, aisleLayout, aisleRowBox, aisleSpecOf, canBeAislePiece, mergedAisle, type AisleLayout, type AislePlacement, type AisleSpec } from "@/lib/catalog/aisle";
 
 export interface Resolved {
@@ -66,6 +68,8 @@ const SOLID_BY_CATEGORY: Record<string, string> = { stages: "stage", "stage-deck
 export function solidKind(product: Product): string | undefined {
   const cat = CATEGORY_BY_ID[product.category];
   if (product.layer !== "floor") return undefined;
+  // A flower area (EVE-211) is ground: tables and chairs stand in a garden.
+  if (isAreaMix(product)) return undefined;
   if (anchorOf(product) !== "free" || cat?.sizing === "stretch") return undefined;
   return SOLID_BY_CATEGORY[product.category] ?? product.category;
 }
@@ -78,7 +82,7 @@ export function holdKind(product: Product): string | undefined {
   const solid = solidKind(product);
   if (solid) return solid;
   const cat = CATEGORY_BY_ID[product.category];
-  return product.layer === "floor" && cat?.sizing === "stretch" && anchorOf(product) === "free" ? FLOOR_COVER : undefined;
+  return product.layer === "floor" && (cat?.sizing === "stretch" || isAreaMix(product)) && anchorOf(product) === "free" ? FLOOR_COVER : undefined;
 }
 
 /** The hold's kind for a catalog row by its category and layer alone — a venue's copy of a row
@@ -89,6 +93,18 @@ export function holdKindOf(category: string, layer: string): string | undefined 
   if (cat.sizing === "stretch") return FLOOR_COVER;
   return SOLID_BY_CATEGORY[category] ?? category;
 }
+
+/** A placement as a drawn FLOWER AREA (EVE-211, ./flower-area.ts), or null for anything else: in its
+ *  shade's colour, else its row's. The plan, the maps and the room all ask here. */
+export function flowerAreaIn(p: Placement): FlowerAreaView | null {
+  if (!p.flowerArea || p.tableId || p.perch) return null;
+  const r = resolve(p.variantId);
+  return flowerAreaOf(p, r?.product, r?.swatch ?? r?.product.appearance?.style?.fill);
+}
+
+/** How a loose floor thing lies in the floor's stack (lib/design-document/stacking.ts): under what stands,
+ *  as a rug and a garden do, or among it. */
+export const lies = (p: Placement): "carpet" | "item" => (resolve(p.variantId)?.sizing === "stretch" || flowerAreaIn(p) ? "carpet" : "item");
 
 /** A stage's decks, as the fill sees them, out of the primed catalog (lib/design-document/stage.ts). */
 export const deckOf: DeckLookup = (variantId) => {

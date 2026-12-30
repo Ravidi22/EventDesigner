@@ -10,6 +10,7 @@
 // never rewritten, so a bad one in it is read as רגיל for good. `cleanFlowerAreas` cleans what is
 // WRITTEN. Pure: no React, no catalog lookup. Run: npm run check:flower-area-model
 import { AREA_MIX_CATEGORY, isAreaMix } from "@/lib/catalog/area-mix";
+import { AREA_MIN_MM2 } from "@/lib/catalog/flower-cover";
 import type { Product } from "@/lib/catalog/types";
 import { carpetAreaMm2 } from "@/lib/studio/cover";
 import type { DesignDocumentContent, FlowerArea, Placement, Point } from "./types";
@@ -19,13 +20,20 @@ export { AREA_MIX_CATEGORY, isAreaMix };
 /** Whether a designer is offered an area mix at all. OFF until step 7 of the spec's §12, the studio's own
  *  tool: until something can draw an area, a mix would be a switch that leads nowhere. While it is off the
  *  drawer shows no switch, and everything WRITTEN loses the marks (`withAreaMix`, `cleanFlowerAreas`):
- *  every server action is a public endpoint. Reading and counting do not ask it. */
+ *  every server action is a public endpoint. Reading and counting do not ask it.
+ *
+ *  ⚠ Turned off again after areas exist, it strips their marks for good, a drawing at a time as each is
+ *  saved, and a mix's as its row is. To hide the feature later, hide the tool, not the writes. */
 export const FLOWER_AREAS_OPEN: boolean = false;
 
 export type FlowerDensity = "light" | "regular" | "dense";
 
 /** What a density does to the mix's stems per m². */
 export const DENSITY_FACTOR: Record<FlowerDensity, number> = { light: 0.6, regular: 1, dense: 1.5 };
+
+/** Whether a placement is a flower area of this row: marked as one, its row a mix, with an outline to
+ *  fill. Anything else marked is drawn and counted as the plain item its row is. */
+export const isFlowerArea = (p: Placement, product: Parameters<typeof isAreaMix>[0]): boolean => !!p.flowerArea && isAreaMix(product) && !areaTooSmall(p);
 
 /** An area as it may have been stored, made safe: a known density or none (רגיל). Undefined = no area. */
 export function cleanFlowerArea(v: unknown): FlowerArea | undefined {
@@ -39,9 +47,6 @@ export function cleanFlowerArea(v: unknown): FlowerArea | undefined {
 export function densityOf(p: Pick<Placement, "flowerArea">, isMix: boolean): FlowerDensity {
   return isMix ? (cleanFlowerArea(p.flowerArea)?.density ?? "regular") : "regular";
 }
-
-/** The smallest area there is, mm²: 0.1 m² (spec §10). */
-export const AREA_MIN_MM2 = 100_000;
 
 /** Whether an outline is too small to be an area, or is no shape at all (its corners on one line). The
  *  pen and the AI's tools refuse one; the cleaning below lets go of the mark. */
