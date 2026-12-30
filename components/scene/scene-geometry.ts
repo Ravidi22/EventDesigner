@@ -1092,8 +1092,11 @@ function bloomGeometry(part: Extract<Part, { shape: "bloom" }>): BufferGeometry 
     pos[i] = m(mesh.positions[i]);
     pos[i + 1] = m(mesh.positions[i + 2]);
     pos[i + 2] = m(mesh.positions[i + 1]);
-    uv[(i / 3) * 2] = pos[i];
-    uv[(i / 3) * 2 + 1] = pos[i + 2];
+    // A mophead's florets are wrapped over it from its top, so none is drawn out down its sides.
+    const flat = Math.hypot(pos[i], pos[i + 2]);
+    const wrap = (part.form === "mop" || part.form === "mop-far") && flat > 0 ? (Math.atan2(flat, pos[i + 1]) * m(part.r)) / flat : 1;
+    uv[(i / 3) * 2] = pos[i] * wrap;
+    uv[(i / 3) * 2 + 1] = pos[i + 2] * wrap;
   }
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(pos, 3));

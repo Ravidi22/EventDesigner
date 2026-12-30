@@ -793,6 +793,26 @@ function areaOnPlan(spec: FlowerDrawSpec, max: number): FlowerItem[] {
   return items;
 }
 
+/** What fills the plan between the flowers it has room to draw: one tile of the area's own flowers at their
+ *  real size and spacing, repeating in both directions. Null when the plan draws every flower. */
+export const AREA_TILE_SIDE = 12;
+export function areaTile(spec: FlowerDrawSpec, max = COVER_PLAN_MAX): { w: number; h: number; dots: { x: number; y: number; r: number; col: string }[] } | null {
+  const { clusters } = composeArea(spec);
+  if (clusters.reduce((n, c) => n + c.filter(isFlower).length, 0) <= max) return null;
+  const heads = clusters.slice(0, AREA_TILE_SIDE ** 2).flatMap((c) => c.filter((it): it is Extract<FlowerItem, { t: "head" | "fill" }> => it.t === "head"));
+  if (!heads.length) return null;
+  const step = (heads.reduce((s, it) => s + it.r, 0) / heads.length) * 2 * COVER_PACK * (spec.areaSpread ?? 1);
+  const [w, h] = [step * AREA_TILE_SIDE, step * AREA_TILE_SIDE * 0.866];
+  const dots = Array.from({ length: AREA_TILE_SIDE ** 2 }, (_, i) => {
+    const it = heads[i % heads.length];
+    const row = Math.floor(i / AREA_TILE_SIDE);
+    return { x: ((i % AREA_TILE_SIDE) + (row % 2) / 2 + 0.12 * Math.sin(it.rot * 7)) * step, y: (row + 0.12 * Math.cos(it.rot * 5)) * step * 0.866, r: it.r, col: it.col };
+  });
+  // One over the tile's edge is drawn at the other edge too.
+  const over = (v: number, r: number, side: number) => [0, ...(v < r ? [side] : []), ...(v > side - r ? [-side] : [])];
+  return { w, h, dots: dots.flatMap((d) => over(d.x, d.r, w).flatMap((dx) => over(d.y, d.r, h).map((dy) => ({ ...d, x: d.x + dx, y: d.y + dy })))) };
+}
+
 /** `starts` = laid as a FLOWER AREA (FlowerDrawSpec.area): real sizes whatever the spacing, level but for
  *  its rim, no small flower the mix does not name; and it is handed the index each spot's items start at. */
 function composeShape(rows: readonly Coloured[], shapes: readonly CoverShape[], seed: number, rng: () => number, max: number, pack = COVER_PACK, starts?: number[]): FlowerItem[] {

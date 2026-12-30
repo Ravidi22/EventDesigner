@@ -2,9 +2,10 @@
 // client's colour map and the crew's sheets. A garden is its own flowers; a layer under the ceiling is a
 // light fill and a dashed edge, so the tables under it stay readable; a crew sheet is the "flowers"
 // hatch (sheet-frame.tsx), closer the denser the area. Drawn in the area's own frame.
-import { memo } from "react";
+import { memo, useId } from "react";
 import { FlowerDrawing } from "@/components/flower-symbol";
-import { FootprintShape, OVERHEAD_DASH } from "@/components/footprint-shape";
+import { FootprintShape } from "@/components/footprint-shape";
+import { areaTile } from "@/lib/catalog/flower-draw";
 import type { FlowerDensity } from "@/lib/design-document/flower-area";
 import { uprightTransform } from "@/lib/design-document/mirror";
 import type { Placement } from "@/lib/design-document/types";
@@ -12,20 +13,40 @@ import { areaNameFit, areaSizeWords, type FlowerAreaView } from "@/lib/studio/fl
 
 /** Past this the petals are too small to see on a plan, and thousands of paths are not drawn for them. */
 const DETAIL_MM2 = 8e6;
+/** Overhead, in screen or printed px: a non-scaling stroke measures its dash so, whatever the zoom. */
+const LAYER_DASH = "6 4";
 const LAYER_FILL = "#e8bcce";
+/** The leaves between them (flower-symbol.tsx FOLIAGE, in their shade). */
+const LEAF = "#7f9a78";
 const LAYER_EDGE = "#8a4d66";
 
 /** The area as the studio and the client's colour map show it. */
 export const FlowerAreaDrawing = memo(function FlowerAreaDrawing({ view, overhead, tone }: { view: FlowerAreaView; overhead?: boolean; tone?: string }) {
+  const id = `area-${useId()}`;
   if (overhead)
     return (
       <g className="pointer-events-none">
-        <FootprintShape footprint={view.footprint} fill={tone ?? LAYER_FILL} fillOpacity={0.22} stroke={LAYER_EDGE} strokeWidth={1.2} strokeDasharray={OVERHEAD_DASH} vectorEffect="non-scaling-stroke" />
+        {/* A light line under the dashes: the floor may be a dark one. */}
+        <FootprintShape footprint={view.footprint} fill="none" stroke="#ffffff" strokeOpacity={0.75} strokeWidth={3} vectorEffect="non-scaling-stroke" />
+        <FootprintShape footprint={view.footprint} fill={tone ?? LAYER_FILL} fillOpacity={0.22} stroke={LAYER_EDGE} strokeWidth={1.5} strokeDasharray={LAYER_DASH} vectorEffect="non-scaling-stroke" />
       </g>
     );
+  // A large area has more flowers than the plan draws: the rest are one tile under them, a shade quieter.
+  const tile = areaTile(view.spec);
   return (
     <g className="pointer-events-none">
-      <FlowerDrawing spec={view.spec} detail={view.mm2 <= DETAIL_MM2} />
+      {tile && (
+        <>
+          <pattern id={id} patternUnits="userSpaceOnUse" width={tile.w} height={tile.h}>
+            <rect width={tile.w} height={tile.h} fill={LEAF} />
+            {tile.dots.map((d, i) => (
+              <circle key={i} cx={d.x} cy={d.y} r={d.r} fill={d.col} fillOpacity={0.82} stroke={LEAF} strokeWidth={10} />
+            ))}
+          </pattern>
+          <FootprintShape footprint={view.footprint} fill={`url(#${id})`} stroke="none" />
+        </>
+      )}
+      <FlowerDrawing spec={view.spec} detail={view.mm2 <= DETAIL_MM2} bare={!!tile} />
     </g>
   );
 });
@@ -41,7 +62,7 @@ export function FlowerAreaHatch({ view, fill, ink, overhead, width }: { view: Fl
         fillOpacity={overhead ? 0.6 : 1}
         stroke={ink}
         strokeWidth={width}
-        strokeDasharray={overhead ? OVERHEAD_DASH : undefined}
+        strokeDasharray={overhead ? LAYER_DASH : undefined}
         vectorEffect="non-scaling-stroke"
       />
     </>

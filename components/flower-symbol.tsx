@@ -611,10 +611,12 @@ export interface FlowerDrawingProps {
   print?: boolean;
   /** Whether the detail is rendered at all — off for a sheet too small to print it. */
   detail?: boolean;
+  /** Without the leaves under them: the caller has drawn its own. */
+  bare?: boolean;
 }
 
 /** An arrangement from above, in the footprint's frame. */
-export function FlowerDrawing({ spec, ink = "var(--color-item-ink-soft)", print = false, detail = true }: FlowerDrawingProps) {
+export function FlowerDrawing({ spec, ink = "var(--color-item-ink-soft)", print = false, detail = true, bare = false }: FlowerDrawingProps) {
   const L: Look = { ink, print, detail };
   const items = composeFlowers(spec)
     .slice()
@@ -625,7 +627,7 @@ export function FlowerDrawing({ spec, ink = "var(--color-item-ink-soft)", print 
         const deg = "ang" in it ? f1((it.ang * 180) / Math.PI) : 0;
         switch (it.t) {
           case "base":
-            return print ? null : <path key={i} d={polyD(it.d)} fill={FOLIAGE} fillOpacity={0.5} />;
+            return print || bare ? null : <path key={i} d={polyD(it.d)} fill={FOLIAGE} fillOpacity={0.5} />;
           case "green":
             return (
               <g key={i} transform={`translate(${f1(it.x)} ${f1(it.y)}) rotate(${deg})`}>

@@ -5884,14 +5884,15 @@ function PlacementNodeView({
         // invisible fill) and, once selected, as the accent outline that says how much room it takes.
         <FootprintShape
           footprint={footprint}
-          overhead={overhead}
+          // An area under the ceiling has drawn its own dashed edge.
+          overhead={overhead && !area}
           fill="#ffffff"
           fillOpacity={0}
           className={(overhead && !grabbable) || (symbol === "pergola" && !selected) ? "pointer-events-none" : undefined}
-          stroke={selected ? "var(--color-accent)" : overhead ? style.stroke : "none"}
+          stroke={selected ? "var(--color-accent)" : overhead && !area ? style.stroke : "none"}
           strokeOpacity={selected ? 1 : style.strokeOpacity}
           strokeWidth={selected ? 2 : 1}
-          strokeDasharray={selected && !overhead ? "5 3" : undefined}
+          strokeDasharray={selected && (!overhead || area) ? "5 3" : undefined}
           vectorEffect="non-scaling-stroke"
         />
       ) : (

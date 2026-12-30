@@ -4,12 +4,13 @@
 // Its section is a BED: the flowers rise over the first stretch from the rim — as wide as the bed is
 // high, or as the shape is deep — and then stay level, a little uneven. A ceiling is the same body turned
 // over by its caller (./overhead.ts), as every hung arrangement is. Under the flowers lies dark foliage in
-// clumps that follow the same section: it fills the gaps, and where the area has more ground than the
-// budget has flowers it carries the colour.
+// clumps that follow the same section, and on the ground between them. Where the area has more ground than
+// the budget has flowers, the clumps carry a SECOND LAYER of far flowers of their own (`lowOnes`), so a
+// hundred square metres are as full of flowers as five.
 //
 // DETAIL FALLS WITH DISTANCE, in cells of CELL_MM as the place settings are (./tableware.ts): near, each
-// flower is a head of simple petals, a few of them the plant's own model; past the budget's `nearMm` every one is a
-// bump in its colour. The two of a pair share a cell and a group, so they swap at the same moment.
+// flower is a simple head (./area-heads.ts), a few of them the plant's own model; past the budget's
+// `nearMm` every one is its far form, 24 triangles. The two of a pair share a cell and a group, so they swap at the same moment.
 // Pure. Run: npm run check:scene-flower-area
 import { areaShapes, composeArea, COVER_PACK, type FlowerDrawSpec, type FlowerItem } from "@/lib/catalog/flower-draw";
 import { coverSpots, insidePoly, polyArea, type CoverPoint } from "@/lib/catalog/flower-cover";
@@ -22,13 +23,13 @@ import { type LeafCard, type NodeTag, type Part, transform, vec3 } from "./types
 
 /** What the flower areas of a scene may draw TOGETHER (spec §7): instances of every sort, a near and a far
  *  one for each flower and the foliage under them included; how many flowers are the plant's own model;
- *  and up to where a flower has petals (past it, it is a bump) — before the viewer's `lodScale`. */
+ *  and up to where a flower is its near head — before the viewer's `lodScale`. */
 export interface AreaBudget {
   instances: number;
   modelled: number;
   nearMm: number;
 }
-export const AREA_BUDGET: AreaBudget = { instances: 12000, modelled: 400, nearMm: 8000 };
+export const AREA_BUDGET: AreaBudget = { instances: 12000, modelled: 400, nearMm: 5500 };
 /** A phone's: the same flowers, fewer of them modelled, petals up to 2 m (its lodScale halves this). */
 export const AREA_BUDGET_PHONE: AreaBudget = { instances: 12000, modelled: 150, nearMm: 4000 };
 
@@ -105,6 +106,8 @@ export function rimSpots(poly: readonly CoverPoint[], every: number, inMm: numbe
   return out;
 }
 
+/** A mophead wears its florets (./area-heads.ts mopInto); every other flower is petals. */
+const skin = (kind: string, colour: string) => ({ colour, kind: kind === "hydrangea" ? ("florets" as const) : ("petal" as const) });
 /** A far flower: 24 triangles. */
 const farForm = (kind: string) => (kind === "hydrangea" ? ("mop-far" as const) : ("bump" as const));
 const bump = (it: Head): Part => ({ shape: "bloom", form: farForm(it.kind), r: Math.round(it.r), at: vec3(0, 0, 0), seed: 1 });
@@ -133,7 +136,9 @@ function sprigs(r: number, up: number): LeafCard[] {
 }
 
 /** `spec` (an area) as a bed at the bottom and height `pieceAt` says, in the footprint's frame, z up. */
-export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => CoverPiece, tag: NodeTag, budget: AreaBudget = AREA_BUDGET): ItemBuild {
+export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => CoverPiece, tag: NodeTag, whole: AreaBudget = AREA_BUDGET): ItemBuild {
+  // The leaves on the ground are one body of the budget too.
+  const budget = { ...whole, instances: whole.instances - 1 };
   const { clusters } = composeArea(spec);
   const items = clusters.flat();
   const greenCol = items.find((it): it is Extract<FlowerItem, { t: "green" }> => it.t === "green")?.col ?? LEAF;
@@ -178,7 +183,7 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
     const k = most[i % most.length];
     const out = Math.sqrt((i + 0.6) / low) * 0.86;
     const a = i * 2.39996 + 1;
-    return { shape: "bloom" as const, form: farForm(k.kind), r: k.r, seed: 1, at: vec3(r * out * Math.cos(a), r * out * Math.sin(a), up * Math.sqrt(1 - out * out) + k.r * 0.2 + LOW_LIFT_MM), material: { colour: k.col, kind: "petal" as const } };
+    return { shape: "bloom" as const, form: farForm(k.kind), r: k.r, seed: 1, at: vec3(r * out * Math.cos(a), r * out * Math.sin(a), up * Math.sqrt(1 - out * out) + k.r * 0.2 + LOW_LIFT_MM), material: skin(k.kind, k.col) };
   }) : []);
   const clump = (shape: number, x: number, y: number, d: number, wide: number, inner = false) => {
     const piece = pieceAt(shape);
@@ -219,8 +224,8 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
   const filled = kept < 1 ? kept * Math.min(clusters.length, (left / (others + kept * fills)) * clusters.length) : clusters.length;
   let modelled = 0;
   let edged = 0;
-  for (const [ci, whole] of clusters.entries()) {
-    const cluster = ci < filled ? whole : whole.filter((it) => it.t !== "fill");
+  for (const [ci, full] of clusters.entries()) {
+    const cluster = ci < filled ? full : full.filter((it) => it.t !== "fill");
     const cost = cluster.reduce((n, it) => n + (it.t === "head" ? 2 : 1), 0);
     if (build.instanced.length + cost > budget.instances) break;
     for (const it of cluster) {
@@ -244,12 +249,13 @@ export function areaBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cove
       const bed = bedAt(H, it.on.dep, it.on.d);
       const z = piece.zMm + Math.max(it.r * 0.3, bed.z - it.r * 0.6 - uneven(H, it.x, it.y) - (it.t === "fill" ? rbar * 0.4 : 0));
       const cell = at(it.x, it.y);
-      const own = it.t === "head" && modelled < budget.modelled && HEADED_PLANTS.has(plantOfItem(it) ?? "");
+      // A mophead is better in its florets than as its plant's model, for a fraction of the triangles.
+      const own = it.t === "head" && it.kind !== "hydrangea" && modelled < budget.modelled && HEADED_PLANTS.has(plantOfItem(it) ?? "");
       if (own) modelled++;
       // One version of a plant's model to a cell: each would be a body of its own.
       const look = own ? headLook({ ...it, rot: Math.abs(Math.floor(it.x / CELL_MM) + Math.floor(it.y / CELL_MM)) / 7.31 + 0.001 }) : { key: `flower:${it.kind}:${it.col}:${Math.round(it.r)}`, parts: [simple(it)] };
       const place = { ...transform(vec3(it.x, it.y, z), deg(Math.atan2(it.on.ny, it.on.nx)) - 90), spinDeg: deg(it.rot), ...(bed.lean > 0.5 ? { tiltDeg: Math.round(bed.lean * 10) / 10 } : {}) };
-      const material = { colour: it.col, kind: "petal" as const };
+      const material = skin(it.kind, it.col);
       put({ key: `area-${own ? "model" : it.t === "fill" ? "fill" : "near"}:${look.key}:${cell}`, parts: look.parts, material, at: place, lod: { tier: "near", beyondMm: budget.nearMm }, castShadow: false });
       if (it.t !== "head") continue;
       put({ key: `area-far${own ? "-model" : ""}:${look.key}:${cell}`, parts: [bump(it)], material, at: place, lod: { tier: "far", beyondMm: budget.nearMm }, castShadow: false });

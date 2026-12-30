@@ -35,33 +35,30 @@ function floret(m: BloomMesh, at: P3, n: P3, size: number, turn: number, shade: 
   tips.forEach((t, i) => m.indices.push(eye, t, tips[(i + 1) % 4]));
 }
 
-/** A mophead: florets over a dome and round its sides, over a darker heart. 168 triangles. */
-export function mopInto(m: BloomMesh, rnd: () => number): void {
-  const N = 39;
-  for (let i = 0; i < N; i++) {
-    const z = 1 - (1.42 * (i + 0.5)) / N;
-    const [ring, phi] = [Math.sqrt(1 - z * z), i * GOLDEN];
-    const lean = () => (rnd() - 0.5) * 0.55;
-    const d: P3 = [ring * Math.cos(phi), ring * Math.sin(phi), z];
-    const n: P3 = [d[0] + lean(), d[1] + lean(), d[2] + lean()];
-    const l = Math.hypot(...n);
-    const out = 0.8 + rnd() * 0.07;
-    floret(m, [d[0] * out, d[1] * out, d[2] * out * 0.86], [n[0] / l, n[1] / l, n[2] / l], 0.225, rnd() * Math.PI, (0.66 + 0.2 * Math.max(0, z)) * (0.88 + rnd() * 0.28));
-  }
-  // The heart: a six-sided spindle.
-  const [top, foot] = [vertex(m, [0, 0, 0.7], 0.72), vertex(m, [0, 0, -0.6], 0.4)];
-  const waist = Array.from({ length: 6 }, (_, i) => vertex(m, [0.78 * Math.cos((i * Math.PI) / 3), 0.78 * Math.sin((i * Math.PI) / 3), 0.12], 0.6));
-  waist.forEach((w, i) => m.indices.push(top, w, waist[(i + 1) % 6], foot, waist[(i + 1) % 6], w));
-}
-
-/** A mophead from afar: one floret on top and five round it, as wide as they need to be. 24 triangles. */
-export function mopFarInto(m: BloomMesh): void {
-  floret(m, [0, 0, 0.62], [0, 0, 1], 0.62, 0.4, 1);
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const n: P3 = [0.8 * Math.cos(a), 0.8 * Math.sin(a), 0.6];
-    floret(m, [0.58 * Math.cos(a), 0.58 * Math.sin(a), 0.22], n, 0.66, i % 2 ? 0.3 : 0.9, i % 2 ? 0.84 : 0.93);
-  }
+/** A mophead: a dome drawn in under its widest, a little lumpy; the florets are its surface's own
+ *  (MaterialKind "florets"), so near and far are one flower. `far`: 24 triangles, else 154. */
+export function mopInto(m: BloomMesh, rnd: () => number, far: boolean): void {
+  const n = far ? 8 : 14;
+  // Each ring by its angle from the top.
+  const rings = far ? [0.95, 1.9] : [0.36, 0.72, 1.08, 1.44, 1.8, 2.15];
+  let above = [vertex(m, [0, 0, 0.86], 1)];
+  rings.forEach((t, k) => {
+    const shade = 0.5 + 0.5 * Math.min(1, Math.max(0, (Math.cos(t) + 0.75) / 1.2));
+    const ring = Array.from({ length: n }, (_, i) => {
+      const a = ((i + (k % 2) / 2) / n) * Math.PI * 2;
+      const out = far ? 1 : 0.95 + rnd() * 0.09;
+      return vertex(m, [Math.sin(t) * Math.cos(a) * out, Math.sin(t) * Math.sin(a) * out, Math.cos(t) * 0.86 * out], shade);
+    });
+    ring.forEach((v, i) => {
+      const next = ring[(i + 1) % n];
+      if (above.length === 1) return m.indices.push(above[0], v, next);
+      // The rings are half a step apart, one way and then the other.
+      const [p, q] = [above[i], above[(i + 1) % n]];
+      if (k % 2) m.indices.push(p, v, q, v, next, q);
+      else m.indices.push(p, v, next, p, next, q);
+    });
+    above = ring;
+  });
 }
 
 /** A rose or a peony: broad petals overlapping in rings that open outward round a tight heart, each

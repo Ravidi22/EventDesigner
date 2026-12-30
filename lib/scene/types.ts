@@ -76,7 +76,7 @@ export interface LatheRelief {
   whole?: { z0: number; height: number; rMax: number };
 }
 
-export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "lit" | "glow" | "crystal" | "contact";
+export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "florets" | "emissive" | "lit" | "glow" | "crystal" | "contact";
 /** A surface lit from within that keeps its own shading — a cloth, paper or opal shade with its bulb on
  *  (supplier fidelity round 2a): opaque, shaded by the room in its own colour, glowing by the MOOD
  *  (the viewer's LIT_BY_MOOD, a uniform). `emissive` stays for what IS the light — a bulb, a flame, a
