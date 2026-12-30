@@ -400,6 +400,7 @@
     "check:scene-flower-cover": "tsx lib/scene/flower-cover.check.ts",
     "check:scene-flower-areas": "tsx components/scene/flower-areas.check.ts",
     "check:flower-area-look": "tsx lib/studio/flower-area.check.ts",
+    "check:flower-area-shape": "tsx lib/studio/flower-area-shape.check.ts",
     "check:scene-flower-area": "tsx components/scene/flower-area.check.ts",
     "check:plants": "tsx lib/scene/plants.check.ts",
     "check:organic": "tsx lib/scene/organic.check.ts",

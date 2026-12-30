@@ -340,7 +340,8 @@ Small PRs, each shippable. Steps 1 and 3 can start now. Start the rest after #20
 4. **The model and the counts.** `flowerArea`, the area mix in the drawer, m² on the quote, density-weighted stems in packing and ordering. Nothing can draw an area yet.
 5. **How it looks.** Plan node, placement map, 3D with the measured limits.
 6. **The actions and their MCP tools together,** so no action lands without a route.
-7. **The studio tool and panel,** with density beside the price, and the browser check.
+   As built (2026-12-30): with them the selected area's own panel (mix, density, height, hang height, notes), its stretch handles and its outline drawn again.
+7. **The studio tool,** which starts an area (the rail's card, floor or ceiling, a mix), bending a side, density beside the price, the AI tools' database case, opening `FLOWER_AREAS_OPEN`, and the browser check.
 
 **Rules files.** `studio-sketch.md` and `ai-connections.md` are 12 bytes under their 12,000-byte limit. The area's rules go in a new `.claude/rules/flower-areas.md` with its own `paths:`, the long form in `docs/decisions/flower-areas.md`, and one row in CLAUDE.md. The one coverage line in `ai-connections.md` needs a trim first.
 

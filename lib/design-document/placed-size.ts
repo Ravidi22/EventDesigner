@@ -20,6 +20,7 @@ import type { Product, ResizeSpec } from "../catalog/types";
 import { usesDiameter } from "../catalog/types";
 import { CATEGORY_BY_ID, anchorOf, isRunner } from "../catalog/categories";
 import { bedOf } from "../catalog/table-bed";
+import { isAreaMix } from "../catalog/area-mix";
 import { catalogBox, clampSize, drawnOnFront, resizeAxes, resizeSpecOf, rowShapeDims } from "../studio/footprint";
 import { climbKindOf } from "../studio/climb-item";
 
@@ -66,8 +67,9 @@ export interface OwnSize {
   catalog: { widthMm: number; depthMm: number };
 }
 
-export function ownSizeOf(p: Pick<Placement, "stage" | "rows" | "rail" | "span">, product: Product | undefined): OwnSize | null {
-  if (!product || outOfReach(p)) return null;
+export function ownSizeOf(p: Pick<Placement, "stage" | "rows" | "rail" | "span" | "flowerArea">, product: Product | undefined): OwnSize | null {
+  // (A flower area's size is its drawn outline's, EVE-211: the row's own size says nothing of it.)
+  if (!product || outOfReach(p) || (p.flowerArea && isAreaMix(product))) return null;
   const cat = CATEGORY_BY_ID[product.category];
   if (!cat || cat.sizing === "stretch" || anchorOf(product) !== "free" || isRunner(product)) return null;
   const catalog = catalogBox(product);
@@ -193,7 +195,7 @@ export function ownMeasureWords(p: Placement, product: Product | undefined): str
 // change what it shows. A legacy scale stays, visible and resettable, until the designer resets it or
 // types a measure: only then is it folded in, explicitly (`ownMeasureActions`, EVE-177's behaviour).
 
-type Reach = Pick<Placement, "stage" | "rows" | "rail" | "span" | "tableId">;
+type Reach = Pick<Placement, "stage" | "rows" | "rail" | "span" | "tableId" | "flowerArea">;
 
 /** Whether THIS copy's ״מידות״ offer a width × depth, and how: `ownSizeOf`, but on a table only a FREE
  *  size — a resizable row is stretched by its handles on the floor, never on a top. The panel's gate

@@ -200,6 +200,24 @@ export function rng(seed: number): () => number {
   };
 }
 
+/** How far out the mesh reaches from its axis. */
+export function widestRing(m: BloomMesh): number {
+  let rho = 0;
+  for (let i = 0; i < m.positions.length; i += 3) rho = Math.max(rho, Math.hypot(m.positions[i], m.positions[i + 1]));
+  return rho;
+}
+
+/** How far out it reaches on AVERAGE, going round it: the mean of what each of 16 sectors reaches. */
+export function meanRim(m: BloomMesh): number {
+  const reach = new Array<number>(16).fill(0);
+  for (let i = 0; i < m.positions.length; i += 3) {
+    const [x, y] = [m.positions[i], m.positions[i + 1]];
+    const s = Math.min(15, Math.floor(((Math.atan2(y, x) + Math.PI) / (2 * Math.PI)) * 16));
+    reach[s] = Math.max(reach[s], Math.hypot(x, y));
+  }
+  return reach.reduce((a, b) => a + b, 0) / 16;
+}
+
 /** Scale `m` so its widest ring about the z axis is `r`, and centre it on the middle of its height —
  *  so a head leans and flips about its own middle. Returns the factor it scaled by and the height it
  *  was centred on (before scaling), for a part laid beside it (a calla's spadix). */

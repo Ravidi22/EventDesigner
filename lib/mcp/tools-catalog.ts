@@ -18,6 +18,7 @@ import { readLiveNames, readLiveProducts, readProduct } from "./catalog-read";
 import { categoriesFor, detail, examplesOf, findDuplicates, searchProducts, summarize, type SummaryContext } from "./catalog-view";
 import { supplierNameTaken } from "./names";
 import { changedKeys, changedProduct, meaningfulChanges, newProductFrom, type InputContext, type ProductChanges, type ProductInput } from "./product-input";
+import { newMixFrom } from "./mix-input";
 import { spendInOrder, spendLimit } from "./rate-limit";
 import { attachPhoto } from "./photo";
 import { caller, FAILED, json, NO_MONEY, refused, type Caller } from "./tool-kit";
@@ -84,6 +85,24 @@ export const SUPPLIER_FIELDS = {
   supplies: z.string().max(300).optional().describe("What they supply, free text in Hebrew (\"פרחים, ירק, אגרטלים\")."),
   note: z.string().max(2000).optional(),
 };
+/** A flower mix (EVE-211): the only place a flower spec is written by an AI. */
+export const MIX_FIELDS = {
+  name: PRODUCT_FIELDS.name,
+  pricePerM2: money.optional().describe("What the CLIENT pays per m², in ₪, as the person says it. Without one the area is quoted with no price."),
+  heightCm: z.number().int().min(1).max(3000).optional().describe("How tall the flowers are, whole cm; default 40."),
+  shade: z.object({ name: SHADE.shape.name, colour: SHADE.shape.colour }).optional().describe("The mix's shade: flowers with no colour of their own take it."),
+  flowers: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(80).describe("The flower or greenery, in Hebrew, singular (\"ורד\", \"אקליפטוס\")."),
+        stemsPerM2: z.number().int().min(1).max(1000).describe("Its stems in one m²."),
+        colour: z.string().max(7).optional().describe("Its own hex colour, when not the mix's shade."),
+        lengthCm: z.number().int().min(5).max(250).optional().describe("The stem's length, whole cm."),
+      }),
+    )
+    .min(1)
+    .max(40),
+};
 export const CREATE_MAX = 100;
 const SEARCH_MAX = 50;
 
@@ -102,6 +121,29 @@ async function writeContext(needsSuppliers: boolean): Promise<{ ctx: InputContex
   const c = await caller();
   const suppliers = needsSuppliers ? await suppliersOf(c) : [];
   return { ...c, ctx: { isSupplier: c.organizationKind === "supplier", seesMoney: c.seesMoney, suppliers, newId: () => crypto.randomUUID() } };
+}
+
+/** New private rows and their one audit row, all or none (create_products, create_flower_mix). */
+async function createRows(w: Caller, list: Product[]) {
+  try {
+    await writeNewProducts(list, async (tx) => {
+      const app = await appNameOf(tx, w.clientId);
+      await recordAudit(tx, {
+        organizationId: w.organizationId,
+        actorUserId: w.userId,
+        action: "ai.products_created",
+        ...(list.length === 1 ? { target: { kind: "product", id: list[0].id } } : {}),
+        summary: list.length === 1 ? `דרך ${app}: מוצר חדש בקטלוג - ״${auditText(list[0].name)}״` : `דרך ${app}: ${list.length} מוצרים חדשים בקטלוג`,
+        people: await peopleOf(tx, [w.userId]),
+        details: { clientId: w.clientId, app, productIds: list.map((p) => p.id) },
+      });
+    });
+  } catch (error) {
+    console.error("[mcp] creating catalog rows failed", error);
+    return refused({ error: FAILED });
+  }
+  const ctx = await summaryContext(w);
+  return json({ created: list.map((p) => summarize(p, ctx)) });
 }
 
 type Register = (server: McpServer) => void;
@@ -290,25 +332,26 @@ export const CATALOG_TOOLS = {
         const refusals = built.flatMap((b, index) => ("error" in b ? [{ index, name: input[index].name, reason: b.error }] : []));
         if (refusals.length) return refused({ created: 0, refused: refusals });
         const list = built.flatMap((b) => ("product" in b ? [b.product] : []));
-        try {
-          await writeNewProducts(list, async (tx) => {
-            const app = await appNameOf(tx, w.clientId);
-            await recordAudit(tx, {
-              organizationId: w.organizationId,
-              actorUserId: w.userId,
-              action: "ai.products_created",
-              ...(list.length === 1 ? { target: { kind: "product", id: list[0].id } } : {}),
-              summary: list.length === 1 ? `דרך ${app}: מוצר חדש בקטלוג - ״${auditText(list[0].name)}״` : `דרך ${app}: ${list.length} מוצרים חדשים בקטלוג`,
-              people: await peopleOf(tx, [w.userId]),
-              details: { clientId: w.clientId, app, productIds: list.map((p) => p.id) },
-            });
-          });
-        } catch (error) {
-          console.error("[mcp] create_products failed", error);
-          return refused({ error: FAILED });
-        }
-        const ctx = await summaryContext(w);
-        return json({ created: list.map((p) => summarize(p, ctx)) });
+        return createRows(w, list);
+      },
+    ),
+
+  create_flower_mix: (server) =>
+    server.registerTool(
+      "create_flower_mix",
+      {
+        title: "Create a flower mix",
+        description:
+          "Add one FLOWER MIX to the business's catalog: the flowers that fill a drawn flower area (draw_flower_area), by stems per m², with one price per m² that the person decides. Ask for the price, never work it out from the stems. Private to the business. Call search_catalog first: an existing mix has flowerMix: true.",
+        inputSchema: MIX_FIELDS,
+        annotations: WRITES,
+      },
+      async (input) => {
+        const w = await writeContext(false);
+        const limit = await spendLimit("create_products", w);
+        if ("retryAfter" in limit) return refused({ error: `יותר מדי בקשות יצירה בדקה. נסו שוב בעוד ${limit.retryAfter} שניות.` });
+        const built = newMixFrom(input, w.ctx);
+        return "error" in built ? refused({ created: 0, error: built.error }) : createRows(w, [built.product]);
       },
     ),
 

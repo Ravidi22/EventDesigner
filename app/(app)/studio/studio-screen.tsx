@@ -145,6 +145,8 @@ import { clearanceSubjects, itemGeometry, type ItemGeometry } from "./plan-geome
 import { adoptHung, hangCentreOf, hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "./hang-targets";
 import { COVERABLE_FEATURES, adoptCovers, featureName, layCover, primeCovers } from "@/lib/studio/cover";
 import { ellipseOutline, type RugForm } from "@/lib/studio/rug-shape";
+import { isAreaMix } from "@/lib/catalog/area-mix";
+import { areaPanelOf } from "./area-panel";
 import { newPrint } from "@/lib/studio/rug-print";
 import { pictureAspect } from "@/lib/files/picture-aspect";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
@@ -3886,16 +3888,22 @@ export function StudioScreen({
       !selected.some((r) => r.kind === "placement" && r.id === rugDraw))
   )
     setRugDraw(null);
+  /** The pen for a rug's free shape, or a flower area's outline drawn again (EVE-211). */
+  const startOutline = (id: string, what: string) => {
+    setStageFill(null);
+    setStageTool(null);
+    setRugDraw(id);
+    showHint(`ציירו את ${what}: לחיצה בכל פינה, Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול`);
+  };
+  /** The flower area being drawn again, when that is what the pen is on. */
+  const areaDrawn = rugDraw ? doc.placements.find((x) => x.id === rugDraw && !!x.flowerArea) : undefined;
   /** A rug's form picked on its bar (lib/studio/rug-shape.ts RugForm). Round and oval are laid at its
    *  size as drawn — round at the shorter side, so it never grows past where it stood. */
   const setRugForm = (id: string, form: RugForm) => {
     const p = doc.placements.find((x) => x.id === id);
     if (!p) return;
     if (form === "free") {
-      setStageFill(null);
-      setStageTool(null);
-      setRugDraw(id);
-      showHint("ציירו את השטיח: לחיצה בכל פינה, Enter או לחיצה על הפינה הראשונה לסיום, Esc לביטול");
+      startOutline(id, "השטיח");
       return;
     }
     if (form === "rect") {
@@ -4997,6 +5005,12 @@ export function StudioScreen({
     return { heightMm: Math.round(placedHeightMm(p, product) * s), catalogMm: product.dimensions.heightMm ?? 0, custom: hasOwnHeight(p, product) || s !== 1 };
   }, [sole, doc.placements, doc.tables, groupPanel]);
 
+  /** The one selected placement as a flower area (./area-panel.tsx), or null. */
+  const areaPanel = useMemo(() => {
+    if (sole?.kind !== "placement" || !doc.placements.some((p) => p.id === sole.id && p.flowerArea)) return null;
+    return areaPanelOf(doc, sole.id, roofHeightAt(arrangedStructure(plan.structure, doc), plan.all, sketchPergolas(doc.placements, (v) => resolve(v)?.product)));
+  }, [sole, doc, plan.structure, plan.all]);
+
   /** A typed height for the selected table, or every table of the selected block (EVE-203), as ONE
    *  undo entry: whole centimetres, each table's own row's height — or null — takes the field away
    *  (placed-size.ts tableHeightEdit). */
@@ -6074,9 +6088,11 @@ export function StudioScreen({
       return curtains.length ? { kind: "items", count: items.length, current: products[0]!.id, similar: 0, options: curtains, label: "תליית וילון על המוט" } : null;
     }
     const cls = one(products.map((p) => swapClass(p!)));
-    if (!cls) return null;
-    const options = live.filter((p) => !unswappable(p) && swapClass(p) === cls);
+    // A FLOWER AREA is filled with a mix and nothing else is (EVE-211): a mix is an amount per m².
+    const areas = one(items.map((p) => !!p?.flowerArea));
+    if (!cls || areas === null) return null;
     const current = one(products.map((p) => p!.id));
+    const options = live.filter((p) => (areas ? isAreaMix(p) : !unswappable(p) && swapClass(p) === cls && (!isAreaMix(p) || p.id === current)));
     if (options.every((p) => p.id === current)) return null;
     const similar = current ? doc.placements.filter((p) => !p.stage && resolve(p.variantId)?.product.id === current).length : 0;
     return { kind: "items", count: items.length, current, similar, options };
@@ -6120,6 +6136,8 @@ export function StudioScreen({
     let nextBench = nextNumber();
     batch(
       items.flatMap((p): Action[] => {
+        // A flower area's size, height and hang height are the room's, not the old mix's.
+        if (p.flowerArea) return isAreaMix(product) ? [{ type: "setPlacementVariant", id: p.id, variantId }] : [];
         const wasBench = !!benchOf(p);
         // BOTH stretched: a chair typed 60×60 and swapped into a rug had a typed size, not the room's.
         const roomSize = keepSize && resolve(p.variantId)?.sizing === "stretch";
@@ -6707,6 +6725,9 @@ export function StudioScreen({
     onCorners: (id, corners) => act({ type: "setPlacementCorners", id, corners }),
     onRugForm: setRugForm,
     rugDrawing: rugDraw,
+    area: areaPanel,
+    onAreaDensity: (id, density) => act({ type: "setPlacementDensity", id, density }),
+    onRedrawArea: (id) => startOutline(id, "אזור הפרחים"),
     onRugPrintUpload: uploadRugPrint,
     onRugPrint: (id: string, print: RugPrint | null) => act({ type: "setPlacementPrint", id, print }),
     onCoverInset: (id, insetMm) => {
@@ -7000,7 +7021,8 @@ export function StudioScreen({
               drag({ type: "moveTable", id, position });
             }}
             drawArea={stageFill?.phase === "draw" || stageTool?.kind === "level" || !!rugDraw}
-            drawWhat={rugDraw ? "rug" : "stage"}
+            drawWhat={areaDrawn ? "area" : rugDraw ? "rug" : "stage"}
+            drawPlane={areaDrawn?.layer}
             rodDraw={
               rodDraw
                 ? {

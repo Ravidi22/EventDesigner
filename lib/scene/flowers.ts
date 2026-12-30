@@ -29,7 +29,7 @@ import { profileAt, profileTop } from "@/lib/element/revolve";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { foliageMaterial } from "./materials";
 import { seedOf } from "./organic";
-import { type BloomMesh, discInto, emptyMesh, normalise, petalInto, ring, rng } from "./petals";
+import { type BloomMesh, discInto, emptyMesh, meanRim, normalise, petalInto, ring, rng, widestRing } from "./petals";
 import { callaSpadix, HEADED_PLANTS, HANG_FROM_DEG, HANGING_PLANTS, PLANT_ACCENT, plantHangingMesh, plantHeadAccentMesh, plantHeadMesh, plantSprigAccentMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS, type StemMesh } from "./plant-mesh";
 import { PLANT_BY_ID, PLANT_OF_KIND } from "@/lib/catalog/flower-library";
 import { STEMS_PIECE } from "@/lib/catalog/stem-tools";
@@ -247,8 +247,9 @@ export function bloomMesh(form: BloomForm, r: number, seed: number, opts: { peta
     discInto(m, 0.22, opts.disc ?? "#ffd75e");
   }
   // To the plan's size — the widest ring is r — and centred on the middle of its height, so a head
-  // leans and flips about its own middle.
-  normalise(m, r);
+  // leans and flips about its own middle. A mophead with swells is r across on AVERAGE: measured by its
+  // widest swell it would come out about a tenth smaller than its flower, and the bed greener.
+  normalise(m, form === "mop" || form === "mop-low" ? (r * widestRing(m)) / meanRim(m) : r);
   return m;
 }
 

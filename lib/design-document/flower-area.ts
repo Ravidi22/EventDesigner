@@ -13,7 +13,6 @@ import { AREA_MIX_CATEGORY, isAreaMix } from "@/lib/catalog/area-mix";
 import { AREA_MIN_MM2 } from "@/lib/catalog/flower-cover";
 import type { Product } from "@/lib/catalog/types";
 import { carpetAreaMm2, carpetPolygon, carpetShape } from "@/lib/studio/cover";
-import { selfIntersects } from "@/lib/studio/geometry";
 import { outlineAreaMm2 } from "@/lib/studio/shaped-outline";
 import type { DesignDocumentContent, FlowerArea, Placement, Point } from "./types";
 
@@ -71,17 +70,59 @@ function filledMm2(poly: readonly Point[]): number {
   }, 0);
 }
 
+/** How far one side must reach past another to be crossing it: two points meant to be one are a rounding
+ *  error apart. Less on a small shape, whose whole width is not many times that. */
+const TOUCH_MM = 1;
+
+/** Whether two sides that are not neighbours cross by more than `tol`. (`selfIntersects`, lib/studio/geometry,
+ *  has no such allowance: a corner laid ON a slanted side is over it or not as its last digit falls.) */
+function sidesCross(poly: readonly Point[], tol: number): boolean {
+  const n = poly.length;
+  const sides = poly.map((a, i) => {
+    const b = poly[(i + 1) % n];
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { a, b, ux: (b.x - a.x) / l, uy: (b.y - a.y) / l, x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), y0: Math.min(a.y, b.y), y1: Math.max(a.y, b.y) };
+  });
+  type Side = (typeof sides)[number];
+  const past = (s: Side, q: Point) => s.ux * (q.y - s.a.y) - s.uy * (q.x - s.a.x);
+  const through = (s: Side, t: Side) => {
+    const [d, e] = [past(s, t.a), past(s, t.b)];
+    return d * e < 0 && Math.min(Math.abs(d), Math.abs(e)) > tol;
+  };
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      const [s, t] = [sides[i], sides[j]];
+      if ((i === 0 && j === n - 1) || s.x1 < t.x0 || t.x1 < s.x0 || s.y1 < t.y0 || t.y1 < s.y0) continue;
+      if (through(s, t) && through(t, s)) return true;
+    }
+  return false;
+}
+
+/** The answer for an outline already asked about: it is asked at every step of a stretch and every save. */
+const crossings = new WeakMap<object, { curves: unknown; crosses: boolean }>();
+
 /** Whether an outline crosses itself, its curves followed: a figure eight has two sides to be inside of, so
- *  its m² are one number and its flowers another. A crossing exactly AT a corner is none to `selfIntersects`,
- *  so the two numbers are compared too; an outline that only touches itself (a ring drawn round a dance
- *  floor, in along a line and out along it) fills what it bills, and is an area. The pen and the AI's tools
- *  are to refuse one as it is drawn; the cleaning below lets go of the mark and leaves the shape. */
+ *  its m² are one number and its flowers another. A crossing AT a corner is none to `sidesCross`, so the two
+ *  numbers are compared too; an outline that only touches itself (a ring drawn round a dance floor, in along
+ *  a line and out along it) fills what it bills, and is an area. Read off the outline as it was DRAWN,
+ *  before `sizeMm` stretches it: a stretch crosses nothing and uncrosses nothing, so it never changes the
+ *  answer. The pen and the AI's tools refuse one as it is drawn; the cleaning below lets go of the mark and
+ *  leaves the shape.
+ *
+ *  ⚠ Up to 0.2 s for 200 curved corners: ask once a shape is closed, never as the pointer moves. */
 export const areaCrosses = (p: Placement): boolean => {
-  const shape = carpetShape(p);
-  if (!shape) return false;
-  const poly = carpetPolygon(shape);
-  const filled = filledMm2(poly);
-  return selfIntersects(poly) || Math.abs(filled - outlineAreaMm2(poly)) > Math.max(1, filled * 1e-4);
+  if (!p.outline || p.outline.length < 3) return false;
+  const hit = crossings.get(p.outline);
+  if (hit && hit.curves === p.edgeCurves) return hit.crosses;
+  const { sizeMm: _stretched, ...asDrawn } = p;
+  void _stretched;
+  const shape = carpetShape(asDrawn);
+  const poly = shape ? carpetPolygon(shape) : [];
+  const round = poly.reduce((sum, a, i) => sum + Math.hypot(poly[(i + 1) % poly.length].x - a.x, poly[(i + 1) % poly.length].y - a.y), 0);
+  const tol = Math.min(TOUCH_MM, round * 2e-4);
+  const crosses = poly.length > 2 && (sidesCross(poly, tol) || Math.abs(filledMm2(poly) - outlineAreaMm2(poly)) > Math.max(1, round * tol));
+  crossings.set(p.outline, { curves: p.edgeCurves, crosses });
+  return crosses;
 };
 
 /** The most corners an area's outline has, and the farthest it reaches either way: past any hall, and
