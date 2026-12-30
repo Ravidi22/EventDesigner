@@ -29,6 +29,9 @@ test("a client joins by the designer's link and sends a proposal back", async ({
   // header, where nobody can press it (found by this flow, reported on its pull request).
   await test.step("moves a table and sends it", async () => {
     await client.getByRole("button", { name: "הצעת שינויים בסקיצה" }).click();
+    // The press asks the server for a proposal, and until it answers the sketch ignores a drag. The button
+    // goes in the same render that starts the editing (found on a slow server, EVE-101).
+    await expect(client.getByRole("button", { name: "הצעת שינויים בסקיצה" })).toBeHidden();
     const table = await client.getByText("0/10").boundingBox();
     if (!table) throw new Error("the table is not on the sketch");
     const [x, y] = [table.x + table.width / 2, table.y + table.height / 2];
