@@ -6,7 +6,7 @@
 // fields of the aspects it applies, and an added table's dressing off the base drawing (added-table.ts).
 import type { Product } from "@/lib/catalog/types";
 import { addedTable, finite } from "@/lib/design-document/added-table";
-import { diffDocuments, mergeChanges, withoutTypedSeated } from "@/lib/design-document/delta";
+import { diffDocuments, mergeChanges, type DocChange, withoutTypedSeated } from "@/lib/design-document/delta";
 import { dropStrayReserve } from "@/lib/design-document/groups";
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import { withStudioTables } from "./studio-tables";
@@ -66,10 +66,17 @@ export function clientProposal(base: DesignDocumentContent, raw: DesignDocumentC
   return mergeChanges(base, base, sent, { accept }).doc;
 }
 
+/** The same table by another name: the studio renamed its row since, and the filter gave it the new one. */
+const onlyRenamed = (c: DocChange): boolean =>
+  c.kind === "table" &&
+  c.op === "edit" &&
+  c.aspects.every((a) => a === "type") &&
+  (["variantId", "diameterMm", "widthMm", "depthMm"] as const).every((f) => c.before?.[f] === c.after?.[f]);
+
 /** Did the filter leave behind anything the client would notice? Asked when a stored draft is sent, and
  *  when the studio opens a sent one. */
 export function leftBehind(base: DesignDocumentContent, stored: DesignDocumentContent, kept: DesignDocumentContent): boolean {
-  if (diffDocuments(kept, stored).length > 0) return true;
+  if (diffDocuments(kept, stored).some((c) => !onlyRenamed(c))) return true;
   const was = new Set(base.tables.map((t) => t.id));
   const worn = (d: DesignDocumentContent, t: DesignTable) => d.placements.filter((p) => p.tableId === t.id || p.over === t.id).length;
   return stored.tables.some((t) => {

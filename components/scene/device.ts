@@ -28,6 +28,9 @@ export interface DeviceProfile {
 export const CAPABLE: DeviceProfile = { shadows: true, maxDpr: 1.5, pointLights: 8, lodScale: 1, fogScale: 1, touch: false, transmission: true };
 export const MODEST: DeviceProfile = { shadows: false, maxDpr: 1.25, pointLights: 0, lodScale: 0.5, fogScale: 0.6, touch: true, transmission: false };
 
+/** Whether this machine is given a phone's share of the heavy things (SceneInput.phone). */
+export const isModest = (d: Partial<DeviceProfile> | undefined): boolean => (d?.lodScale ?? 1) < 1;
+
 export function detectDevice(): DeviceProfile {
   if (typeof window === "undefined" || typeof navigator === "undefined") return CAPABLE;
   let touch = false;

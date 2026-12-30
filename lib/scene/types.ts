@@ -76,7 +76,7 @@ export interface LatheRelief {
   whole?: { z0: number; height: number; rMax: number };
 }
 
-export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "emissive" | "lit" | "glow" | "crystal" | "contact";
+export type MaterialKind = "matte" | "fabric" | "gloss" | "glass" | "metal" | "water" | "foliage" | "leaves" | "petal" | "florets" | "emissive" | "lit" | "glow" | "crystal" | "contact";
 /** A surface lit from within that keeps its own shading — a cloth, paper or opal shade with its bulb on
  *  (supplier fidelity round 2a): opaque, shaded by the room in its own colour, glowing by the MOOD
  *  (the viewer's LIT_BY_MOOD, a uniform). `emissive` stays for what IS the light — a bulb, a flame, a
@@ -93,7 +93,11 @@ export const selfLit = (kind: MaterialKind | undefined): boolean => kind === "em
 
 /** A flower head's family of petals (./flowers.ts bloomMesh): a rose's spiral, a peony's ruffled
  *  layers, a tulip's cup, a lily's star, a gerbera's ring round its disc, an orchid's five. */
-export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | PlantForm;
+export type BloomForm = "rose" | "peony" | "cup" | "star" | "face" | "orchid" | AreaForm | PlantForm;
+
+/** A flower area's own light heads (./area-heads.ts): a mophead near and far, a cloud of small flowers, a
+ *  rose, a peony, any other flower from afar. */
+export type AreaForm = "mop" | "mop-far" | "cloud" | "rosette" | "rosette-full" | "bump";
 
 /** A flower-library plant's model (./plant-mesh.ts), its `plant` the library id: its HEAD (about its
  *  centre, `r` its widest ring, as any bloom); a green's SPRIG (from `at` along +x, `r` long); its
@@ -316,7 +320,7 @@ export type PartShape =
    *  middle whose surface seeded lumps push in and out (`lumps` round its girth, `rough` of r deep,
    *  ./organic.ts lumpField), `squash` its height over its width. `at` is its CENTRE, as a sphere's;
    *  `detail` its subdivision (2 a far shrub, 3 a near canopy or a floret head). */
-  | { shape: "blob"; r: number; at: Vec3; seed: number; lumps?: number; rough?: number; squash?: number; detail?: number; material?: MaterialRef }
+  | { shape: "blob"; r: number; at: Vec3; seed: number; lumps?: number; rough?: number; squash?: number; detail?: number; /** Its texture laid from above: a clump flat enough that the crown's oblique one would smear. */ flatUv?: boolean; material?: MaterialRef }
   /** A leaf or a palm frond grown from `at` along its own +y (turned `rotDeg`): `len` long, rising
    *  `liftDeg` above level and drooping `droopDeg` by its tip. A blade `w` wide at its widest, its
    *  halves folded `foldDeg` up; or, with `leaflets`, pinnate — that many pairs of leaflets up to `w`
@@ -518,6 +522,9 @@ export interface BodyNode {
    *  recipe NAMED (`Part.piece`) as a geometry of its own, and never merges the body with another, so
    *  a click can say which part it hit. The room never sets it — it keeps merging by material. */
   keepPieces?: boolean;
+  /** Built once and handed to every rebuild as the SAME object (./flower-area-nodes.ts): the viewer keeps
+   *  its mesh while it is. Never written to. */
+  kept?: true;
 }
 
 /** A thing that glows in the evening and at night — a flame, a bulb, a lamp's shade. The viewer
@@ -631,6 +638,9 @@ export interface SceneInput {
   /** The item editor's own view (./item-scene.ts itemScene `seams`, plan 2026-12-16 part shapes 7, G1 b):
    *  every placement's context gets ItemContext.seams. Never set for a room. */
   seams?: boolean;
+  /** A phone or a small machine is looking (components/scene/device.ts): the flower areas take a phone's
+   *  budget. Absent = a capable one. */
+  phone?: boolean;
 }
 
 // --- small constructors, so builders read as geometry rather than as object literals -----------

@@ -17,6 +17,7 @@ import { zonesBounds } from "@/lib/venues/zone";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { railLines, railMidpoint, railOf, sketchRailContext } from "@/lib/studio/rail";
 import { sailCentre, sailSheet } from "@/lib/studio/ceiling-cloth";
+import { areaLabelPoint, areaOutline } from "@/lib/studio/flower-area";
 import type { Bounds } from "@/lib/studio/geometry";
 import type { Point } from "@/lib/studio/hall";
 
@@ -68,10 +69,13 @@ function grow(b: Bounds, pts: Point[]): Bounds {
   return { minX, minY, maxX, maxY, widthMm: maxX - minX, heightMm: maxY - minY };
 }
 
+/** Every flower area's outline (EVE-211): its sheet shows the whole of it. */
+const areaOutlines = (list: Placement[]): Point[] => list.filter((p) => p.flowerArea && p.outline).flatMap(areaOutline);
+
 export function zoneSheets(doc: DesignDocumentContent, plan: EventPlan): ZoneSheet[] {
   const zones = plan.zones.filter((z) => z.boundary.length >= 3);
   if (zones.length === 0) return [{ zone: null, doc, bounds: plan.bounds }];
-  if (zones.length === 1) return [{ zone: zones[0], doc, bounds: zonesBounds(zones) }];
+  if (zones.length === 1) return [{ zone: zones[0], doc, bounds: grow(zonesBounds(zones), areaOutlines(doc.placements)) }];
 
   // Where each thing stands. A pushed-together block goes by the block's centre, so a block that
   // straddles an open boundary is never split across two sheets.
@@ -112,6 +116,9 @@ export function zoneSheets(doc: DesignDocumentContent, plan: EventPlan): ZoneShe
       const stage = placementById.get(p.perch.stageId);
       return stage ? stage.position : null;
     }
+    // A flower area (EVE-211) is on the sheet of the zone its roomiest point is over: the middle of an L's
+    // box may be in the next room.
+    if (p.flowerArea && p.outline) return areaLabelPoint(p);
     return p.position;
   };
   const placementZone = (p: Placement): string | null => {
@@ -130,8 +137,9 @@ export function zoneSheets(doc: DesignDocumentContent, plan: EventPlan): ZoneShe
       groups: (doc.groups ?? []).filter((g) => groupIds.has(g.id) || doc.tables.every((t) => t.groupId !== g.id)),
       placements,
     };
-    // Framed on the zone, grown to take in anything assigned to it from outside its walls.
-    const bounds = grow(zonesBounds([zone]), [...tables.map(tableAt), ...placements.map((p) => placementAt(p)).filter((p): p is Point => !!p)]);
+    // Framed on the zone, grown to take in anything assigned to it from outside its walls, and the
+    // whole of a flower area.
+    const bounds = grow(zonesBounds([zone]), [...tables.map(tableAt), ...placements.map((p) => placementAt(p)).filter((p): p is Point => !!p), ...areaOutlines(placements)]);
     return { zone, doc: narrowed, bounds, empty: tables.length === 0 && placements.length === 0 };
   });
 

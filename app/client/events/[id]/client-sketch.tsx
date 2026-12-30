@@ -221,7 +221,9 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   const block = selectedTables.length > 1 && selectedTables.every((t) => t.groupId && t.groupId === selectedTables[0].groupId) ? selectedTables[0].groupId! : null;
 
   // ── edits (edit mode only — every handler checks, so a viewer's drag moves nothing) ─────────
-  const editing = mode === "edit";
+  // Nor after a send was refused ("trimmed"): this device saves nothing more until it is reloaded, so an
+  // edit made meanwhile would be lost.
+  const editing = mode === "edit" && save !== "trimmed";
   const moveTable = useCallback((id: string, position: Point) => editing && drag({ type: "moveTable", id, position }), [editing, drag]);
   const moveMany = useCallback(
     (moves: { kind: SelectionRef["kind"]; id: string; position: Point }[]) => {
@@ -489,7 +491,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
         <section className="rounded-lg bg-surface p-4 shadow-card">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-sm font-bold text-ink">{mode === "view" ? "הסקיצה של המעצב" : mode === "sent" ? "נשלח למעצב" : "ההצעה שלכם"}</h2>
-            {editing && <SaveLabel state={save} />}
+            {mode === "edit" && <SaveLabel state={save} />}
           </div>
           <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
             {ltr(String(tables))} שולחנות · {ltr(String(seats))} מקומות

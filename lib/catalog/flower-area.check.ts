@@ -1,7 +1,7 @@
 // npm run check:flower-area — a flower area's flowers keep their real size, stay inside their outline and
 // where they were, however large it is (EVE-211, spec §11). The room's half is components/scene/flower-area.check.ts.
 import { evenOrder, insidePoly, polyArea, type CoverPoint } from "./flower-cover";
-import { AREA_MAX_HEADS, composeArea, composeFlowers, COVER_PLAN_MAX, type DrawLine, type FlowerDrawSpec, type FlowerItem } from "./flower-draw";
+import { AREA_MAX_HEADS, areaTile, composeArea, composeFlowers, COVER_PLAN_MAX, type DrawLine, type FlowerDrawSpec, type FlowerItem } from "./flower-draw";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -69,5 +69,13 @@ const corners = (...at: [number, number][]) => at.map(([x, y]) => ({ x, y }));
 for (const [name, poly] of Object.entries({ "a line": corners([0, 0], [1000, 0], [2000, 0]), "a point": corners([5, 5], [5, 5], [5, 5]), "2 × 2 cm": corners([0, 0], [20, 0], [20, 20], [0, 20]), "under 0.1 m²": corners([0, 0], [390, 0], [390, 250], [0, 250]) })) {
   const none = areaOf(1, { w: 1000, h: 1000, cover: [{ poly }] });
   assert(composeArea(none).clusters.length === 0 && flowersOf(composeFlowers(none)).length === 0, `${name} is no area: no flower`);
+}
+// The plan draws 700 flowers at most; past that one repeating tile of the same flowers fills between them.
+{
+  const box = (m: number): FlowerDrawSpec => ({ ...areaOf(m * m), cover: undefined, w: m * 1000, h: m * 1000 }) as FlowerDrawSpec;
+  assert(areaTile(box(1)) === null, "a small area is all its own flowers, no tile");
+  const tile = areaTile(box(8))!;
+  const sizes = new Set(flowersOf(composeFlowers(box(8))).map((f) => Math.round(f.r)));
+  assert(tile.dots.length >= 144 && tile.dots.every((d) => sizes.has(Math.round(d.r))), `64 m² has a tile of ${tile.dots.length} flowers at their real size`);
 }
 console.log("flower-area self-check passed");

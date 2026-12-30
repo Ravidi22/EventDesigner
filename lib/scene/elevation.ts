@@ -34,7 +34,7 @@ import { benchInRoom, edgeItemShape, stageHeight, toRoom, type StagePlacement } 
 import { BENCH_TOP_MM } from "@/lib/design-document/bench";
 import { featureStage, type VenueStructure } from "@/lib/venues/structure";
 import { pointInPolygon } from "@/lib/venues/faces";
-import { deckOf, resolve } from "@/lib/studio/catalog-resolver";
+import { lies, deckOf, resolve } from "@/lib/studio/catalog-resolver";
 import { catalogBox } from "@/lib/studio/footprint";
 import { rugPolygon, rugShapeOf } from "@/lib/studio/rug-shape";
 import { carpetFootprint, carpetPolygon, carpetShape } from "@/lib/studio/cover";
@@ -201,7 +201,7 @@ function rugOutline(p: Placement): Point[] | null {
  *  uses (placement-map.tsx): what stands loose on the floor, a rug by its stretch row. */
 function floorKind(p: Placement): StackKind | undefined {
   if (p.tableId || p.layer !== "floor" || p.perch || isRailed(p)) return undefined;
-  return resolve(p.variantId)?.sizing === "stretch" ? "carpet" : "item";
+  return lies(p);
 }
 
 export function elevationOf(doc: DesignDocumentContent, structure: VenueStructure): Elevation {

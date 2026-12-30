@@ -46,4 +46,12 @@ const one = zoneSheets(doc, { ...plan, zones: [hall] } as EventPlan);
 assert(one.length === 1 && one[0].doc === doc, "a single-zone event prints its whole document on one sheet");
 const none = zoneSheets({ ...doc, tables: [], placements: [] }, plan);
 assert(none.length === 3, "with nothing drawn yet every zone still prints its room");
+
+// A flower area (EVE-211): the L's own middle, not its box's, says whose sheet it is on, and the sheet holds all of it.
+const bed = { id: "bed", layer: "floor", position: { x: 13000, y: 5000 }, rotation: 0, flowerArea: {}, sizeMm: { widthMm: 10000, depthMm: 8000 }, outline: [[-5, -4], [5, -4], [5, -3], [-2, -3], [-2, 4], [-5, 4]].map(([x, y]) => ({ x: x * 1000, y: y * 1000 })) };
+const beds = zoneSheets({ ...doc, placements: [bed] } as unknown as DesignDocumentContent, plan);
+assert(!!beds[0].doc.placements.length && !beds[1].doc.placements.length, "a flower area is on the sheet of the room most of it is in");
+assert(beds[0].bounds.maxX === 18000, "…framed to its far end");
+const alone = zoneSheets({ ...doc, placements: [bed] } as unknown as DesignDocumentContent, { ...plan, zones: [hall] } as EventPlan);
+assert(alone[0].bounds.maxX === 18000, "…on a single room's sheet too");
 console.log("zone-sheets self-check passed");

@@ -12,7 +12,7 @@ import { groupSeated, groupSeats, reserveLabels } from "@/lib/design-document/gr
 import { seatTransform, CHAIR_D_MM, CHAIR_W_MM, type Seat } from "@/lib/studio/seating";
 import { arrowDelta } from "@/lib/studio/nudge";
 import { blockSeats, type BlockFrame } from "@/lib/design-document/block";
-import { aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, holdKindOf, planRugJoins, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
+import { flowerAreaIn, lies, aisleOf, benchOf, chairBlockOf, clothDraw, deckOf, holdKindOf, planRugJoins, resolve, TABLE_SOLID, type Resolved } from "@/lib/studio/catalog-resolver";
 import { ChairBlock } from "@/components/chair-block";
 import { AisleDrawing } from "@/components/placed-piece";
 import { aisleWords } from "@/lib/catalog/aisle";
@@ -50,6 +50,7 @@ import { isAdditiveClick, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
 import { KantSideHandles } from "./kant-side-handles";
 import { KANT_CATEGORY } from "@/lib/catalog/kant";
+import { FlowerAreaDrawing, FlowerAreaName } from "@/components/flower-area-mark";
 import { FootprintShape, OutlinePath, blockClothOf, blockDressingSpots, blockSpotsEach, canvasSpots, releaseSpreads, spotsHeldWhileLive, spreadAreaOf, spreadEpoch, subscribeSpreadEpoch, type SpreadArea, blockLabelRoom, dressBlockOf, dressingSpots, kantRunIn, paintOrder, pointOnTable, type BlockClothView, type DressBlock, sameFootprint, tableBlock, tableBox, tableFootprint, tableHold as holdOfTable, tableSeats, tableUnder, placementFootprint, productStyle, spotKey, type DressingSpot } from "@/components/footprint-shape";
 import { parseCopyKey } from "@/lib/design-document/scatter";
 import { chairLookOf, type ChairLook } from "@/lib/catalog/chairs";
@@ -899,7 +900,7 @@ export function CanvasStage({
     if (p.layer === "ceiling") return undefined;
     if (p.layer === "table" && p.tableId) return undefined; // a cloth or a chip belongs to a table
     if (p.perch) return undefined; // …and a candle on a banquette to the banquette
-    return r?.sizing === "stretch" ? "carpet" : "item";
+    return lies(p);
   }, []);
 
   // EVERYTHING ON THE FLOOR, BACK TO FRONT — rugs, tables and objects in one order, so that "bring
@@ -2956,7 +2957,7 @@ export function CanvasStage({
             const p = placementById.get(entry.ref.id);
             const plane = entry.kind === "carpet" ? "floor" : p?.layer;
             if (!p || !plane || !layerVisible[plane]) return null;
-            return entry.kind === "carpet" ? (
+            return entry.kind === "carpet" && !flowerAreaIn(p) ? (
               <g key={`c-${p.id}`} {...layerAttrs(plane)}>
                 <CarpetNode
                   placement={p}
@@ -4682,7 +4683,7 @@ function solidKindOf(p: Placement): string | undefined {
   const r = resolve(p.variantId);
   if (!r) return undefined;
   if (r.solid) return r.solid;
-  return p.layer === "floor" && r.sizing === "stretch" && r.anchor === "free" ? FLOOR_COVER : undefined;
+  return p.layer === "floor" && lies(p) === "carpet" && r.anchor === "free" ? FLOOR_COVER : undefined;
 }
 
 /** The hold's kind for a venue feature (collide.ts) — a catalog category's where there is one, so the
@@ -5723,16 +5724,18 @@ function PlacementNodeView({
   // AN AISLE is its lining — the piece its row names, at every spot down both sides, and its runner
   // (lib/catalog/aisle.ts) — never a box with a name in it.
   const aisle = block ? null : aisleOf(placement);
-  const symbol = placement.stage || block || aisle ? null : symbolOf(product, footprint);
+  // A drawn FLOWER AREA (EVE-211) is its flowers, or under the ceiling a light layer: never a picture in a box.
+  const area = shape ? null : flowerAreaIn(placement);
+  const symbol = placement.stage || block || aisle || area ? null : symbolOf(product, footprint);
   // A flight or a ramp on its own draws its steps from the step it covers on THIS plan, and writes
   // its slope at a screen size — passed to it alone, since a zoom-sized prop re-draws every frame.
   const rise = symbol === "stairs" || symbol === "ramp" ? climbRise(product, placement.climb) : undefined;
   // What it is made of (MapAppearance.texture) — timber, marble, a lawn — as its fill. A picture is
   // its own fill, and an overhead item is never filled at all.
   // A stage and a deck are drawn empty (the user asked), so they are never given a look from a material.
-  const look = placement.stage || symbol || block || aisle || overhead ? undefined : materialLook(product?.appearance, placement.variantId, own);
+  const look = placement.stage || symbol || block || aisle || area || overhead ? undefined : materialLook(product?.appearance, placement.variantId, own);
   const surfaced = anySurface(look);
-  const content = placement.stage || symbol || block || aisle
+  const content = placement.stage || symbol || block || aisle || area
     ? { mode: "none" as const }
     : product
       ? resolveContent(product)
@@ -5806,7 +5809,7 @@ function PlacementNodeView({
           colour with a soft edge: the item reads as floating above the table, the footprint is a
           thing a finger can take hold of, and the dashed outline is still the outline. The dot is
           the HANG POINT — the shape's visual centre, where the rigger's mark goes (lib/studio/hang.ts). */}
-      {overhead && !placement.stage && (
+      {overhead && !placement.stage && !area && (
         <>
           <FootprintShape
             footprint={footprint}
@@ -5880,19 +5883,21 @@ function PlacementNodeView({
       )}
       {block && <ChairBlock product={block.product} variantId={placement.variantId} spec={block.spec} tone={own} />}
       {aisle && <AisleDrawing view={aisle} />}
-      {symbol || block || aisle ? (
+      {area && <FlowerAreaDrawing view={area} overhead={overhead} tone={own} />}
+      {symbol || block || aisle || area ? (
         // The picture is the item; its footprint stays as the thing that takes the pointer (an
         // invisible fill) and, once selected, as the accent outline that says how much room it takes.
         <FootprintShape
           footprint={footprint}
-          overhead={overhead}
+          // An area under the ceiling has drawn its own dashed edge.
+          overhead={overhead && !area}
           fill="#ffffff"
           fillOpacity={0}
           className={(overhead && !grabbable) || (symbol === "pergola" && !selected) ? "pointer-events-none" : undefined}
-          stroke={selected ? "var(--color-accent)" : overhead ? style.stroke : "none"}
+          stroke={selected ? "var(--color-accent)" : overhead && !area ? style.stroke : "none"}
           strokeOpacity={selected ? 1 : style.strokeOpacity}
           strokeWidth={selected ? 2 : 1}
-          strokeDasharray={selected && !overhead ? "5 3" : undefined}
+          strokeDasharray={selected && (!overhead || area) ? "5 3" : undefined}
           vectorEffect="non-scaling-stroke"
         />
       ) : (
@@ -5922,6 +5927,7 @@ function PlacementNodeView({
       )}
       </>
       )}
+      {area && <FlowerAreaName view={area} placement={placement} />}
       {placement.stage && (
         <StageMarks
           stage={placement.stage}

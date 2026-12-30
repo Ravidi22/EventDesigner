@@ -24,7 +24,7 @@ import type { Mood } from "@/lib/scene/types";
 import { LazySceneViewer } from "./lazy";
 import { MOVED, OPENING, chosenView, standingViewpoint, type ViewChoice } from "./camera-rules";
 import { SceneBar } from "./scene-bar";
-import { detectDevice } from "./device";
+import { detectDevice, isModest } from "./device";
 
 export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
   // The rows the builder resolves every placement against, primed before anything is built (the
@@ -35,9 +35,10 @@ export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
   });
   const plan = useMemo(() => eventPlan({ venueId: given.venueId ?? undefined, zoneIds: given.zoneIds }, given.geometry), [given]);
   const structure = useMemo(() => arrangedStructure(plan.structure, given.document), [plan, given.document]);
+  const [device] = useState(() => (typeof window !== "undefined" ? detectDevice() : undefined));
   const scene = useMemo(
-    () => buildScene({ doc: given.document, plan, structure, settings: given.settings, author: false }),
-    [given.document, given.settings, plan, structure],
+    () => buildScene({ doc: given.document, plan, structure, settings: given.settings, author: false, phone: isModest(device) }),
+    [given.document, given.settings, plan, structure, device],
   );
   const defaults = useMemo(
     () => defaultViewpoints({ doc: given.document, structure, zones: plan.zones, bounds: plan.bounds }),
@@ -52,7 +53,6 @@ export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
   const activeId = standingViewpoint(choice, viewpoints, true);
   const [recentre, setRecentre] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [device] = useState(() => (typeof window !== "undefined" ? detectDevice() : undefined));
   const box = useRef<HTMLDivElement>(null);
 
   // A deep link to one viewpoint: read once, on the client.
