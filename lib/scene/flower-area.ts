@@ -29,8 +29,8 @@ export interface AreaBudget {
   nearMm: number;
 }
 export const AREA_BUDGET: AreaBudget = { instances: 12000, modelled: 400, nearMm: 8000 };
-/** A phone's: the same flowers, fewer of them modelled, petals up to 2.5 m (its lodScale halves this). */
-export const AREA_BUDGET_PHONE: AreaBudget = { instances: 12000, modelled: 150, nearMm: 5000 };
+/** A phone's: the same flowers, fewer of them modelled, petals up to 2 m (its lodScale halves this). */
+export const AREA_BUDGET_PHONE: AreaBudget = { instances: 12000, modelled: 150, nearMm: 4000 };
 
 const CELL_MM = 2000;
 /** The bed's top is uneven by this share of its height at most, and never by more than this. */

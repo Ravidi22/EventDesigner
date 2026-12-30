@@ -177,7 +177,7 @@ for (const scale of [1, MODEST.lodScale])
     }
     assert(seen.size === forty.instanced.filter(isHead).length && [...seen.values()].every((n) => n === 1), `each of ${seen.size} flowers is drawn once (eye ${Math.round(eye.x / 1000)}, ${Math.round(eye.y / 1000)} m, detail × ${scale})`);
   }
-assert(AREA_BUDGET.nearMm === 8000 && AREA_BUDGET_PHONE.nearMm * MODEST.lodScale === 2500, "a flower has petals up to 8 m, on a phone up to 2.5 m");
+assert(AREA_BUDGET.nearMm === 8000 && AREA_BUDGET_PHONE.nearMm * MODEST.lodScale === 2000, "a flower has petals up to 8 m, on a phone up to 2 m");
 // A full budget lets go of the small flowers first, evenly: about one in four stays.
 {
   const full = areaBuild(areaOf(100), floor, { type: "flowers" });
@@ -206,8 +206,7 @@ for (const [mixName, mix] of [["a mix", lines], ["roses only", roses]] as const)
     for (const [name, eye] of [...opening, ...walking]) {
       const d = drawn(hall, eye, MODEST.lodScale);
       if (d.triangles > worst.triangles) worst = { triangles: d.triangles, name: `${mixName} in ${shapeName}, ${name}` };
-      if (opening.some(([n]) => n === name)) assert(d.triangles <= 700000, `  phone, ${name}: ${flat(d)}`);
-      else console.log(`         phone, ${name}: ${flat(d)}${d.triangles > 700000 ? "  ← over 700,000" : ""}`);
+      assert(d.triangles <= 700000, `  phone, ${name}: ${flat(d)}`);
     }
   }
 console.log(`       the most a phone draws: ${worst.triangles.toLocaleString("en")} (${worst.name})`);
