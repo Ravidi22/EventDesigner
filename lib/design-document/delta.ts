@@ -24,7 +24,7 @@
 // `npm run check:delta`.
 import type { DesignDocumentContent, DesignGroup, DesignTable, Placement } from "./types";
 import { apply } from "./actions";
-import { cleanSetting } from "./setting-clean";
+import { addedTable } from "./added-table";
 import { duplicateNumbers, isReserveTable, nextTableNumber, numberedUnits } from "./groups";
 
 /** One thing about a table that a change can be about. Applied in this order — a retype first, so
@@ -106,12 +106,16 @@ export type ConflictReason =
   /** A remove of a table the designer has edited since — removing it would discard their work. */
   | "edited-since"
   /** The number is shown by another table on the merged plan. */
-  | "number-taken";
+  | "number-taken"
+  /** An added table is a copy of one the drawing no longer has as it was copied. */
+  | "copy-changed";
 
 export interface Conflict {
   key: string;
   aspect?: TableAspect | "number";
   reason: ConflictReason;
+  /** For "copy-changed": the number the dropped table showed, to name it by. Absent = it showed none. */
+  number?: number;
 }
 
 export interface MergeResult {
@@ -207,10 +211,12 @@ export function diffDocuments(base: DesignDocumentContent, proposed: DesignDocum
   return out;
 }
 
-/** What an added table brings with it: its dressing, and anything hung over it, as the proposal has
- *  them — "one more like this one" is a dressed table, not a bare top. */
-function broughtWith(proposed: DesignDocumentContent, tableId: string): Placement[] {
-  return proposed.placements.filter((p) => p.tableId === tableId || p.over === tableId);
+/** What an added table brings with it: its dressing, and anything hung over it — "one more like this
+ *  one" is a dressed table, not a bare top. Copies of what a table of `base` wears, never the things as
+ *  they were sent (EVE-225, ./added-table.ts), and never a FLOWER AREA (EVE-211). */
+export function broughtWith(base: DesignDocumentContent, proposed: DesignDocumentContent, tableId: string): Placement[] {
+  const table = proposed.tables.find((t) => t.id === tableId);
+  return table ? addedTable(base, proposed, table).placements : [];
 }
 
 /** What stands on a table, in a stable order — compared between two drawings. */
@@ -255,6 +261,9 @@ export interface MergeOptions {
   accept?: Iterable<string>;
   /** Changes to carry over even where the designer changed the same thing since. */
   force?: Iterable<string>;
+  /** `proposed` is the STUDIO'S OWN drawing, not a client's (the client's screen undoing a removal): a
+   *  table it adds comes back whole, as it is there. Never set for anything a client sent. */
+  restore?: boolean;
 }
 
 /**
@@ -282,7 +291,8 @@ export function mergeChanges(
   };
   const accept = options.accept ? wholeBlocks(options.accept) : null;
   const force = wholeBlocks(options.force ?? []);
-  const first = mergeOnce(current, base, proposed, all, accept, force);
+  const restore = !!options.restore;
+  const first = mergeOnce(current, base, proposed, all, accept, force, restore);
   // …and refused whole: a block one member of which conflicts is held back entirely, every member
   // reported, rather than merged in half.
   const split = new Set(
@@ -294,7 +304,7 @@ export function mergeChanges(
   if (split.size === 0) return first;
   const held = all.filter((c) => split.has(blockOfChange(c) ?? ""));
   const heldKeys = new Set(held.map((c) => c.key));
-  const rest = mergeOnce(current, base, proposed, all, new Set([...(accept ?? all.map((c) => c.key))].filter((k) => !heldKeys.has(k))), force);
+  const rest = mergeOnce(current, base, proposed, all, new Set([...(accept ?? all.map((c) => c.key))].filter((k) => !heldKeys.has(k))), force, restore);
   const reason = (k: string) => first.conflicts.find((x) => x.key === k);
   const blockReason = (g: string) => first.conflicts.find((x) => held.some((c) => c.key === x.key && blockOfChange(c) === g))!;
   return {
@@ -318,6 +328,7 @@ function mergeOnce(
   all: DocChange[],
   accept: Set<string> | null,
   force: Set<string>,
+  restore: boolean,
 ): MergeResult {
   const changes = accept ? all.filter((c) => accept.has(c.key)) : all;
 
@@ -357,25 +368,21 @@ function mergeOnce(
         applied.push(c.key); // merged before: nothing to add twice
         continue;
       }
-      // A client cannot make a block, so a table that names a group the drawing does not have is
-      // a loose table. One that names an existing group joins it (a duplicate of a block member).
-      const after = c.after!;
+      // A client's table is one their screen can make: what it carries is the studio's (EVE-225).
+      const { table: after, placements: brought } = restore
+        ? { table: c.after!, placements: proposed.placements.filter((p) => p.tableId === c.id || p.over === c.id) }
+        : addedTable(base, proposed, c.after!);
+      // A client cannot make a block or join one. A restored table goes back into its block, if the
+      // drawing still has it.
       let table: DesignTable = after.groupId && !currentGroups.has(after.groupId) ? (({ groupId: _g, ...rest }) => (void _g, rest))(after) : after;
       if (!table.groupId && !table.unnumbered && table.number > 0 && shownBy(doc, table.number)) {
         const to = nextTableNumber(doc);
         renumbered.push({ key: c.key, from: table.number, to });
         table = { ...table, number: to };
       }
-      // Its place setting only as a CLEANED one: the add copies the proposed table whole, and a
-      // hand-made POST could name anything there (review, EVE-132).
-      if ("setting" in table) {
-        const { setting: sent, ...rest } = table;
-        const setting = cleanSetting(sent);
-        table = setting ? { ...rest, setting } : rest;
-      }
       doc = apply(doc, { type: "addTable", table });
       const have = new Set(doc.placements.map((p) => p.id));
-      for (const p of broughtWith(proposed, c.id)) {
+      for (const p of brought) {
         if (!have.has(p.id)) doc = apply(doc, { type: "addPlacement", placement: p });
       }
       if (!table.groupId) numberedHere.set(c.id, { key: c.key, previous: null });
@@ -458,13 +465,21 @@ function shownBy(doc: DesignDocumentContent, n: number): boolean {
 /**
  * A draft forked from `oldBase`, carried onto the designer's newer `newBase` (the client opened the
  * editor after the designer had moved on). What still applies is kept; what the designer has since
- * changed underneath is dropped and returned, so the editor can say which.
+ * changed underneath is dropped and returned, so the editor can say which. A copy of a table the designer
+ * has since dressed otherwise or removed is among it, whole: the newer drawing cannot say what it wore (EVE-225).
  */
 export function rebaseDraft(
   oldBase: DesignDocumentContent,
   draft: DesignDocumentContent,
   newBase: DesignDocumentContent,
 ): { content: DesignDocumentContent; dropped: Conflict[] } {
-  const { doc, conflicts } = mergeChanges(newBase, oldBase, draft);
-  return { content: doc, dropped: conflicts };
+  const all = diffDocuments(oldBase, draft);
+  const gone = all.filter((c) => c.kind === "table" && c.op === "add" && addedTable(newBase, draft, c.after!).missing).map((c) => c.key);
+  const { doc, conflicts } = mergeChanges(newBase, oldBase, draft, { accept: all.map((c) => c.key).filter((k) => !gone.includes(k)) });
+  const numberOf = (key: string) => {
+    const t = draft.tables.find((x) => tableKey(x.id) === key);
+    return t && !t.unnumbered ? { number: t.number } : {};
+  };
+  // Once more against the newer drawing alone, so a copy that stays looks as its table does there.
+  return { content: mergeChanges(newBase, newBase, doc).doc, dropped: [...conflicts, ...gone.map((key): Conflict => ({ key, reason: "copy-changed", ...numberOf(key) }))] };
 }

@@ -46,6 +46,10 @@ export interface ProcurementItem {
   orderUnit?: string;
   /** Order-units per placed unit — 7 stems per centrepiece. Absent = 1. */
   orderFactor?: number;
+  /** A flower of an AREA MIX (EVE-211): its stems per m². Its rows are already whole stems
+   *  (demand.ts derivedRows), so its orderFactor is absent: stems carried as m² × this would be rounded
+   *  on the way (`procurementReport` keeps two decimals) and ordered a fraction off what is packed. */
+  stemsPerM2?: number;
   /** פחת — whole percent ordered on top of the count, consumables only (Product.spareRate, else
    *  the category's default). A rule, never a usage figure. Absent = 0. */
   spareRate?: number;

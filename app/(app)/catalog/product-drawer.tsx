@@ -45,6 +45,7 @@ import {
 } from "@/lib/catalog/types";
 import { cleanFlowers, flowerPickPatch, knownFlowersOf, stemCount, type KnownFlower } from "@/lib/catalog/flowers";
 import { structureCounts, withStructure } from "@/lib/catalog/flower-structure";
+import { AREA_MIX_CATEGORY, FLOWER_AREAS_OPEN, isAreaMix, withAreaMix } from "@/lib/design-document/flower-area";
 import { FLOWER_KIND_BY_ID, type FlowerKindId, type FlowerRole } from "@/lib/catalog/flower-kinds";
 import { LENGTH_MAX_CM, LENGTH_MIN_CM, STRUCTURE_BY_ID, plantOfLine, shownVarietyOf, typicalLengthCm, varietyPatch } from "@/lib/catalog/flower-library";
 import { DEFAULT_SHADE } from "@/lib/catalog/flower-draw";
@@ -468,6 +469,7 @@ function FlowerSpecFields({
   known,
   typedStems,
   placed,
+  perM2,
   onChange,
   onTypedStems,
 }: {
@@ -476,6 +478,8 @@ function FlowerSpecFields({
   /** A STRUCTURED row's stems per line (lib/catalog/flower-structure.ts structureCounts); absent = an
    *  automatic row. */
   placed?: Map<string, number>;
+  /** An AREA MIX (EVE-211): the stems are per m² of the area drawn, not per arrangement. */
+  perM2?: boolean;
   /** The bare total, used only while there are no rows. */
   typedStems: number;
   onChange: (lines: FlowerLine[]) => void;
@@ -509,7 +513,7 @@ function FlowerSpecFields({
         <div className="space-y-2">
           <div className={`${columns} px-0.5 text-[11px] font-semibold text-quiet`}>
             <span>פרח</span>
-            <span>גבעולים</span>
+            <span>{perM2 ? "גבעולים למ״ר" : "גבעולים"}</span>
             <span>צבע</span>
             <span />
           </div>
@@ -544,7 +548,7 @@ function FlowerSpecFields({
         </button>
         {lines.length > 0 && (
           <p className="nums text-xs text-ink-soft">
-            סה״כ <span className="font-semibold text-ink">{total}</span> גבעולים בסידור
+            סה״כ <span className="font-semibold text-ink">{total}</span> {perM2 ? "גבעולים למ״ר" : "גבעולים בסידור"}
           </p>
         )}
       </div>
@@ -552,7 +556,7 @@ function FlowerSpecFields({
       {lines.length === 0 && (
         <NumberField
           id="f-stems"
-          label="…או רק סך הגבעולים בסידור (מכפיל גבעולים)"
+          label={perM2 ? "…או רק סך הגבעולים למ״ר" : "…או רק סך הגבעולים בסידור (מכפיל גבעולים)"}
           className="w-44"
           min={0}
           hideZero
@@ -743,6 +747,7 @@ export function ProductDrawer({
   );
   const exit = useDrawerExit({ dirty, onSave, onClose });
   const [submitted, setSubmitted] = useState(false);
+  const [mixNote, setMixNote] = useState<string | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   // "picker": the category tiles; "form": the form. A new row starts on the tiles.
   const [stage, setStage] = useState<"picker" | "form">("form");
@@ -786,6 +791,7 @@ export function ProductDrawer({
       setBaseline(product);
       exit.reset();
       setSubmitted(false);
+      setMixNote(null);
       setAppearanceOpen(false);
       setStage(startsAtPicker(product) ? "picker" : "form");
       setFromForm(false);
@@ -1030,7 +1036,8 @@ export function ProductDrawer({
     void _hidden;
     const categoryFields = draft.layer === "ceiling" ? unvased : counted;
     // …and its size and counts from what its stems say, once the lines are clean (saveProduct does the same).
-    const p: Product = withStructure({ ...draft, id: exit.idFor(draft), name: draft.name.trim(), variants, flowers, categoryFields });
+    // An area mix is priced per m² (EVE-211), as the server will store it.
+    const p: Product = withAreaMix(withStructure({ ...draft, id: exit.idFor(draft), name: draft.name.trim(), variants, flowers, categoryFields }));
     // The numbers no row may be stored with (a size, a price) — the server asks the same, this only
     // says it without the round trip.
     const problem = productProblem(p);
@@ -1048,6 +1055,22 @@ export function ProductDrawer({
   const countFields = category.fields.filter((f) => !(category.flowers && f.key === "stems"));
   const vesselHolder = VESSEL_HOLDERS.has(draft.category);
   const draftStructure = category.flowers ? draft.appearance?.arrangement?.structure : undefined;
+  // AN AREA MIX (EVE-211, lib/design-document/flower-area.ts): its stems and its price are per m² of the
+  // area drawn. A row already on a drawing keeps what it is: switched, its placements there would turn
+  // from pieces into m² (or back) on the quote.
+  const areaMix = isAreaMix(draft);
+  const setAreaMix = async (on: boolean) => {
+    const placed = draft.id ? await isPlacedAnywhere([draft.id, ...draft.variants.map((v) => v.id)]).catch(() => null) : false;
+    setMixNote(placed === null ? "לא הצלחנו לבדוק אם הפריט כבר בשימוש. נסו שוב." : placed ? "הפריט כבר מופיע בסקיצה, ולכן אי אפשר לשנות את זה. אפשר לשכפל אותו ולשנות בעותק." : null);
+    if (placed !== false) return;
+    setDraft((d) => {
+      const { area: _area, ...rest } = d.appearance?.arrangement ?? {};
+      void _area;
+      const look = { shape: defaultShape(CATEGORY_BY_ID[d.category]), content: "none" as const, ...d.appearance };
+      if (on) return withAreaMix({ ...d, appearance: { ...look, arrangement: { ...rest, area: true as const } } });
+      return { ...d, priceUnit: isAreaMix(baseline) ? d.priceUnit : baseline.priceUnit, appearance: { ...look, arrangement: Object.keys(rest).length ? rest : undefined } };
+    });
+  };
   const vesselValue = typeof draft.categoryFields.vessel === "string" ? draft.categoryFields.vessel : "";
   const setVessel = (v: string) =>
     setDraft((d) => {
@@ -1205,6 +1228,7 @@ export function ProductDrawer({
   // The rows' sum, or — with no rows — the bare total typed under them (QA PR-14: a typed 180 read
   // "אין מפרט").
   const stems = !category.flowers ? 0 : flowerRows ? stemCount(draft.flowers ?? []) : Number(draft.categoryFields.stems ?? 0);
+  const stemsWord = areaMix ? "גבעולים למ״ר" : "גבעולים";
   // A hung row stands in no vase, whatever is left in the field (see `save`).
   const vesselLabel = vesselValue && draft.layer !== "ceiling" ? vesselChoices(loadProducts()).find((o) => o.value === vesselValue)?.label : undefined;
   const kind: StockKind = draft.stockKind ?? "owned";
@@ -1220,7 +1244,7 @@ export function ProductDrawer({
     set: setSummary(setRecipe),
     img: `${draft.imageUrl ? "תמונה" : "ללא תמונה"} · ${tagCount === 0 ? "ללא תגיות" : tagCount === 1 ? "תגית אחת" : `${tagCount} תגיות`}`,
     flowers: category.flowers
-      ? [flowerRows ? `${flowerRows === 1 ? "פרח אחד" : `${flowerRows} פרחים`} · ${stems} גבעולים` : stems ? `${stems} גבעולים` : "אין מפרט", vesselLabel].filter(Boolean).join(" · ")
+      ? [flowerRows ? `${flowerRows === 1 ? "פרח אחד" : `${flowerRows} פרחים`} · ${stems} ${stemsWord}` : stems ? `${stems} ${stemsWord}` : "אין מפרט", vesselLabel].filter(Boolean).join(" · ")
       : (vesselLabel ?? "ללא כלי"),
     aisle: aisleView ? (pieceLabel ? `${pieceLabel} · ${aisleWords(aisleView.layout)}` : "לא נבחר פריט") : "",
     shades: liveVariants.length === 0 ? "אין גוונים" : liveVariants.length === 1 ? "גוון אחד" : `${liveVariants.length} גוונים`,
@@ -1656,7 +1680,18 @@ export function ProductDrawer({
               >
                 {category.flowers ? (
                   <div className="space-y-4">
+                    {FLOWER_AREAS_OPEN && draft.category === AREA_MIX_CATEGORY && !draftStructure && (
+                      <div className="space-y-1.5">
+                        <SwitchRow checked={areaMix} onChange={(on) => void setAreaMix(on)} label="מיקס לאזור פרחים" hint="לגינה על הרצפה או לפרחים מהתקרה: הגבעולים והמחיר הם למ״ר." />
+                        {mixNote && (
+                          <p role="status" className="text-xs leading-relaxed text-ink-soft">
+                            {mixNote}
+                          </p>
+                        )}
+                      </div>
+                    )}
                     <FlowerSpecFields
+                      perM2={areaMix}
                       lines={draft.flowers ?? []}
                       known={knownFlowers}
                       typedStems={Number(draft.categoryFields.stems ?? 0)}
@@ -1664,7 +1699,7 @@ export function ProductDrawer({
                       onChange={(flowers) => patch({ flowers })}
                       onTypedStems={(v) => setField("stems", v)}
                     />
-                    {vesselHolder && draft.layer !== "ceiling" && <VesselField value={vesselValue} onChange={setVessel} />}
+                    {vesselHolder && draft.layer !== "ceiling" && !areaMix && <VesselField value={vesselValue} onChange={setVessel} />}
                   </div>
                 ) : (
                   <VesselField value={vesselValue} onChange={setVessel} untitled />
@@ -1790,7 +1825,7 @@ export function ProductDrawer({
                         { value: "unit", label: PRICE_UNIT_LABEL.unit },
                         { value: "m", label: PRICE_UNIT_LABEL.m },
                         { value: "m2", label: PRICE_UNIT_LABEL.m2 },
-                      ]}
+                      ].filter((o) => !areaMix || o.value === "m2")}
                       className="w-full"
                     />
                   </div>
@@ -1815,7 +1850,7 @@ export function ProductDrawer({
                       id="p-layer"
                       value={draft.layer}
                       onChange={(v) => patch({ layer: v as Product["layer"] })}
-                      options={LAYERS.map((l) => ({ value: l.id, label: l.label }))}
+                      options={LAYERS.filter((l) => !areaMix || l.id !== "table").map((l) => ({ value: l.id, label: l.label }))}
                       className="w-full"
                     />
                   </div>

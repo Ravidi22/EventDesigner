@@ -146,4 +146,22 @@ assert(aisled.find((x) => x.variantId === "roses")?.quantity === 1 && aisled.fin
   assert(!quoteSections(venueOnly, { lookup, settings: { rowOf, priceOf } }).some((x) => x.key === "settings"), "…nor for a setting of the venue's pieces only");
 }
 
+
+// FLOWER AREAS (EVE-211; Ravid 2026-12-29: the price is by hand, density never changes it).
+{
+  const mixLookup: QuoteLookup = (id) => ({ label: id, productId: `p-${id}`, categoryId: "flower-arrangements", categoryLabel: "פרחים", categoryOrder: 0, unitPrice: id === "bare" ? undefined : 1000, priceUnit: "m2" });
+  const mixCtx: MeasureContext = { unitOf: () => "m2", isAreaMix: () => true };
+  const area = (id: string, layer: "floor" | "ceiling", flowerArea: { density?: "light" | "dense" }, variantId = "mix") => ({ ...free(id, layer, variantId), sizeMm: { widthMm: 4000, depthMm: 2500 }, outline: [{ x: -2000, y: -1250 }, { x: 2000, y: -1250 }, { x: 2000, y: 1250 }, { x: -2000, y: 1250 }], flowerArea });
+  const quoteOf = (...placements: DesignDocumentContent["placements"]) => quoteSections({ calibration: { mmPerUnit: 1 }, tables: [], placements }, { lookup: mixLookup, ctx: mixCtx });
+  const quotes = ([{ density: "light" }, {}, { density: "dense" }] as const).map((d) => JSON.stringify(quoteOf(area("a", "floor", d))));
+  const one = quoteOf(area("a", "floor", { density: "dense" }))[0].lines[0];
+  assert(new Set(quotes).size === 1 && one.quantity === 10 && one.lineTotal === 10000 && one.priceUnit === "m2", "10 m² at 1,000 per m² are 10,000 at every density, the whole quote the same");
+  const mixed = quoteOf(area("a", "floor", { density: "light" }), area("b", "floor", { density: "dense" }));
+  assert(mixed.length === 1 && mixed[0].lines.length === 1 && mixed[0].lines[0].key === "floor|mix" && mixed[0].lines[0].quantity === 20 && !mixed[0].lines[0].detail, "one mix at two densities is one line, which names no density");
+  const planes = quoteOf(area("a", "floor", {}), area("b", "ceiling", { density: "dense" }));
+  assert(planes.map((x) => `${x.key}:${x.lines.map((l) => l.lineTotal).join()}`).join(" ") === "floor:10000 ceiling:10000", "a garden is the room's, an area overhead the ceiling's");
+  const bare = quoteOf(area("a", "floor", {}, "bare"))[0].lines[0];
+  assert(!bare.priced && bare.lineTotal === 0 && bare.quantity === 10, "a mix with no price is an unpriced line");
+}
+
 console.log("quote-sections self-check passed");

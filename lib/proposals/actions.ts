@@ -16,6 +16,8 @@ import { currentActor, currentOrg } from "@/lib/db/org";
 import { events, organizations, sketchProposals, users, venues } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { diffDocuments } from "@/lib/design-document/delta";
+import { clientProposal, leftBehind } from "@/lib/client-portal/filter";
+import { catalogOf } from "@/lib/client-portal/reads";
 import { saveDocument } from "@/lib/studio/actions";
 import { eventClientRecipients, notify } from "@/lib/notifications/write";
 
@@ -34,6 +36,8 @@ export interface SubmittedProposal {
   submittedAt: string;
   /** Who pressed send, as a name to print. */
   submittedBy: string;
+  /** Something of what was sent does not fit today's rules and is not in `content`. */
+  trimmed: boolean;
 }
 
 /** The event's proposal waiting for review, if there is one. */
@@ -47,11 +51,16 @@ export async function fetchSubmittedProposal(eventId: string): Promise<Submitted
     .where(and(eq(sketchProposals.eventId, eventId), eq(sketchProposals.organizationId, organizationId), eq(sketchProposals.status, "submitted")))
     .limit(1);
   if (!row) return null;
+  // Filtered again on the way in: what is reviewed, and so what an approval writes, is held to today's
+  // rules even when the row was stored before them (EVE-225).
+  const tables = (await catalogOf(organizationId)).filter((p) => p.category === "tables");
+  const content = clientProposal(row.p.base, row.p.content, tables, row.p.content);
   return {
     id: row.p.id,
     eventId: row.p.eventId,
     base: row.p.base,
-    content: row.p.content,
+    content,
+    trimmed: leftBehind(row.p.base, row.p.content, content),
     note: row.p.note,
     submittedAt: row.p.submittedAt?.toISOString() ?? "",
     // A submitted proposal always names who sent it; null means that client has since deleted their

@@ -8,6 +8,7 @@ import { designDocuments } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
 import type { DesignDocumentContent, StoredDocument } from "@/lib/design-document/types";
 import { documentFileUrls, mapDocumentFiles } from "@/lib/design-document/files";
+import { cleanFlowerAreas } from "@/lib/design-document/flower-area";
 import { ownedFileUrl } from "@/lib/files/owned";
 
 type Tx = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
@@ -101,6 +102,9 @@ export async function writeDrawing(
     console.warn(`[design-document] ${documentFileUrls(content).length - documentFileUrls(vetted).length} file reference(s) not this studio's dropped on save`);
     content = vetted;
   }
+
+  // …and a flower area's stored value is one the readers know (EVE-211); the same object otherwise.
+  content = cleanFlowerAreas(content);
 
   // ⚠ EVERY WRITE BELOW COUNTS THE ROWS IT TOUCHED, and the loop is why.
   //

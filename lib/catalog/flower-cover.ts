@@ -280,6 +280,63 @@ export function coverSpots(shapes: readonly CoverShape[], o: { step: number; ins
   return { spots, depth, step };
 }
 
+/** How far along a Hilbert curve over a 2^bits square a cell lies: neighbours on it are neighbours on
+ *  the floor. */
+function hilbert(cx: number, cy: number, bits: number): number {
+  let x = cx;
+  let y = cy;
+  let at = 0;
+  for (let s = 1 << (bits - 1); s > 0; s >>= 1) {
+    const rx = x & s ? 1 : 0;
+    const ry = y & s ? 1 : 0;
+    at += s * s * ((3 * rx) ^ ry);
+    if (ry === 0) {
+      if (rx === 1) {
+        x = s - 1 - (x & (s - 1));
+        y = s - 1 - (y & (s - 1));
+      } else {
+        x &= s - 1;
+        y &= s - 1;
+      }
+      const t = x;
+      x = y;
+      y = t;
+    } else {
+      x &= s - 1;
+      y &= s - 1;
+    }
+  }
+  return at;
+}
+
+/** The points in an order any FIRST FEW of which are spread evenly over all of them: along a Hilbert
+ *  curve, taken in halves, quarters, eighths… Drawing fewer flowers is taking fewer from the front, so
+ *  the few are always some of the many, each where it was. Indexes into `points`. */
+export function evenOrder(points: readonly CoverPoint[]): number[] {
+  const n = points.length;
+  if (n < 2) return points.map((_, i) => i);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of points) {
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
+  }
+  const k = 1023 / Math.max(1, maxX - minX, maxY - minY);
+  const along = points.map((p, i) => ({ i, at: hilbert(Math.floor((p.x - minX) * k), Math.floor((p.y - minY) * k), 10) })).sort((a, b) => a.at - b.at || a.i - b.i);
+  const bits = Math.ceil(Math.log2(n));
+  const out: number[] = [];
+  for (let j = 0; j < 1 << bits; j++) {
+    let turned = 0;
+    for (let b = 0; b < bits; b++) if (j & (1 << b)) turned |= 1 << (bits - 1 - b);
+    if (turned < n) out.push(along[turned].i);
+  }
+  return out;
+}
+
 /** A SPIRAL BAND as an outline, about its own middle, `sizeMm` across: `turns` turns of a band
  *  `bandMm` wide (absent = a little over half the pitch between two turns), winding out from the
  *  middle. What the shape editor's "ספירלה" tool lays; flowers then follow it like any outline. */

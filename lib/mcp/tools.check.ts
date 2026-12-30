@@ -199,6 +199,14 @@ assert(/שלם/.test(why(newProductFrom({ name: "x", category: "vases", sizeCm: 
 const chair = product({ id: "c1", appearance: { shape: "rect", content: "none" } });
 const priced = made(changedProduct(chair, { price: 30, spec: "  ", costPrice: null }, ctx()));
 assert(priced.unitPrice === 30 && priced.spec === undefined && priced.costPrice === undefined && priced.name === chair.name && priced.id === "c1", "an edit sets, clears, and keeps the rest");
+// A flower-area mix keeps its category and its m² (EVE-211), also when both are asked for at once.
+{
+  const mix = { ...chair, category: "flower-arrangements", priceUnit: "m2", appearance: { shape: "circle", content: "none", arrangement: { area: true } } } as Product;
+  for (const ask of [{ category: "arches" }, { category: "arches", priceUnit: "unit" }, { priceUnit: "unit" }] as const) {
+    const got = changedProduct(mix, ask, ctx());
+    assert("error" in got && got.error.includes("מיקס לאזור פרחים"), `a mix asked for ${JSON.stringify(ask)} is refused in words`);
+  }
+}
 const reshaded = made(changedProduct(chair, { shades: [{ name: "לבן", colour: "#ffffff" }, { name: "כסף" }] }, ctx()));
 assert(reshaded.variants.length === 3 && reshaded.variants[0].id === "v1" && reshaded.variants[1].id === "v2" && !reshaded.variants[1].archived && reshaded.variants[1].swatch === "#ffffff", "a named shade keeps its id (and comes back from the archive); an unnamed one stays");
 assert(reshaded.variants[2].name === "כסף" && !!reshaded.variants[2].id, "a new shade is added");
@@ -209,6 +217,8 @@ const nowRound = made(changedProduct(table, { sizeCm: { diameter: 180 } }, ctx()
 assert(nowRound.dimensions.diameterMm === 1800 && nowRound.dimensions.widthMm === undefined && nowRound.appearance?.shape === "circle", "a table that may be either becomes round by its diameter");
 assert(/Eve/.test(why(changedProduct({ ...chair, appearance: { shape: "custom", content: "none", outline: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] } }, { sizeCm: { width: 50 } }, ctx()))), "a hand-drawn outline keeps its sizes (resized in Eve)");
 assert(!simpleLook({ ...chair, appearance: { shape: "rect", content: "none", plane: "front" } }), "a front panel is no simple look");
+const roseMix: Product = { ...chair, name: "גינת ורדים", category: "flower-arrangements", layer: "floor", priceUnit: "m2", dimensions: { diameterMm: 500, heightMm: 400 }, appearance: { shape: "circle", content: "none", arrangement: { area: true } } };
+assert(/למ״ר/.test(why(changedProduct(roseMix, { priceUnit: "unit" }, ctx()))) && made(changedProduct(roseMix, { price: 900 }, ctx())).priceUnit === "m2", "a flower-area mix is priced per m²: another unit is refused in words, its price changes");
 assert(/ארכיון/.test(why(changedProduct({ ...chair, archived: true }, { price: 1 }, ctx()))), "an archived row is not edited");
 assert(/Eve/.test(why(changedProduct({ ...chair, category: "composites" }, { price: 1 }, ctx()))), "a composite is edited in Eve");
 assert(/קבועה/.test(why(changedProduct({ ...chair, builtIn: "stairs" }, { category: "tables" }, ctx()))), "a built-in keeps its category");
