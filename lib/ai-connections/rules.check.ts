@@ -1,6 +1,6 @@
 // npm run check:ai-connections — who may connect an AI app, and how /connect rebuilds the request
 // (EVE-117, lib/ai-connections/rules.ts). The OAuth round trip itself is db:verify:ai-connections.
-import { aiSectionShown, authorizeQuery, BETA_REFUSAL, betaAllows, connectRefusal, EVENT_SCOPES, NEVER_LINE, neverLineFor, returnTarget, SCOPE_LINES, scopeLinesFor } from "./rules";
+import { aiSectionShown, authorizeQuery, BETA_REFUSAL, betaAllows, connectRefusal, NEVER_LINE, neverLineFor, newLinesFor, returnTarget, SCOPE_LINES, scopeLinesFor, STUDIO_SCOPES } from "./rules";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { reconnectLogin } from "./login";
 
@@ -54,10 +54,17 @@ assert(!!person({ organizationKind: "venue", role: "owner" }), "a venue's owner 
 assert(!!person({ organizationKind: null }), "…nor an account whose business kind is unknown");
 
 for (const scope of AI_SCOPES) assert(!!SCOPE_LINES[scope], `${scope} has its line on the approval page`);
+assert(["שמות", "מנות", "הערות"].every((w) => SCOPE_LINES["guests:read"].includes(w)) && /אורחים/.test(SCOPE_LINES["guests:write"]), "whoever approves an app is told it will read guests' names, meals and notes (EVE-213)");
+assert(!/אורחים|הושבה/.test(SCOPE_LINES["events:read"] + SCOPE_LINES["events:write"]), "…on lines of their own: the events' give none of it");
+assert(connectRefusal({ kind: "studio", organizationId: "o", organizationKind: "studio", role: "crew", closed: null }, "all") !== null, "a crew member connects nothing, the guests included");
 assert(!Object.hasOwn(SCOPE_LINES, "offline_access"), "offline_access is not a line a person reads");
 const asked = [...AI_SCOPES, "offline_access"];
 assert(scopeLinesFor(asked, "studio").length === AI_SCOPES.length, "a studio's page lists every scope asked");
-assert(scopeLinesFor(asked, "supplier").length === AI_SCOPES.length - EVENT_SCOPES.length, "…a supplier's leaves the events out (round 2, D2)");
+assert(scopeLinesFor(asked, "supplier").length === AI_SCOPES.length - STUDIO_SCOPES.length, "…a supplier's leaves the events out (round 2, D2)");
+const before = ["catalog:read", "catalog:write", "events:read", "events:write", "offline_access"];
+assert(newLinesFor(asked, before, "studio").join() === [SCOPE_LINES["guests:read"], SCOPE_LINES["guests:write"]].join(), "an app that asks for more has the new lines marked");
+assert(newLinesFor(asked, null, "studio").length === 0 && newLinesFor(asked, asked, "studio").length === 0, "…a first approval marks none, nor does the same one again");
+assert(newLinesFor(asked, before, "supplier").length === 0, "…and a supplier is shown no new line that is not on its page");
 assert(neverLineFor(asked, "supplier") === NEVER_LINE && neverLineFor(["catalog:read"], "studio") === NEVER_LINE, "…and keeps the catalog-only never-line");
 assert(neverLineFor(asked, "studio") !== NEVER_LINE && !/לא יראה אירועים/.test(neverLineFor(asked, "studio")), "a studio granting its events is not told the AI will never see them");
 assert(/לארכיון/.test(neverLineFor(asked, "studio")) && /לארכיון/.test(NEVER_LINE), "both never-lines say nothing is archived (PR #92 review)")

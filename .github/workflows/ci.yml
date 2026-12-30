@@ -117,6 +117,9 @@ jobs:
       # The venue ↔ designer link, a hall's invitation to an address with no studio, and who is mailed
       # which notification (PR #51).
       - run: npm run db:verify:venue
+      # A guest list from three sides (EVE-213): the client pastes and seats it, the linked hall reads
+      # it, crew gets counts and no name, the lock, the clear, the export and the erase.
+      - run: npm run db:verify:seating
       # An AI app connecting (EVE-117): discovery, registration, approval, tokens, refresh, revoke.
       - run: npm run db:verify:ai-connections
       # A request marked read-only (the admin console's view-as, EVE-41) gets a pool Postgres refuses

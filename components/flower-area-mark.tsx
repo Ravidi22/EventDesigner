@@ -5,7 +5,7 @@
 import { Fragment, memo, useId } from "react";
 import { FlowerDrawing } from "@/components/flower-symbol";
 import { FootprintShape } from "@/components/footprint-shape";
-import { areaTile } from "@/lib/catalog/flower-draw";
+import { areaGround, areaTile } from "@/lib/catalog/flower-draw";
 import type { FlowerDensity } from "@/lib/design-document/flower-area";
 import { uprightTransform } from "@/lib/design-document/mirror";
 import type { Placement } from "@/lib/design-document/types";
@@ -17,7 +17,7 @@ const DETAIL_MM2 = 1.5e6;
 /** Overhead, in screen or printed px: a non-scaling stroke measures its dash so, whatever the zoom. */
 const LAYER_DASH = "6 4";
 const LAYER_FILL = "#e8bcce";
-/** The leaves between them (flower-symbol.tsx FOLIAGE, in their shade). */
+/** The leaves among them, in their shade (areaGround). */
 const LEAF = "#7f9a78";
 const LAYER_EDGE = "#8a4d66";
 
@@ -34,20 +34,23 @@ export const FlowerAreaDrawing = memo(function FlowerAreaDrawing({ view, overhea
     );
   // A large area has more flowers than the plan draws: the rest are one tile under them, a shade quieter.
   const tile = areaTile(view.spec);
+  const ground = areaGround(view.spec, LEAF);
   return (
     <g className="pointer-events-none">
-      {tile && (
+      {tile ? (
         <>
           <pattern id={id} patternUnits="userSpaceOnUse" width={tile.w} height={tile.h}>
-            <rect width={tile.w} height={tile.h} fill={LEAF} />
+            <rect width={tile.w} height={tile.h} fill={ground} />
             {tile.dots.map((d, i) => (
-              <circle key={i} cx={d.x} cy={d.y} r={d.r} fill={d.col} fillOpacity={0.82} stroke={LEAF} strokeWidth={10} />
+              <circle key={i} cx={d.x} cy={d.y} r={d.r} fill={d.col} fillOpacity={0.82} stroke={ground} strokeWidth={10} />
             ))}
           </pattern>
           <FootprintShape footprint={view.footprint} fill={`url(#${id})`} stroke="none" />
         </>
+      ) : (
+        <FootprintShape footprint={view.footprint} fill={ground} stroke="none" />
       )}
-      <FlowerDrawing spec={view.spec} detail={view.mm2 <= DETAIL_MM2} bare={!!tile} />
+      <FlowerDrawing spec={view.spec} detail={view.mm2 <= DETAIL_MM2} bare />
     </g>
   );
 });

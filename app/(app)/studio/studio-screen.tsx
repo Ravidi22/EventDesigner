@@ -27,6 +27,9 @@ import { lies, benchOf, coverOn, deckOf, defaultVariantId, firstVariantId, prime
 import { BENCH_TABLE_DEPTH_MM, benchIsNumbered, benchSideRows, benchSpecOf, patchBenchSide, sofaFacingTable, standaloneBench, type BenchFrame } from "@/lib/design-document/bench";
 import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { reservePlaces, seatCount } from "@/lib/design-document/seat-count";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useSeated } from "@/components/seating/use-seated";
+import { removalNote, removalQuestion, seatingUnits } from "@/lib/seating/units";
 import { productById } from "@/lib/catalog/storage";
 import type { Composition, Product, SaveProductOptions } from "@/lib/catalog/types";
 import { productCopy } from "@/lib/catalog/product-copy";
@@ -152,7 +155,7 @@ import { areaSizeWords } from "@/lib/studio/flower-area";
 import { FLOWER_AREAS_OPEN, type FlowerDensity } from "@/lib/design-document/flower-area";
 import { areaPanelOf } from "./area-panel";
 import { AreaDrawBar, AreaMixBar } from "./area-draw-bar";
-import { mixForNewArea, newArea, type AreaSurface } from "@/lib/studio/flower-area-tool";
+import { closedShape, fillWaiting, mixForNewArea, type AreaSurface } from "@/lib/studio/flower-area-tool";
 import { newPrint } from "@/lib/studio/rug-print";
 import { pictureAspect } from "@/lib/files/picture-aspect";
 import { featureFootprint, type StructureFeature } from "@/lib/venues/structure";
@@ -671,9 +674,49 @@ export function StudioScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mode, catalog],
   );
-  const canvasDoc = useMemo(
-    () => (mode === "hall" ? { ...doc, placements: doc.placements.filter(shownInPass) } : doc),
-    [mode, doc, shownInPass],
+  // An event with a guest list (EVE-213) prints ITS people on the tables, not the typed numbers.
+  const people = useSeated(workspace?.event?.id ?? null, doc, seatLookups.benchOf);
+  const canvasDoc = useMemo(() => {
+    const shown = mode === "hall" ? { ...doc, placements: doc.placements.filter(shownInPass) } : doc;
+    return people ? people.drawn(shown) : shown;
+  }, [mode, doc, shownInPass, people]);
+  /** Taking out a table somebody sits at asks first: the guests stay on the list, without a table. */
+  const [unseating, setUnseating] = useState<{ title: string; body: string; confirm: string; go: () => void } | null>(null);
+  /** The removal being asked about, from the count's reading to the answer. A paste pressed meanwhile waits
+   *  for it (`paste`): the clipboard is a cut's only once the cut has happened. */
+  const asking = useRef<{ cut: boolean; paste: boolean } | null>(null);
+  const [pasteDue, setPasteDue] = useState(0);
+  const answered = useCallback((went: boolean) => {
+    const was = asking.current;
+    asking.current = null;
+    // A cut that was called off leaves nothing of its own to paste. The paste runs once the drawing has changed.
+    if (was?.paste && (went || !was.cut)) setPasteDue((n) => n + 1);
+  }, []);
+  const askSeated = useCallback(
+    (ids: readonly string[], go: () => void, said: { title?: string; more?: string; confirm?: string; cut?: boolean } = {}) => {
+      const units = people ? seatingUnits(doc, seatLookups.benchOf) : [];
+      // No guest list, or nothing here anybody could sit at: as fast as it ever was.
+      const seats = units.flatMap((u) => (u.placementId ? [u.placementId] : u.tableIds)).filter((id) => ids.includes(id));
+      if (!people || seats.length === 0) return go();
+      if (asking.current) return showHint("בודקים מי יושב בשולחן. אפשר לנסות שוב עוד רגע");
+      asking.current = { cut: !!said.cut, paste: false };
+      const event = eventId.current;
+      void people
+        .peopleAtNow(seats)
+        .then((n) => {
+          if (event !== eventId.current) {
+            asking.current = null;
+            return;
+          }
+          if (n === 0) {
+            go();
+            return answered(true);
+          }
+          setUnseating({ title: said.title ?? removalQuestion(units, new Set(seats)), body: `${removalNote(n)}${said.more ? ` ${said.more}` : ""}`, confirm: said.confirm ?? "הסרה", go });
+        })
+        .catch(() => answered(false));
+    },
+    [people, doc, answered],
   );
 
   // Open the editor on the saved drawing, once the one read that resolved this event surface has
@@ -1051,8 +1094,8 @@ export function StudioScreen({
 
     // An area mix is an amount per m², not a thing to put down: letting one go takes up the area tool.
     if (isAreaMix(product)) {
-      startAreaTool(product.id);
       showHint(`״${product.name}״ ממלא אזור - ציירו את האזור על התוכנית`);
+      startAreaTool(product.id);
       return false;
     }
 
@@ -1762,17 +1805,19 @@ export function StudioScreen({
     const others = (keep: (q: Placement) => boolean) => kantBandDelete(doc, KANT_LOOK, picked, keep).filter((id) => !picked.includes(id));
     const band = others((q) => !!q.locked || goesWithTable(q));
     const lockedLeft = others(goesWithTable).length - band.length;
-    setSelected([]);
-    batch([
-      ...refs.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })),
-      ...band.map((id): Action => ({ type: "removePlacement", id })),
-      ...(venueOut.length ? [{ type: "removeFeatures", featureIds: venueOut } satisfies Action] : []),
-    ]);
-    if (venueOut.length > 0) showHint(venueOut.length === 1 ? "פריט המתחם הוסר מהסקיצה של האירוע הזה בלבד" : `${venueOut.length} פריטי מתחם הוסרו מהסקיצה של האירוע הזה בלבד`);
-    // Every other קאנט of the band locked: nothing more goes, and the band, drawn by a locked one,
-    // looks unchanged; say so rather than leave a Delete that seemed to do nothing.
-    else if (band.length > 0 || lockedLeft > 0) showHint(lockedLeft === 0 ? "הפס הוסר מכל הבלוק" : lockedLeft === 1 ? "הפס הוסר, מלבד קאנט נעול שנשאר בבלוק ומצייר אותו" : "הפס הוסר, מלבד קאנטים נעולים שנשארו בבלוק ומציירים אותו");
-  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure, doc]);
+    askSeated(refs.map((r) => r.id), () => {
+      setSelected([]);
+      batch([
+        ...refs.map((r): Action => (r.kind === "table" ? { type: "removeTable", id: r.id } : { type: "removePlacement", id: r.id })),
+        ...band.map((id): Action => ({ type: "removePlacement", id })),
+        ...(venueOut.length ? [{ type: "removeFeatures", featureIds: venueOut } satisfies Action] : []),
+      ]);
+      if (venueOut.length > 0) showHint(venueOut.length === 1 ? "פריט המתחם הוסר מהסקיצה של האירוע הזה בלבד" : `${venueOut.length} פריטי מתחם הוסרו מהסקיצה של האירוע הזה בלבד`);
+      // Every other קאנט of the band locked: nothing more goes, and the band, drawn by a locked one,
+      // looks unchanged; say so rather than leave a Delete that seemed to do nothing.
+      else if (band.length > 0 || lockedLeft > 0) showHint(lockedLeft === 0 ? "הפס הוסר מכל הבלוק" : lockedLeft === 1 ? "הפס הוסר, מלבד קאנט נעול שנשאר בבלוק ומצייר אותו" : "הפס הוסר, מלבד קאנטים נעולים שנשארו בבלוק ומציירים אותו");
+    });
+  }, [selected, unlocked, batch, docRefs, featureRefs, plan.structure, doc, askSeated]);
 
   /** Bring venue features this event took out back into its room, where it last had them. */
   const restoreFeatures = useCallback(
@@ -1789,7 +1834,7 @@ export function StudioScreen({
   // The rules for what a selection amounts to, and what a paste has to do to it, are in
   // lib/studio/clipboard.ts and self-checked there. This is the wiring: the catalog question that
   // file refuses to ask for itself, the zoom-relative offset, and what the designer is told.
-  const copy = useCallback(() => {
+  const clipSelected = useCallback(() => {
     if (selected.length === 0) return null;
     // The venue's own features are dropped here: a copy of the property's bar is not a second bar,
     // and pasting one could only mean adding a row to a venue this screen does not edit.
@@ -1813,13 +1858,19 @@ export function StudioScreen({
       showHint("וילון נמדד על הקיר שלו - אין לו עותק");
       return null;
     }
-    holdClip(clip);
-    lastCopied.current = "plan";
-    showHint(n === 1 ? "הועתק פריט" : `הועתקו ${n} פריטים`);
     return clip;
     // spotsOn reads only `doc` and the catalog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, selected, docRefs]);
+  const copy = useCallback(() => {
+    const clip = clipSelected();
+    if (!clip) return null;
+    holdClip(clip);
+    lastCopied.current = "plan";
+    const n = clipCount(clip);
+    showHint(n === 1 ? "הועתק פריט" : `הועתקו ${n} פריטים`);
+    return clip;
+  }, [clipSelected]);
 
   /** Every floor thing's turned box, keyed the way the stacker keys them — what tells it which thing
    *  stands on which (autoStack after a drag, and the cargo "to the front" carries). */
@@ -1954,6 +2005,10 @@ export function StudioScreen({
   };
 
   const paste = useCallback(() => {
+    if (asking.current) {
+      asking.current.paste = true;
+      return;
+    }
     const clip = heldClip();
     if (clipCount(clip) === 0) return;
     // A screen-relative step, so a paste lands a thumb's width away whether the whole hall is on
@@ -1987,7 +2042,7 @@ export function StudioScreen({
       );
       return pasteOffset({ widthMm: box.maxX - box.minX, depthMm: box.maxY - box.minY }, k, blocked);
     })();
-    const fresh = pasteInto(clip, { dx: beside?.dx ?? step, dy: beside?.dy ?? step, firstNumber: nextNumber(), newId: uid });
+    const fresh = pasteInto(clip, { dx: beside?.dx ?? step, dy: beside?.dy ?? step, firstNumber: nextNumber(), newId: uid, ...(heldClipWasCut() ? { taken: new Set([...doc.tables, ...doc.placements].map((x) => x.id)) } : {}) });
     // What stood on a table that was NOT copied with it is pasted onto a table top (pasteDressing),
     // not back over its original where nobody could see it, and not left unselected.
     const pastedTables = new Set(fresh.tables.map((t) => t.id));
@@ -2010,6 +2065,14 @@ export function StudioScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addClip, nextNumber, doc, selected, dressing, units, plan.structure]);
 
+  // The paste that waited for a removal's answer, on the drawing as that answer left it.
+  const pasted = useRef(0);
+  useEffect(() => {
+    if (pasteDue === pasted.current) return;
+    pasted.current = pasteDue;
+    paste();
+  }, [pasteDue, paste]);
+
   // A cut removes exactly what it TOOK, not what was selected. The two differ by a drape, which
   // copySelection refuses to copy — deleting the selection wholesale would take a curtain off the
   // wall and put nothing on the clipboard to put it back with, which is a cut that loses work.
@@ -2019,26 +2082,29 @@ export function StudioScreen({
   // that removePlacement records a smart-apply exception (F-5.3) against a table about to cease
   // existing — garbage in the document that a later "on all tables" would have to step over.
   const cut = useCallback(() => {
-    const clip = copy();
+    const clip = clipSelected();
     if (!clip) return;
-    // Held as a CUT: its originals go, so its paste keeps the small step — a table copy lands 150cm
-    // beside its original (pasteOffset), and a cut one has no original to be beside.
-    holdClip(clip, { cut: true });
     // A locked table or item is copied but stays — a cut of it is a copy. What stands on a copied
     // table goes with it (removeTable takes it) or stays with it (a locked one); never on its own.
     const clipTables = new Set(clip.tables.map((t) => t.id));
-    setSelected([]);
-    batch([
-      ...clip.tables.filter((t) => !t.locked).map((t) => ({ type: "removeTable" as const, id: t.id })),
-      ...clip.placements
-        .filter((x) => !x.locked && (x.tableId === undefined || !clipTables.has(x.tableId)))
-        .map((x) => ({ type: "removePlacement" as const, id: x.id })),
-    ]);
-    const n = clipCount(clip);
-    // Replaces the "הועתקו" the copy above just set — both are synchronous, so only this one is
-    // ever painted, and what happened was a cut.
-    showHint(n === 1 ? "נגזר פריט" : `נגזרו ${n} פריטים`);
-  }, [copy, batch]);
+    const going: SelectionRef[] = [...clip.tables.filter((t) => !t.locked).map((t) => ({ kind: "table" as const, id: t.id })), ...clip.placements.filter((x) => !x.locked).map((x) => ({ kind: "placement" as const, id: x.id }))];
+    askSeated(going.map((r) => r.id), () => {
+      // Held as a CUT: its originals go, so its paste keeps the small step — a table copy lands 150cm
+      // beside its original (pasteOffset), and a cut one has no original to be beside. Only here: a cut
+      // that was asked about and called off took nothing, and what was held before it still is.
+      holdClip(clip, { cut: true });
+      lastCopied.current = "plan";
+      setSelected([]);
+      batch([
+        ...clip.tables.filter((t) => !t.locked).map((t) => ({ type: "removeTable" as const, id: t.id })),
+        ...clip.placements
+          .filter((x) => !x.locked && (x.tableId === undefined || !clipTables.has(x.tableId)))
+          .map((x) => ({ type: "removePlacement" as const, id: x.id })),
+      ]);
+      const n = clipCount(clip);
+      showHint(n === 1 ? "נגזר פריט" : `נגזרו ${n} פריטים`);
+    }, { cut: true, more: "הדבקה בסקיצה הזאת מחזירה אותם לשולחן." });
+  }, [clipSelected, batch, askSeated]);
 
   /** "שכפול" — the button form of Ctrl+C, Ctrl+V, and nothing more. It replaced a bespoke
    *  duplicate that rebuilt one table by hand and, in doing so, left its cloth and its centrepiece
@@ -2164,7 +2230,7 @@ export function StudioScreen({
       tables: tables.length,
       items: placements.length,
       seats: groupSeats(doc, soleGroup),
-      seated: groupSeated(doc, soleGroup),
+      seated: people ? (people.byUnit.get(soleGroup) ?? 0) : groupSeated(doc, soleGroup),
       // Counted from the right along the block, as the dressing bar names a member ("שולחן 1 מתוך 2")
       // — the panel's member rows read in this order.
       tableIds: [...tables].sort((a, b) => blockMemberIndex(doc, a) - blockMemberIndex(doc, b)).map((t) => t.id),
@@ -2172,7 +2238,7 @@ export function StudioScreen({
       // Its name as a reserve block ("R1"), when every table in it is a reserve table (EVE-175).
       reserve: unit?.reserve,
     };
-  }, [doc, soleGroup]);
+  }, [doc, soleGroup, people]);
 
   const groupSelection = useCallback(() => {
     const refs = docRefs(selected);
@@ -4290,9 +4356,16 @@ export function StudioScreen({
         return;
       }
       if (mode === "replace") {
-        setSelected([]);
-        act({ type: "loadDocument", content });
-        showHint("הסקיצה נטענה במקום הקיימת - Ctrl+Z מחזיר את הקודמת");
+        const stays = new Set([...content.tables, ...content.placements].map((x) => x.id));
+        askSeated(
+          [...doc.tables, ...doc.placements].map((x) => x.id).filter((x) => !stays.has(x)),
+          () => {
+            setSelected([]);
+            act({ type: "loadDocument", content });
+            showHint("הסקיצה נטענה במקום הקיימת - Ctrl+Z מחזיר את הקודמת");
+          },
+          { title: "לטעון את הסקיצה במקום הקיימת?", confirm: "טעינה" },
+        );
         return;
       }
       const fresh = pasteInto(
@@ -4303,7 +4376,7 @@ export function StudioScreen({
       addClip(fresh);
       showHint(`נוספו ${clipCount(fresh)} פריטים מהסקיצה - הם נבחרים, ואפשר לגרור אותם למקומם`);
     },
-    [eventVenueId, act, addClip, nextNumber],
+    [eventVenueId, act, addClip, nextNumber, askSeated, doc],
   );
   const deleteSketch = useCallback(async (id: string) => {
     setSketches(await deleteSketchTemplate(id));
@@ -4374,6 +4447,33 @@ export function StudioScreen({
   }
   const areaMix = areaTool ? mixForNewArea(catalog, doc.placements, areaTool.productId) : null;
   const areaGhost = useMemo(() => (areaDraft ? shapeRing(areaDraft.shape) : null), [areaDraft]);
+  // A drawn shape that waits for its mix is not in the drawing yet, so no save keeps it. A closing tab asks;
+  // a link out of the studio stops once and says what would be lost, and the next click on one leaves.
+  const warnedOf = useRef<typeof areaDraft>(null);
+  useEffect(() => {
+    if (!areaDraft) return;
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || a.pathname === window.location.pathname || e.metaKey || e.ctrlKey || e.shiftKey || warnedOf.current === areaDraft) return;
+      warnedOf.current = areaDraft;
+      e.preventDefault();
+      e.stopPropagation();
+      // Longer than a hint's own time: it is read before the second click.
+      setHint("האזור שציירתם עוד לא מולא במיקס ויימחק ביציאה. לחיצה נוספת יוצאת בלעדיו");
+      clearTimeout(hintTimer.current);
+      hintTimer.current = setTimeout(() => setHint(null), 6000);
+    };
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("beforeunload", onUnload);
+    return () => {
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("beforeunload", onUnload);
+    };
+  }, [areaDraft]);
   // Escape lets go of a drawn shape that has no mix (the pen's own Escape is the canvas').
   useEffect(() => {
     if (!areaDraft) return;
@@ -4412,7 +4512,7 @@ export function StudioScreen({
 
   /** Everyone the plan seats — at its tables, on its banquettes, on its sofas — as every sheet and the
    *  quote count them (lib/design-document/seat-count.ts). */
-  const seating = useMemo(() => seatCount(doc, seatLookups), [doc]);
+  const seating = useMemo(() => seatCount(doc, seatLookups, people?.byUnit), [doc, people]);
   /** A reserve table's name ("R", "R1"…) by table id (EVE-175) — for the surfaces that draw tables
    *  outside the canvas (the דפוס dialog's map). */
   const reserveOf = useMemo(() => reserveLabels({ tables: doc.tables, groups: doc.groups }), [doc.tables, doc.groups]);
@@ -6281,7 +6381,7 @@ export function StudioScreen({
         else cut();
       } else if (mod && !typing && isShortcut(e, "v")) {
         e.preventDefault();
-        if (!pasteEdge()) paste();
+        if (asking.current?.cut || !pasteEdge()) paste();
       } else if (mod && !typing && !e.shiftKey && !e.altKey && isShortcut(e, "d")) {
         // The quick bar's copy button, on the keyboard (after deckKey, so a picked deck in the
         // fill tool still takes its own Ctrl+D). The browser would bookmark the page. Not with stairs,
@@ -6727,6 +6827,7 @@ export function StudioScreen({
     onUngroup: ungroupSelection,
     onRenumberGroup: (groupId, number) => act({ type: "renumberGroup", groupId, number }),
     onSeats: (id, seats) => act({ type: "setTableSeats", id, seats }),
+    listed: people?.byUnit,
     onSeated: (id, seated) => act({ type: "setTableSeated", id, seated }),
     onBlockedSides: (id, sides) => act({ type: "setTableBlockedSides", id, sides }),
     // One number for the block, laid back over the tables it is made of — one history
@@ -7245,6 +7346,7 @@ export function StudioScreen({
               proposal={proposal}
               current={doc}
               plan={plan}
+              seated={people}
               onClose={() => setReviewing(false)}
               onApply={async (merged, accepted, rejected, reply) => {
                 // Answered FIRST — resolveProposal writes the merged drawing before it marks the
@@ -7262,7 +7364,9 @@ export function StudioScreen({
                   // elsewhere, reload, and lose the Ctrl+Z just promised (PR #94 review).
                   if ("revision" in r && r.revision) revision.current = r.revision;
                   if (accepted.length) act({ type: "loadDocument", content: merged });
-                  showHint(accepted.length ? "השינויים נכנסו לסקיצה · Ctrl+Z מבטל" : "התשובה נשלחה ללקוח");
+                  const stays = new Set(merged.tables.map((t) => t.id));
+                  const up = accepted.length ? (people?.peopleAt(doc.tables.filter((t) => !stays.has(t.id)).map((t) => t.id)) ?? 0) : 0;
+                  showHint(accepted.length ? `השינויים נכנסו לסקיצה${up ? ` · ${up === 1 ? "אורח אחד נשאר" : `${up} אורחים נשארו`} בלי שולחן` : ""} · Ctrl+Z מבטל` : "התשובה נשלחה ללקוח");
                 }
                 setProposal(null);
                 setReviewing(false);
@@ -7316,7 +7420,7 @@ export function StudioScreen({
               isn't drawn at all. No venue chip (the venue is the event's, chosen in its details); the
               3D toggle is the strip's. */}
           {zoneOptions.length > 1 && (
-            <ViewCluster>
+            <ViewCluster narrowed={!!focusZoneId}>
               {/* The board's "zone ▾": the chip the view cluster is made for (components/menu.tsx), the
                   toolbar's height. The chip names the zone being worked in. */}
               <Menu
@@ -7593,6 +7697,7 @@ export function StudioScreen({
                         {seating.sofas > 0 && <FactRow label="מהם על ספות" value={seating.sofas} />}
                         {/* A reserve table's places are not for a guest: out of the count above, said apart (EVE-175). */}
                         {seating.reserveTables > 0 && <FactRow label="רזרבה" value={reservePlaces(seating)} />}
+                        {seating.reserveSeated > 0 && <FactRow label="יושבים ברזרבה" value={seating.reserveSeated} />}
                         {/* …and no reserve table in the tables either, as the client and hall sketches count them. */}
                         <FactRow label="שולחנות" value={doc.tables.length - reserveOf.size} />
                       </>
@@ -7780,6 +7885,21 @@ export function StudioScreen({
           tool={armedId ?? (areaTool ? `area ${areaTool.productId ?? ""}` : null) ?? clothDraw?.id ?? rodTool?.id ?? rodDraw ?? rugDraw ?? placing?.id ?? (stageTool ? `${stageTool.kind} ${stageTool.edgeKind ?? ""}` : null) ?? (stageFill?.phase === "draw" ? "fill" : null)}
         />
       </div>
+      <ConfirmDialog
+        open={!!unseating}
+        title={unseating?.title ?? ""}
+        body={unseating?.body}
+        confirmLabel={unseating?.confirm ?? "הסרה"}
+        onConfirm={() => {
+          unseating?.go();
+          setUnseating(null);
+          answered(true);
+        }}
+        onClose={() => {
+          setUnseating(null);
+          answered(false);
+        }}
+      />
       {applyDialog && applyNow && (
         <ApplyTablesDialog
           tables={doc.tables}
@@ -7840,6 +7960,11 @@ export function StudioScreen({
   /** The flower area tool taken up, with `mixId` when a mix was picked for it. It opens on the plane being
    *  worked in, else the one the mix is filed on. */
   function startAreaTool(mixId?: string) {
+    // Not offered for now (FLOWER_AREAS_OPEN): the areas and mixes there are stay as they are.
+    if (!FLOWER_AREAS_OPEN) {
+      showHint("ציור של אזורי פרחים חדשים לא זמין כרגע");
+      return;
+    }
     // Crew draws with the studio's mixes and makes none: said before a shape is drawn for nothing.
     if (!canCatalog && !mixForNewArea(catalog, doc.placements, mixId)) {
       showHint("אין בקטלוג מיקס לאזור פרחים - בעלי העסק או המעצבים יכולים להוסיף אותו");
@@ -7868,12 +7993,14 @@ export function StudioScreen({
     if (!areaTool) return;
     const shape = penShape(polygon, smooth);
     setAreaTool(null);
-    if (areaMix) placeArea(shape, areaTool.surface, areaMix.variantId);
-    else setAreaDraft({ shape, surface: areaTool.surface });
+    const made = closedShape(uid(), areaTool.surface, shape, areaMix);
+    if ("area" in made) placeArea(made.area);
+    else setAreaDraft(made.waiting);
   }
-  function placeArea(shape: FlowerAreaShape, surface: AreaSurface, variantId: string) {
-    const id = uid();
-    act({ type: "addPlacement", placement: newArea(id, variantId, surface, shape) });
+  function placeArea(area: Placement) {
+    const id = area.id;
+    const surface = area.layer;
+    act({ type: "addPlacement", placement: area });
     landNew([{ kind: "placement", id }]);
     setAreaDraft(null);
     setSelected([{ kind: "placement", id }]);
@@ -7903,8 +8030,9 @@ export function StudioScreen({
     // The first mix, made for a shape already drawn (EVE-211): it fills it at once. A row saved as
     // anything else leaves the shape waiting.
     if (areaDraft) {
-      if (isAreaMix(p)) placeArea(areaDraft.shape, areaDraft.surface, defaultVariantId(p));
-      hint(isAreaMix(p) ? `״${p.name}״ נשמר בקטלוג ומילא את האזור` : `${p.name} נוסף לקטלוג, אבל הוא לא מיקס לאזור פרחים`);
+      const area = fillWaiting(uid(), areaDraft, p);
+      if (area) placeArea(area);
+      hint(area ? `״${p.name}״ נשמר בקטלוג ומילא את האזור` : `${p.name} נוסף לקטלוג, אבל הוא לא מיקס לאזור פרחים`);
       return answer;
     }
     // A set made from a table's "סט חדש" (EVE-147): that table — its block — wears it at once.

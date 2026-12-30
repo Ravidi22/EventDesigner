@@ -1,7 +1,7 @@
 // npm run check:flower-area — a flower area's flowers keep their real size, stay inside their outline and
 // where they were, however large it is (EVE-211, spec §11). The room's half is components/scene/flower-area.check.ts.
 import { evenOrder, insidePoly, polyArea, type CoverPoint } from "./flower-cover";
-import { AREA_MAX_HEADS, areaTile, composeArea, composeFlowers, COVER_PLAN_MAX, type DrawLine, type FlowerDrawSpec, type FlowerItem } from "./flower-draw";
+import { AREA_MAX_HEADS, areaGround, areaTile, composeArea, composeFlowers, COVER_PLAN_MAX, type DrawLine, type FlowerDrawSpec, type FlowerItem } from "./flower-draw";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -77,5 +77,11 @@ for (const [name, poly] of Object.entries({ "a line": corners([0, 0], [1000, 0],
   const tile = areaTile(box(8))!;
   const sizes = new Set(flowersOf(composeFlowers(box(8))).map((f) => Math.round(f.r)));
   assert(tile.dots.length >= 144 && tile.dots.every((d) => sizes.has(Math.round(d.r))), `64 m² has a tile of ${tile.dots.length} flowers at their real size`);
+  // What shows between them is the mix's own colour: leaves there made a pink garden read as grey.
+  const LEAF = "#7f9a78";
+  const pink = areaGround({ ...box(8), shade: undefined, lines: [{ kind: "rose", qty: 10, colour: "#E8BCCE" }, { kind: "euca", qty: 10 }] }, LEAF);
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(pink.slice(i, i + 2), 16));
+  assert(r - g > 30 && b > g, `between pink roses it is a deeper pink (${pink})`);
+  assert(areaGround({ ...box(8), lines: [{ kind: "euca", qty: 10 }] }, LEAF) === LEAF, "…and leaves, where the mix is greens alone");
 }
 console.log("flower-area self-check passed");

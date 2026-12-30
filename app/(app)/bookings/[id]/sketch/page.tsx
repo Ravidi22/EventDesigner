@@ -29,7 +29,7 @@ export default async function BookingSketchPage({ params }: { params: Promise<{ 
           {sketch.updatedAt && <span className="text-muted"> · עודכנה {new Date(sketch.updatedAt).toLocaleDateString("he-IL")}</span>}
         </p>
       </div>
-      <HallSketchView sketch={sketch} />
+      <HallSketchView sketch={sketch} eventId={sketch.studioEventId} />
     </div>
   );
 }

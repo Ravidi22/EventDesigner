@@ -229,6 +229,15 @@ export function tableLabelPoint(table: DesignTable): Point {
   return { x: table.position.x + x * cos - a.y * sin, y: table.position.y + x * sin + a.y * cos };
 }
 
+/** …and where a numbered banquette's is: the same, for a placement (a crescent's band, not the air inside
+ *  it; a straight strip's middle). */
+export function placementLabelPoint(p: Placement): Point {
+  const a = labelAnchor(placementFootprint(p));
+  const x = p.mirrored ? -a.x : a.x;
+  const rad = ((p.rotation || 0) * Math.PI) / 180;
+  return { x: p.position.x + x * Math.cos(rad) - a.y * Math.sin(rad), y: p.position.y + x * Math.sin(rad) + a.y * Math.cos(rad) };
+}
+
 /** Where a BLOCK's one number is written, in plan millimetres: the visual centre of the one outline
  *  its tables make together (lib/design-document/block.ts blockLabelPoint — mid-run on top of a ח of
  *  three, on a table rather than on the kiss of two rounds), carried by the block's turn. The box

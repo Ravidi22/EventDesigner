@@ -3,7 +3,7 @@
 // leads to a page, and the contact card never offers what is not set up.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ARTICLES, labelled } from "./articles";
+import { ARTICLES, FLOWER_AREAS, labelled } from "./articles";
 import { SHORTCUTS, SHORTCUTS_FOR } from "./shortcuts";
 import { cleanMessage, MESSAGE_MAX, reachable, supportFrom } from "./support";
 
@@ -28,7 +28,9 @@ const walk = (dir: string) => {
 const app = source.join("\n");
 let labels = 0;
 const settingsNav = readFileSync(join("app", "(app)", "settings", "settings-pending.tsx"), "utf8");
-for (const [kind, articles] of Object.entries(ARTICLES)) {
+// The flower areas' article is held to the screens before it is shown, too.
+const shown = { ...ARTICLES, studio: [...ARTICLES.studio.filter((a) => a !== FLOWER_AREAS), FLOWER_AREAS] };
+for (const [kind, articles] of Object.entries(shown)) {
   assert(new Set(articles.map((a) => a.id)).size === articles.length, `${kind}: every article once`);
   for (const a of articles) {
     const lines = [...(a.steps ?? []), ...(a.body ?? [])];
