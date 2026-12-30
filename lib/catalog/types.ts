@@ -363,6 +363,9 @@ export interface ArrangementSpec {
   /** A TABLE GARDEN (lib/catalog/table-bed.ts): set on a table, the arrangement takes the table's
    *  shape, smaller — a band down a long table, a disc on a round one; `widthMm` a typed width. */
   bed?: { widthMm?: number };
+  /** An AREA MIX (EVE-211, lib/design-document/flower-area.ts): the row fills a drawn flower area. Its
+   *  flowers are stems per m² and its price is per m². Never together with `bed` or `structure`. */
+  area?: true;
   /** A STRUCTURED arrangement (lib/catalog/flower-structure.ts, spec 2026-12-15-flower-library §2):
    *  stems put into a base, one by one. Absent = the automatic layout of the form, exactly as before.
    *  Per ROW, never per shade; its lines' counts and the row's size are derived from it on save. */

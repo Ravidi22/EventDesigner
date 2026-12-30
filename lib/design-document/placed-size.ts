@@ -176,7 +176,8 @@ export function ownMeasureWords(p: Placement, product: Product | undefined): str
   if (!product) return "";
   const words: string[] = [];
   if (hasOwnHeight(p, product)) words.push(`גובה ${Math.round(placedHeightMm(p, product) / 10)} ס״מ`);
-  const own = ownSizeOf(p, product);
+  // (A drawn outline — a flower area, EVE-211 — is no size of the row's: its m² say it.)
+  const own = p.outline ? null : ownSizeOf(p, product);
   if (own && p.sizeMm && hasOwnSize(p, product)) {
     const cm = (mm: number) => Math.round(mm / 10);
     words.push(own.axes.uniform ? `⌀${iso(String(cm(p.sizeMm.widthMm)))} ס״מ` : `${iso(`${cm(p.sizeMm.widthMm)}×${cm(p.sizeMm.depthMm)}`)} ס״מ`);

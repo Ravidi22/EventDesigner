@@ -66,9 +66,11 @@ export function mergeBodies(nodes: readonly BodyNode[]): DrawnBody[] {
   const out = new Map<string, DrawnBody>();
   for (const b of nodes) {
     // A body that hides past a distance was cut by REGION on purpose (lib/scene/tableware.ts: the
-    // settings of each part of the room): merged, its nearest instance would always be close.
+    // settings of each part of the room): merged, its nearest instance would always be close. The same
+    // for one that shows only PAST a distance (a flower area's far flowers): merged, the whole hall's
+    // would vanish the moment the camera came near any of them.
     // A `keepPieces` body (the one-item scene) is its own mesh per part: never merged with another.
-    const key = `${b.keepPieces ? `${b.id}|` : ""}${geometrySignature(b)}|${b.tag.type}|${b.castShadow ?? true}|${b.lod ? `${b.lod.tier}:${b.lod.beyondMm}${b.lod.tier === "near" ? `|${b.id}` : ""}` : ""}`;
+    const key = `${b.keepPieces ? `${b.id}|` : ""}${geometrySignature(b)}|${b.tag.type}|${b.castShadow ?? true}|${b.lod ? `${b.lod.tier}:${b.lod.beyondMm}|${b.id}` : ""}`;
     const have = out.get(key);
     if (have) {
       have.instances.push(...b.instances);

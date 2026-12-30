@@ -59,7 +59,8 @@ function tableFields(product: Product): RetypedTable {
 
 const uid = () => crypto.randomUUID();
 
-type SaveState = "saved" | "saving" | "error" | "stale";
+/** `trimmed`: the server took something out of the draft when it was sent, and it was not sent. */
+type SaveState = "saved" | "saving" | "error" | "stale" | "trimmed";
 
 /** `active`: this tab is the one on the screen. Off it, the sketch hears no keys. */
 export function ClientSketchView({ sketch, active = true }: { sketch: ClientSketch; active?: boolean }) {
@@ -164,7 +165,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   }, [doc, mode, flush]);
 
   useEffect(() => {
-    if (save === "saved") return;
+    if (save === "saved" || save === "trimmed") return; // a trimmed draft is saved, as the server kept it
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = "";
@@ -275,7 +276,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   const revert = useCallback(
     (key: string) => {
       if (!proposal) return;
-      act({ type: "loadDocument", content: mergeChanges(doc, doc, proposal.base, { accept: [key] }).doc });
+      act({ type: "loadDocument", content: mergeChanges(doc, doc, proposal.base, { accept: [key], restore: true }).doc });
     },
     [proposal, doc, act],
   );
@@ -335,7 +336,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
       if ("error" in r) {
         if (r.stale) {
           stale.current = true;
-          setSave("stale");
+          setSave(r.trimmed ? "trimmed" : "stale");
         }
         return setMessage(r.error);
       }
@@ -561,7 +562,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             </>
           )}
           {message && <p className="mt-3 text-[13px] font-semibold text-alert-ink">{message}</p>}
-          {save === "stale" && (
+          {(save === "stale" || save === "trimmed") && (
             <Button variant="outline" size="sm" onClick={() => window.location.reload()} className="mt-2 w-full">
               טעינה מחדש
             </Button>
@@ -574,6 +575,13 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
               {proposal.dropped.length === 1 ? "שינוי אחד שלכם" : `${proposal.dropped.length} שינויים שלכם`} נגעו במה שהמעצב שינה מאז, ולכן לא נשמרו. אפשר לעשות אותם שוב.
             </p>
+            {proposal.dropped
+              .filter((c) => c.reason === "copy-changed")
+              .map((c) => (
+                <p key={c.key} className="mt-1 text-[13px] leading-relaxed text-ink-soft">
+                  {c.number === undefined ? "שולחן חדש" : <>שולחן חדש {ltr(String(c.number))}</>} הוסר: השולחן שהועתק השתנה.
+                </p>
+              ))}
           </section>
         )}
 
@@ -621,7 +629,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
 }
 
 function SaveLabel({ state }: { state: SaveState }) {
-  const text = state === "saved" ? "נשמר" : state === "saving" ? "שומר…" : state === "stale" ? "נשמר ממכשיר אחר" : "לא נשמר";
+  const text = state === "saved" ? "נשמר" : state === "saving" ? "שומר…" : state === "stale" ? "נשמר ממכשיר אחר" : state === "trimmed" ? "לא נשלח" : "לא נשמר";
   const ink = state === "saved" ? "text-muted" : state === "saving" ? "text-muted" : "text-alert-ink";
   return <span className={`text-xs ${ink}`}>{text}</span>;
 }

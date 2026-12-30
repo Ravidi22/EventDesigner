@@ -672,7 +672,8 @@ export function PictureFields({
           if (a?.structure) return <StructureFields preview={preview} tone={tone} onArrangement={(arrangement) => onChange({ arrangement })} onEdit={onEditStems} />;
           return (
             <div className="space-y-2">
-              <StructureFields preview={preview} tone={tone} onArrangement={(arrangement) => onChange({ arrangement })} />
+              {/* …nor may a flower area's mix (EVE-211) be put together stem by stem: its flowers are per m². */}
+              {!a?.area && <StructureFields preview={preview} tone={tone} onArrangement={(arrangement) => onChange({ arrangement })} />}
               {/* A TABLE GARDEN (lib/catalog/table-bed.ts, §7.2): on a table it takes the table's own
                   shape, smaller — a band down a long table, a disc on a round one. */}
               {product.layer === "table" && (
