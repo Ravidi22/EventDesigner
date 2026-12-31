@@ -390,6 +390,11 @@ export async function seed(): Promise<Fixture> {
     await saveDocument(eid, content);
     await shareEventWithClient(eid, { name: `לקוחה ${TAG} ${M}`, email: mail("client-c"), role: "editor" as never });
   }
+  // …and that last one has a quote nobody has answered, for her to approve (EVE-74): the main event is
+  // confirmed by its order.
+  await saveClientAccess(withdrawEventId, { ...NO_ACCESS, prices: "quote" });
+  const unanswered = await issueQuote(withdrawEventId, { layout: DEFAULT_LAYOUT, total: 100, discount: 0 }, "");
+  if (unanswered.conflict) throw new Error("fixture: the unanswered quote was not issued");
   actAsUserForScript(clientC);
   const propose = async (eid: string, send: boolean) => {
     const draft = await startProposal(eid);

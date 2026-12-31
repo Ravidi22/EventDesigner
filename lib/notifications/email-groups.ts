@@ -18,6 +18,7 @@ export const EMAIL_GROUP: Partial<Record<NotificationKind, EmailGroup>> = {
   "proposal.resolved": "proposals",
   "comment.added": "proposals",
   "comment.added_client": "proposals",
+  "quote.approved": "proposals",
   "link.invited": "links",
   "order.sent": "orders",
   "order.answered": "orders",
@@ -25,7 +26,7 @@ export const EMAIL_GROUP: Partial<Record<NotificationKind, EmailGroup>> = {
 };
 
 export const EMAIL_GROUPS: readonly { id: EmailGroup; label: string; hint: string }[] = [
-  { id: "proposals", label: "הסקיצה: הצעות ותגובות", hint: "לקוח שלח שינויים בסקיצה, או כתב עליה תגובה" },
+  { id: "proposals", label: "לקוחות: הסקיצה והצעת המחיר", hint: "לקוח שלח שינויים בסקיצה, כתב עליה תגובה או אישר את הצעת המחיר" },
   { id: "links", label: "הזמנות מאולמות", hint: "אולם ביקש שתעצבו אירוע אצלו" },
   { id: "orders", label: "הזמנות מספקים", hint: "הזמנה נשלחה אליכם, או שספק השיב על הזמנה שלכם" },
   { id: "payments", label: "תשלומים באיחור", hint: "תשלום של לקוח עבר את היום שנקבע לו" },

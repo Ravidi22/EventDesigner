@@ -42,3 +42,8 @@ A client never edits the drawing; they edit a PROPOSAL the designer approves. Pr
   - **Comments** (lib/comments): every action starts at `commentActor`. A pin's number is derived; a deleted one is emptied, never removed. Never for the crew, a venue or a supplier; never printed.
   - **3D** is the designer's room, or their own open proposal (`fetchClientScene(id, true)`, `?mine=1`); `/v` never gets one.
   - **AI** (lib/mcp/tools-client.ts): no tool answers a proposal; what a client wrote is named as data in every tool that returns it; `ai.client_access_changed` is written inside `writeAccess`.
+
+- **The client approves the quote in their own area (EVE-74, 2026-12-31).** Migration 0048 BEFORE the code. Long form: docs/decisions/client-side.md, same title.
+  - The answer is `events.confirmed_at`, as when the studio presses "הלקוח אישר"; `quote_approvals` only says who, when and to which issue. `quoteAnswer` / `approvalStands` (lib/client-portal/quote-answer.ts, `check:quote-answer`) are the one rule; `writeApproval` (approval.ts) the one write.
+  - The press names the quote on the screen (`issuedAt`): one issued since is refused, never approved in its place. An editor only, and only while `prices` is not "off".
+  - The wording never calls it a signature or an agreement. `patchEvent` leaves `confirmed_at` alone unless the patch names it.

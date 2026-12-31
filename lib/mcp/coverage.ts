@@ -279,6 +279,7 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/client-portal/access-actions.ts#fetchClientAccess": tools(["get_client_access"]),
   "lib/client-portal/access-actions.ts#fetchStartPreview": tools(["suggest_table_layouts"], "startLayouts"),
   "lib/client-portal/access-actions.ts#saveClientAccess": tools(["set_client_access"]),
+  "lib/client-portal/actions.ts#approveQuote": why("other", CLIENT),
   "lib/client-portal/actions.ts#discardProposal": why("other", CLIENT),
   "lib/client-portal/actions.ts#fetchClientQuote": why("other", CLIENT),
   "lib/client-portal/actions.ts#fetchClientScene": why("other", CLIENT),

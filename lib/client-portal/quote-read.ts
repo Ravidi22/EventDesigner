@@ -68,7 +68,7 @@ async function letterhead(organizationId: string, eventId: string, venueId: stri
 }
 
 /** The quote that was issued, on the drawing it was made from, or null when none was. */
-export async function issuedQuoteFor(event: { id: string; organizationId: string; venueId: string | null }, geometry: VenueGeometry, zoneIds: string[]): Promise<ClientQuote | null> {
+export async function issuedQuoteFor(event: { id: string; organizationId: string; venueId: string | null }, geometry: VenueGeometry, zoneIds: string[]): Promise<Omit<ClientQuote, "answer"> | null> {
   const { organizationId } = event;
   const [issued] = await db()
     .select()

@@ -15,11 +15,14 @@ import type { CommentResult, CommentThread } from "@/lib/comments/types";
 import { fetchClientAccess, fetchStartPreview, saveClientAccess } from "@/lib/client-portal/access-actions";
 import { readAccess, seedAccess } from "@/lib/client-portal/access-store";
 import { NO_ACCESS } from "@/lib/client-portal/access";
-import { fetchClientQuote, fetchClientScene, fetchClientSketch, saveProposal, startProposal, submitProposal } from "@/lib/client-portal/actions";
-import { issueQuote } from "@/lib/quotes/actions";
+import { approveQuote, fetchClientQuote, fetchClientScene, fetchClientSketch, saveProposal, startProposal, submitProposal } from "@/lib/client-portal/actions";
+import { fetchEventBilling } from "@/lib/billing/actions";
+import { fetchEventMessages, setClientMessage } from "@/lib/client-messages/actions";
+import { patchEvent, reopenEvent, confirmEvent } from "@/lib/events/actions";
+import { fetchQuoteDraft, issueQuote } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 import { db } from "@/lib/db";
-import { eventClients, events, notifications, organizations, products, sketchComments, sketchTemplates, users, venues } from "@/lib/db/schema";
+import { auditLog, eventClients, events, issuedQuotes, notifications, organizations, products, quoteApprovals, studioSettings, sketchComments, sketchTemplates, users, venues } from "@/lib/db/schema";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import { diffDocuments } from "@/lib/design-document/delta";
 import { fetchPendingProposals, fetchSubmittedProposal, resolveProposal } from "@/lib/proposals/actions";
@@ -156,8 +159,79 @@ async function main() {
     check("the issued quote, by its one total, to a viewer too", quote?.figures.total === 140 && quote.sections.length > 0 && !quote.moved, quote?.figures);
     check("…with no line's price, no list price, no bank account and no cost", !!quote && !/"unitPrice":/.test(JSON.stringify(quote)) && quote.figures.catalogSum === 0 && quote.settings.bankDetails === "" && !JSON.stringify(quote).includes(COST));
 
+    // ── the client approves it (EVE-74) ──
+    const issue = async (total: number) => {
+      actAsUserForScript(owner);
+      const done = await issueQuote(eventId, { layout: { ...DEFAULT_LAYOUT, priceMode: "total", finalPrice: total }, total, discount: 0 }, (await fetchQuoteDraft(eventId))?.revision ?? "");
+      if (done.conflict) throw new Error("the quote was not issued");
+      return done.issued.issuedAt;
+    };
+    const stored = async () => (await database.select({ confirmedAt: events.confirmedAt, quoteSentAt: events.quoteSentAt }).from(events).where(eq(events.id, eventId)))[0];
+    const rows = () => database.select().from(quoteApprovals).where(eq(quoteApprovals.eventId, eventId)).orderBy(quoteApprovals.createdAt);
+    const rung = async (uid: string) => (await bell(uid)).filter((n) => n.kind === "quote.approved").length;
+    const first140 = quote!.issuedAt;
+    // Mailed from Eve a moment ago, with the follow-up on: it is planned.
+    await database.insert(studioSettings).values({ organizationId: studio, businessName: "אירית עיצובים" }).onConflictDoNothing();
+    actAsUserForScript(owner);
+    await setClientMessage("quote", { on: true });
+    const [sentRow] = await database.select({ layout: issuedQuotes.layout }).from(issuedQuotes).where(eq(issuedQuotes.eventId, eventId));
+    await database.update(issuedQuotes).set({ layout: { ...sentRow.layout, emailed: [{ to: mail("client-0"), at: Date.now() }] } as never }).where(eq(issuedQuotes.eventId, eventId));
+    check("before the yes, a follow-up is on its way", (await fetchEventMessages(eventId))?.next.some((m) => m.kind === "quote") === true);
+
+    actAsUserForScript(viewer);
+    check("a client who only looks may not approve", quote?.answer.state === "viewer" && !!errorOf(await approveQuote(eventId, first140)) && !(await stored()).confirmedAt);
+    for (const [who, uid] of [["a client of another event", outsider], ["the studio itself", owner]] as const) {
+      actAsUserForScript(uid);
+      check(`${who} may not either`, await throws(() => approveQuote(eventId, first140)));
+    }
+    const newer = await issue(150);
+    actAsUserForScript(editor);
+    const late = await approveQuote(eventId, first140);
+    check("a quote sent since the page was read is not approved in its place", "error" in late && late.stale === true && (await rows()).length === 0 && !(await stored()).confirmedAt, late);
+    check("the new one waits for an answer", (await fetchClientQuote(eventId))?.answer.state === "open");
+    const both = await Promise.all([approveQuote(eventId, newer), approveQuote(eventId, newer)]);
+    const [one] = await rows();
+    check("two presses at once are one approval", both.every((r) => "answer" in r && r.answer.state === "approved") && (await rows()).length === 1, both);
+    check("…that says who, when, which drawing and for how much", one.approvedBy === editor && one.issuedAt.getTime() === newer && Number(one.total) === 150 && one.documentVersion > 0 && one.layout?.finalPrice === 150 && !JSON.stringify(one.layout).includes("emailed"));
+    check("the event is confirmed by it, and the quote counts as sent", (await stored()).confirmedAt?.getTime() === one.createdAt.getTime() && !!(await stored()).quoteSentAt);
+    check("the owner and the designer hear once; the crew and the other client do not", (await rung(owner)) === 1 && (await rung(designer)) === 1 && (await rung(crew)) === 0 && (await rung(viewer)) === 0);
+    check("one line in the audit log", (await database.select().from(auditLog).where(and(eq(auditLog.organizationId, studio), eq(auditLog.action, "quote.approved")))).length === 1);
+    actAsUserForScript(viewer);
+    const told = (await fetchClientQuote(eventId))?.answer;
+    check("the other client sees it was approved, and by whom", told?.state === "approved" && told.by === "נועה", told);
+    actAsUserForScript(owner);
+    let money = await fetchEventBilling(eventId);
+    check("the studio sees who approved, and that it is this quote", money.approval?.by === "נועה" && money.approval.total === 150 && money.approval.current, money.approval);
+    check("…and no follow-up will go", !(await fetchEventMessages(eventId))?.next.some((m) => m.kind === "quote"));
+    await patchEvent(eventId, { phone: "050-0000000" });
+    check("another field saved after it leaves the approval", (await stored()).confirmedAt?.getTime() === one.createdAt.getTime());
+
+    const third150 = await issue(170);
+    money = await fetchEventBilling(eventId);
+    check("a new quote: the studio reads that the approval was of the former one", money.approval?.current === false && money.approval.total === 150);
+    actAsUserForScript(editor);
+    const asked = (await fetchClientQuote(eventId))?.answer;
+    check("…and the client is asked again", asked?.state === "open" && asked.earlier === one.createdAt.getTime(), asked);
+    await approveQuote(eventId, third150);
+    check("…approving it moves neither the first yes nor its row", (await rows()).length === 2 && (await stored()).confirmedAt?.getTime() === one.createdAt.getTime());
+
+    actAsUserForScript(owner);
+    await reopenEvent(eventId);
+    check("reopened by the studio: no approval stands", (await fetchEventBilling(eventId)).approval === null);
+    actAsUserForScript(editor);
+    check("…and the client may approve again", (await fetchClientQuote(eventId))?.answer.state === "open");
+    actAsUserForScript(owner);
+    await confirmEvent(eventId);
+    actAsUserForScript(editor);
+    check("the studio's own “הלקוח אישר” works as it did, and leaves nothing to approve", (await fetchClientQuote(eventId))?.answer.state === "studio" && !!errorOf(await approveQuote(eventId, third150)) && (await rows()).length === 2);
+    await database.update(events).set({ confirmedAt: null }).where(eq(events.id, eventId));
+    await database.update(issuedQuotes).set({ issuedAt: new Date(Date.now() - 60 * 86400000) }).where(eq(issuedQuotes.eventId, eventId));
+    const old = (await fetchClientQuote(eventId))!;
+    check("a quote past its validity is not approved", old.answer.state === "expired" && !!errorOf(await approveQuote(eventId, old.issuedAt)) && !(await stored()).confirmedAt);
     actAsUserForScript(owner);
     await saveClientAccess(eventId, { ...NO_ACCESS });
+    actAsUserForScript(editor);
+    check("prices closed: no quote to approve", !!errorOf(await approveQuote(eventId, old.issuedAt)) && (await rows()).length === 2);
     actAsUserForScript(editor);
     view = await fetchClientSketch(eventId);
     check("closed again: the draft lets go of what is no longer theirs, and says so", at(view, i1)?.variantId === vase && !at(view, i3) && (view.proposal?.dropped ?? []).some((c) => c.reason === "closed"));

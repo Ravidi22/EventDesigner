@@ -24,9 +24,10 @@ import { archiveDish, archiveMenuPackage, fetchMenu, saveDish, saveMenuPackage }
 import { acceptLinkInvite, cancelDesignerLink, declineLinkInvite, fetchDesignerSketch, fetchHostingForEvent, fetchStudioLinks, inviteDesigner, unlinkFromVenue } from "@/lib/event-links/actions";
 import { fetchClientAccess, fetchStartPreview, saveClientAccess } from "@/lib/client-portal/access-actions";
 import { NO_ACCESS } from "@/lib/client-portal/access";
-import { discardProposal, fetchClientQuote, fetchClientScene, fetchClientSketch, fetchMyEvents, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
-import { sql } from "drizzle-orm";
+import { approveQuote, discardProposal, fetchClientQuote, fetchClientScene, fetchClientSketch, fetchMyEvents, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { issuedQuotes } from "@/lib/db/schema";
 import type { Fixture } from "../fixture";
 import type { Cases } from "./types";
 
@@ -95,6 +96,7 @@ export const VENUE_CASES: Cases = {
   "lib/client-portal/actions.ts#fetchClientSketch": { as: "clientB", call: (a) => fetchClientSketch(a.eventId) },
   "lib/client-portal/actions.ts#fetchClientScene": { as: "clientB", call: (a) => fetchClientScene(a.eventId) },
   "lib/client-portal/actions.ts#fetchClientQuote": { as: "clientB", call: (a) => fetchClientQuote(a.eventId) },
+  "lib/client-portal/actions.ts#approveQuote": { as: "clientB", call: async (a) => approveQuote(a.withdrawEventId, await issuedAtOf(a.withdrawEventId)) },
   "lib/client-portal/access-actions.ts#fetchClientAccess": { call: (a) => fetchClientAccess(a.eventId) },
   "lib/client-portal/access-actions.ts#fetchStartPreview": { call: (a) => fetchStartPreview(a.eventId) },
   "lib/client-portal/access-actions.ts#saveClientAccess": { call: (a) => saveClientAccess(a.eventId, { ...NO_ACCESS, prices: "quote", openCategories: ["centerpieces"] }) },
@@ -105,6 +107,12 @@ export const VENUE_CASES: Cases = {
   "lib/client-portal/actions.ts#withdrawProposal": { as: "clientB", call: (a) => withdrawProposal(a.withdrawEventId) },
   "lib/client-portal/actions.ts#discardProposal": { as: "clientB", call: (a) => discardProposal(a.discardEventId) },
 };
+
+/** When the event's quote was issued: the quote A's client has on the screen. */
+async function issuedAtOf(eventId: string): Promise<number> {
+  const [row] = await db().select({ at: issuedQuotes.issuedAt }).from(issuedQuotes).where(eq(issuedQuotes.eventId, eventId));
+  return row?.at.getTime() ?? 0;
+}
 
 /** The open proposal's revision on an event, read at call time (the control's own save moves it). */
 async function revisionOf(eventId: string): Promise<number> {

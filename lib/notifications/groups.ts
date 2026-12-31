@@ -50,6 +50,7 @@ export const NOTIFICATION_ICON: Record<NotificationKind, LucideIcon> = {
   "comment.added_client": MessageSquareText,
   "comment.resolved_client": MessageSquareText,
   "client.access_changed": PenTool,
+  "quote.approved": ReceiptText,
 };
 
 const ms = (iso: string) => Date.parse(iso);

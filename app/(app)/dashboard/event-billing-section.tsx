@@ -52,7 +52,7 @@ export function EventBillingSection({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [confirmedAt, setConfirmedAt] = useState(event.confirmedAt);
+  const [recorded, setConfirmedAt] = useState(event.confirmedAt);
 
   useEffect(() => {
     let live = true;
@@ -91,6 +91,9 @@ export function EventBillingSection({
     }
   };
 
+  // The client may have approved in their own area since this screen read the event.
+  const online = data?.approval;
+  const confirmedAt = recorded ?? online?.at;
   const ledger = data?.ledger;
   const order = ledger?.order;
   const kinds = data ? new Set(kindsFor(data.basis.vatStatus)) : new Set<string>();
@@ -218,8 +221,13 @@ export function EventBillingSection({
                 {confirmedAt ? (
                   <p className="nums flex items-center gap-2 text-xs text-success-ink">
                     <BadgeCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-                    {open ? "אושר בעל-פה" : "הלקוח אישר"} {formatEventDate(toISODate(new Date(confirmedAt)))}
-                    {open && " - ללא הזמנה כתובה"}
+                    <span>
+                      {online
+                        ? `אושרה באזור הלקוח${online.by ? ` · ${online.by}` : ""} · ${formatEventDate(toISODate(new Date(online.at)))}`
+                        : `${open ? "אושר בעל-פה" : "הלקוח אישר"} ${formatEventDate(toISODate(new Date(confirmedAt)))}`}
+                      {open && " - ללא הזמנה כתובה"}
+                      {online && !online.current && <span className="block text-warn-ink">האישור ניתן להצעה קודמת, בסך {formatPrice(online.total)}</span>}
+                    </span>
                   </p>
                 ) : (
                   open &&

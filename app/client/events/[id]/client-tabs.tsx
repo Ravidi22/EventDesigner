@@ -87,6 +87,9 @@ function QuoteMessage({ children }: { children: ReactNode }) {
 function ClientQuoteTab({ sketch }: { sketch: ClientSketch }) {
   const eventId = sketch.event.id;
   const [quote, setQuote] = useState<ClientQuote | "none" | "failed" | null>(null);
+  // The quote changed under the client's press: read again, under the words that say so.
+  const [notice, setNotice] = useState("");
+  const [reads, setReads] = useState(0);
   useEffect(() => {
     let live = true;
     fetchClientQuote(eventId).then(
@@ -96,8 +99,26 @@ function ClientQuoteTab({ sketch }: { sketch: ClientSketch }) {
     return () => {
       live = false;
     };
-  }, [eventId]);
+  }, [eventId, reads]);
+  const again = (message: string) => {
+    setNotice(message);
+    setReads((n) => n + 1);
+  };
+  const said = (page: ReactNode) => (
+    <>
+      {notice && (
+        <p role="alert" className="mb-3 shrink-0 rounded-md bg-surface px-4 py-3 text-[13px] font-semibold text-warn-ink shadow-card">
+          {notice}
+        </p>
+      )}
+      {page}
+    </>
+  );
   if (quote === "failed") return <QuoteMessage>הצעת המחיר לא נטענה. כדאי לרענן את העמוד.</QuoteMessage>;
-  if (quote === "none") return <QuoteMessage>הסטודיו עוד לא שלח הצעת מחיר. כשתישלח, היא תופיע כאן.</QuoteMessage>;
-  return quote ? <ClientQuoteView quote={quote} sketch={sketch} /> : <QuoteMessage>טוען את ההצעה…</QuoteMessage>;
+  if (quote === "none") return said(<QuoteMessage>{notice ? "אין כרגע הצעת מחיר פתוחה." : "הסטודיו עוד לא שלח הצעת מחיר. כשתישלח, היא תופיע כאן."}</QuoteMessage>);
+  if (!quote) return <QuoteMessage>טוען את ההצעה…</QuoteMessage>;
+  return said(
+    // A fresh screen whenever what was read says otherwise.
+    <ClientQuoteView key={`${quote.issuedAt}-${JSON.stringify(quote.answer)}`} quote={quote} sketch={sketch} onStale={again} />,
+  );
 }
