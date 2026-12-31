@@ -294,6 +294,7 @@
     "check:procurement": "tsx lib/suppliers/procurement.check.ts",
     "check:setup-day": "tsx lib/events/setup-day.check.ts",
     "check:setup-rules": "tsx lib/production/setup-rules.check.ts",
+    "check:client-messages": "tsx lib/client-messages/rules.check.ts",
     "check:settings-writers": "tsx lib/settings/row-writers.check.ts",
     "check:to-order": "tsx lib/suppliers/to-order.check.ts",
     "check:chase": "tsx lib/production/chase.check.ts",
