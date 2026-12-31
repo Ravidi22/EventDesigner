@@ -3,6 +3,7 @@ paths:
   - "components/scene/device*.ts"
   - "components/scene/gpu.ts"
   - "components/scene/scene-forms*.ts"
+  - "components/scene/forms-worker.ts"
   - "components/scene/scene-nodes.tsx"
   - "lib/scene/simplify.ts"
   - "components/scene/scene-viewer.tsx"
@@ -28,5 +29,6 @@ Reasons and numbers: `docs/decisions/scene-3d.md`, same bold title.
 - **What stands many times is drawn in the form its distance asks for (2026-12-30, EVE-228).**
   - `scene-forms.ts` deals each INSTANCE of a chair, flower, setting or cloth's fall between the full shape and up to four simpler ones made from it (`lib/scene/simplify.ts`), by how many pixels the form is off. Same material, so nothing is compiled.
   - Surfaces that lie on one another must keep their order: settings are held 16 times tighter in height, a cloth's top sheet and every ITEM have no forms. A new thing laid on another needs the same.
+  - **The simpler forms are made in a worker, from the start (2026-12-31, EVE-227).** `forms-worker.ts`, never held up by a moving camera; the slices on the page's thread (`FormMaker.slice`) are only for where no worker starts. It imports `simplify.ts` and no three.
   - Dealt at settle and every half metre while moving. `setDetail` (exports) judges at 4K height, three times as far.
   - A heavier piece on a table: `npm run check:scene-forms` holds a laid table's triangles. Look from ABOVE as well as from the door before raising a form's distance.

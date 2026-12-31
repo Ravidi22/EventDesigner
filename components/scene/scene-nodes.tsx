@@ -559,7 +559,8 @@ export function SceneNodes({
     () =>
       registry.onForm(() => {
         if (lent.current) return;
-        if (registry.evaluate(get().camera, ...detail.current, fullHeight(get()))) invalidate();
+        // The forms alone: the camera may be on its way, and what is near or far waits for it to settle.
+        if (registry.deal(get().camera, detail.current[0], fullHeight(get()))) invalidate();
       }),
     [registry, get, invalidate],
   );

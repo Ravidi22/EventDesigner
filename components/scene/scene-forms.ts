@@ -12,13 +12,15 @@
 // under the full one, and the instances' matrices are dealt out between them. Only when the camera
 // settles, as every level of detail here (./scene-nodes.tsx).
 //
-// THE FORMS ARE MADE WHILE NOTHING MOVES, a few milliseconds at a time, after the room is on screen
-// (`FormMaker`), and until one is ready the finer one is drawn. A big shape is a fifth of a second of work on
-// a desktop and more than a second on a phone, so it is never done in one go: the thread is handed back every
-// SLICE_MS, and a camera that starts to move puts the work down where it is. Bodies that share a shape (one
+// THE FORMS ARE MADE IN A WORKER (./forms-worker.ts), from the moment the room is mounted and while the camera
+// moves too: until one is ready the finer one is drawn, and a hall in its full shapes is four times the
+// triangles, on a weak laptop just when its room is first turned (EVE-227). Where no worker starts they are
+// made here WHILE NOTHING MOVES, a few milliseconds at a time (`FormMaker.slice`). A big shape is a fifth of a
+// second of work on a desktop and more than a second on a phone, so it is never done in one go: the thread is
+// handed back every SLICE_MS, and a camera that starts to move puts the work down where it is. Bodies that share a shape (one
 // rose in fourteen colours) share its forms.
 import { BufferGeometry, type Camera, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, type Sphere, Vector3 } from "three";
-import { simplifying } from "@/lib/scene/simplify";
+import { cornersOf, type Shape, simplifying } from "@/lib/scene/simplify";
 import type { BodyNode, MaterialRef } from "@/lib/scene/types";
 
 /** The forms, finest first: what `simplify` is held to, and how far off the full shape the result was
@@ -86,29 +88,34 @@ export function formOf(g: BufferGeometry, n: number, stretch = 1): BufferGeometr
   }
 }
 
+/** The shape's own numbers, as the worker and `cornersOf` take them. */
+function shapeOf(g: BufferGeometry): Shape {
+  const of = (name: string) => g.getAttribute(name)?.array as Float32Array | undefined;
+  return { index: g.index?.array ?? null, position: of("position")!, normal: of("normal"), uv: of("uv"), color: of("color") };
+}
+
 /** …in small steps (lib/scene/simplify.ts). */
 function* forming(g: BufferGeometry, n: number, stretch: number): Generator<void, BufferGeometry | null> {
-  const flat = g.index ? g.toNonIndexed() : g;
-  const of = (name: string) => flat.getAttribute(name)?.array as Float32Array | undefined;
-  let position = of("position")!;
-  if (stretch !== 1) {
-    position = position.slice();
-    for (let i = 1; i < position.length; i += 3) position[i] *= stretch;
-  }
+  const corners = cornersOf(shapeOf(g), stretch);
   yield;
-  const keep = yield* simplifying({ position, normal: of("normal"), uv: of("uv"), color: of("color") }, FORMS[n - 1].limitM);
-  if (!keep) return null;
+  const keep = yield* simplifying(corners, FORMS[n - 1].limitM);
+  return keep && keptOf(g, keep);
+}
+
+/** `g` with these of its corners alone, each with all it carried. */
+function keptOf(g: BufferGeometry, keep: Uint32Array): BufferGeometry {
+  const index = g.index?.array;
   const out = new BufferGeometry();
-  for (const [name, a] of Object.entries(flat.attributes)) {
+  for (const [name, a] of Object.entries(g.attributes)) {
     const from = a.array;
     const to = new Float32Array(keep.length * a.itemSize);
     keep.forEach((c, i) => {
-      for (let k = 0; k < a.itemSize; k++) to[i * a.itemSize + k] = from[c * a.itemSize + k];
+      const v = index ? index[c] : c;
+      for (let k = 0; k < a.itemSize; k++) to[i * a.itemSize + k] = from[v * a.itemSize + k];
     });
     out.setAttribute(name, new Float32BufferAttribute(to, a.itemSize));
   }
   out.boundingSphere = g.boundingSphere?.clone() ?? null;
-  if (flat !== g) flat.dispose();
   return out;
 }
 
@@ -156,6 +163,22 @@ const GAP_MS = 4;
 /** A form made is shown at most this often: each time is a frame drawn. */
 const TELL_MS = 250;
 
+/** What the worker is asked: a shape's forms, or to forget it. `weight`: its triangles in the whole room. */
+export type FormAsk = { key: string; shape: Shape; stretch: number; weight: number; limits: number[] } | { forget: string };
+/** What it answers, a form at a time: which corners stay (null: nothing could go). */
+export interface FormAnswer { key: string; n: number; keep: Uint32Array | null }
+/** The worker, or what stands in for it in a check. */
+export type FormHelper = Pick<Worker, "postMessage" | "terminate" | "onmessage" | "onerror">;
+
+function startHelper(): FormHelper | null {
+  if (typeof Worker === "undefined") return null;
+  try {
+    return new Worker(new URL("./forms-worker.ts", import.meta.url), { type: "module" });
+  } catch {
+    return null;
+  }
+}
+
 interface Job { key: string; from: BufferGeometry; n: number; stretch: number; work?: Generator<void, BufferGeometry | null> }
 
 /** Every shape's forms, one per viewer. */
@@ -171,24 +194,66 @@ export class FormMaker {
   private untold = false;
   private toldAt = -Infinity;
 
+  /** The worker: undefined = not started yet, null = none here, the slices make the forms. */
+  private helper: FormHelper | null | undefined;
+  /** What the worker still owes: a shape, and how many of its forms. */
+  private readonly asked = new Map<string, { from: BufferGeometry; stretch: number; owed: Set<number> }>();
+
   /** Told after forms are made: something may now be drawn in them. */
   constructor(
     private readonly onMade: () => void,
     private readonly now: () => number = () => performance.now(),
+    private readonly start: () => FormHelper | null = startHelper,
   ) {}
 
-  /** A body starts using a shape's forms; they are asked for, finest last (the far ones save the most). */
-  take(g: BufferGeometry, stretch = 1): { key: string; forms: Forms } {
+  /** A body starts using a shape's forms, `instances` times; they are asked for, finest last (the far ones save
+   *  the most). */
+  take(g: BufferGeometry, stretch = 1, instances = 1): { key: string; forms: Forms } {
     const key = `${contentKey(g)}:${stretch}`;
     let forms = this.shapes.get(key);
     if (!forms) {
       forms = { made: FORMS.map(() => undefined), users: 0 };
       this.shapes.set(key, forms);
-      for (let n = FORMS.length; n >= 1; n--) this.queue.push({ key, from: g, n, stretch });
-      this.schedule();
+      if (!this.ask(key, g, stretch, instances)) {
+        for (let n = FORMS.length; n >= 1; n--) this.queue.push({ key, from: g, n, stretch });
+        this.schedule();
+      }
     }
     forms.users++;
     return { key, forms };
+  }
+
+  /** Hands a shape to the worker; false where there is none. */
+  private ask(key: string, from: BufferGeometry, stretch: number, instances: number): boolean {
+    if (this.helper === undefined) {
+      const helper = (this.helper = this.start());
+      if (helper) {
+        helper.onmessage = (e: MessageEvent<FormAnswer>) => this.answered(e.data);
+        helper.onerror = () => this.alone();
+      }
+    }
+    if (!this.helper) return false;
+    this.asked.set(key, { from, stretch, owed: new Set(FORMS.map((_, i) => i + 1)) });
+    this.helper.postMessage({ key, shape: shapeOf(from), stretch, weight: trianglesOf(from) * instances, limits: FORMS.map((f) => f.limitM) } satisfies FormAsk);
+    return true;
+  }
+
+  private answered({ key, n, keep }: FormAnswer): void {
+    const job = this.asked.get(key);
+    // Swept meanwhile, or asked for again since: an answer is taken once.
+    if (!job?.owed.delete(n)) return;
+    if (!job.owed.size) this.asked.delete(key);
+    this.made(key, n, job.from, keep && keptOf(job.from, keep));
+    this.tell(!this.asked.size);
+  }
+
+  /** The worker did not start or broke: what it owes is made here, and so is all that comes after. */
+  private alone(): void {
+    this.helper?.terminate();
+    this.helper = null;
+    for (const [key, { from, stretch, owed }] of this.asked) for (const n of [...owed].sort((a, b) => b - a)) this.queue.push({ key, from, n, stretch });
+    this.asked.clear();
+    this.schedule();
   }
 
   /** …and stops. The forms stay until `sweep`: an edit lets a mesh go and takes the same shape again. */
@@ -204,10 +269,11 @@ export class FormMaker {
       this.shapes.delete(key);
       for (const g of forms.made) g?.dispose();
       for (let i = this.queue.length - 1; i >= 0; i--) if (this.queue[i].key === key) this.queue.splice(i, 1);
+      if (this.asked.delete(key)) this.helper?.postMessage({ forget: key } satisfies FormAsk);
     }
   }
 
-  /** The camera moves: what is being made is put down, and taken up once it has been still for a while. */
+  /** The camera moves: what is being made on this thread is put down, and taken up once it has been still for a while. */
   hold(): void {
     const now = this.now();
     // Where a frame takes longer than STILL_MS to draw, two of them are one and the same drag.
@@ -230,12 +296,15 @@ export class FormMaker {
     const from = this.now();
     if (!this.queue.length || from - this.moved < this.still) return false;
     while (this.queue.length && this.now() - from < SLICE_MS) this.go();
-    if (this.untold && (!this.queue.length || this.now() - this.toldAt >= TELL_MS)) {
-      this.untold = false;
-      this.toldAt = this.now();
-      this.onMade();
-    }
+    this.tell(!this.queue.length);
     return true;
+  }
+
+  private tell(last: boolean): void {
+    if (!this.untold || !(last || this.now() - this.toldAt >= TELL_MS)) return;
+    this.untold = false;
+    this.toldAt = this.now();
+    this.onMade();
   }
 
   /** The next small step of the job under way; the job is over when it answers. */
@@ -245,13 +314,18 @@ export class FormMaker {
     const step = job.work.next();
     if (!step.done) return;
     this.queue.shift();
-    const g = step.value;
-    const forms = this.shapes.get(job.key)!;
-    // Against the coarser one already made, too: two forms of nearly one size are one mesh too many.
-    const coarser = forms.made.slice(job.n).find((x) => x);
-    const worth = g && trianglesOf(g) < WORTH * trianglesOf(job.from) && !(coarser && trianglesOf(coarser) > WORTH * trianglesOf(g));
+    this.made(job.key, job.n, job.from, step.value);
+  }
+
+  /** Form `n` of a shape is there: kept where it is worth a mesh. */
+  private made(key: string, n: number, from: BufferGeometry, g: BufferGeometry | null): void {
+    const forms = this.shapes.get(key)!;
+    // Against the ones already made, too: two forms of nearly one size are one mesh too many.
+    const coarser = forms.made.slice(n).find((x) => x);
+    const finer = forms.made.slice(0, n - 1).findLast((x) => x) ?? from;
+    const worth = g && trianglesOf(g) < WORTH * trianglesOf(finer) && !(coarser && trianglesOf(coarser) > WORTH * trianglesOf(g));
     if (!worth) g?.dispose();
-    forms.made[job.n - 1] = worth ? g : null;
+    forms.made[n - 1] = worth ? g : null;
     if (worth) this.untold = true;
   }
 
@@ -259,6 +333,10 @@ export class FormMaker {
     clearTimeout(this.timer);
     this.timer = undefined;
     this.queue.length = 0;
+    this.asked.clear();
+    this.helper?.terminate();
+    // One that broke stays away; one that worked is started again by whoever takes a shape next.
+    if (this.helper) this.helper = undefined;
     for (const forms of this.shapes.values()) for (const g of forms.made) g?.dispose();
     this.shapes.clear();
   }
@@ -306,7 +384,7 @@ export class DealtMesh {
       this.at[i * 4 + 2] = m[o + 2] * x + m[o + 6] * y + m[o + 10] * z + m[o + 14];
       this.at[i * 4 + 3] = reach * ball.radius;
     }
-    this.forms = maker.take(g, stretch);
+    this.forms = maker.take(g, stretch, n);
   }
 
   /** Deal the instances out for `camera`; true when any changed its form. */
