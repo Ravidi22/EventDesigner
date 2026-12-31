@@ -20,7 +20,7 @@ const angleOf = (d: Direction) => (d === "along" ? 90 : d === "around" ? 0 : d +
 
 /** A crafted surface as a hint of itself: what it is made of reads at 96 px, never its motif. */
 function craftBackground(p: CraftPattern, base: string | undefined, c: (word: string) => string): CSSProperties {
-  const dark = c(p.kind === "weave" || p.kind === "vines" ? (p.colour ?? PATTERN_DARKER) : PATTERN_DARKER);
+  const dark = c(p.kind === "weave" || p.kind === "vines" || p.kind === "worn" ? (p.colour ?? PATTERN_DARKER) : PATTERN_DARKER);
   switch (p.kind) {
     case "weave": {
       const s = Math.max(3, px(p.sizeMm));
@@ -32,6 +32,8 @@ function craftBackground(p: CraftPattern, base: string | undefined, c: (word: st
       return { backgroundImage: `radial-gradient(circle, ${p.glow ?? dark} 1px, transparent 1.5px)`, backgroundSize: "5px 5px" };
     case "vines":
       return { backgroundImage: `radial-gradient(ellipse 4px 1.6px at 30% 40%, ${dark} 99%, transparent), radial-gradient(ellipse 1.6px 4px at 70% 65%, ${dark} 99%, transparent)`, backgroundSize: "14px 14px" };
+    case "worn":
+      return { backgroundImage: `radial-gradient(ellipse 7px 4px at 30% 35%, ${dark} 40%, transparent), radial-gradient(circle 2px at 75% 70%, ${dark} 90%, transparent), radial-gradient(circle 1px at 60% 20%, ${dark} 90%, transparent)`, backgroundSize: "19px 17px" };
     case "pleats":
       return { backgroundImage: `linear-gradient(90deg, ${dark}, ${base ?? "transparent"} 60%)`, backgroundSize: `${Math.max(3, px(p.sizeMm))}px 100%` };
     case "vitrage":
@@ -86,6 +88,7 @@ function background(p: DrawnPattern, base: string | undefined): CSSProperties {
     }
     case "weave":
     case "vines":
+    case "worn":
     case "openwork":
     case "pleats":
     case "vitrage":

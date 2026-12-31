@@ -79,13 +79,16 @@ export type DrawnPattern =
  *  - `weave` (קליעה): strands of rattan, bamboo or rope; `sizeMm` is strand to strand, `colour` the strands behind;
  *  - `openwork` (חיתוך במתכת): a motif cut clean through a sheet, so what is lit behind it shows;
  *  - `vitrage` (ויטראז'): coloured panes in lead — ground, petal, scroll, bud, leaf — or plain `tiles`;
- *  - `vines` (ענפים מצוירים): branches painted over the surface, in `colour`;
+ *  - `vines` (ענפים מצוירים): branches painted over the surface, in `colour` — `full`: flowers and leaves on every bit
+ *    of it, as blue-and-white porcelain is;
+ *  - `worn` (מיושן): the glaze or the lime rubbed through to `colour`, pitted where it is gone;
  *  - `pleats` (קפלים): knife pleats `sizeMm` wide, up a turned part. */
 export type CraftPattern =
   | { kind: "weave"; style: WeaveStyle; sizeMm: number; colour?: PatternColour }
   | { kind: "openwork"; motif: OpenworkMotif; sizeMm: number; glow?: string }
   | { kind: "vitrage"; sizeMm: number; colours: string[]; tiles?: true }
-  | { kind: "vines"; sizeMm: number; colour: PatternColour }
+  | { kind: "vines"; sizeMm: number; colour: PatternColour; full?: true }
+  | { kind: "worn"; sizeMm: number; colour: PatternColour }
   | { kind: "pleats"; sizeMm: number };
 export const WEAVE_STYLES = ["wicker", "open", "hex", "herringbone", "brick", "rope", "braid"] as const;
 export type WeaveStyle = (typeof WEAVE_STYLES)[number];
@@ -99,6 +102,7 @@ export const CRAFT_MM: Record<CraftPattern["kind"], { min: number; max: number; 
   openwork: { min: 30, max: 1000, usual: 160 },
   vitrage: { min: 60, max: 1500, usual: 300 },
   vines: { min: 60, max: 1500, usual: 320 },
+  worn: { min: 40, max: 1500, usual: 240 },
   pleats: { min: 4, max: 120, usual: 16 },
 };
 const CRAFTS = Object.keys(CRAFT_MM) as CraftPattern["kind"][];
@@ -216,6 +220,7 @@ export function cleanPattern(raw: unknown): Pattern | undefined {
     case "openwork":
     case "vitrage":
     case "vines":
+    case "worn":
     case "pleats": {
       const { min, max, usual } = CRAFT_MM[r.kind];
       const sizeMm = num(r.sizeMm, min, max, usual);
@@ -231,7 +236,8 @@ export function cleanPattern(raw: unknown): Pattern | undefined {
         const given = Array.isArray(r.colours) ? r.colours : [];
         return { kind: "vitrage", sizeMm, colours: VITRAGE_COLOURS.map((c, i) => hexOf(given[i]) ?? c), ...(r.tiles === true ? { tiles: true as const } : {}) };
       }
-      if (r.kind === "vines") return { kind: "vines", sizeMm, colour: patternColourOf(r.colour) ?? "#f3ede0" };
+      if (r.kind === "vines") return { kind: "vines", sizeMm, colour: patternColourOf(r.colour) ?? "#f3ede0", ...(r.full === true ? { full: true as const } : {}) };
+      if (r.kind === "worn") return { kind: "worn", sizeMm, colour: patternColourOf(r.colour) ?? PATTERN_DARKER };
       return { kind: "pleats", sizeMm };
     }
     default:
@@ -371,7 +377,7 @@ export function withTone(p: Pattern, colour: `#${string}`): Pattern {
     const [a, b] = p.colours.map((c) => (c === PATTERN_TONE ? colour : c));
     return { ...p, colours: [a, b] } as Pattern;
   }
-  if ((p.kind === "weave" || p.kind === "vines") && p.colour === PATTERN_TONE) return { ...p, colour };
+  if ((p.kind === "weave" || p.kind === "vines" || p.kind === "worn") && p.colour === PATTERN_TONE) return { ...p, colour };
   return p;
 }
 

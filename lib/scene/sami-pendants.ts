@@ -15,6 +15,7 @@ import { HUNG_FLOWERS } from "./hung-flowers";
 import { WIRE_CAGES } from "./wire-cages";
 import { CLOTH_SHADES } from "./cloth-shades";
 import { ARM_CHANDELIERS } from "./arm-chandeliers";
+import { BASKET_AND_BOX } from "./basket-and-box-shades";
 import { GLASS_AND_BEADS } from "./glass-and-beads";
 import { LANTERNS } from "./lanterns";
 import { WOVEN_SHADES, type ShadeRecipe } from "./woven-shades";
@@ -146,7 +147,7 @@ function addHolophane(b: ItemBuild, cx: number, cy: number, cz: number, r: numbe
 
 /** Build a bespoke Sami chandelier/pendant form (`ctx.lamp.form`). Returns null if not handled here. */
 /** The items built each from its own photograph, by form and variant. */
-const RECIPES: Record<string, ShadeRecipe> = { ...WOVEN_SHADES, ...LANTERNS, ...WIRE_CAGES, ...HUNG_FLOWERS, ...CLOTH_SHADES, ...ARM_CHANDELIERS, ...GLASS_AND_BEADS };
+const RECIPES: Record<string, ShadeRecipe> = { ...WOVEN_SHADES, ...LANTERNS, ...WIRE_CAGES, ...HUNG_FLOWERS, ...CLOTH_SHADES, ...ARM_CHANDELIERS, ...GLASS_AND_BEADS, ...BASKET_AND_BOX };
 
 export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuild | null {
   const spec = ctx.lamp;

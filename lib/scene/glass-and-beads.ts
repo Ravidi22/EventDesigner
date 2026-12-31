@@ -254,14 +254,14 @@ const petalCrown: ShadeRecipe = (b, { R, H, chainMm }) => {
     for (let j = 0; j <= 16; j++) {
       const u = j / 8 - 1;
       const p = plan(u, 0.8);
-      arch.push(vec3(p.x, p.y, H * (0.7 + 0.27 * Math.sqrt(Math.max(0, 1 - u * u)))));
+      arch.push(vec3(p.x, p.y, H * (0.79 + 0.18 * Math.sqrt(Math.max(0, 1 - u * u)))));
     }
     for (const dz of [0]) b.parts.push(tagged("frame", { shape: "sheet", facing: "own", rows: [arch.map((p) => vec3(p.x * 0.99, p.y * 0.99, p.z + dz)), arch.map((p) => vec3(p.x * 1.03, p.y * 1.03, p.z + dz))], at: O, material: { ...brass, twoSided: true } } as Part), tagged("frame", tubePart(arch, R * 0.009, O, brass, { radialSegments: 6, tubularSegments: 32 })));
     const c = 17;
     for (let j = 0; j < c; j++) {
       const u = ((j + 0.5) / c) * 2 - 1;
       const p = plan(u, 0.8);
-      const zt = H * (0.7 + 0.265 * Math.sqrt(1 - u * u));
+      const zt = H * (0.79 + 0.175 * Math.sqrt(1 - u * u));
       const hem = H * (0.36 + 0.12 * Math.cos((u * Math.PI) / 2));
       rodAt(vec3(p.x, p.y, zt), zt - hem);
     }

@@ -2297,7 +2297,7 @@ export class MaterialCache {
       // and 210's crinkle: under a flat glow they vanished), and so does a glowing fringe's every strand.
       // The map is already tinted, so the glow is the map times the bulb's warmth. Only these prints:
       // every other lit shade keeps its flat glow.
-      if (map && (ref.pattern?.kind === "pleats" || ref.pattern?.kind === "weave" || ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe")) {
+      if (map && (ref.pattern?.kind === "pleats" || ref.pattern?.kind === "weave" || ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe" || ref.pattern?.kind === "vines" || ref.pattern?.kind === "stripes")) {
         mat.emissiveMap = map;
         mat.emissive = LIT_WARMTH.clone();
       }

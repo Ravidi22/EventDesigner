@@ -3,6 +3,7 @@
 // departments, read 2026-11-21/22) is sami-source.json; every product's photograph was looked at and
 // mapped onto the app's vocabulary (style, counts, the chandelier spec, the silhouette, the material,
 // the shades) in sami-classified.json — with what the app cannot show of it as gaps.
+import { TRACED_LAMP_IDS } from "@/lib/scene/traced-lamps";
 import { LAMP_TRACES } from "./lamp-traces";
 import type { RevolvePoint } from "@/lib/catalog/types";
 import { CHANDELIER_PROFILES, PENDANT_GLASS } from "@/lib/catalog/chandelier";
@@ -893,10 +894,10 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15762: { size: { diameterCm: 60, heightCm: 160 }, lamp: { bands: [{ z: 0, h: 0.2, colour: "#25283A", pattern: "floral" }, { z: 0.2, h: 0.2, colour: "#F8F6F0" }, { z: 0.4, h: 0.25, colour: "#A8835C", pattern: "linen" }, { z: 0.65, h: 0.35, colour: "#B89270", pattern: "linen" }], glow: true } },
   16903: { lamp: { bands: [{ z: 0, h: 0.025, colour: "#1F1F1F" }, { z: 0.08, h: 0.025, colour: "#1F1F1F" }], glow: true, accentColour: "#FAF3E4" } },
   // קובייה קאנטרי: the cube in its woven linen (wave 1 2026-12-28, Ravid: "the texture should be בד").
-  16904: { lamp: { cloth: "linen" } },
+  16904: { lamp: { form: "rect-fabric-box", variant: "cube" } },
   15761: { lamp: { bands: [{ z: 0.02, h: 0.045, colour: "#1C2434" }], glow: true, accentColour: "#E8C49A" } },
   16915: { lamp: { form: "cloth-shade", variant: "barbara", pleats: true, pleatDepth: 7, glow: true, accentColour: "#D6A848" } },
-  15685: { profile: [[1, 0], [0.96, 0.55], [0.78, 0.84], [0.38, 1]], lamp: { pleats: true, pleatDepth: 6, trim: "#C9A24A", fringe: { lengthMm: 35, colour: "#C9A24A" }, diffuser: true, glow: true, accentColour: "#F6E8CE" } },
+  15685: { lamp: { form: "cloth-shade", variant: "gathered-bell" } },
   17636: { lamp: { bands: [{ z: 0.08, h: 0.07, colour: "#8C7A46" }, { z: 0.18, h: 0.03, colour: "#8C7A46" }, { z: 0.78, h: 0.03, colour: "#8C7A46" }, { z: 0.84, h: 0.07, colour: "#8C7A46" }], diffuser: true, glow: true, accentColour: "#FAF3E4" } },
   16923: { lamp: { bands: [{ z: 0.02, h: 0.08, colour: "#6A4E32" }], glow: true, accentColour: "#F6EBD8" } },
   16911: { lamp: { bands: [{ z: 0, h: 0.12, colour: "#8C6238" }], glow: true } },
@@ -1002,7 +1003,10 @@ const ARMED: Record<number, string> = {
 };
 
 /** Lanterns, candlesticks, stands and table lamps drawn each from its own photograph (lib/scene/standing-pieces.ts). */
+/** Lamps whose outline stands under their own number (lib/scene/traced-lamps.ts). */
 const TRACED: Record<number, string> = {
+  ...Object.fromEntries(TRACED_LAMP_IDS.map((id) => [Number(id), id])),
+  15725: "scroll-gold",
   15707: "wood-lantern",
   16883: "chased-silver",
   16878: "obelisk",

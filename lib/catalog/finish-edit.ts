@@ -41,7 +41,7 @@ const lower = <T extends string>(c: T): T => (c.startsWith("#") ? (c.toLowerCase
 function lowerPattern(p: Pattern): Pattern {
   if (p.kind === "stripes") return { ...p, colours: p.colours.map(lower) };
   if (p.kind === "checks" || p.kind === "chevron" || p.kind === "dots") return { ...p, colours: [lower(p.colours[0]), lower(p.colours[1])] } as Pattern;
-  if ((p.kind === "cane" || p.kind === "boucle" || p.kind === "weave" || p.kind === "vines") && p.colour) return { ...p, colour: lower(p.colour) } as Pattern;
+  if ((p.kind === "cane" || p.kind === "boucle" || p.kind === "weave" || p.kind === "vines" || p.kind === "worn") && p.colour) return { ...p, colour: lower(p.colour) } as Pattern;
   if (p.kind === "vitrage") return { ...p, colours: p.colours.map(lower) };
   return p;
 }
@@ -151,6 +151,8 @@ const patternWord = (p: Pattern): string => {
       return "ויטראז׳";
     case "vines":
       return "ענפים מצוירים";
+    case "worn":
+      return "מיושן";
     case "pleats":
       return "קפלים";
     case "image":
@@ -185,6 +187,7 @@ export function patternRepeatMm(p: Pattern): number | null {
       return p.dotMm + p.gapMm;
     case "openwork":
     case "vines":
+    case "worn":
     case "vitrage":
     case "pleats":
       return p.sizeMm;

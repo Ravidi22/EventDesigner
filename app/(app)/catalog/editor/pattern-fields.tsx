@@ -53,14 +53,15 @@ export const PATTERN_NAME: Record<PatternKind, string> = {
   openwork: "חיתוך במתכת",
   vitrage: "ויטראז׳",
   vines: "ענפים מצוירים",
+  worn: "מיושן",
   pleats: "קפלים",
   image: "תמונת בד",
 };
-const KINDS: PatternKind[] = ["plain", "stripes", "checks", "chevron", "dots", "cane", "boucle", "weave", "openwork", "vitrage", "vines", "pleats", "image"];
+const KINDS: PatternKind[] = ["plain", "stripes", "checks", "chevron", "dots", "cane", "boucle", "weave", "openwork", "vitrage", "vines", "worn", "pleats", "image"];
 const WEAVE_NAME: Record<WeaveStyle, string> = { wicker: "נצרים", open: "סבכה פתוחה", hex: "משושים", herringbone: "אידרה", brick: "לבנים", rope: "חבל", braid: "צמה" };
 const MOTIF_NAME: Record<OpenworkMotif, string> = { paisley: "פייזלי", ogee: "עיגולים שזורים", leaves: "עלים", stars: "ירח וכוכב", fret: "תחרה", dots: "נקודות" };
 const VITRAGE_NAME = ["רקע", "עלי כותרת", "סלסול", "ניצן", "עלה"];
-const CRAFT_SIZE_LABEL: Record<CraftPattern["kind"], string> = { weave: "עובי הקליעה (ס״מ)", openwork: "גודל הדוגמה (ס״מ)", vitrage: "גודל הדוגמה (ס״מ)", vines: "גודל הדוגמה (ס״מ)", pleats: "רוחב קפל (ס״מ)" };
+const CRAFT_SIZE_LABEL: Record<CraftPattern["kind"], string> = { weave: "עובי הקליעה (ס״מ)", openwork: "גודל הדוגמה (ס״מ)", vitrage: "גודל הדוגמה (ס״מ)", vines: "גודל הדוגמה (ס״מ)", worn: "גודל הכתמים (ס״מ)", pleats: "רוחב קפל (ס״מ)" };
 
 /** The ranges a field keeps — the cleaner's own (lib/catalog/finish.ts cleanPattern), in mm. */
 const SIZE_MM = { min: 2, max: 1000 };
@@ -102,6 +103,7 @@ function newPattern(kind: PatternKind, from: Pattern | undefined): Pattern | nul
     case "openwork":
     case "vitrage":
     case "vines":
+    case "worn":
     case "pleats":
       return cleanPattern({ kind }) ?? null;
     case "image":
@@ -346,8 +348,19 @@ function CraftCard({ pattern: p, tone, onChange }: { pattern: CraftPattern; tone
       {p.kind === "weave" && <Select aria-label="סוג הקליעה" value={p.style} onChange={(v) => onChange({ ...p, style: v as WeaveStyle })} options={WEAVE_STYLES.map((w) => ({ value: w, label: WEAVE_NAME[w] }))} />}
       {p.kind === "openwork" && <Select aria-label="הדוגמה בחיתוך" value={p.motif} onChange={(v) => onChange({ ...p, motif: v as OpenworkMotif })} options={OPENWORK_MOTIFS.map((m) => ({ value: m, label: MOTIF_NAME[m] }))} />}
       <SizeField id="pattern-craft-size" label={CRAFT_SIZE_LABEL[p.kind]} mm={p.sizeMm} range={CRAFT_MM[p.kind]} onChange={(sizeMm) => onChange({ ...p, sizeMm })} />
-      {(p.kind === "weave" || p.kind === "vines") && (
-        <ColourSwatchField label={p.kind === "weave" ? "צבע הקליעה מאחור" : "צבע הענפים"} value={p.colour ?? PATTERN_DARKER} tone={tone} clearTo={PATTERN_DARKER} onPick={(colour, g) => onChange({ ...p, colour }, g)} />
+      {(p.kind === "weave" || p.kind === "vines" || p.kind === "worn") && (
+        <ColourSwatchField label={p.kind === "weave" ? "צבע הקליעה מאחור" : p.kind === "worn" ? "הצבע שמתחת" : "צבע הענפים"} value={p.colour ?? PATTERN_DARKER} tone={tone} clearTo={PATTERN_DARKER} onPick={(colour, g) => onChange({ ...p, colour }, g)} />
+      )}
+      {p.kind === "vines" && (
+        <Segmented<"branches" | "full">
+          label="הציור"
+          value={p.full ? "full" : "branches"}
+          options={[
+            ["branches", "ענפים"],
+            ["full", "מלא, כמו פורצלן"],
+          ]}
+          onChange={(v) => onChange({ kind: "vines", sizeMm: p.sizeMm, colour: p.colour, ...(v === "full" ? { full: true as const } : {}) })}
+        />
       )}
       {p.kind === "vitrage" && (
         <Segmented<"flowers" | "tiles">

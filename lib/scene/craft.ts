@@ -16,6 +16,7 @@ export function craftRepeat(p: CraftPattern): { wMm: number; hMm: number } {
       return WEAVE_CELL[p.style](s);
     case "openwork":
     case "vines":
+    case "worn":
       return { wMm: s, hMm: s };
     case "vitrage":
       return { wMm: s, hMm: s * (p.tiles ? 1 : 0.9) };

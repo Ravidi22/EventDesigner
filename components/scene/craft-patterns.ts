@@ -23,7 +23,7 @@ export interface CraftTextures {
 }
 
 /** Canvas side, px: a motif the size of a hand needs more than a weave of a few strands. */
-const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, pleats: 512 };
+const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, worn: 1024, pleats: 512 };
 
 interface Pen {
   c: CanvasRenderingContext2D;
@@ -247,7 +247,8 @@ function drawVines(pen: Pen, p: Extract<CraftPattern, { kind: "vines" }>, base: 
     c.strokeStyle = colour;
     c.fillStyle = colour;
     c.lineCap = "round";
-    for (const v of vines()) {
+    if (p.full) drawPorcelain(c, s, colour, base);
+    else for (const v of vines()) {
       for (let i = 1; i < v.stem.length; i++) {
         c.lineWidth = s * (0.014 - 0.009 * (i / v.stem.length));
         c.beginPath();
@@ -275,6 +276,89 @@ function drawVines(pen: Pen, p: Extract<CraftPattern, { kind: "vines" }>, base: 
         }
     }
   });
+}
+
+/** Every bit of the surface painted, as blue-and-white porcelain is: big round flowers in rings of petals, scrolls and
+ *  small leaves filling between them. */
+function drawPorcelain(c: CanvasRenderingContext2D, s: number, colour: string, base: string): void {
+  const rnd = seededBy(45501);
+  const soft = tint(colour, base, 0.55);
+  const flowers = [[0.24, 0.24, 0.17], [0.74, 0.3, 0.13], [0.5, 0.7, 0.19], [0.02, 0.72, 0.13]] as const;
+  // The ground between them: curls and leaves.
+  for (let i = 0; i < 420; i++) {
+    const [x, y] = [rnd(), rnd()];
+    if (flowers.some(([fx, fy, r]) => Math.hypot(Math.min(Math.abs(x - fx), 1 - Math.abs(x - fx)), Math.min(Math.abs(y - fy), 1 - Math.abs(y - fy))) < r + 0.012)) continue;
+    const turn = rnd() * Math.PI * 2;
+    c.fillStyle = i % 3 ? colour : soft;
+    c.strokeStyle = colour;
+    c.beginPath();
+    if (i % 4 === 0) {
+      c.lineWidth = s * 0.008;
+      c.arc(x * s, y * s, s * 0.022, turn, turn + 4.4);
+      c.stroke();
+    } else {
+      c.ellipse(x * s, y * s, s * 0.024, s * 0.011, turn, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+  for (const [x, y, r] of flowers) {
+    for (const [k, n, w, tone] of [[0.82, 14, 0.2, colour], [0.52, 9, 0.17, soft], [0.28, 6, 0.12, colour]] as const)
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        c.fillStyle = tone;
+        c.beginPath();
+        c.ellipse((x + Math.cos(a) * r * k) * s, (y + Math.sin(a) * r * k) * s, r * w * 1.05 * s, r * w * 0.68 * s, a, 0, Math.PI * 2);
+        c.fill();
+      }
+    c.strokeStyle = colour;
+    c.lineWidth = s * 0.006;
+    for (const k of [1.02, 0.66]) {
+      c.beginPath();
+      c.arc(x * s, y * s, r * k * s, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.fillStyle = colour;
+    c.beginPath();
+    c.arc(x * s, y * s, r * 0.1 * s, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+/** A glaze rubbed through: islands of what is under it, each a crowd of small ragged patches, and pits all over. */
+function drawWorn(pen: Pen, p: Extract<CraftPattern, { kind: "worn" }>, base: string): void {
+  const under = patternColour(p.colour, base);
+  const s = pen.w;
+  const rnd = seededBy(45477);
+  pen.c.fillStyle = base;
+  pen.c.fillRect(0, 0, s, s);
+  pen.h.fillStyle = grey(0.8);
+  pen.h.fillRect(0, 0, s, s);
+  const marks: { x: number; y: number; rx: number; ry: number; turn: number; tone: string; deep: number; alpha: number }[] = [];
+  const mark = (x: number, y: number, r: number, tone: string, deep: number, alpha: number) => marks.push({ x, y, rx: r, ry: r * (0.35 + rnd() * 0.5), turn: rnd() * Math.PI, tone, deep, alpha });
+  // Broad stains first, thin as a wash; then crowds of small ragged flecks, thick at the heart of each and thinning
+  // out; then pits everywhere.
+  for (let i = 0; i < 34; i++) mark(rnd(), rnd(), 0.05 + rnd() * 0.14, i % 3 ? under : tint(base, "#ffffff", 0.35), 0.76, 0.13);
+  for (let i = 0; i < 26; i++) {
+    const [cx, cy, wide, lean] = [rnd(), rnd(), 0.05 + rnd() * 0.13, rnd() * Math.PI];
+    for (let j = 0; j < 80; j++) {
+      const [a, d] = [rnd() * Math.PI * 2, rnd() * wide];
+      const [u, v] = [Math.cos(a) * d * 1.7, Math.sin(a) * d * 0.7];
+      mark(cx + u * Math.cos(lean) - v * Math.sin(lean), cy + u * Math.sin(lean) + v * Math.cos(lean), 0.002 + rnd() ** 2 * 0.013, tint(under, j % 3 ? "#000000" : base, rnd() * 0.4), 0.35, 0.35 + rnd() * 0.45);
+    }
+  }
+  for (let i = 0; i < 1100; i++) mark(rnd(), rnd(), 0.0012 + rnd() ** 3 * 0.006, tint(under, "#000000", rnd() * 0.4), 0.2, 0.3 + rnd() * 0.5);
+  tiled(pen, () => {
+    for (const m of marks)
+      for (const [ctx, fill, alpha] of [[pen.c, m.tone, m.alpha], [pen.h, grey(m.deep), m.alpha]] as const) {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.ellipse(m.x * s, m.y * s, m.rx * s, m.ry * s, m.turn, 0, Math.PI * 2);
+        ctx.fill();
+      }
+  });
+  pen.c.globalAlpha = 1;
+  pen.h.globalAlpha = 1;
 }
 
 function drawPleats(pen: Pen, base: string): void {
@@ -385,6 +469,9 @@ export function craftTextures(p: CraftPattern, base: string, anisotropy: number)
     case "vines":
       drawVines(pen, p, base);
       return { map: finish(c, true), bump: 0, cut: false };
+    case "worn":
+      drawWorn(pen, p, base);
+      return { map: finish(c, true), height: finish(h, false), bump: 1.6, cut: false };
     case "pleats":
       drawPleats(pen, base);
       return { map: finish(c, true), height: finish(h, false), bump: 2.2, cut: false };

@@ -3,6 +3,7 @@
 // Long form: docs/decisions/scene-3d.md "A surface has a craft".
 //
 // PURE — no three. Run: npm run check:scene-craft
+import { mountOf } from "@/lib/catalog/lamp";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import { rod } from "./cage";
 import type { ItemBuild } from "./collect";
@@ -13,6 +14,7 @@ import { bulbThrough, ENVELOPE, crystalMaterial, metalMaterial } from "./materia
 import { fittedPart } from "./pattern";
 import { box, cyl, lathe, polar, sphere, torus, tubePart } from "./pendant-kit";
 import { curveOf } from "./renaissance";
+import { buildTracedLamp } from "./traced-lamps";
 import { type MaterialRef, type Part, type ScenePattern, tagged, vec3, type Vec3 } from "./types";
 
 interface Room {
@@ -269,6 +271,19 @@ const scrollFloor: Recipe = (b, { R, H }) => {
   bulbIn(b, H * 0.88, 34);
 };
 
+/** Gilt scrolls either side of a rod on a square plate, a pleated empire shade over them (15725). */
+const scrollGold: Recipe = (b, { R, H }) => {
+  const m = metalMaterial("#c08f34");
+  const w = R * 0.62;
+  b.parts.push(tagged("base", box(w, w, H * 0.02, O, m)), tagged("stem", cyl(R * 0.035, H * 0.6, vec3(0, 0, H * 0.02), m, R * 0.035, 16)));
+  for (const z of [0.1, 0.52]) b.parts.push(tagged("stem", cyl(R * 0.07, H * 0.02, vec3(0, 0, z * H), m, R * 0.07, 20)));
+  cutScrolls(b, R * 0.42, H * 0.05, H * 0.55, m);
+  const [z0, z1] = [0.61 * H, H];
+  b.parts.push(fittedPart(tagged("shade.outside", lathe([{ r: R, z: z0 }, { r: R * 0.89, z: (z0 + z1) / 2 }, { r: R * 0.78, z: z1 }], O, lit("#f4e8d2", z0, z1, { kind: "pleats", sizeMm: Math.max(8, R * 0.045) }), { segments: 72 }))));
+  for (const [r, z] of [[1, z0], [0.78, z1]] as const) b.parts.push(tagged("trim", torus(r * R, 3.4, vec3(0, 0, z), { colour: "#e6d4b2", kind: "matte" }, { segments: 72 })));
+  bulbIn(b, H * 0.78, R * 0.1);
+};
+
 const STANDING: Record<string, Recipe> = {
   "wood-lantern": woodLantern,
   "chased-silver": chasedSilver,
@@ -280,13 +295,15 @@ const STANDING: Record<string, Recipe> = {
   "pleated-cone": pleatedCone,
   "painted-jar": paintedJar,
   "scroll-floor": scrollFloor,
+  "scroll-gold": scrollGold,
 };
 /** The piece this row was photographed as, or null: a form the general recipes build. */
 export function standingPiece(ctx: ItemContext, material: MaterialRef): ItemBuild | null {
   if (ctx.lamp?.form !== "traced") return null;
-  const recipe = STANDING[ctx.lamp.variant ?? ""];
-  if (!recipe) return null;
   const b: ItemBuild = { parts: [], material, instanced: [], emitters: [] };
-  recipe(b, { R: Math.min(ctx.widthMm, ctx.depthMm) / 2, H: ctx.heightMm > 0 ? ctx.heightMm : 400, count: ctx.count });
+  const [R, H, name] = [Math.min(ctx.widthMm, ctx.depthMm) / 2, ctx.heightMm > 0 ? ctx.heightMm : 400, ctx.lamp.variant ?? ""];
+  const recipe = STANDING[name];
+  if (recipe) recipe(b, { R, H, count: ctx.count });
+  else if (!buildTracedLamp(b, name, { R, H, W: ctx.widthMm, D: ctx.depthMm, mount: mountOf(ctx.lamp) })) return null;
   return b;
 }
