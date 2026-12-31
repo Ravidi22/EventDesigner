@@ -113,7 +113,7 @@ import { sheetById, type PlanSheet } from "@/lib/outputs/sheets";
 import { FlowerAreaDrawing, FlowerAreaHatch, FlowerAreaName, hatchOf } from "@/components/flower-area-mark";
 import { areaCorners, areaHangOf, areaLabelPoint, areaNameFit, areaOutline, areaSizeWords, DENSITY_WORD, type FlowerAreaView } from "@/lib/studio/flower-area";
 import { roofHeightAt, sketchPergolas } from "@/lib/venues/roofs";
-import { SheetFrame, HIDDEN_DASH, LED_DASH, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
+import { SheetFrame, HIDDEN_DASH, LED_DASH, LED_OFF_WALL_MM, LINE_WEIGHTS, type SheetFrameProps, type LegendRow } from "./sheet-frame";
 
 // The B&W print ink — matches SheetFrame's own tokens, so the drawing and the frame around it read
 // as one document rather than two components that each remembered the palette separately.
@@ -950,7 +950,7 @@ export function PlacementMap({
               sheets too: a lawn, a palm and a pool read faster in colour than as labelled outlines.
               Flattened to one pale tone each in the B&W booklet (`mono`). */}
           {/* An area kept clear of tables is the crew's to know, never the client's quote. */}
-          {groundFirst(colour ? structure.features.filter((f) => f.kind !== "clear") : structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f, over) : f.kind === "led" ? ledPieces(structure, f) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
+          {groundFirst(colour ? structure.features.filter((f) => f.kind !== "clear") : structure.features).map((f) => <ColourFeature key={f.id} f={f} den={den} mono={mono} pieces={f.kind === "curtain" ? curtainPieces(structure, f, over) : f.kind === "led" ? ledPieces(structure, f, ledPrintDepth(den, mono)) : undefined} gaps={f.kind === "curtain" ? curtainGaps(structure, f) : undefined} />)}
 
           {!colour && doc.clearAreas?.map((c) => <ClearAreaMark key={c.id} outline={c.outline} reason={c.reason} id={`p-${c.id}`} labelPx={2.6 * den} ink={INK_SOFT} print />)}
 
@@ -1277,7 +1277,7 @@ export function PlacementMap({
             return (
               <g key={p.id}>
                 {lines.map((line, i) => (
-                  <LedPrintLine key={i} path={railClothLine(line, LED_DEPTH_MM)} colour={r?.swatch ?? r?.product.appearance?.style?.fill ?? LED_COLOUR} mono={!colour} />
+                  <LedPrintLine key={i} path={railClothLine(line, ledPrintDepth(den, !colour))} colour={r?.swatch ?? r?.product.appearance?.style?.fill ?? LED_COLOUR} mono={!colour} />
                 ))}
               </g>
             );
@@ -2019,6 +2019,10 @@ function ColourFeature({ f, den, mono = false, pieces, gaps }: { f: StructureFea
     </g>
   );
 }
+
+/** How deep a strip's band is taken when its line is read for a sheet: an ink line stands clear of the
+ *  wall it hangs on (LED_OFF_WALL_MM), a glowing one keeps the strip's own depth. */
+const ledPrintDepth = (den: number, ink: boolean) => (ink ? Math.max(LED_DEPTH_MM, 2 * LED_OFF_WALL_MM * den) : LED_DEPTH_MM);
 
 /** An LED strip's line on a sheet (components/led-glyph.tsx): glowing in its colour, or — `mono`, every
  *  crew sheet's hired strip and the B&W booklet's — an ink dash-dot line, the key's "LED". Weights

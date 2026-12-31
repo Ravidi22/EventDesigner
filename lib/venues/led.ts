@@ -304,8 +304,9 @@ export function ledColourPatch(f: Pick<StructureFeature, "led">, colour: string)
 
 /** The pieces a venue strip is drawn as — one per line, in the feature's OWN frame (translate to x, y,
  *  turn by rotationDeg), so every surface draws them inside the feature's group as it draws a
- *  curtain's. `line` is the light itself, on the band's middle; `band` the box's strip. */
-export function ledPieces(s: VenueStructure, f: StructureFeature): CurtainPiece[] {
+ *  curtain's. `line` is the light itself, on the band's middle — a printed sheet asks a deeper
+ *  `lineDepthMm`, to draw it clear of the wall's own thick line; `band` the box's strip. */
+export function ledPieces(s: VenueStructure, f: StructureFeature, lineDepthMm = LED_DEPTH_MM): CurtainPiece[] {
   const local = (p: Point) => toLocalFrame(p, { x: f.x, y: f.y }, f.rotationDeg);
   const lines = ledLines(s, f);
   if (!lines.length) {
@@ -318,7 +319,7 @@ export function ledPieces(s: VenueStructure, f: StructureFeature): CurtainPiece[
     t1: line.wall?.t1 ?? 1,
     lengthMm: Math.round(line.lengthMm),
     band: railBand(line, LED_DEPTH_MM).map(local),
-    line: railClothLine(line, LED_DEPTH_MM).map(local),
+    line: railClothLine(line, lineDepthMm).map(local),
   }));
 }
 
