@@ -182,12 +182,12 @@ function tiffanyDrop(b: ItemBuild, at: Vec3, r: number, h: number): void {
     const a = (i * 360) / n;
     const [p, q] = [polar(rim * 1.015, a), polar(rim, a + 180 / n)];
     b.instanced.push(roundBead(r * 0.05, { at: vec3(at.x + p.x, at.y + p.y, at.z + h * 0.372), material: { ...crystalMaterial("#b3121f"), opacity: 0.95 }, piece: "crystal" }));
-    b.parts.push(tagged("frame", torus(r * 0.058, r * 0.012, vec3(at.x + p.x, at.y + p.y, at.z + h * 0.372), LEAD, { tiltDeg: 90, rotDeg: a + 90, segments: 14 })));
+    b.instanced.push({ key: `${WIRE_KEY}tiffany-ring-${Math.round(r)}`, parts: [tagged("frame", torus(r * 0.058, r * 0.012, ORIGIN, LEAD, { tiltDeg: 90, segments: 14 }))], material: LEAD, tag: { type: "item" }, castShadow: false, fine: true, at: { at: vec3(at.x + p.x, at.y + p.y, at.z + h * 0.372), rotationDeg: Math.round((a + 90) * 100) / 100 } });
     // The curl of iron that stands over each scallop.
     b.parts.push(tagged("frame", tubePart([-0.5, -0.25, 0, 0.25, 0.5].map((t) => {
       const c = polar(rim, a + 180 / n + (t * 360) / n);
       return vec3(at.x + c.x, at.y + c.y, at.z + h * (0.386 + 0.03 * (4 * t * t)));
-    }), r * 0.014, ORIGIN, LEAD)));
+    }), r * 0.014, ORIGIN, LEAD, { radialSegments: 6, tubularSegments: 10 })));
     b.parts.push(tagged("frame", sphere(r * 0.022, vec3(at.x + q.x, at.y + q.y, at.z + h * 0.35), LEAD, 8)));
   }
   b.parts.push(tagged("frame", lathe(outline([[0.02, -0.06], [0.05, -0.03], [0.03, -0.005], [0.1, 0.02], [0.16, 0.04]], r, h, 3), at, LEAD, { segments: 20 })));
@@ -210,10 +210,11 @@ const tiffanySingle: ShadeRecipe = (b, { R, H, chainMm }) => {
 export function links(b: ItemBuild, from: Vec3, to: Vec3, linkMm: number, m: MaterialRef): void {
   const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
   const n = Math.max(1, Math.round(len / (linkMm * 0.78)));
+  const link = tagged("chain", torus(linkMm * 0.36, linkMm * 0.085, ORIGIN, m, { tiltDeg: 90, segments: 12 }));
   for (let i = 0; i < n; i++) {
     const t = (i + 0.5) / n;
     const c = vec3(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, from.z + (to.z - from.z) * t);
-    b.parts.push(tagged("chain", torus(linkMm * 0.36, linkMm * 0.085, c, m, { tiltDeg: 90, rotDeg: (i % 2) * 90 + (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI, segments: 12 })));
+    b.instanced.push({ key: `${WIRE_KEY}link-${Math.round(linkMm)}-${m.colour}`, parts: [link], material: m, tag: { type: "item" }, castShadow: false, fine: true, at: { at: c, rotationDeg: Math.round(((i % 2) * 90 + (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI) * 100) / 100 } });
   }
 }
 
@@ -236,8 +237,8 @@ const tiffanyHoop = (seven: boolean): ShadeRecipe => (b, { R, H, chainMm }) => {
     const zTop = zBand + hBand * 0.6;
     const arch = hBand * 0.9;
     // The arm leaves the band in a curl, climbs over and comes down on its lamp.
-    b.parts.push(tagged("arms", tubePart([at(rBand + R * 0.05, zBand + hBand * 0.2), at(rBand + R * 0.1, zBand + hBand * 0.45), at(rBand + R * 0.05, zBand + hBand * 0.6), at(rBand - R * 0.01, zBand + hBand * 0.3), at(rBand + R * 0.06, zBand - hBand * 0.05), at(rBand + R * 0.15, zBand + hBand * 0.35), at((rBand + rLamp) / 2, zTop + arch * 0.9), at(rLamp - R * 0.03, zTop + arch), at(rLamp, zTop + arch * 0.35)], R * 0.014, ORIGIN, RUST, { radialSegments: 8, tubularSegments: 48 })));
-    b.parts.push(tagged("arms", tubePart([at(rBand - R * 0.02, zBand + hBand), at(rBand - R * 0.05, zTop + arch * 0.9), at(rBand + R * 0.03, zTop + arch * 1.25), at(rBand + R * 0.09, zTop + arch * 0.8), at(rBand + R * 0.05, zTop + arch * 0.45)], R * 0.013, ORIGIN, RUST, { radialSegments: 8, tubularSegments: 32 })));
+    b.parts.push(tagged("frame", tubePart([at(rBand + R * 0.05, zBand + hBand * 0.2), at(rBand + R * 0.1, zBand + hBand * 0.45), at(rBand + R * 0.05, zBand + hBand * 0.6), at(rBand - R * 0.01, zBand + hBand * 0.3), at(rBand + R * 0.06, zBand - hBand * 0.05), at(rBand + R * 0.15, zBand + hBand * 0.35), at((rBand + rLamp) / 2, zTop + arch * 0.9), at(rLamp - R * 0.03, zTop + arch), at(rLamp, zTop + arch * 0.35)], R * 0.014, ORIGIN, RUST, { radialSegments: 8, tubularSegments: 48 })));
+    b.parts.push(tagged("frame", tubePart([at(rBand - R * 0.02, zBand + hBand), at(rBand - R * 0.05, zTop + arch * 0.9), at(rBand + R * 0.03, zTop + arch * 1.25), at(rBand + R * 0.09, zTop + arch * 0.8), at(rBand + R * 0.05, zTop + arch * 0.45)], R * 0.013, ORIGIN, RUST, { radialSegments: 8, tubularSegments: 32 })));
     const p = at(rLamp, zTop + arch * 0.35 - h);
     tiffanyDrop(b, vec3(p.x, p.y, p.z), r, h);
     links(b, at(rBand * 0.97, zBand + hBand), at(R * 0.1, H * 0.97), R * 0.055, RUST);

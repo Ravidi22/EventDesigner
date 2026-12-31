@@ -373,6 +373,7 @@
     "check:scene-parity": "tsx lib/scene/parity.check.ts",
     "check:parity-boundary": "tsx lib/scene/parity-boundary.check.ts",
     "check:scene-parts": "tsx lib/scene/parts.check.ts",
+    "check:scene-craft": "tsx scripts/craft-items.check.ts",
     "check:scene-pattern": "tsx lib/scene/pattern.check.ts",
     "db:verify:scene": "tsx lib/scene/verify.ts",
     "db:verify:isolation": "tsx lib/db/verify-isolation.ts",

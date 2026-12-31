@@ -228,15 +228,19 @@ const barbara: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
 };
 
 /** Threads in three drums, one under another, on cables from a black plate (46342). */
-const calma: ShadeRecipe = (b, { R, H, chainMm }) => {
+const calma: ShadeRecipe = (b, { R, H, chainMm, spec }) => {
+  // The cream one is nearly white; the beige one is camel, darker than its own swatch once lit from within.
+  const said = spec.fringe?.colour ?? "#d8c6a2";
+  const camel = parseInt(said.slice(5, 7), 16) < 0xc0;
+  const thread = (k: number) => tint(said, "#7a5222", camel ? 0.66 + k : k * 0.6);
   const tiers = [[0.98, 0.79, 0.35], [0.73, 0.48, 0.32], [0.5, 0.215, 0.215]] as const;
   const ringM: MaterialRef = { colour: "#c9b183", kind: "matte", pattern: { kind: "weave", style: "rope", sizeMm: 8 } };
   for (const [i, [r, z, l]] of tiers.entries()) {
     const zTop = z * H;
     b.parts.push(tagged("frame", torus(r * R, 7, vec3(0, 0, zTop), ringM, { segments: 72 })));
-    b.parts.push(tagged("fringe", lathe([{ r: r * R - 9, z: zTop - l * H * 0.94 }, { r: r * R - 7, z: zTop }], ORIGIN, bulbThrough({ colour: "#cdb58a", kind: "lit", twoSided: true, pattern: { kind: "pleats", sizeMm: 6 } }, zTop - l * H, zTop), { segments: 72 })));
-    fringe(b, round(r * R + 4, () => zTop), l * H, "#dcc69a", { hankMm: 26, threads: 9, seed: 1 + i });
-    fringe(b, round(r * R, () => zTop), l * H * 0.985, "#bfa474", { hankMm: 30, threads: 8, seed: 5 + i });
+    b.parts.push(tagged("fringe", lathe([{ r: r * R - 9, z: zTop - l * H * 0.94 }, { r: r * R - 7, z: zTop }], ORIGIN, bulbThrough({ colour: thread(0.2), kind: "lit", twoSided: true, pattern: { kind: "pleats", sizeMm: 6 } }, zTop - l * H, zTop), { segments: 72 })));
+    fringe(b, round(r * R + 4, () => zTop), l * H, thread(0), { hankMm: 26, threads: 9, seed: 1 + i });
+    fringe(b, round(r * R, () => zTop), l * H * 0.985, thread(0.22), { hankMm: 30, threads: 8, seed: 5 + i });
     addEdisonBulb(b, 0, 0, zTop - l * H * 0.3, R * 0.07, BLACK_M, true);
   }
   for (let i = 0; i < 6; i++) {
@@ -250,10 +254,12 @@ const calma: ShadeRecipe = (b, { R, H, chainMm }) => {
 
 /** Panels of cloth in a dark frame, stood on an outline in plan (corners in order), lit from within. */
 function framed(b: ItemBuild, corners: readonly { x: number; y: number }[], z0: number, z1: number, cloth: string, edge: string, mm: number, opts: { uprights?: boolean; seams?: number; pattern?: ScenePattern; soffit?: boolean } = {}): void {
-  const m = bulbThrough({ colour: cloth, kind: "lit", twoSided: true, pattern: opts.pattern ?? LINEN }, z0, z1);
+  const [front, side] = [cloth, tint(cloth, "#6b4a28", 0.4)].map((colour) => bulbThrough({ colour, kind: "lit", twoSided: true, pattern: opts.pattern ?? LINEN }, z0, z1));
   const e: MaterialRef = { colour: edge, kind: "matte" };
   corners.forEach((p, i) => {
     const q = corners[(i + 1) % corners.length];
+    // A lit wall has no shadow of its own, so the ones that look sideways are a shade deeper: a box stays a box.
+    const m = Math.abs(q.y - p.y) > Math.abs(q.x - p.x) ? side : front;
     b.parts.push(tagged("globes", { shape: "sheet", facing: "own", rows: [z0, (z0 + z1) / 2, z1].map((z) => [0, 0.5, 1].map((t) => vec3(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, z))), at: ORIGIN, material: m } as Part));
     for (const z of [z0, z1]) b.parts.push(tagged("trim", rod(vec3(p.x, p.y, z), vec3(q.x, q.y, z), mm, e, 5)));
     if (opts.uprights !== false) b.parts.push(tagged("trim", rod(vec3(p.x, p.y, z0), vec3(p.x, p.y, z1), mm, e, 5)));

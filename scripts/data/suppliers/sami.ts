@@ -1204,7 +1204,8 @@ function productOf(c0: Classified): ProductDef {
     ...(revolve ? { revolve } : {}),
     ...(frame ? { material: shadeNotGlass && c.style === "drums" ? "metal" : frame } : {}),
     ...(spec ? { chandelier: spec as AppearanceDef["chandelier"] } : {}),
-    ...(Object.keys(pieces).length ? { pieces } : {}),
+    // A traced piece is built in the photograph's own surfaces: what `pieces` says is a designer's, never the row's.
+    ...(Object.keys(pieces).length && !TRACED[c.id] ? { pieces } : {}),
     ...(lampSpec ? { lamp: lampSpec } : {}),
     ...(glassSpec ? { glass: glassSpec as AppearanceDef["glass"] } : {}),
     ...(ov?.arrangement ? { arrangement: ov.arrangement as AppearanceDef["arrangement"] } : {}),

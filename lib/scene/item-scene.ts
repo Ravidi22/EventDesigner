@@ -159,6 +159,14 @@ export function closeUp(focus: Viewpoint, sizeMm: number, maxPitchDeg = 90): Vie
   return { ...focus, eye: { x: focus.look.x + d.x * out, y: focus.look.y + d.y * out, z: focus.look.z + want * Math.sin(rise) } };
 }
 
+/** How far round a hanging box is looked at from: square on, a lit box is a flat rectangle. */
+export const CORNER_TURN_DEG = 28;
+export function fromTheCorner(focus: Viewpoint): Viewpoint {
+  const [c, s] = [Math.cos((CORNER_TURN_DEG * Math.PI) / 180), Math.sin((CORNER_TURN_DEG * Math.PI) / 180)];
+  const [x, y] = [focus.eye.x - focus.look.x, focus.eye.y - focus.look.y];
+  return { ...focus, eye: { ...focus.eye, x: focus.look.x + x * c - y * s, y: focus.look.y + x * s + y * c } };
+}
+
 /** The id an UNSAVED row is built under. A new draft's id is "" and, with no shade, so is the variant
  *  id the drawing points it by — which every table reader (tables.ts, footprint-shape.tsx
  *  tableFootprint) takes for "no catalog row": a new table was built as a 160×90 timber rectangle at
@@ -191,8 +199,9 @@ export function itemScene(draft: Product, variantId?: string, opts: { seams?: bo
       selection: [{ kind: product.category === "tables" ? "table" : "placement", id: ITEM_ID }],
     });
     // A small piece standing by itself (a lamp, a vase, a candlestick) is looked at from close by.
-    if (!focus || product.category === "tables" || product.layer === "ceiling") return { scene, focus };
+    if (!focus || product.category === "tables") return { scene, focus };
     const b = footprintBounds(resolveFootprint(product));
+    if (product.layer === "ceiling") return { scene, focus: product.appearance?.shape === "rect" && Math.max(b.w, b.h) < 2.5 * Math.min(b.w, b.h) ? fromTheCorner(focus) : focus };
     const tall = (product.dimensions.heightMm ?? 0) > 0.8 * Math.max(b.w, b.h);
     return { scene, focus: closeUp(focus, Math.max(Math.hypot(b.w, b.h), product.dimensions.heightMm ?? 0), tall ? STANDING_PITCH_DEG : product.layer === "table" ? LOW_PITCH_DEG : undefined) };
   });

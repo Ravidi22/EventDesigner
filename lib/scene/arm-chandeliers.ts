@@ -34,7 +34,7 @@ function around(b: ItemBuild, n: number, turn: number, parts: readonly Part[], o
   for (const group of by.values()) {
     const material = group[0].material!;
     const key = `armed:${hashOf(JSON.stringify(group))}`;
-    for (let i = 0; i < n; i++) b.instanced.push({ key, parts: group, material, tag: { type: "item" }, at: { at: origin, rotationDeg: Math.round(((360 * i) / n + turn) * 100) / 100 } });
+    for (let i = 0; i < n; i++) b.instanced.push({ key, parts: group, material, tag: { type: "item" }, fine: true, at: { at: origin, rotationDeg: Math.round(((360 * i) / n + turn) * 100) / 100 } });
   }
 }
 /** An arm: a bar through a curve, thick at its root. */
@@ -58,7 +58,7 @@ function coneShade(b: ItemBuild, at: Vec3, r0: number, r1: number, h: number, m:
   const cloth = pleatMm ? { ...m, pattern: { kind: "pleats" as const, sizeMm: pleatMm } } : m;
   const wall = (dr: number, material: MaterialRef) => fittedPart(tagged("armShades", lathe([{ r: r0 - dr, z: 0 }, { r: (r0 + r1) / 2 - dr, z: h / 2 }, { r: r1 - dr, z: h }], O, material, { segments: 28 })));
   const parts = [wall(0, m.kind === "lit" ? { ...cloth, hot: { colour: "#fff3dc", zMm: Math.round(h * 0.3), mm: Math.round(h * 0.55) } } : cloth), ...(inside ? [wall(2.5, inside)] : [])];
-  for (const p of parts) b.instanced.push({ key: `armed:shade:${hashOf(JSON.stringify(p))}`, parts: [p], material: p.material!, tag: { type: "item" }, at: { at, rotationDeg: 0 } });
+  for (const p of parts) b.instanced.push({ key: `armed:shade:${hashOf(JSON.stringify(p))}`, parts: [p], material: p.material!, tag: { type: "item" }, fine: true, at: { at, rotationDeg: 0 } });
   b.emitters.push({ at: vec3(at.x, at.y, at.z + h * 0.4), radiusMm: r0, colour: ENVELOPE.bulb, strength: 0.4 });
 }
 
@@ -67,7 +67,9 @@ const LINEN_LIT: MaterialRef = { colour: "#fffaf3", kind: "lit", twoSided: true 
 
 /** Rings of tall cone shades standing close, a turned cup and spindle under each (15626 in white, 17683 in black over
  *  cut crystal). */
-const ringsOfShades = (tiers: readonly (readonly [number, number, number])[], white: boolean): ShadeRecipe => (b, { R, H, chainMm }) => {
+const ringsOfShades = (tiers: readonly (readonly [number, number, number])[], white: boolean): ShadeRecipe => (b, { R, H, chainMm, tone }) => {
+  // The black one's other shade is white cones on the same frame.
+  const pale = parseInt(tone.slice(3, 5), 16) > 0xb0;
   const [r0, r1, sh] = white ? [R * 0.118, R * 0.082, H * 0.165] : [R * 0.125, R * 0.09, H * 0.215];
   const cut: MaterialRef = { ...crystalMaterial("#fff3dd"), glass: "clear-solid", opacity: 0.6 };
   const frameM = white ? WHITE : { colour: "#ddd2bb", kind: "gloss" } as MaterialRef;
@@ -84,7 +86,7 @@ const ringsOfShades = (tiers: readonly (readonly [number, number, number])[], wh
     for (let i = 0; i < n; i++) {
       const p = at3(r, ((i + (t % 2) * 0.5) * 360) / n, z);
       repeat(k, "bobeches", `cup:${white}:${Math.round(cupR)}`, turned(cup, cupR, cupR * 1.6, O, cupM, 20, white ? undefined : { count: 8, depthMm: cupR * 0.12 }), p);
-      coneShade(b, vec3(p.x, p.y, z + cupR * 0.75), r0, r1, sh, white ? LINEN_LIT : { colour: "#0f0e10", kind: "gloss" }, white ? undefined : inner);
+      coneShade(b, vec3(p.x, p.y, z + cupR * 0.75), r0, r1, sh, white || pale ? LINEN_LIT : { colour: "#0f0e10", kind: "gloss" }, white ? undefined : inner);
       if (!white) repeat(k, "bulb", "lamp-in", { shape: "sphere", r: r0 * 0.36, at: O, segments: 10, material: { colour: "#ffe0ae", kind: "emissive" } }, vec3(p.x, p.y, z + sh * 0.35));
     }
     // Spokes to the mast, and stays up to the ring above.
@@ -215,7 +217,7 @@ function flameShade(b: ItemBuild, at: Vec3, r: number, h: number): void {
   const ink: MaterialRef = { colour: "#17141a", kind: "matte", twoSided: true };
   const flames = tagged("armShades", wall(1.4, (a) => 0.72 - 0.34 * Math.abs(Math.sin((a * 3.5 * Math.PI) / 180)) ** 3 - 0.1 * Math.abs(Math.sin((a * 5 * Math.PI) / 180)) ** 4, ink));
   const hem = [0.03, 0.09].map((z) => tagged("armShades", torus(r * (1 - 0.42 * z) + 1.5, r * 0.014, vec3(0, 0, z * h), ink, { segments: 36 })));
-  for (const parts of [[cloth], [flames, ...hem]]) b.instanced.push({ key: `armed:flame-shade:${hashOf(JSON.stringify(parts))}`, parts, material: parts[0].material!, tag: { type: "item" }, at: { at, rotationDeg: Math.round(at.x) % 60 } });
+  for (const parts of [[cloth], [flames, ...hem]]) b.instanced.push({ key: `armed:flame-shade:${hashOf(JSON.stringify(parts))}`, parts, material: parts[0].material!, tag: { type: "item" }, fine: true, at: { at, rotationDeg: Math.round(at.x) % 60 } });
 }
 
 /** Cast gold, leaf over leaf: a pierced urn, a crown of horns, onyx balls under the pans, one great drop per arm
@@ -463,7 +465,7 @@ const ironVine: ShadeRecipe = (b, { R, H, chainMm }) => {
 /** Two iron rings: filament lamps stand on them, clear jars hang through them over a lamp of their own (42313). */
 const aquarium: ShadeRecipe = (b, { R, H, chainMm }) => {
   const m = metalMaterial("#3b2f29");
-  const jar: MaterialRef = { colour: "#fbe9cc", kind: "glass", opacity: 0.2, thin: true };
+  const jar: MaterialRef = { colour: "#fbe9cc", kind: "glass", opacity: 0.2, thin: true, glass: "clear-wall" };
   const k = kit(b, R);
   const flat = (r: number, z: number) => b.parts.push(tagged("frame", lathe([{ r: r - R * 0.05, z: -5 }, { r: r + R * 0.05, z: -5 }, { r: r + R * 0.05, z: 5 }, { r: r - R * 0.05, z: 5 }, { r: r - R * 0.05, z: -5 }], vec3(0, 0, z), m, { segments: 64 })));
   const jarR = R * 0.165;
@@ -500,7 +502,7 @@ function standingEdison(b: ItemBuild, at: Vec3, r: number): void {
   const h = r * 2.6;
   const line = curveOf([[0.42, 0], [0.5, 0.08], [0.86, 0.34], [1, 0.6], [0.86, 0.84], [0.4, 0.98], [0.02, 1]], 3);
   const threads = [0, 1, 2, 3].map((i) => tagged("bulb", tubePart([at3(r * 0.12, i * 90, h * 0.18), at3(r * 0.3, i * 90 + 20, h * 0.5), at3(r * 0.16, i * 90 + 40, h * 0.8)], Math.max(1.4, r * 0.045), O, wire, { radialSegments: 5, tubularSegments: 5 })));
-  for (const [parts, material] of [[[tagged("bulb", turned(line, r, h, O, glass, 14))], glass], [threads, wire]] as const) b.instanced.push({ key: `armed:edison:${Math.round(r)}:${material.kind}`, parts: [...parts], material, tag: { type: "item" }, at: { at, rotationDeg: 0 } });
+  for (const [parts, material] of [[[tagged("bulb", turned(line, r, h, O, glass, 14))], glass], [threads, wire]] as const) b.instanced.push({ key: `armed:edison:${Math.round(r)}:${material.kind}`, parts: [...parts], material, tag: { type: "item" }, fine: true, at: { at, rotationDeg: 0 } });
   b.emitters.push({ at: vec3(at.x, at.y, at.z + h * 0.5), radiusMm: r * 2, colour: ENVELOPE.bulb, strength: 0.5 });
 }
 
@@ -513,7 +515,7 @@ const orbit: ShadeRecipe = (b, { R, H, chainMm }) => {
     for (let i = 0; i < n; i++) {
       const at = at3(r * R, (360 * i) / n, z * H);
       b.instanced.push({ key: `${WIRE_KEY}orbit-socket`, parts: [tagged("frame", cyl(10, 40, vec3(0, 0, -52), m, 8, 8))], material: m, tag: { type: "item" }, castShadow: false, fine: true, at: { at, rotationDeg: 0 } });
-      b.instanced.push({ key: "armed:orbit-lamp", parts: [tagged("bulb", turned(curveOf([[0.02, 0], [0.5, 0.05], [0.95, 0.3], [0.9, 0.55], [0.5, 0.85], [0.42, 1]], 2), 21, 58, vec3(0, 0, -108), glass, 12))], material: glass, tag: { type: "item" }, at: { at, rotationDeg: 0 } });
+      b.instanced.push({ key: "armed:orbit-lamp", parts: [tagged("bulb", turned(curveOf([[0.02, 0], [0.5, 0.05], [0.95, 0.3], [0.9, 0.55], [0.5, 0.85], [0.42, 1]], 2), 21, 58, vec3(0, 0, -108), glass, 12))], material: glass, tag: { type: "item" }, fine: true, at: { at, rotationDeg: 0 } });
       if (i % 6 === 0) b.emitters.push({ at: vec3(at.x, at.y, at.z - 80), radiusMm: 60, colour: ENVELOPE.bulb, strength: 0.5 });
     }
   }

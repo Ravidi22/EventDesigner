@@ -41,7 +41,7 @@ const sig = (ls: Part[][], kind: string, key: string) => {
 };
 
 // The rows the plan names (Task 5) — each must be met by the sweep, so a row renamed away fails loudly.
-const NAMED = ["sami/16914", "sami/16924", "sami/16916", "sami/15766", "sami/34976", "sami/15628", "sami/42701", "sami/34920", "sami/15598", "sami/15785", "sami/15772", "decor/CLT149L", "kiss/saint-tropez"];
+const NAMED = ["sami/16914", "sami/16924", "sami/16916", "sami/15766", "sami/34976", "sami/42701", "sami/34920", "sami/15598", "sami/15785", "sami/15772", "decor/CLT149L", "kiss/saint-tropez"];
 const met = new Set<string>();
 let rowsSeen = 0;
 let builds = 0;

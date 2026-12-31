@@ -7,6 +7,10 @@ paths:
   - "lib/scene/contact.ts"
   - "lib/scene/tables.ts"
   - "lib/scene/items.ts"
+  - "lib/scene/craft.ts"
+  - "components/scene/craft-*.ts"
+  - "lib/scene/{woven-shades,lanterns,wire-cages,hung-flowers,cloth-shades,arm-chandeliers,glass-and-beads,basket-and-box-shades,standing-pieces,traced-lamps,sami-pendants}.ts"
+  - "lib/catalog/finish*.ts"
 ---
 
 # Chairs, cloths, floors, glass vessels and moving pictures in 3D
@@ -15,3 +19,4 @@ The long form is in `docs/decisions/scene-3d.md` under the same bold titles.
 
 - **Rooms with real chairs, cloths, floors and glass (2026-12-30).** A plain chair style is built as a measured model (`STYLE_MODEL`); the row's own `chair.model` wins, and Eve's own go through `lightRod` (they fill halls). A `floor` contact is drawn before everything that stands on it: never give it back its polygon offset, or it shows over hems and feet. `polished` floors cap the mirrored panel, they are not rougher. A clear vessel is `BLOWN` and casts no contact; an opaque one's is as wide as its foot. `VESSEL_PROFILES` are the tiles' lines too: change how a vessel is built in `drawnVessel`.
 - **Fewer pixels while the camera moves (2026-12-30).** `motion-quality.ts` lowers the RENDERER's ratio from the machine's own slow frames, never fiber's `dpr`; levels of detail read `fullHeight`, never the canvas's height. Nothing changes shape under a moving eye.
+- **A surface has a craft (2026-12-31).** A weave, cut metal, stained glass, painted branches, worn glaze and pleats are `CraftPattern`s (`lib/catalog/finish.ts`), chosen in the item editor too; their holes and panes are made in `lib/scene/craft.ts` and only DRAWN in `components/scene/craft-patterns.ts`. A new kind goes through `cleanPattern`, `craftRepeat`, the editor's swatch and fields, and `check:scene-craft`. A piece built from its photograph is a recipe (`RECIPES`, or `traced` for what stands or is on a wall). Small motif: texture; silhouette, thread or hem: geometry, repeated through instances with `fine: true`. Never a pattern on a fluted `turned` body: it smears.

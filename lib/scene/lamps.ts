@@ -528,7 +528,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   // A wooden base the row asks to be solid timber (LampSpec.baseGrain — Sami 158, wave 2b): its grain
   // runs up the turned leg (scene-geometry timberFrame); every other base as it was.
   const baseM: MaterialRef = spec?.baseGrain && look.base.texture === "wood" ? { ...look.base, texture: "timber", grain: spec.baseGrain } : look.base.texture === "paving" ? (({ texture: _slabs, ...clay }) => clay)(look.base) : look.base; // a stone vase is one piece, never laid slabs
-  const standing = standingPiece(ctx, shade);
+  const standing = standingPiece(ctx, shade, finishes);
   if (standing) return standing;
   const b = make(shade);
   const scaleY = round && w > 0 && Math.abs(d - w) > 1 ? d / w : undefined;

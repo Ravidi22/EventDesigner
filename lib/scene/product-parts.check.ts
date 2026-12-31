@@ -270,7 +270,7 @@ const tracedBase = (p: Product) => {
     }
   }
   console.log(`  ..   offered (rows): ${TURNED.map((k) => `${k} ${offered[k] ?? 0}`).join(" · ")}`);
-  assert((offered.finial ?? 0) >= 89 && (offered.stem ?? 0) >= 35 && (offered.base ?? 0) > 0 && (offered.bulb ?? 0) > 0, "every lamp part is offered somewhere: the 89 parametric finials (a lone ball), every split stem, bases and bulbs");
+  assert((offered.finial ?? 0) >= 55 && (offered.stem ?? 0) >= 35 && (offered.base ?? 0) > 0 && (offered.bulb ?? 0) > 0, "every lamp part is offered somewhere: the 55 parametric finials (a lone ball), every split stem, bases and bulbs");
   assert(dead.length === 0, "every turned part the editor's view builds as a stack takes every tile and a drawn outline, and the build changes", dead);
   assert(stray.length === 0, "a form on a turned part replaces that part's own primitives alone — and a base or stem form never a socket, a rod or a mini-chandelier's stem a head carries on an arm", stray);
   assert(live.length === 0, "a turned part the editor's view does not build as a stack is not offered, and a form on it changes nothing (G3)", live);
@@ -278,7 +278,9 @@ const tracedBase = (p: Product) => {
   // The Tiffany twin's pierced ball and its eight red jewels are ONE ornament on the post (PR #70 review,
   // #3): no stem tile folds the ball into its lathe and leaves the jewels in the air. A jewel holds when a
   // part on the post's axis reaches out to it at its own height (within its radius).
-  const tiffany = lamps.find((r) => r.product.appearance?.lamp?.form === "shepherd-twin" && r.product.appearance?.lamp?.variant === "tiffany");
+  // (Built from its photograph since 2026-12-31; a saved row still wears the form.)
+  const twin = lamps.find((r) => r.key === "sami/15652");
+  const tiffany = twin && { ...twin, product: withA(twin.product, { lamp: { heads: 2, form: "shepherd-twin", variant: "tiffany" } }) };
   assert(!!tiffany, "the Tiffany twin is in the parity rows");
   const floating: string[] = [];
   for (const form of [...turnedGallery("lamp", "stem").map((t) => ({ preset: t.key })), { profile: DRAWN }]) {
@@ -380,7 +382,7 @@ const tracedBase = (p: Product) => {
   assert(Math.abs(g0 - f0) <= 0.5 && Math.abs(g1 - g0 - (cm(finialE.h) + 30)) <= 0.5 && f1 - f0 < g1 - g0, "a finial typed 3 cm taller grows up from where it sits (a ball stretched, not a bigger ball)");
 
   // A bespoke column a head stands over: feather-drum's stem through its shade's floor.
-  const feather = lamps.find((r) => r.product.appearance?.lamp?.form === "feather-drum")!.product;
+  const feather = withA(lamps.find((r) => r.key === "sami/15766")!.product, { lamp: { form: "feather-drum" } });
   const fe = envelopeOf(feather, "stem")!;
   const fdz = cm(fe.h) + 100 - fe.h;
   const fTall = built(sized(feather, "stem", { heightMm: cm(fe.h) + 100 }));
@@ -466,8 +468,9 @@ const tracedBase = (p: Product) => {
     { ...draft({ arms: "side" }, "draft: a side arm"), runs: 1 },
     { ...draft({ heads: 3 }, "draft: a tree of three"), runs: 3 },
   ];
-  const armed = lamps.filter((r) => built(r.product).parts.some((q) => q.piece === "arm")).map((r) => ({ ...r, runs: expected(r.product) }));
-  assert(armed.length >= 33, `every lamp row that builds an arm is read (${armed.length})`);
+  // (What is traced from its photograph lays its arms as the photograph does: check:scene-craft builds those.)
+  const armed = lamps.filter((r) => r.product.appearance?.lamp?.form !== "traced" && built(r.product).parts.some((q) => q.piece === "arm")).map((r) => ({ ...r, runs: expected(r.product) }));
+  assert(armed.length >= 27, `every lamp row that builds an arm is read (${armed.length})`);
 
   const counted: string[] = [];
   for (const r of [...drafts, ...armed]) {

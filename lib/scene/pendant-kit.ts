@@ -104,6 +104,13 @@ export function hangerCap(b: ItemBuild, z0: number, topZ: number, r: number, mat
   for (let i = 0; i < 2; i++) b.parts.push(tagged("frame", torus(link * 0.95, Math.max(1.4, link * 0.18), vec3(0, 0, z0 + c * 0.94 + link * (0.95 + i * 1.5)), mat, { segments: 20, tiltDeg: 90, rotDeg: i * 90 })));
 }
 
+/** A lamp's own bulb inside its shade: frosted glass round a glow, no light of its own. */
+export function bulbInside(b: ItemBuild, at: Vec3, r: number): void {
+  const glass: MaterialRef = { colour: "#ffe3b2", kind: "glass", opacity: 0.45, noShadow: true };
+  const envelope = tagged("bulb", lathe([[0.42, -1.5], [0.5, -0.9], [0.95, -0.2], [1, 0.25], [0.72, 0.8], [0.02, 1.05]].map(([q, z]) => ({ r: q * r, z: z * r })), at, glass, { segments: 16 }));
+  addBulb(b, { at: vec3(at.x, at.y, at.z - r * 1.5), topZ: at.z + r, shape: "edison", radiusMm: r, heightMm: 2.5 * r, filament: "hairpin", today: { envelope, core: tagged("bulb", sphere(r * 0.6, at, { colour: "#ffe3b2", kind: "emissive" }, 10)) } });
+}
+
 /** A socket and its bulb hanging from `topZ`: a globe bulb, or an Edison teardrop — the bulb itself is
  *  ./bulbs.ts addBulb's (a thin wrapper since Track G round G0, which builds it exactly as before). */
 export function addEdisonBulb(b: ItemBuild, x: number, y: number, topZ: number, br: number, sockM: MaterialRef = BLACK_M, globe = false) {

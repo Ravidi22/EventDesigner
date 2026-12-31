@@ -10,7 +10,7 @@ import { WIRE_KEY } from "./crystal-skin";
 import { cutMetal } from "./lanterns";
 import { bulbThrough, ENVELOPE, metalMaterial } from "./materials";
 import { fittedPart } from "./pattern";
-import { addChain, addEdisonBulb, BLACK_M, cyl, lathe, polar, sphere, torus, tubePart } from "./pendant-kit";
+import { addChain, addEdisonBulb, BLACK_M, box, cyl, lathe, polar, sphere, torus, tubePart } from "./pendant-kit";
 import { cutBetween, outline, type ShadeRecipe, wovenShell } from "./woven-shades";
 import { type MaterialRef, type Part, tagged, vec3, type Vec3 } from "./types";
 
@@ -21,19 +21,22 @@ const at3 = (r: number, deg: number, z: number): Vec3 => {
 };
 const glowAt = (b: ItemBuild, at: Vec3, r: number, strength = 1) => b.emitters.push({ at, radiusMm: r, colour: ENVELOPE.bulb, strength });
 
+/** Whether a row's shade is its silver one rather than the gold it was photographed in: a grey, with no warmth. */
+const silvery = (tone: string): boolean => Math.abs(parseInt(tone.slice(1, 3), 16) - parseInt(tone.slice(5, 7), 16)) < 0x18;
+
 /** A box of linen lit from inside, a seam every `panel` mm, its floor a paler sheet. */
 function linenBox(b: ItemBuild, x0: number, w: number, d: number, h: number, panel: number): void {
   const m = bulbThrough({ colour: "#f3e7d4", kind: "lit", twoSided: true, pattern: { kind: "linen", fine: true } }, 0, h);
-  const seam: MaterialRef = { colour: "#d9c8aa", kind: "matte" };
+  // One wall of four sides, so the editor's shapes and sizes of a shade take it as they take any other.
+  b.parts.push(tagged("globes", box(w, d, h, vec3(x0, 0, 0), m)));
+  const seam: MaterialRef = { colour: "#9a8260", kind: "matte" };
   const c = [vec3(x0 - w / 2, -d / 2, 0), vec3(x0 + w / 2, -d / 2, 0), vec3(x0 + w / 2, d / 2, 0), vec3(x0 - w / 2, d / 2, 0)];
   c.forEach((p, i) => {
     const q = c[(i + 1) % 4];
-    const row = (z: number) => [0, 0.5, 1].map((t) => vec3(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, z));
-    b.parts.push(tagged("globes", { shape: "sheet", facing: "own", rows: [row(0), row(h / 2), row(h)], at: O, material: m } as Part));
     const n = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y) / panel));
     for (let k = 0; k < n; k++) {
       const at = (z: number) => vec3(p.x + ((q.x - p.x) * k) / n, p.y + ((q.y - p.y) * k) / n, z);
-      b.parts.push(tagged("trim", rod(at(0), at(h), k ? 1.6 : 2.6, seam, 5)));
+      b.parts.push(tagged("trim", rod(at(0), at(h), Math.max(k ? 2 : 2.6, w * (k ? 0.003 : 0)), seam, 5)));
     }
     for (const z of [1, h - 1]) b.parts.push(tagged("trim", rod(vec3(p.x, p.y, z), vec3(q.x, q.y, z), 3, seam, 5)));
   });
@@ -125,8 +128,8 @@ const strappedGlobe: ShadeRecipe = (b, { R, H, chainMm }) => {
 };
 
 /** A Moroccan onion, pierced all over: a domed cap on a collar, a round belly, a long point under it (34956). */
-const piercedOnion: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const m = metalMaterial("#a07434");
+const piercedOnion: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
+  const m = metalMaterial(silvery(tone) ? "#b4b7ba" : "#a07434");
   const put = (trace: readonly (readonly [number, number])[], motif: "ogee" | "leaves" | "paisley", size: number) => b.parts.push(fittedPart(tagged("globes", lathe(outline(trace, R, H), O, cutMetal(m, motif, size, "#ffb858"), { segments: 56 }))));
   put([[0.1, 0.17], [0.34, 0.2], [0.72, 0.28], [0.95, 0.38], [1, 0.46]], "paisley", R * 1.05);
   put([[1, 0.485], [0.92, 0.57], [0.7, 0.655], [0.46, 0.7]], "ogee", R * 1.57);
@@ -139,11 +142,11 @@ const piercedOnion: ShadeRecipe = (b, { R, H, chainMm }) => {
 };
 
 /** A cocoon of sequins: gold and bronze scales hung loose on a net, each at its own angle, lights deep inside (34899). */
-const sequinCocoon: ShadeRecipe = (b, { R, H, chainMm }) => {
+const sequinCocoon: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
   const line = outline([[0.12, 0], [0.5, 0.06], [0.84, 0.2], [1, 0.42], [0.96, 0.64], [0.76, 0.85], [0.44, 0.96], [0.14, 1]], R, H, 5);
   const rnd = seededBy(34899);
   const size = R * 0.075;
-  const tones = [metalMaterial("#c9962f"), metalMaterial("#8a5a22"), metalMaterial("#e0bd62"), metalMaterial("#5a3c1c")];
+  const tones = (silvery(tone) ? ["#b9bdc1", "#7c8187", "#dfe2e5", "#54585d"] : ["#c9962f", "#8a5a22", "#e0bd62", "#5a3c1c"]).map((c) => metalMaterial(c));
   // A scale at each of eight tilts: an instance turns only about the upright.
   const scale = (k: number): Part => {
     const [tilt, roll] = [-0.5 + (k % 4) * 0.32, k < 4 ? 0.35 : -0.35];

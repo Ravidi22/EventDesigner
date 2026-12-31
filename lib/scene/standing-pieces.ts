@@ -5,14 +5,16 @@
 // PURE — no three. Run: npm run check:scene-craft
 import { mountOf } from "@/lib/catalog/lamp";
 import type { PartKey } from "@/lib/catalog/part-registry";
+import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { rod } from "./cage";
 import type { ItemBuild } from "./collect";
 import { bar, curl, flame, repeat, turned, type Kit, type Line } from "./crystal-arms";
-import type { ItemContext } from "./item-context";
+import { dressedIn, type ItemContext, type PartFinishes, saidBelowRoot, saysSurface } from "./item-context";
+import { redressed } from "./gems";
 import { acanthus } from "./lanterns";
-import { bulbThrough, ENVELOPE, crystalMaterial, metalMaterial } from "./materials";
+import { bulbThrough, ENVELOPE, crystalMaterial, materialRefOf, metalMaterial } from "./materials";
 import { fittedPart } from "./pattern";
-import { box, cyl, lathe, polar, sphere, torus, tubePart } from "./pendant-kit";
+import { box, bulbInside, cyl, lathe, polar, sphere, torus, tubePart } from "./pendant-kit";
 import { curveOf } from "./renaissance";
 import { buildTracedLamp } from "./traced-lamps";
 import { type MaterialRef, type Part, type ScenePattern, tagged, vec3, type Vec3 } from "./types";
@@ -189,7 +191,7 @@ const giltStand: Recipe = (b, { R, H }) => {
 /** A shade's cloth with its lamp on. */
 const lit = (colour: string, z0: number, z1: number, pattern?: ScenePattern): MaterialRef => bulbThrough({ colour, kind: "lit", twoSided: true, ...(pattern ? { pattern } : {}) }, z0, z1);
 const bulbIn = (b: ItemBuild, z: number, r: number) => {
-  b.parts.push(tagged("bulb", sphere(r, vec3(0, 0, z), { colour: "#ffe3b2", kind: "emissive" }, 14)));
+  bulbInside(b, vec3(0, 0, z), r);
   b.emitters.push({ at: vec3(0, 0, z), radiusMm: r * 5, colour: ENVELOPE.bulb, strength: 1 });
 };
 /** A brass stick twisted like rope on a gadrooned dome and a stepped six-sided foot (15567, 15568). `foot` is half its width. */
@@ -284,7 +286,7 @@ const scrollGold: Recipe = (b, { R, H }) => {
   bulbIn(b, H * 0.78, R * 0.1);
 };
 
-const STANDING: Record<string, Recipe> = {
+export const STANDING: Readonly<Record<string, Recipe>> = {
   "wood-lantern": woodLantern,
   "chased-silver": chasedSilver,
   obelisk,
@@ -298,12 +300,61 @@ const STANDING: Record<string, Recipe> = {
   "scroll-gold": scrollGold,
 };
 /** The piece this row was photographed as, or null: a form the general recipes build. */
-export function standingPiece(ctx: ItemContext, material: MaterialRef): ItemBuild | null {
+export function standingPiece(ctx: ItemContext, material: MaterialRef, finishes?: PartFinishes): ItemBuild | null {
   if (ctx.lamp?.form !== "traced") return null;
   const b: ItemBuild = { parts: [], material, instanced: [], emitters: [] };
   const [R, H, name] = [Math.min(ctx.widthMm, ctx.depthMm) / 2, ctx.heightMm > 0 ? ctx.heightMm : 400, ctx.lamp.variant ?? ""];
   const recipe = STANDING[name];
   if (recipe) recipe(b, { R, H, count: ctx.count });
   else if (!buildTracedLamp(b, name, { R, H, W: ctx.widthMm, D: ctx.depthMm, mount: mountOf(ctx.lamp) })) return null;
-  return b;
+  return worn(b, ctx, name, finishes);
+}
+
+/** What wears a row's other shades (the photograph is its first): its foot, unless the shade names the cloth or
+ *  the whole piece. */
+const SHADE_WEARS: Readonly<Record<string, readonly PartKey[]>> = {
+  "16924": ["shade.outside", "trim"],
+  "gilt-stand": ["base", "body"],
+  "pleated-box": ["base", "stem"],
+  "pleated-cone": ["base", "stem"],
+  "16864": ["base", "stem", "shade.outside", "trim"],
+  "16865": ["base", "stem", "body"],
+  "16868": ["base", "stem", "shade.outside", "trim"],
+  "16869": ["base", "stem", "shade.outside", "trim"],
+  "15691": ["arm", "crystal", "drops"],
+};
+/** `m` in `colour`: the same stuff, its painting gone when it was painted in colours of its own. */
+function inColour(m: MaterialRef, colour: string): MaterialRef {
+  const { pattern, hot: _hot, ...plain } = m;
+  const kept = pattern && (pattern.kind === "pleats" || pattern.kind === "linen" || pattern.kind === "weave" || pattern.kind === "openwork") ? pattern : undefined;
+  return { ...(m.kind === "metal" ? { ...metalMaterial(colour), ...(m.shine ? { shine: m.shine } : {}), ...(m.twoSided ? { twoSided: true } : {}) } : { ...plain, colour }), ...(kept ? { pattern: kept } : {}) };
+}
+/** The piece in the shade it is asked in, and each part in what the row says of it (lib/catalog/finish.ts): the
+ *  recipe's own materials are only what the photograph shows when nothing else is asked. */
+function worn(b: ItemBuild, ctx: ItemContext, name: string, finishes?: PartFinishes): ItemBuild {
+  const v = ctx.resolved?.variant;
+  const shade = v && ctx.product?.variants?.length && ctx.product.variants[0].id !== v.id ? v.swatch : undefined;
+  const wears = SHADE_WEARS[name] ?? ["base"];
+  // Only the parts this style's editor offers: a level it withholds is never read, not even through a child.
+  const said = finishes && { ...finishes, own: Object.fromEntries(Object.entries(finishes.own).filter(([key]) => finishFieldsOf(finishes.kind, ctx.drawStyle, key).length > 0)) };
+  const dress = (piece: PartKey | undefined, m: MaterialRef): MaterialRef => {
+    // A flame or a filament is the light: never finished.
+    if (m.kind === "emissive") return m;
+    const now = shade && piece && wears.includes(piece) ? inColour(m, shade) : m;
+    const f = piece && said ? saidBelowRoot(said, piece, ctx.drawStyle) : undefined;
+    if (!f || !saysSurface(f)) return now;
+    const lit = now.kind === "lit" && !f.material;
+    return { ...dressedIn(f.material ? materialRefOf(f.material, f.colour) : f.colour ? inColour(now, f.colour) : now, f), ...(lit ? { kind: "lit" as const } : {}), ...(now.twoSided ? { twoSided: true } : {}), ...(now.side ? { side: now.side } : {}) };
+  };
+  const parts = b.parts.map((p) => {
+    const m = p.material ?? b.material;
+    const own = dress(p.piece, m);
+    return own === m ? p : fittedPart({ ...p, material: own });
+  });
+  const instanced = b.instanced.map((req) => {
+    const own = dress(req.parts[0]?.piece, req.material);
+    return own === req.material ? req : redressed(req, own);
+  });
+  // Nothing here is drawn in the kind's own surface: the build is its first part's, so what that surface says changes nothing.
+  return { ...b, material: parts.every((p) => p.material) && parts[0]?.material ? parts[0].material : b.material, parts, instanced };
 }

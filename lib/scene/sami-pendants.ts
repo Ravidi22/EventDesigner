@@ -8,7 +8,7 @@ import type { ItemContext } from "./item-context";
 import { bulbThrough, ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, materialRefOf, metalMaterial } from "./materials";
 import { rod } from "./cage";
 import { addBulb } from "./bulbs";
-import { barDrop, octagonBead, prismDrop } from "./gems";
+import { octagonBead } from "./gems";
 import { curtain, curtainAlong, curved, leaded, prismTiers, strands, studded } from "./crystal-skin";
 import { rad, polar, clamp, box, cyl, sphere, torus, lathe, tubePart, CRYSTAL, WARM_GLOW, FILAMENT, CLEAR_GLASS, GOLD_M, BRASS_M, BRONZE_M, BLACK_M, CHROME_M, WHITE_M, COPPER_M, frameMetalOr, EDISON_PROF, addChain, hangerCap, addEdisonBulb, addCandle, addScrollArm, addTassel } from "./pendant-kit";
 import { HUNG_FLOWERS } from "./hung-flowers";
@@ -145,10 +145,10 @@ function addHolophane(b: ItemBuild, cx: number, cy: number, cz: number, r: numbe
   b.parts.push(tagged("frame", lathe([{ r: 2, z: 0 }, { r: r * 0.11, z: r * 0.16 }, { r: r * 0.06, z: r * 0.26 }, { r: r * 0.26, z: r * 0.36 }], vec3(cx, cy, cz - r * 1.34), metalM, { segments: 16 })));
 }
 
-/** Build a bespoke Sami chandelier/pendant form (`ctx.lamp.form`). Returns null if not handled here. */
 /** The items built each from its own photograph, by form and variant. */
-const RECIPES: Record<string, ShadeRecipe> = { ...WOVEN_SHADES, ...LANTERNS, ...WIRE_CAGES, ...HUNG_FLOWERS, ...CLOTH_SHADES, ...ARM_CHANDELIERS, ...GLASS_AND_BEADS, ...BASKET_AND_BOX };
+export const RECIPES: Readonly<Record<string, ShadeRecipe>> = { ...WOVEN_SHADES, ...LANTERNS, ...WIRE_CAGES, ...HUNG_FLOWERS, ...CLOTH_SHADES, ...ARM_CHANDELIERS, ...GLASS_AND_BEADS, ...BASKET_AND_BOX };
 
+/** Build a bespoke Sami chandelier/pendant form (`ctx.lamp.form`). Returns null if not handled here. */
 export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuild | null {
   const spec = ctx.lamp;
   if (!spec?.form) return null;
@@ -324,87 +324,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "rect-fabric-box": {
-      // 15763 1.8m glowing rect fabric box / 15678 2m square fabric box / 16905 duet cubes / 34979 CUBE 2-tier / 46341 BECELINO 3-tier hex
-      const glowWallM: MaterialRef = { colour: variant === "duet" ? "#f2dce0" : "#f7efe0", kind: "lit" };
-      const diffM: MaterialRef = { colour: "#fff3db", kind: "emissive", opacity: 0.95 };
-      const trimM = metalMaterial(spec.trim ?? "#2a2420");
-      if (variant === "duet") {
-        // Two side-by-side glowing linen cubes along X (W=1100, D=500, H=500)
-        const cw = Math.min(W * 0.46, D);
-        const gap = W * 0.04;
-        for (const sx of [-1, 1]) {
-          const cx = sx * (cw / 2 + gap / 2);
-          // A closed lit cube: no diffuser inside it — under opaque `lit` walls it could never be seen (PR #96
-          // review); the default box keeps its own, the open bottom it is seen through.
-          b.parts.push(tagged("globes", box(cw, cw, H * 0.88, vec3(cx, 0, 0), glowWallM)));
-          b.parts.push(tagged("chain", cyl(3, Math.max(80, topWithChain - H * 0.88), vec3(cx, 0, H * 0.88), BRASS_M, 3, 6)));
-          b.emitters.push({ at: vec3(cx, 0, H * 0.4), radiusMm: cw * 0.7, colour: ENVELOPE.bulb, strength: 1 });
-        }
-        return b;
-      }
-      if (variant === "cube-2tier") {
-        // 34979 CUBE — Large glowing square fabric box over much shorter narrower square box + dark horizontal bands
-        const topH = H * 0.68;
-        const botH = H * 0.24;
-        const botW = W * 0.56;
-        const topZ = botH + H * 0.04;
-        b.parts.push(tagged("globes", box(W, D, topH, vec3(0, 0, topZ), glowWallM)));
-        b.parts.push(tagged("frame", box(W + 6, D + 6, 26, vec3(0, 0, topZ + 12), trimM)));
-        b.parts.push(tagged("frame", box(W + 6, D + 6, 18, vec3(0, 0, topZ + 58), trimM)));
-        b.parts.push(tagged("globes", box(botW, botW, botH, vec3(0, 0, 0), glowWallM)));
-        b.parts.push(tagged("frame", box(botW + 6, botW + 6, 18, vec3(0, 0, 8), trimM)));
-        b.parts.push(tagged("frame", box(botW + 6, botW + 6, 16, vec3(0, 0, botH * 0.52), trimM)));
-        b.parts.push(tagged("chain", cyl(8, Math.max(80, topWithChain - (topZ + topH)), vec3(0, 0, topZ + topH), BRASS_M, 8, 10)));
-        b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: W * 0.65, colour: ENVELOPE.bulb, strength: 1.3 });
-        return b;
-      }
-      if (variant === "becelino") {
-        // 46341 BECELINO — 3 stacked hexagonal linen lanterns (small, wide, small) outlined in crisp dark frames
-        const tiers: [number, number, number][] = [
-          [R * 0.64, 0, H * 0.28],
-          [R, H * 0.28, H * 0.44],
-          [R * 0.66, H * 0.72, H * 0.28],
-        ];
-        for (const [tr, tz, th] of tiers) {
-          b.parts.push(tagged("globes", lathe([{ r: tr, z: 0 }, { r: tr, z: th }], vec3(0, 0, tz), glowWallM, { segments: 6, faceted: true, phiStartDeg: 30 })));
-          b.parts.push(tagged("frame", torus(tr, 5, vec3(0, 0, tz), BLACK_M, { segments: 6 })));
-          b.parts.push(tagged("frame", torus(tr, 5, vec3(0, 0, tz + th), BLACK_M, { segments: 6 })));
-          for (let i = 0; i < 6; i++) {
-            const p = polar(tr, i * 60 + 30);
-            b.parts.push(tagged("frame", cyl(4.5, th, vec3(p.x, p.y, tz), BLACK_M, 4.5, 6)));
-          }
-        }
-        b.parts.push(tagged("chain", cyl(6, Math.max(80, topWithChain - H), vec3(0, 0, H), BLACK_M, 6, 8)));
-        b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
-        return b;
-      }
-      // Default: 15763 1.8m rect fabric box OR 15678 2m square fabric box with vertical panel seams + glowing bottom diffuser
-      const boxH = H * 0.92;
-      const tWall = 18;
-      // 4 walls + closed bottom diffuser panel + vertical panel seams
-      b.parts.push(tagged("globes", box(W, tWall, boxH, vec3(0, D / 2 - tWall / 2, 0), glowWallM)));
-      b.parts.push(tagged("globes", box(W, tWall, boxH, vec3(0, -D / 2 + tWall / 2, 0), glowWallM)));
-      b.parts.push(tagged("globes", box(tWall, D, boxH, vec3(W / 2 - tWall / 2, 0, 0), glowWallM)));
-      b.parts.push(tagged("globes", box(tWall, D, boxH, vec3(-W / 2 + tWall / 2, 0, 0), glowWallM)));
-      b.parts.push(tagged("bulb", box(W - tWall, D - tWall, 14, vec3(0, 0, 8), diffM)));
-      // Vertical seams on front/back faces
-      const seamM = clothMaterial("#d8d0c0");
-      const nX = W > 1400 ? 4 : 3;
-      for (let i = 1; i < nX; i++) {
-        const sx = -W / 2 + (i / nX) * W;
-        b.parts.push(tagged("frame", box(4, 4, boxH, vec3(sx, D / 2 + 1, 0), seamM)));
-        b.parts.push(tagged("frame", box(4, 4, boxH, vec3(sx, -D / 2 - 1, 0), seamM)));
-      }
-      // Thin hanging cables at corners
-      for (const sx of [-W * 0.38, W * 0.38]) {
-        for (const sy of [-D * 0.35, D * 0.35]) {
-          b.parts.push(tagged("chain", cyl(2.5, Math.max(100, topWithChain - boxH), vec3(sx, sy, boxH), CHROME_M, 2.5, 6)));
-        }
-      }
-      b.emitters.push({ at: vec3(0, 0, boxH * 0.4), radiusMm: Math.max(W, D) * 0.55, colour: ENVELOPE.bulb, strength: 1.4 });
-      return b;
-    }
 
     case "wood-birdcage": {
       // 34969 BIRD — Square tapering wooden birdcage: 4 flared brown wood posts, heavy base tray, mid rail, dense black vertical bars, turned wood finial
@@ -447,55 +366,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "lotus-petals": {
-      // 46347 FLORIST — Two layers of pointed almond woven cane/raffia lotus petals with darker rattan-bound rims + brass rod & canopy
-      const caneM = materialRefOf("rattan", "#d4b47c");
-      const rimM = materialRefOf("rattan", "#8c5c30");
-      const hubZ = H * 0.56;
-      const addPetalLayer = (count: number, len: number, width: number, liftDeg: number, droopDeg: number, zOff: number, phaseDeg: number) => {
-        for (let i = 0; i < count; i++) {
-          const degA = i * (360 / count) + phaseDeg;
-          const a = rad(degA);
-          const ca = Math.cos(a);
-          const sa = Math.sin(a);
-          const px = -sa;
-          const py = ca;
-          const rows: Vec3[][] = [];
-          const uN = 8;
-          const vN = 4;
-          const leftRim: Vec3[] = [];
-          const rightRim: Vec3[] = [];
-          for (let u = 0; u <= uN; u++) {
-            const t = u / uN;
-            const span = Math.sin(t * Math.PI) * (width / 2) * (1 - 0.18 * t);
-            const rDist = 35 + t * len;
-            const zCur = hubZ + zOff + Math.sin(rad(liftDeg)) * t * len - Math.pow(t, 2.2) * Math.sin(rad(droopDeg)) * len;
-            const row: Vec3[] = [];
-            for (let v = 0; v <= vN; v++) {
-              const tv = (v / vN) * 2 - 1;
-              const cup = (1 - tv * tv) * 14 * Math.sin(t * Math.PI);
-              const pt = vec3(ca * rDist + px * tv * span, sa * rDist + py * tv * span, zCur - cup);
-              row.push(pt);
-              if (v === 0) leftRim.push(pt);
-              if (v === vN) rightRim.push(pt);
-            }
-            rows.push(row);
-          }
-          b.parts.push(tagged("globes", { shape: "sheet", rows, at: vec3(0, 0, 0), material: { ...caneM, twoSided: true } }));
-          b.parts.push(tagged("frame", tubePart(leftRim, 5, vec3(0, 0, 0), rimM, { radialSegments: 5, tubularSegments: 10 })));
-          b.parts.push(tagged("frame", tubePart(rightRim, 5, vec3(0, 0, 0), rimM, { radialSegments: 5, tubularSegments: 10 })));
-        }
-      };
-      // Outer spreading petals (8) + inner cupping petals (8)
-      addPetalLayer(8, R * 0.94, R * 0.44, 14, 34, 0, 0);
-      addPetalLayer(8, R * 0.56, R * 0.28, 36, 18, 22, 22.5);
-      // Center globe bulb + brass stem & canopy
-      b.parts.push(tagged("bulb", sphere(clamp(R * 0.16, 45, 75), vec3(0, 0, hubZ - 35), WARM_GLOW, 16)));
-      b.emitters.push({ at: vec3(0, 0, hubZ - 35), radiusMm: R * 0.65, colour: ENVELOPE.bulb, strength: 1.1 });
-      b.parts.push(tagged("frame", cyl(8, Math.max(120, topWithChain - hubZ), vec3(0, 0, hubZ), BRASS_M, 8, 10)));
-      b.parts.push(tagged("crown", cyl(65, 24, vec3(0, 0, topWithChain - 24), BRASS_M, 65, 20)));
-      return b;
-    }
 
     case "thai-scoop": {
       // 38267 THAI — Asymmetric open-sided bamboo winnowing dustpan scoop (95x50cm) with bound rim & bamboo arch handle + Edison globe
@@ -535,84 +405,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "cricket-whisk": {
-      // 38251 CRICKET BAMBOO — Long rattan stick (upper half) with turquoise hook + open whisk/claw of 8 bent ribs curling open around amber globe
-      const stickM = materialRefOf("rattan", "#b88a4c");
-      const hookM = metalMaterial("#2c9aa0");
-      const jointZ = H * 0.48;
-      // Upper rattan stick + turquoise top hook + binding collar
-      b.parts.push(tagged("frame", cyl(12, H - jointZ - 35, vec3(0, 0, jointZ), stickM, 10, 12)));
-      b.parts.push(tagged("crown", torus(22, 6, vec3(0, 0, H - 22), hookM, { segments: 18, tiltDeg: 90 })));
-      b.parts.push(tagged("frame", cyl(18, 28, vec3(0, 0, jointZ - 14), BRONZE_M, 18, 12)));
-      // 8 thick bent rattan whisk ribs opening outward with curled free tips at bottom
-      for (let i = 0; i < 8; i++) {
-        const a = rad(i * 45);
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        const pts: Vec3[] = [
-          vec3(12 * ca, 12 * sa, jointZ),
-          vec3(R * 0.65 * ca, R * 0.65 * sa, jointZ * 0.72),
-          vec3(R * 0.98 * ca, R * 0.98 * sa, jointZ * 0.36),
-          vec3(R * 0.85 * ca, R * 0.85 * sa, jointZ * 0.1),
-          vec3(R * 1.02 * ca, R * 1.02 * sa, 8),
-        ];
-        b.parts.push(tagged("globes", tubePart(pts, 7, vec3(0, 0, 0), stickM, { radialSegments: 6, tubularSegments: 16 })));
-      }
-      b.parts.push(tagged("frame", torus(R * 0.72, 4, vec3(0, 0, jointZ * 0.68), BRONZE_M, { segments: 24 })));
-      b.parts.push(tagged("frame", torus(R * 0.96, 4, vec3(0, 0, jointZ * 0.34), BRONZE_M, { segments: 24 })));
-      addEdisonBulb(b, 0, 0, jointZ - 20, clamp(R * 0.48, 42, 65), BLACK_M, true);
-      addChain(b, H, ctx.chainMm, BLACK_M, 3);
-      return b;
-    }
 
-    case "jungle-cages": {
-      // 34930 ג'ונגל לייט — Dense 4m ceiling canopy of trailing ivy foliage + 14 hanging gold wire lantern cages with glowing Edison bulbs at staggered heights
-      const leafM = foliageMaterial("#3d6836");
-      const darkLeafM = foliageMaterial("#2c4f27");
-      const topZ = H * 0.88;
-      // Structural ceiling grid + dense canopy of 42 foliage blobs filling the entire area
-      b.parts.push(tagged("frame", torus(R * 0.92, 18, vec3(0, 0, topZ), BLACK_M, { segments: 32 })));
-      b.parts.push(tagged("frame", torus(R * 0.5, 14, vec3(0, 0, topZ), BLACK_M, { segments: 24 })));
-      for (let i = 0; i < 42; i++) {
-        const frac = Math.sqrt((i + 0.5) / 42);
-        const ang = i * 137.508;
-        const p = polar(R * 0.92 * frac, ang);
-        const zOff = (i % 3) * 45;
-        b.parts.push(tagged("flowers", { shape: "blob", r: clamp(R * 0.16, 160, 320), at: vec3(p.x, p.y, topZ - zOff), seed: i + 1, lumps: 7, rough: 0.35, squash: 0.55, detail: 1, material: i % 2 === 0 ? leafM : darkLeafM }));
-      }
-      // 14 hanging gold wire globe/teardrop cages with glowing Edison bulbs
-      const nCages = Math.max(12, Math.round(ctx.count) || 14);
-      for (let i = 0; i < nCages; i++) {
-        const ringFrac = i < 4 ? 0.32 : 0.72;
-        const p = polar(R * ringFrac, i * (360 / nCages) + 17);
-        const drop = H * (0.28 + 0.52 * (((i * 7) % 5) / 4));
-        const cz = topZ - drop;
-        const cr = clamp(R * 0.085, 110, 175);
-        const ch = cr * (i % 2 === 0 ? 1.8 : 2.3);
-        b.parts.push(tagged("chain", cyl(3, drop - ch * 0.4, vec3(p.x, p.y, cz + ch * 0.4), BLACK_M, 3, 5)));
-        for (let k = 0; k < 8; k++) {
-          const a = rad(k * 45);
-          const ca = Math.cos(a);
-          const sa = Math.sin(a);
-          b.parts.push(
-            tagged(
-              "globes",
-              tubePart(
-                [vec3(p.x + cr * 0.25 * ca, p.y + cr * 0.25 * sa, cz + ch * 0.45), vec3(p.x + cr * ca, p.y + cr * sa, cz), vec3(p.x + cr * 0.6 * ca, p.y + cr * 0.6 * sa, cz - ch * 0.42)],
-                4,
-                vec3(0, 0, 0),
-                GOLD_M,
-                { radialSegments: 5, tubularSegments: 10 },
-              ),
-            ),
-          );
-        }
-        b.parts.push(tagged("globes", torus(cr, 4, vec3(p.x, p.y, cz), GOLD_M, { segments: 18 })));
-        addEdisonBulb(b, p.x, p.y, cz + ch * 0.28, clamp(cr * 0.34, 34, 52), BLACK_M, true);
-      }
-      addChain(b, topZ + 60, ctx.chainMm, BLACK_M, 8);
-      return b;
-    }
 
     case "tube-forest": {
       // 34905 chrome tubes / 34904 gold 2-tier 44 tubes / 34903 single gold tube+bulb / 34928 אולה 4m ring+tubes+cages / 35161 MEGA 3-tier gold tubes+bulb rings
@@ -833,115 +626,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "sea-lamp": {
-      // 16683 Sea Lamp — Mirror-nickel ship's lantern: stepped domed hood + wide flared brim + 4 side struts with shackles + clear glass bowl below + Edison bulb
-      const bowlH = H * 0.34;
-      const brimZ = bowlH;
-      const hoodH = H * 0.56;
-      const ringZ = brimZ + hoodH;
-      // Clear rounded glass bowl underneath
-      b.parts.push(
-        tagged(
-          "globes",
-          lathe(
-            [
-              { r: 2, z: 0 },
-              { r: R * 0.48, z: bowlH * 0.16 },
-              { r: R * 0.72, z: bowlH * 0.5 },
-              { r: R * 0.78, z: bowlH * 0.9 },
-              { r: R * 0.74, z: bowlH },
-            ],
-            vec3(0, 0, 0),
-            CLEAR_GLASS,
-            { segments: 32 },
-          ),
-        ),
-      );
-      addEdisonBulb(b, 0, 0, brimZ, clamp(R * 0.24, 34, 52), CHROME_M, false);
-      // Stepped domed nickel hood + wide flared brim
-      b.parts.push(
-        tagged(
-          "frame",
-          lathe(
-            [
-              { r: R * 1.02, z: 0 },
-              { r: R * 0.96, z: hoodH * 0.08 },
-              { r: R * 0.72, z: hoodH * 0.2 },
-              { r: R * 0.68, z: hoodH * 0.38 },
-              { r: R * 0.44, z: hoodH * 0.52 },
-              { r: R * 0.42, z: hoodH * 0.78 },
-              { r: R * 0.24, z: hoodH * 0.95 },
-              { r: R * 0.12, z: hoodH },
-            ],
-            vec3(0, 0, brimZ),
-            CHROME_M,
-            { segments: 36 },
-          ),
-        ),
-      );
-      // 4 side support struts with shackle rings linking upper neck to wide brim
-      for (let i = 0; i < 4; i++) {
-        const a = rad(i * 90 + 45);
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        b.parts.push(tagged("frame", rod(vec3(R * 0.42 * ca, R * 0.42 * sa, brimZ + hoodH * 0.72), vec3(R * 0.92 * ca, R * 0.92 * sa, brimZ + 12), 6, CHROME_M, 8)));
-        b.parts.push(tagged("frame", torus(12, 4, vec3(R * 0.92 * ca, R * 0.92 * sa, brimZ + 12), CHROME_M, { segments: 12, tiltDeg: 90 })));
-      }
-      // Top ring loop & heavy nickel chain
-      b.parts.push(tagged("crown", torus(26, 7, vec3(0, 0, ringZ + 22), CHROME_M, { segments: 18, tiltDeg: 90 })));
-      addChain(b, ringZ + 44, ctx.chainMm, CHROME_M, 8);
-      return b;
-    }
 
-    case "chateau-lantern": {
-      // 46516 CHATEAU — Grand black wrought-iron lantern: 3-stage acanthus leaf crowns, huge wide brim, 8 curved ribs around clear glass cylinder + 4 candles, lattice base & pointed tail
-      const tailH = H * 0.16;
-      const baseZ = tailH;
-      const cylH = H * 0.44;
-      const brimZ = baseZ + cylH;
-      const crownH = H * 0.36;
-      const glassR = R * 0.44;
-      // Pointed acanthus tail + scrolled lower bowl
-      b.parts.push(tagged("frame", lathe([{ r: 4, z: 0 }, { r: R * 0.08, z: tailH * 0.35 }, { r: R * 0.24, z: tailH * 0.75 }, { r: glassR * 0.92, z: tailH }], vec3(0, 0, 0), BLACK_M, { segments: 20 })));
-      // Lower lattice gallery band
-      b.parts.push(tagged("frame", torus(glassR * 1.06, 12, vec3(0, 0, baseZ), BLACK_M, { segments: 32 })));
-      b.parts.push(tagged("frame", torus(glassR * 1.06, 12, vec3(0, 0, baseZ + 55), BLACK_M, { segments: 32 })));
-      // Clear glass cylinder housing 4 glowing candles
-      b.parts.push(tagged("globes", lathe([{ r: glassR, z: 0 }, { r: glassR, z: cylH }], vec3(0, 0, baseZ), CLEAR_GLASS, { segments: 32 })));
-      for (let i = 0; i < 4; i++) {
-        const p = polar(glassR * 0.42, i * 90 + 45);
-        addCandle(b, p.x, p.y, baseZ + 50, 14, clamp(cylH * 0.26, 95, 160), BLACK_M, BLACK_M);
-      }
-      // 8 sweeping curved black iron ribs from wide brim down & inward to lower gallery
-      for (let i = 0; i < 8; i++) {
-        const a = rad(i * 45);
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        const pts: Vec3[] = [
-          vec3(R * 0.92 * ca, R * 0.92 * sa, brimZ),
-          vec3(R * 0.64 * ca, R * 0.64 * sa, brimZ - cylH * 0.25),
-          vec3(glassR * 1.24 * ca, glassR * 1.24 * sa, baseZ + cylH * 0.2),
-          vec3(glassR * 1.06 * ca, glassR * 1.06 * sa, baseZ),
-          vec3(glassR * 0.55 * ca, glassR * 0.55 * sa, tailH * 0.45),
-        ];
-        b.parts.push(tagged("frame", tubePart(pts, 10, vec3(0, 0, 0), BLACK_M, { radialSegments: 7, tubularSegments: 16 })));
-      }
-      // Huge wide brim + 3-stage stepped crown with acanthus leaf spikes around each tier
-      b.parts.push(tagged("crown", cyl(R, 34, vec3(0, 0, brimZ), BLACK_M, R * 0.96, 36)));
-      b.parts.push(tagged("crown", cyl(R * 0.56, crownH * 0.42, vec3(0, 0, brimZ + 34), BLACK_M, R * 0.46, 28)));
-      b.parts.push(tagged("crown", cyl(R * 0.28, crownH * 0.44, vec3(0, 0, brimZ + 34 + crownH * 0.42), BLACK_M, R * 0.22, 20)));
-      const addLeafCrest = (rr: number, zz: number, n: number, lh: number) => {
-        for (let i = 0; i < n; i++) {
-          const p = polar(rr, i * (360 / n));
-          b.parts.push(tagged("crown", cyl(lh * 0.24, lh, vec3(p.x, p.y, zz), BLACK_M, 2, 6)));
-        }
-      };
-      addLeafCrest(R * 0.96, brimZ + 30, 28, 72);
-      addLeafCrest(R * 0.5, brimZ + 34 + crownH * 0.4, 16, 62);
-      addLeafCrest(R * 0.25, brimZ + 34 + crownH * 0.84, 10, 52);
-      addChain(b, H, ctx.chainMm, BLACK_M, 10);
-      return b;
-    }
 
     case "armillary-ball": {
       // 46232 BALL — Sphere of 5 intersecting dark iron armillary hoops enclosing a 6-light black candle cluster on C-scroll arms + crystal knops
@@ -971,46 +656,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "scroll-leaf-cage": {
-      // 16684 הכס עלים — Elongated egg/teardrop cage of rust-bronze wrought-iron S-scrolls & cast leaves enclosing 3 stepped candle tiers
-      const cageR = Math.max(R, H * 0.24);
-      const rustM = metalMaterial("#7a4a2a");
-      const leafM = metalMaterial("#6b4024");
-      // 8 sweeping egg-profile iron scroll ribs with cast leaf clusters
-      for (let i = 0; i < 8; i++) {
-        const a = rad(i * 45);
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        const pts: Vec3[] = [
-          vec3(cageR * 0.16 * ca, cageR * 0.16 * sa, H * 0.05),
-          vec3(cageR * 0.72 * ca, cageR * 0.72 * sa, H * 0.24),
-          vec3(cageR * 1.0 * ca, cageR * 1.0 * sa, H * 0.52),
-          vec3(cageR * 0.76 * ca, cageR * 0.76 * sa, H * 0.8),
-          vec3(cageR * 0.18 * ca, cageR * 0.18 * sa, H * 0.96),
-        ];
-        b.parts.push(tagged("frame", tubePart(pts, 7, vec3(0, 0, 0), rustM, { radialSegments: 6, tubularSegments: 18 })));
-        // Decorative cast leaves along each rib
-        for (const zf of [0.28, 0.52, 0.74]) {
-          const rf = zf === 0.52 ? 1.04 : 0.82;
-          b.parts.push(tagged("frame", { shape: "frond", len: 75, w: 34, at: vec3(cageR * rf * ca, cageR * rf * sa, H * zf), rotDeg: i * 45 - 90, liftDeg: 25, droopDeg: 20, leaflets: 5, material: leafM }));
-        }
-      }
-      // Central column + 3 stepped candle tiers (3 low, 5 mid, 4 high)
-      b.parts.push(tagged("column", cyl(12, H * 0.9, vec3(0, 0, H * 0.06), rustM, 10, 12)));
-      for (const [zf, rf, cnt] of [
-        [0.24, 0.44, 3],
-        [0.48, 0.64, 5],
-        [0.72, 0.42, 4],
-      ] as const) {
-        for (let i = 0; i < cnt; i++) {
-          const p = polar(cageR * rf, i * (360 / cnt) + zf * 90);
-          addScrollArm(b, vec3(0, 0, H * zf - 25), vec3(p.x, p.y, H * zf), 5, 25, rustM);
-          addCandle(b, p.x, p.y, H * zf, 10, 72, { colour: "#f4efe4", kind: "matte" }, rustM);
-        }
-      }
-      addChain(b, H, ctx.chainMm, rustM, 7);
-      return b;
-    }
 
     case "viking-tray": {
       // 16686 מגש נרות ויקינג — Black iron tray hung by 2 rectangular open frames + chains, carrying 16 chunky ivory pillar candles of varied heights
@@ -1050,42 +695,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "opal-swags": {
-      // 46366 BOLONYA — Two crossing deep catenary strands of graduated glowing white opal globes hung from 4 brass ceiling cups
-      const span = R * 0.95;
-      const cupZ = H;
-      for (const degA of [0, 90]) {
-        const a = rad(degA);
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        // 2 brass ceiling cups per swag
-        for (const s of [-1, 1]) {
-          b.parts.push(tagged("crown", cyl(38, 22, vec3(s * span * ca, s * span * sa, cupZ - 22), BRASS_M, 38, 18)));
-        }
-        // Graduated opal globes (6cm at top -> 12cm at bottom of U catenary) with brass spacers
-        const nBeads = 19;
-        const sag = degA === 0 ? H * 0.86 : H * 0.72;
-        for (let i = 0; i < nBeads; i++) {
-          const t = (i + 0.5) / nBeads;
-          const u = t * 2 - 1; // -1..1
-          const depth = (1 - u * u) * sag;
-          const br = clamp(32 + (1 - u * u) * 34, 28, 72);
-          const px = u * span * ca;
-          const py = u * span * sa;
-          const pz = cupZ - 25 - depth;
-          b.parts.push(tagged("globes", sphere(br, vec3(px, py, pz), { colour: "#fff7ea", kind: "lit" }, 16)));
-          if (i % 4 === 2) b.emitters.push({ at: vec3(px, py, pz), radiusMm: br * 3, colour: ENVELOPE.bulb, strength: 0.7 });
-        }
-        // Thin brass cable running through the catenary
-        const cablePts: Vec3[] = [];
-        for (let k = 0; k <= 16; k++) {
-          const u = (k / 16) * 2 - 1;
-          cablePts.push(vec3(u * span * ca, u * span * sa, cupZ - 20 - (1 - u * u) * sag));
-        }
-        b.parts.push(tagged("frame", tubePart(cablePts, 5, vec3(0, 0, 0), BRASS_M, { radialSegments: 6, tubularSegments: 24 })));
-      }
-      return b;
-    }
 
     case "moroccan-cluster": {
       if (variant === "mounir") {
@@ -1150,42 +759,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "bamboo-crown": {
-      // 46184 קני במבוק לבן — 2 stacked wide crowns of white bamboo canes each bent into a hanging U-loop with upright spike ends + candle bulbs
-      const caneM: MaterialRef = { colour: "#ede8de", kind: "matte" };
-      const tiers: [number, number, number, number][] = [
-        [R * 0.96, H * 0.34, H * 0.44, 28],
-        [R * 0.72, H * 0.68, H * 0.34, 20],
-      ];
-      for (const [tr, tz, th, nCanes] of tiers) {
-        b.parts.push(tagged("frame", torus(tr, 10, vec3(0, 0, tz), caneM, { segments: 32 })));
-        b.parts.push(tagged("frame", torus(tr, 8, vec3(0, 0, tz + th * 0.25), caneM, { segments: 32 })));
-        for (let i = 0; i < nCanes; i++) {
-          const a1 = rad(i * (360 / nCanes));
-          const a2 = rad((i + 1.4) * (360 / nCanes));
-          const am = (a1 + a2) / 2;
-          const up1 = th * (0.65 + 0.35 * ((i * 3) % 3) / 2);
-          const up2 = th * (0.55 + 0.4 * (((i + 1) * 5) % 3) / 2);
-          const loopDrop = th * (0.48 + 0.16 * (i % 2));
-          const pts: Vec3[] = [
-            vec3(tr * Math.cos(a1), tr * Math.sin(a1), tz + up1),
-            vec3(tr * Math.cos(a1), tr * Math.sin(a1), tz),
-            vec3(tr * 1.04 * Math.cos(am), tr * 1.04 * Math.sin(am), tz - loopDrop),
-            vec3(tr * Math.cos(a2), tr * Math.sin(a2), tz),
-            vec3(tr * Math.cos(a2), tr * Math.sin(a2), tz + up2),
-          ];
-          b.parts.push(tagged("globes", tubePart(pts, 7.5, vec3(0, 0, 0), caneM, { radialSegments: 6, tubularSegments: 16 })));
-        }
-        // Candle bulbs tucked around the ring
-        const nBulbs = Math.round(nCanes / 3);
-        for (let k = 0; k < nBulbs; k++) {
-          const bp = polar(tr * 0.82, k * (360 / nBulbs) + 12);
-          addCandle(b, bp.x, bp.y, tz + 10, 9, 65, WHITE_M, GOLD_M);
-        }
-      }
-      addChain(b, H, ctx.chainMm, caneM, 6);
-      return b;
-    }
 
     case "bakara-cage": {
       // 35091 BAKARA CAGE — Tall black vertical-bar birdcage (40 bars, domed top, 3 hoop rings, scalloped bottom) enclosing full Baccarat crystal candle chandelier
@@ -1369,47 +942,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "flower-ceiling-chand": {
-      // 34926 תקרת פרחים מלאכותיים עם נברשות — Dense 3m canopy of cascading white wisteria strands + pink blooms radiating around a central crystal chandelier
-      const topZ = H * 0.88;
-      const whitePetal: MaterialRef = { colour: "#f7f4f8", kind: "petal" };
-      const pinkPetal: MaterialRef = { colour: "#e8a0b8", kind: "petal" };
-      const leafM = foliageMaterial("#6b8c5e");
-      // Full-disc ceiling backing ring & grid
-      b.parts.push(tagged("frame", torus(R * 0.95, 22, vec3(0, 0, topZ), WHITE_M, { segments: 36 })));
-      b.parts.push(tagged("flowers", cyl(R * 0.95, 45, vec3(0, 0, topZ), leafM, R * 0.95, 28)));
-      // Radiating dense cascading wisteria strands across the entire 3m disc (leaving central well for chandelier)
-      const nStrands = 72;
-      for (let i = 0; i < nStrands; i++) {
-        const frac = 0.34 + 0.64 * Math.sqrt((i + 0.5) / nStrands);
-        const p = polar(R * frac, i * 137.508);
-        const len = H * (0.42 + 0.44 * (1 - frac * 0.5)) * (0.8 + 0.35 * ((i * 7) % 4) / 3);
-        const mat = i % 5 === 0 ? pinkPetal : whitePetal;
-        for (let k = 0; k < 5; k++) {
-          const t = (k + 0.5) / 5;
-          const br = clamp(55 * (1 - 0.55 * t), 22, 65);
-          b.parts.push(tagged("flowers", { shape: "blob", r: br, at: vec3(p.x, p.y, topZ - t * len), seed: i * 13 + k + 1, lumps: 5, rough: 0.25, squash: 1.2, detail: 1, material: mat }));
-        }
-      }
-      // Central sparkling crystal chandelier in the hub
-      const chR = R * 0.28;
-      const chTop = topZ;
-      const chBot = H * 0.22;
-      b.parts.push(tagged("column", cyl(18, chTop - chBot, vec3(0, 0, chBot), CRYSTAL, 14, 12)));
-      for (const [rf, zf, cnt] of [[1, 0.58, 12], [0.65, 0.76, 8]] as const) {
-        const rr = chR * rf;
-        const zz = H * zf;
-        b.parts.push(tagged("frame", torus(rr, 8, vec3(0, 0, zz), GOLD_M, { segments: 24 })));
-        for (let k = 0; k < cnt; k++) {
-          const cp = polar(rr, k * (360 / cnt));
-          addCandle(b, cp.x, cp.y, zz, 10, 75, WHITE_M, CRYSTAL);
-          b.parts.push(tagged("crystal", sphere(16, vec3(cp.x, cp.y, zz - 65), CRYSTAL, 6)));
-        }
-      }
-      b.emitters.push({ at: vec3(0, 0, H * 0.55), radiusMm: R * 0.75, colour: ENVELOPE.bulb, strength: 1.5 });
-      addChain(b, H, ctx.chainMm, WHITE_M, 8);
-      return b;
-    }
 
     case "festoon-string": {
       const L = Math.max(W, 1000);
@@ -1583,128 +1115,8 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "lens-hoop": {
-      // 34923 חישוק DECORATION LAMP — Flat black iron hoop on 4 rigid black rods to brass-capped hub + 12 brass candle cups fronted by ribbed clear glass Fresnel lens discs
-      const hoopZ = H * 0.18;
-      const hubZ = H * 0.88;
-      // Flat black iron band hoop
-      b.parts.push(tagged("frame", lathe([{ r: R, z: 0 }, { r: R, z: 48 }], vec3(0, 0, hoopZ), BLACK_M, { segments: 44 })));
-      b.parts.push(tagged("frame", torus(R, 8, vec3(0, 0, hoopZ), BLACK_M, { segments: 44 })));
-      b.parts.push(tagged("frame", torus(R, 8, vec3(0, 0, hoopZ + 48), BLACK_M, { segments: 44 })));
-      // 4 rigid straight black rods up to central brass-capped hub
-      b.parts.push(tagged("crown", cyl(32, 62, vec3(0, 0, hubZ - 30), BLACK_M, 24, 16)));
-      b.parts.push(tagged("crown", sphere(20, vec3(0, 0, hubZ + 36), BRASS_M, 12)));
-      for (let i = 0; i < 4; i++) {
-        const p = polar(R * 0.98, i * 90 + 45);
-        b.parts.push(tagged("frame", rod(vec3(p.x, p.y, hoopZ + 48), vec3(0, 0, hubZ), 7, BLACK_M, 8)));
-      }
-      // 12 antique-brass candle cups + flame bulbs + outward-facing concentric ribbed Fresnel glass lens discs
-      const nLights = Math.max(8, Math.round(ctx.count) || 12);
-      const lensR = clamp(R * 0.145, 52, 74);
-      for (let i = 0; i < nLights; i++) {
-        const degA = i * (360 / nLights);
-        const p = polar(R * 0.92, degA);
-        addCandle(b, p.x, p.y, hoopZ + 42, 9, 55, BRASS_M, BRASS_M);
-        const lp = polar(R * 1.07, degA);
-        b.parts.push(tagged("globes", { shape: "cylinder", rTop: lensR, rBottom: lensR, h: 14, at: vec3(lp.x, lp.y, hoopZ + 95), rotDeg: degA - 90, tiltDeg: 90, segments: 24, material: CLEAR_GLASS }));
-        b.parts.push(tagged("frame", torus(lensR, 4, vec3(lp.x, lp.y, hoopZ + 95), BRASS_M, { segments: 20, rotDeg: degA - 90, tiltDeg: 90 })));
-      }
-      b.emitters.push({ at: vec3(0, 0, hoopZ + 90), radiusMm: R * 0.95, colour: ENVELOPE.bulb, strength: 1.1 });
-      addChain(b, hubZ + 48, ctx.chainMm, BLACK_M, 7);
-      return b;
-    }
 
-    case "orbit-bulbs": {
-      // 46356 ORBIT 3 קומות — 3 dark-bronze rings stacked close together in shallow cake on spider rods from central hub, ringed by ~96 exposed glowing teardrop bulbs
-      const topZ = H * 0.62;
-      const hubZ = H * 0.92;
-      const rings: [number, number, number][] = [
-        [R, topZ, 40],
-        [R * 0.72, topZ - R * 0.16, 32],
-        [R * 0.44, topZ - R * 0.32, 22],
-      ];
-      const orbitM = frameMetalOr(frame, BRONZE_M);
-      b.parts.push(tagged("crown", cyl(48, 56, vec3(0, 0, hubZ - 28), orbitM, 34, 18)));
-      b.parts.push(tagged("column", cyl(12, H * 0.72, vec3(0, 0, topZ - R * 0.44), orbitM, 12, 10)));
-      b.parts.push(tagged("frame", sphere(26, vec3(0, 0, topZ - R * 0.46), orbitM, 12)));
-      for (let i = 0; i < 8; i++) {
-        const p = polar(R, i * 45);
-        b.parts.push(tagged("frame", rod(vec3(0, 0, hubZ), vec3(p.x, p.y, topZ), 6, orbitM, 6)));
-      }
-      for (const [rr, zz, cnt] of rings) {
-        b.parts.push(tagged("frame", torus(rr, 14, vec3(0, 0, zz), orbitM, { segments: 44 })));
-        for (let i = 0; i < cnt; i++) {
-          const p = polar(rr, i * (360 / cnt));
-          b.parts.push(tagged("frame", cyl(8, 22, vec3(p.x, p.y, zz - 26), orbitM, 8, 8)));
-          b.parts.push(tagged("bulb", sphere(20, vec3(p.x, p.y, zz - 48), WARM_GLOW, 8)));
-        }
-        b.emitters.push({ at: vec3(0, 0, zz - 45), radiusMm: rr * 0.9, colour: ENVELOPE.bulb, strength: 0.9 });
-      }
-      addChain(b, hubZ + 28, ctx.chainMm, orbitM, 9);
-      return b;
-    }
 
-    case "tiffany-ring": {
-      // 15632 6-light / 15635 7-light embossed brown iron ring + scrolled arms + leaded stained-glass teardrops (+ large central Tiffany bell on 7-light) / 15631 single Tiffany pear
-      const redJewel: MaterialRef = { colour: "#b8242e", kind: "glass", opacity: 0.8 };
-      const greenJewel: MaterialRef = { colour: "#2f7a44", kind: "glass", opacity: 0.8 };
-      const addTiffanyTeardrop = (cx: number, cy: number, topZ: number, tr: number, th: number) => {
-        const z0 = topZ - th;
-        // Leaded panes (measured off 15631's photograph, 2026-12-31): amber scrolls and red buds on a green and
-        // cream ground round the belly, cream panes up the long neck.
-        const cream = ["#f3dfae", "#efd59a"];
-        const belly = curved([{ r: tr * 0.16, z: 0 }, { r: tr * 0.62, z: th * 0.09 }, { r: tr * 0.93, z: th * 0.24 }, { r: tr, z: th * 0.36 }], 6);
-        const neck = curved([{ r: tr * 0.97, z: th * 0.39 }, { r: tr * 0.7, z: th * 0.52 }, { r: tr * 0.42, z: th * 0.72 }, { r: tr * 0.2, z: th }], 6);
-        const round = tr > 160 ? 28 : 16;
-        leaded(b, belly, vec3(cx, cy, z0), round, [["#e8a13a", "#f0cf8a"], ["#f3e2b8", "#d9822b", "#f3e2b8", "#7f9a5a"], ["#d9822b", "#f3e2b8", "#b3262c", "#f3e2b8"], ["#8aa36a", "#efd59a", "#c98a2e", "#efd59a"]], BRONZE_M, clamp(tr * 0.009, 1.2, 2.4));
-        leaded(b, neck, vec3(cx, cy, z0), round, [["#c23a34", "#e8a13a", "#7f9a5a", "#e8a13a"], cream, cream, ["#efd59a", "#d9a24a"], cream, cream], BRONZE_M, clamp(tr * 0.009, 1.2, 2.4));
-        // The rim between them, cast bronze set with jewels.
-        b.parts.push(tagged("frame", lathe([{ r: tr, z: 0 }, { r: tr * 1.03, z: th * 0.008 }, { r: tr * 1.03, z: th * 0.024 }, { r: tr * 0.97, z: th * 0.034 }], vec3(cx, cy, z0 + th * 0.358), BRONZE_M, { segments: 48 })));
-        for (let k = 0; k < 12; k++) {
-          const jp = polar(tr * 1.03, k * 30);
-          b.parts.push(tagged("crystal", sphere(clamp(tr * 0.035, 4, 10), vec3(cx + jp.x, cy + jp.y, z0 + th * 0.374), k % 2 === 0 ? redJewel : greenJewel, 12)));
-        }
-        b.parts.push(tagged("frame", lathe(curved([{ r: 2, z: 0 }, { r: tr * 0.05, z: th * 0.03 }, { r: tr * 0.03, z: th * 0.05 }, { r: tr * 0.17, z: th * 0.085 }], 4), vec3(cx, cy, z0 - th * 0.08), BRONZE_M, { segments: 20 })));
-        b.parts.push(tagged("frame", lathe([{ r: tr * 0.21, z: 0 }, { r: tr * 0.22, z: th * 0.02 }, { r: tr * 0.08, z: th * 0.07 }], vec3(cx, cy, z0 + th * 0.985), BRONZE_M, { segments: 20 })));
-      };
-      if (variant === "single") {
-        // 15631 single large Tiffany stained-glass pear pendant with curly iron hanger & bronze filigree crown band
-        addTiffanyTeardrop(0, 0, H * 0.82, R * 0.95, H * 0.68);
-        for (let i = 0; i < 4; i++) {
-          const a = rad(i * 90);
-          b.parts.push(tagged("frame", tubePart([vec3(R * 0.16 * Math.cos(a), R * 0.16 * Math.sin(a), H * 0.83), vec3(R * 0.3 * Math.cos(a), R * 0.3 * Math.sin(a), H * 0.9), vec3(12 * Math.cos(a), 12 * Math.sin(a), H)], 6, vec3(0, 0, 0), BRONZE_M)));
-        }
-        b.emitters.push({ at: vec3(0, 0, H * 0.45), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
-        addChain(b, H, ctx.chainMm, BRONZE_M, 6);
-        return b;
-      }
-      // 6-light or 7-light embossed brown iron ring on heavy chains
-      const hasCenter = variant === "7light" || (ctx.count ?? 6) >= 7;
-      const ringZ = hasCenter ? H * 0.62 : H * 0.56;
-      const ringR = R * 0.68;
-      b.parts.push(tagged("frame", lathe([{ r: ringR, z: 0 }, { r: ringR, z: 85 }], vec3(0, 0, ringZ), BRONZE_M, { segments: 32, relief: { kind: "ribbed", count: 24, depthMm: 4 } })));
-      b.parts.push(tagged("frame", torus(ringR, 10, vec3(0, 0, ringZ), BRONZE_M, { segments: 32 })));
-      b.parts.push(tagged("frame", torus(ringR, 10, vec3(0, 0, ringZ + 85), BRONZE_M, { segments: 32 })));
-      for (let i = 0; i < 6; i++) {
-        const degA = i * 60;
-        const pIn = polar(ringR, degA);
-        const pOut = polar(R * 0.92, degA);
-        b.parts.push(tagged("arms", tubePart([vec3(pIn.x, pIn.y, ringZ + 42), vec3(pOut.x * 0.9, pOut.y * 0.9, ringZ + 125), vec3(pOut.x, pOut.y, ringZ + 55)], 8, vec3(0, 0, 0), BRONZE_M)));
-        addTiffanyTeardrop(pOut.x, pOut.y, ringZ + 50, clamp(R * 0.21, 95, 140), clamp(R * 0.21, 95, 140) * 2.5);
-        if (i % 2 === 0) b.parts.push(tagged("chain", rod(vec3(pIn.x, pIn.y, ringZ + 85), vec3(0, 0, H * 0.95), 6, BRONZE_M, 6)));
-      }
-      if (hasCenter) {
-        // Large central Tiffany bell shade hanging below the ring on scrolled bracket
-        const bellR = R * 0.44;
-        const bellH = H * 0.32;
-        const bellZ = H * 0.08;
-        addTiffanyTeardrop(0, 0, bellZ + bellH, bellR, bellH * 1.15);
-        b.parts.push(tagged("column", cyl(10, ringZ - (bellZ + bellH) + 60, vec3(0, 0, bellZ + bellH), BRONZE_M, 10, 10)));
-      }
-      b.emitters.push({ at: vec3(0, 0, ringZ - 40), radiusMm: R * 0.9, colour: ENVELOPE.bulb, strength: 1.2 });
-      addChain(b, H * 0.95, ctx.chainMm, BRONZE_M, 8);
-      return b;
-    }
 
     case "bamboo-crescent": {
       // 34974 סהרון במבוק — Open 180° half-ring (crescent 4.7m x 2.35m) hanging thick knotted natural bamboo poles + bare Edison bulbs
@@ -1939,93 +1351,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "starburst-discs": {
-      // 42693 מנורת כלוב צלחות מרחף — Airy starburst of wide flat radial-wire discs + nested downward wire cones + central cluster of candle & globe bulbs on twisted rope
-      // Wave 2 2026-12-28 (Ravid: "not the same shape at all, complicated"), measured from the photo's
-      // middle lamp (its fan disc = the 85 cm width, the dish's rim = its top, the last skirt = its
-      // bottom). Five wire layers round one hub two thirds up:
-      //  1. a DISH opening UPWARD over the hub (rim 0.79 R, at the top);
-      //  2. a wide, nearly flat FAN disc at the hub (rim R, drooping a little);
-      //  3–5. three nested downward SKIRTS, each narrower and longer than the last: a wide lampshade cone
-      //       (rim 0.8 R at 0.30 H), a deeper cone (0.51 R at 0.11 H) and a near-cylinder (0.25 R to the bottom).
-      // Dense radial wires (the photo's are ~1.5 cm apart at the rims), a ring at every rim and one half way
-      // out; candle bulbs standing in a cluster on the hub, small globes on short arms round it, one bulb
-      // down inside the skirts, the rope through the dish to the hub.
-      const wireM = frameMetalOr(frame, BRASS_M);
-      const hubZ = H * 0.67;
-      const wr = 2.2;
-      const radial = (n: number, r0: number, z0: number, r1: number, z1: number, off = 0) => {
-        for (let i = 0; i < n; i++) {
-          const a = i * (360 / n) + off;
-          const p0 = polar(r0, a);
-          const p1 = polar(r1, a);
-          b.parts.push(tagged("globes", rod(vec3(p0.x, p0.y, z0), vec3(p1.x, p1.y, z1), wr, wireM, 4)));
-        }
-        b.parts.push(tagged("globes", torus(r1, 3.2, vec3(0, 0, z1), wireM, { segments: 48 })));
-        const rm = (r0 + r1) / 2;
-        b.parts.push(tagged("globes", torus(rm, 2.6, vec3(0, 0, (z0 + z1) / 2), wireM, { segments: 40 })));
-      };
-      // 1. the upward dish
-      radial(56, R * 0.07, hubZ + H * 0.04, R * 0.79, H * 0.97);
-      // 2. the fan disc
-      radial(64, R * 0.08, hubZ, R, hubZ - H * 0.045, 2.8);
-      // 3–5. the skirts (vertical-ish wires from a ring near the hub out and down to each rim)
-      radial(56, R * 0.12, hubZ - H * 0.03, R * 0.8, H * 0.3, 1.6);
-      radial(44, R * 0.14, H * 0.52, R * 0.51, H * 0.11, 4);
-      radial(32, R * 0.2, H * 0.3, R * 0.25, 0, 5.6);
-      // The hub
-      b.parts.push(tagged("frame", cyl(R * 0.08, H * 0.05, vec3(0, 0, hubZ - H * 0.025), wireM, R * 0.08, 20)));
-      // A cluster of 4 candle bulbs standing on the hub
-      for (let i = 0; i < 4; i++) {
-        const p = polar(i === 0 ? 0 : R * 0.055, i * 120);
-        addCandle(b, p.x, p.y, hubZ + H * 0.025, 8, i === 0 ? 70 : 50, WHITE_M, BRASS_M);
-      }
-      // 8 small globes on short arms round the hub
-      for (let i = 0; i < 8; i++) {
-        const gp = polar(R * 0.26, i * 45 + 22.5);
-        b.parts.push(tagged("arms", rod(vec3(0, 0, hubZ), vec3(gp.x, gp.y, hubZ - 8), 4, wireM, 6)));
-        b.parts.push(tagged("bulb", sphere(22, vec3(gp.x, gp.y, hubZ - 8), WARM_GLOW, 10)));
-      }
-      // One bulb down inside the skirts
-      b.parts.push(tagged("frame", cyl(4, hubZ - H * 0.42, vec3(0, 0, H * 0.42), wireM, 4, 6)));
-      addEdisonBulb(b, 0, 0, H * 0.42, 30, BRASS_M, false);
-      b.emitters.push({ at: vec3(0, 0, hubZ), radiusMm: R * 0.8, colour: ENVELOPE.bulb, strength: 1.2 });
-      // The rope down through the dish to the hub
-      b.parts.push(tagged("chain", cyl(8, H - hubZ, vec3(0, 0, hubZ), clothMaterial("#9e845c"), 8, 8)));
-      addChain(b, H, ctx.chainMm, clothMaterial("#9e845c"), 8);
-      return b;
-    }
 
-    case "snail-veneer": {
-      // 34924 מנורת שבלול עץ — ~18 wide curved translucent wood-veneer ribbons fanned in a glowing nautilus spiral
-      const veneerM: MaterialRef = { ...materialRefOf("wood", "#b85c28"), twoSided: true };
-      const innerGlow: MaterialRef = { colour: "#ffbe64", kind: "emissive", opacity: 0.85 };
-      const cz = H * 0.5;
-      const nRibs = 18;
-      for (let i = 0; i < nRibs; i++) {
-        const degA = i * (360 / nRibs);
-        const a0 = rad(degA);
-        const a1 = rad(degA + 42);
-        const rows: Vec3[][] = [];
-        for (let u = 0; u <= 8; u++) {
-          const t = u / 8;
-          const phi = -Math.PI * 0.45 + t * Math.PI * 0.9;
-          const rOut = R * Math.cos(phi) * (0.85 + 0.18 * Math.sin(rad(degA * 1.5)));
-          const rIn = rOut * 0.62;
-          const z = cz + R * 0.85 * Math.sin(phi);
-          const ang = a0 + (a1 - a0) * t;
-          rows.push([
-            vec3(rIn * Math.cos(ang), rIn * Math.sin(ang), z),
-            vec3(rOut * Math.cos(ang + 0.14), rOut * Math.sin(ang + 0.14), z),
-          ]);
-        }
-        b.parts.push(tagged("globes", { shape: "sheet", rows, at: vec3(0, 0, 0), material: veneerM }));
-      }
-      b.parts.push(tagged("bulb", sphere(R * 0.42, vec3(0, 0, cz), innerGlow, 14)));
-      b.emitters.push({ at: vec3(0, 0, cz), radiusMm: R * 0.95, colour: ENVELOPE.bulb, strength: 1.3 });
-      addChain(b, H, ctx.chainMm, BLACK_M, 3);
-      return b;
-    }
 
     case "gem-cage": {
       // Faceted polyhedra & architectural wire cages:
@@ -2882,58 +2208,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "velora-petals": {
-      if (variant === "tiffany-leaf") {
-        // 46355 TIFFANY — Tall continuous tapering cone of overlapping pointed frosted-glass leaf scales under stacked gold rings
-        const leafM: MaterialRef = { ...CRYSTAL, colour: "#ffe0a6" };
-        for (let k = 0; k < 6; k++) b.parts.push(tagged("frame", torus(R * (0.98 - k * 0.04), 7, vec3(0, 0, H * (0.86 + k * 0.025)), GOLD_M, { segments: 32 })));
-        const nRows = 11;
-        for (let rIdx = 0; rIdx < nRows; rIdx++) {
-          const t = rIdx / (nRows - 1);
-          const rr = R * (0.96 - 0.8 * t);
-          const zz = H * (0.86 - 0.72 * t);
-          const nLeaves = Math.max(6, Math.round((2 * Math.PI * rr) / clamp(R * 0.17, 24, 60)));
-          const lh = H * 0.16;
-          const lw = clamp((2 * Math.PI * rr) / nLeaves * 0.62, 22, 68);
-          for (let i = 0; i < nLeaves; i++) {
-            const p = polar(rr, i * (360 / nLeaves) + rIdx * 11);
-            b.instanced.push(prismDrop(Math.round(lw * 1.5), lh, { at: vec3(p.x, p.y, zz), material: leafM, piece: "crystal" }));
-          }
-        }
-        b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.3 });
-        addChain(b, H, ctx.chainMm, GOLD_M, 6);
-        return b;
-      }
-      // 46526 VELORA — 7 arched brass petals carrying overlapping fans of frosted glass rods over 3 stepped tiers of dense frosted rods
-      const frostedRodM: MaterialRef = { ...CRYSTAL, colour: "#ffe3b0" };
-      const rodW = clamp(Math.round(R * 0.045), 12, 26);
-      const crownZ = H * 0.62;
-      const archH = H * 0.34;
-      const RODS = Math.max(8, Math.round((R * rad(48)) / (rodW * 1.1)));
-      for (let i = 0; i < 7; i++) {
-        const aMid = rad(i * (360 / 7));
-        const aSpan = rad(24);
-        const archPts: Vec3[] = [];
-        for (let k = 0; k <= RODS; k++) {
-          const s = (k / RODS) * 2 - 1;
-          const ang = aMid + s * aSpan;
-          const zz = crownZ + Math.cos(s * Math.PI * 0.5) * archH;
-          archPts.push(vec3(R * Math.cos(ang), R * Math.sin(ang), zz));
-          // Dense hanging frosted glass rods along the arch
-          const rLen = H * 0.32;
-          b.instanced.push(barDrop(rodW, rLen, { at: vec3(R * 0.98 * Math.cos(ang), R * 0.98 * Math.sin(ang), zz), material: frostedRodM, piece: "crystal" }));
-        }
-        b.parts.push(tagged("frame", tubePart(archPts, 10, vec3(0, 0, 0), BRASS_M, { radialSegments: 6, tubularSegments: 36 })));
-      }
-      // 3 lower stepped circular tiers of dense frosted glass rods
-      for (const [rf, zf, th] of [[0.76, 0.34, 0.28], [0.52, 0.16, 0.24], [0.28, 0.02, 0.18]] as const) {
-        b.parts.push(tagged("frame", torus(R * rf, 8, vec3(0, 0, H * (zf + th)), BRASS_M, { segments: 32 })));
-        curtain(b, { r: R * rf, z: H * (zf + th), lenMm: H * th * 1.1, widthMm: rodW, hang: "bar", material: frostedRodM });
-      }
-      b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.3 });
-      addChain(b, H, ctx.chainMm, BRASS_M, 7);
-      return b;
-    }
 
     case "renaissance-basket":
       return renaissanceBasket(ctx, frame);
@@ -3622,86 +2896,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "wood-bead-isla": {
-      const woodBeadM = materialRefOf("wood", variant === "3tier-dome" ? "#7a5232" : "#b88246");
-      if (variant === "3tier-dome") {
-        // 42690 — Dark brown wood-bead dome + wide cream painted band + 3 stepped dense cylindrical curtains of round wooden beads
-        const bandZ = H * 0.68;
-        const bandH = H * 0.08;
-        // Bead dome converging to top crown
-        for (let i = 0; i < 28; i++) {
-          const a = rad(i * (360 / 28));
-          for (let k = 0; k < 5; k++) {
-            const t = k / 4;
-            const rr = R * (0.98 - 0.78 * t);
-            b.parts.push(tagged("crystal", sphere(16, vec3(rr * Math.cos(a), rr * Math.sin(a), bandZ + bandH + t * (H - bandZ - bandH - 20)), woodBeadM, 7)));
-          }
-        }
-        b.parts.push(tagged("frame", cyl(R * 1.01, bandH, vec3(0, 0, bandZ), clothMaterial("#e8dfc8"), R * 1.01, 32)));
-        for (const [tr, tz, th, cnt] of [[R * 0.96, H * 0.44, H * 0.24, 34], [R * 0.74, H * 0.22, H * 0.24, 28], [R * 0.52, 0, H * 0.24, 20]] as const) {
-          b.parts.push(tagged("frame", torus(tr, 6, vec3(0, 0, tz + th), BRONZE_M, { segments: 32 })));
-          for (let i = 0; i < cnt; i++) {
-            const p = polar(tr, i * (360 / cnt));
-            const nBeads = 6;
-            for (let j = 0; j < nBeads; j++) {
-              b.parts.push(tagged("crystal", sphere(15, vec3(p.x, p.y, tz + (j + 0.5) * (th / nBeads)), woodBeadM, 7)));
-            }
-          }
-        }
-        b.emitters.push({ at: vec3(0, 0, H * 0.45), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
-        addChain(b, H, ctx.chainMm, BRONZE_M, 6);
-        return b;
-      }
-      // 46344 ISLA — Brass hoop on 4 chains + V-profile strings of large round honey wood beads (5cm) each ending in a long gold-amber silk tassel
-      const hoopZ = H * 0.72;
-      const tasselM = clothMaterial("#c8983e");
-      b.parts.push(tagged("frame", torus(R, 8, vec3(0, 0, hoopZ), BRASS_M, { segments: 36 })));
-      for (let i = 0; i < 4; i++) {
-        const p = polar(R, i * 90);
-        b.parts.push(tagged("chain", rod(vec3(p.x, p.y, hoopZ), vec3(0, 0, H * 0.96), 4, BRASS_M, 6)));
-      }
-      const nStrands = 24;
-      for (let i = 0; i < nStrands; i++) {
-        const a = (i / nStrands) * Math.PI * 2;
-        const p = { x: Math.cos(a) * R, y: Math.sin(a) * R };
-        // Shorter beads at front/back, longer on sides (V-profile), evening out with long gold tassels
-        const nBeads = 3 + Math.round(3 * Math.abs(Math.cos(a)));
-        const beadR = 23;
-        for (let k = 0; k < nBeads; k++) {
-          b.parts.push(tagged("crystal", sphere(beadR, vec3(p.x, p.y, hoopZ - (k + 0.6) * (beadR * 1.95)), woodBeadM, 8)));
-        }
-        const beadBot = hoopZ - nBeads * (beadR * 1.95) - 10;
-        addTassel(b, p.x, p.y, beadBot, 16, Math.max(140, beadBot), tasselM);
-      }
-      b.emitters.push({ at: vec3(0, 0, H * 0.48), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1 });
-      addChain(b, H * 0.96, ctx.chainMm, BRASS_M, 6);
-      return b;
-    }
 
-    case "melted-glass": {
-      // 46191 CHROME GLASS & 42701 GOLD GLASS — Cluster of organic lumpy molten-glass Melt blobs in semi-transparent chrome or copper-gold with glowing bulbs visible inside
-      const isGold = variant === "gold";
-      const nBlobs = isGold ? 3 : 5;
-      // Metallised glass — a mirror skin you half see through (smoky chrome, copper-gold), never frosted
-      // glass: as glass the chrome row read milky white-blue (127, fix cycle 2 R1). At 0.7 it is over
-      // SEE_THROUGH (components/scene/scene-rules.ts shadowShare), so it casts a SOLID shadow, on purpose:
-      // a mirror skin stops most of the light, and what lies inside it is the bulbs' own glow.
-      const shellM: MaterialRef = isGold
-        ? { colour: "#c88a52", kind: "metal", opacity: 0.72 }
-        : { colour: "#7d848e", kind: "metal", opacity: 0.7 };
-      b.parts.push(tagged("crown", cyl(R * 0.65, 22, vec3(0, 0, H - 22), isGold ? BLACK_M : CHROME_M, R * 0.65, 24)));
-      for (let i = 0; i < nBlobs; i++) {
-        const p = i === 0 ? { x: 0, y: 0 } : polar(R * 0.58, (i - 1) * (360 / (nBlobs - 1)) + 20);
-        const br = clamp(R * (nBlobs === 3 ? 0.44 : 0.36) * (0.85 + 0.25 * (i % 2)), 95, 180);
-        const bz = br + H * 0.08 + ((i * 3) % nBlobs) * (H * 0.1);
-        b.parts.push(tagged("chain", cyl(2.5, Math.max(20, H - 22 - (bz + br * 0.85)), vec3(p.x, p.y, bz + br * 0.85), BLACK_M, 2.5, 6)));
-        b.parts.push(tagged("globes", { shape: "blob", r: br, at: vec3(p.x, p.y, bz), seed: i * 19 + 7, lumps: 6, rough: 0.34, squash: 0.92, detail: 2, material: shellM }));
-        b.parts.push(tagged("bulb", sphere(br * 0.34, vec3(p.x, p.y, bz), WARM_GLOW, 10)));
-        b.emitters.push({ at: vec3(p.x, p.y, bz), radiusMm: br * 1.4, colour: ENVELOPE.bulb, strength: 0.85 });
-      }
-      addChain(b, H, ctx.chainMm, BLACK_M, 4);
-      return b;
-    }
 
     case "totem-rod": {
       // 46364 ALGERO (cyl -> small split sphere -> LARGE slotted sphere -> small split sphere -> cyl) / 46363 ALGO (small -> LARGE -> small ribbed cream spheres with glowing slots)
@@ -3937,38 +3132,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       return b;
     }
 
-    case "wisteria-hoop": {
-      // 16687 חישוק פרחים תלוי (ויסטריה) — Wide hoop with hundreds of long coral-red, magenta & cream cascading wisteria racemes + glowing warm fairy bulbs
-      const hoopZ = H * 0.88;
-      const coralM: MaterialRef = { colour: "#c62c42", kind: "petal" };
-      const magentaM: MaterialRef = { colour: "#a82458", kind: "petal" };
-      const creamTipM: MaterialRef = { colour: "#f5dde6", kind: "petal" };
-      b.parts.push(tagged("frame", torus(R, 16, vec3(0, 0, hoopZ), BRONZE_M, { segments: 40 })));
-      b.parts.push(tagged("frame", torus(R * 0.72, 12, vec3(0, 0, hoopZ), BRONZE_M, { segments: 32 })));
-      // Dense cascading wisteria racemes hanging straight down around the wide hoop
-      const nRacemes = 54;
-      for (let i = 0; i < nRacemes; i++) {
-        const ring = i % 3 === 0 ? R * 0.76 : R * (0.94 + (i % 2) * 0.08);
-        const p = polar(ring, i * (360 / nRacemes) + (i % 3) * 7);
-        const len = H * (0.58 + 0.3 * (((i * 7) % 5) / 4));
-        for (let k = 0; k < 5; k++) {
-          const t = (k + 0.4) / 5;
-          const mat = k === 4 ? creamTipM : i % 2 === 0 ? coralM : magentaM;
-          const br = clamp(42 * (1 - 0.55 * t), 16, 48);
-          b.parts.push(tagged("flowers", { shape: "blob", r: br, at: vec3(p.x, p.y, hoopZ - t * len), seed: i * 11 + k + 1, lumps: 5, rough: 0.28, squash: 1.25, detail: 1, material: mat }));
-        }
-        // Threaded glowing warm fairy bulbs among the racemes
-        if (i % 2 === 0) {
-          b.parts.push(tagged("bulb", sphere(14, vec3(p.x * 0.96, p.y * 0.96, hoopZ - len * 0.45), WARM_GLOW, 6)));
-        }
-      }
-      b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.3 });
-      for (let i = 0; i < 4; i++) {
-        const p = polar(R, i * 90);
-        b.parts.push(tagged("chain", rod(vec3(p.x, p.y, hoopZ), vec3(0, 0, H + (ctx.chainMm ?? 120)), 3.5, BRONZE_M, 5)));
-      }
-      return b;
-    }
 
     default:
       return null;

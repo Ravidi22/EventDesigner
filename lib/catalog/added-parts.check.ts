@@ -4,7 +4,7 @@
 // digit), and `addedParts` is cleaned;
 // the candlestick's finial stands on the turned axis, takes the turned pass and a size, and lifts the
 // centre candle onto it.
-import { parityRows } from "@/scripts/scene-parity-core";
+import { inItsStyle, parityRows } from "@/scripts/scene-parity-core";
 import { solidsOf, type Solid } from "@/lib/build-sheet/solids";
 import { itemScene } from "@/lib/scene/item-scene";
 import { sceneHash } from "@/lib/scene/parity";
@@ -128,7 +128,7 @@ assert(offered > 0 && (byPart.get("candlestick.finial") ?? 0) > 0 && (byPart.get
 const axial = (p: Product, piece: string): Solid[] =>
   solidsOf(itemScene(p).scene).filter((s) => s.piece === piece && Math.abs(s.box.min.x + s.box.max.x) < 4 && Math.abs(s.box.min.y + s.box.max.y) < 4);
 const ring = parityRows()
-  .map((r) => r.product)
+  .map((r) => inItsStyle(r.product))
   .find((p) => symbolOf(p, resolveFootprint(p)) === "candlestick" && drawStyleOf(p) === "ring" && axial(p, "candles").length > 0 && axial(p, "neck").length > 0);
 assert(!!ring, "a ring candelabrum with a centre candle and a neck");
 const look = (extra: Partial<MapAppearance>): Product => ({ ...ring!, appearance: { ...ring!.appearance!, ...extra } });
