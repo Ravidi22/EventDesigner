@@ -59,6 +59,9 @@ check("itemized: the lines carry their prices", itemized.figures.total === 2_820
 const byArea = sent({ priceMode: "sections", finalPrice: 2_500, hidden: [lineKeys[0]] }, 2_500);
 check("by area: the areas' sums and no line's price", byArea.sections.every((s) => s.lines.every((l) => l.unitPrice === undefined && l.lineTotal === 0)) && byArea.sections.some((s) => s.subtotal > 0));
 check("what the designer left out is not named", byArea.layout.hidden.length === 0 && !JSON.stringify(byArea).includes(lineKeys[0]));
+const itemName = lineKeys[0].slice(lineKeys[0].indexOf("|") + 1);
+const worded = sent({ priceMode: "itemized", arrange: "categories", includes: { x: "פנימי" }, sentIncludes: { [itemName]: "כולל הקמה" } }, 2_820);
+check("by category: the same total, the words that were sent, and none of the designer's marks", worded.figures.total === 2_820 && JSON.stringify(worded.sections).includes("כולל הקמה") && !JSON.stringify(worded).includes("פנימי") && worded.sections.every((s) => s.kind === "category" && s.lines.every((l) => l.keys.length === 0)), worded.sections);
 const whole = sent({ priceMode: "total", finalPrice: 2_500 }, 2_500);
 check("a total alone: one number, and the list price it came down from stays the studio's", whole.figures.total === 2_500 && whole.figures.catalogSum === 0 && whole.figures.discount === 0 && !JSON.stringify(whole).includes("2820"), whole.figures);
 check("…unless the designer shows the discount", sent({ priceMode: "total", finalPrice: 2_500, showDiscount: true }, 2_500).figures.discount === 320);

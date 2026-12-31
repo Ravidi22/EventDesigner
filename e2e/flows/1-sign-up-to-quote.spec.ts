@@ -5,7 +5,7 @@ import { expect, pickNextMonth15, test } from "../fixtures";
 // The first day of a new studio, through the screens alone: nothing is seeded.
 test("a new studio signs up, draws a venue, opens an event and downloads its quote", async ({ visitor }) => {
   const page = await visitor();
-  const plan = page.getByRole("main").getByRole("img", { name: /תרשים האולם|סקיצת האירוע/ });
+  const plan = page.getByRole("main").getByRole("group", { name: /תרשים האולם|סקיצת האירוע/ });
   /** A press on the plan, at a share of its width and height. */
   const press = async (x: number, y: number) => {
     const box = await plan.boundingBox();
@@ -59,7 +59,7 @@ test("a new studio signs up, draws a venue, opens an event and downloads its quo
     await page.getByRole("searchbox", { name: "חיפוש בקטלוג" }).fill("עגול 180");
     await page.getByRole("button", { name: /^עגול 180 / }).click();
     await press(0.5, 0.5);
-    await expect(page.getByRole("img", { name: /סקיצת האירוע/ })).toContainText("0/12");
+    await expect(page.getByRole("group", { name: /סקיצת האירוע/ })).toContainText("0/12");
     await expect(page.getByText("נשמר", { exact: true })).toBeVisible();
   });
 

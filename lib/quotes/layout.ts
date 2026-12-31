@@ -11,6 +11,8 @@
 // Wherever the client is shown prices that should ADD UP (per section, itemized), the gap is always
 // printed, because sections that do not sum to the total are a quote nobody can check.
 import type { QuoteSection, SectionLine } from "@/lib/outputs/quote-sections";
+import { QUOTE_INCLUDES_MAX } from "@/lib/catalog/types";
+import { byCategory, itemOf } from "./by-category";
 
 export type PriceMode = "total" | "sections" | "itemized";
 
@@ -18,6 +20,14 @@ export const PRICE_MODES: { id: PriceMode; label: string }[] = [
   { id: "total", label: "סכום כולל" },
   { id: "sections", label: "לפי אזור" },
   { id: "itemized", label: "מפורט" },
+];
+
+/** How the lines are gathered: the event's areas (חופה, שולחנות, תקרה), or the catalog's departments. */
+export type QuoteArrange = "areas" | "categories";
+
+export const ARRANGES: { id: QuoteArrange; label: string }[] = [
+  { id: "areas", label: "לפי אזור" },
+  { id: "categories", label: "לפי קטגוריה" },
 ];
 
 /** A line the drawing cannot know about — הובלה, פיזור ואיסוף, a lighting rental — typed by the
@@ -42,6 +52,7 @@ export const CONCEPT_PHOTO = "page:concept";
 export const CLOSING_PHOTO = "page:closing";
 
 export interface QuoteLayout {
+  arrange: QuoteArrange;
   priceMode: PriceMode;
   /** The price agreed, in the studio's price basis (VAT included when the studio quotes so).
    *  null = the catalog sum. */
@@ -68,6 +79,13 @@ export interface QuoteLayout {
    *  `photos[CONCEPT_PHOTO]`, the cover's `photos[COVER_PHOTO]`, the last page's
    *  `photos[CLOSING_PHOTO]`. */
   concept: string;
+  /** Item (./by-category.ts itemOf) → what THIS quote says it includes; "" = says nothing. Absent =
+   *  the catalog row's own words, else what the drawing knows. */
+  includes: Record<string, string>;
+  /** The same map as it stood when the quote was ISSUED, the catalog's words included: what the client
+   *  reads in the portal, so a row edited later never rewrites a quote already sent. Set by the screen
+   *  on issue; null on a draft never issued and on quotes from before it. */
+  sentIncludes: Record<string, string> | null;
   /** Lines the drawing cannot know (QuoteExtra). */
   extras: QuoteExtra[];
   /** Print the floor-plan sketch page. */
@@ -77,6 +95,7 @@ export interface QuoteLayout {
 }
 
 export const DEFAULT_LAYOUT: QuoteLayout = {
+  arrange: "areas",
   priceMode: "total",
   finalPrice: null,
   showDiscount: false,
@@ -88,6 +107,8 @@ export const DEFAULT_LAYOUT: QuoteLayout = {
   order: [],
   paletteNote: "",
   concept: "",
+  includes: {},
+  sentIncludes: null,
   extras: [],
   sketch: true,
   closing: "",
@@ -123,7 +144,9 @@ export function normalizeLayout(value: unknown): QuoteLayout {
         })
         .filter((e): e is QuoteExtra => !!e)
     : [];
+  const said = (m: unknown) => strMap(m, 2000, (x) => (typeof x === "string" ? x.slice(0, QUOTE_INCLUDES_MAX) : undefined));
   return {
+    arrange: v.arrange === "categories" ? "categories" : "areas",
     priceMode: mode,
     finalPrice: price,
     showDiscount: v.showDiscount === true,
@@ -135,6 +158,8 @@ export function normalizeLayout(value: unknown): QuoteLayout {
     order: strList(v.order, 200),
     paletteNote: str(v.paletteNote, 400),
     concept: str(v.concept, 1200),
+    includes: said(v.includes),
+    sentIncludes: v.sentIncludes && typeof v.sentIncludes === "object" ? said(v.sentIncludes) : null,
     extras,
     sketch: v.sketch !== false,
     closing: str(v.closing, 200),
@@ -163,6 +188,8 @@ export function extrasSection(layout: QuoteLayout): QuoteSection | null {
 
 export interface ResolvedLine extends SectionLine {
   gift: boolean;
+  /** The area lines it stands for — itself alone, unless the quote is by category. What hide and gift name. */
+  keys: string[];
 }
 
 export interface ResolvedSection extends Omit<QuoteSection, "lines"> {
@@ -195,24 +222,53 @@ export interface QuoteFigures {
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+/** What the lines say they include in words somebody WROTE: this quote's, else the catalog's. Frozen into
+ *  `sentIncludes` when the quote is issued. */
+export function writtenIncludes(sections: readonly QuoteSection[], layout: QuoteLayout): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const l of sections.flatMap((s) => s.lines)) {
+    const said = layout.includes[itemOf(l.key)] ?? l.includes;
+    if (said !== undefined) out[itemOf(l.key)] = said;
+  }
+  return out;
+}
+
+const sameMap = (a: Record<string, string>, b: Record<string, string>) => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+};
+
+/** Whether what the items include reads otherwise than in the quote that was sent. */
+export const includesMoved = (sections: readonly QuoteSection[], layout: QuoteLayout, issued: QuoteLayout): boolean =>
+  issued.sentIncludes !== null && !sameMap(writtenIncludes(sections, layout), issued.sentIncludes);
+
 /** Sections as the client reads them: the designer's order, titles and notes, hidden lines gone,
- *  gifts flagged, empty sections dropped. */
+ *  gifts flagged, empty sections dropped; by area, or gathered by category. */
 export function resolveSections(sections: QuoteSection[], layout: QuoteLayout): ResolvedSection[] {
   const hidden = new Set(layout.hidden);
   const gifts = new Set(layout.gifts);
-  const resolved = sections
+  const areas = sections
+    .map((s): ResolvedSection => ({
+      ...s,
+      lines: s.lines
+        .filter((l) => !hidden.has(l.key))
+        .map(({ includes, ...l }) => ({ ...l, detail: layout.includes[itemOf(l.key)] ?? includes ?? l.detail, gift: gifts.has(l.key), keys: [l.key] })),
+      defaultTitle: s.title,
+      note: "",
+      subtotal: 0,
+    }))
+    .filter((s) => s.lines.length > 0);
+  const resolved = (layout.arrange === "categories" ? byCategory(areas) : areas)
     .map((s): ResolvedSection => {
-      const lines = s.lines.filter((l) => !hidden.has(l.key)).map((l) => ({ ...l, gift: gifts.has(l.key) }));
+      const { lines } = s;
       return {
         ...s,
-        lines,
         defaultTitle: s.title,
         title: layout.titles[s.key] || s.title,
         note: layout.notes[s.key] ?? "",
         subtotal: round2(lines.reduce((n, l) => n + (l.gift || !l.priced ? 0 : l.lineTotal), 0)),
       };
-    })
-    .filter((s) => s.lines.length > 0);
+    });
   return applyOrder(resolved, layout.order);
 }
 
@@ -262,6 +318,8 @@ export function layoutSignature(layout: QuoteLayout): string {
   const l = normalizeLayout(layout);
   const sorted = <T,>(m: Record<string, T>) => Object.keys(m).sort().map((k) => [k, m[k]] as const);
   return JSON.stringify([
+    l.arrange,
+    sorted(l.includes),
     l.priceMode,
     l.finalPrice,
     l.showDiscount,

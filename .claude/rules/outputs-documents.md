@@ -45,7 +45,8 @@ paths:
   - Setting-out chains (`lib/outputs/setting-out.ts`, `check:setting-out`) refuse a scatter.
 
 - **The quote is read by AREA, written for a client, and sent as a PDF built in the browser**
-  - Sections are DERIVED (`lib/outputs/quote-sections.ts`, `check:quote-sections`). Never group the quote by catalog category, list table rows, or print a deck size — sizes never reach a client.
+  - Sections are DERIVED (`lib/outputs/quote-sections.ts`, `check:quote-sections`), by area by default; never list table rows or print a deck size — sizes never reach a client.
+  - **By category, and what each item includes (2026-12-31).** `QuoteLayout.arrange` "categories" regroups the SAME lines (`lib/quotes/by-category.ts`), never counts again; hide and gift stay stored by AREA line keys (`ResolvedLine.keys`). The words are `products.quote_includes`, else what the drawing knows, and `layout.includes` for one quote — never `spec`. Issuing freezes them in `sentIncludes`; the portal reads those.
   - The tables themselves are NOT quoted (venue furniture); a stage is ONE line; chairs are ONE line per chair kind.
   - A placed COMPOSITE is ONE line of its row (`compositeLines`, `splitComposites` first): package price ± what changed on that copy (diffed `roomless`; its line keyed by the copy), else its parts' sum (`roomless`); in the zone holding most of it. The packing list: one row + `parts`.
   - The designer's choices are a `QuoteLayout` (`lib/quotes/layout.ts`, `check:quote-layout`), compared with `layoutSignature`, never JSON.stringify. The typed final price's gap from the list sum is the discount, always printed when prices that must add up are shown.

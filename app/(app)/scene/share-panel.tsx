@@ -165,7 +165,7 @@ export function ShareLink({ link, clientName, phone }: { link: SceneLink; client
           קישור חדש (מבטל את הקודם)
         </Button>
       )}
-      {error && <p className="text-[13px] text-alert-ink">{error}</p>}
+      {error && <p role="alert" className="text-[13px] text-alert-ink">{error}</p>}
 
       <ConfirmDialog
         open={!!revoking}

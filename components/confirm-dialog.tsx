@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "./button";
 import { MODAL_CLASS, ModalFooter, ModalHeader } from "./modal-frame";
@@ -69,6 +69,7 @@ export function ConfirmDialog({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const danger = tone === "danger";
   // A second answer only beside a filled confirm (see the footer).
   const second = !!(confirmFilled && secondaryLabel && onSecondary);
@@ -81,7 +82,7 @@ export function ConfirmDialog({
   }, [open]);
 
   return (
-    <dialog ref={ref} onClose={onClose} onCancel={onClose} className={MODAL_CLASS}>
+    <dialog ref={ref} aria-labelledby={titleId} aria-describedby={body ? `${titleId}-body` : undefined} onClose={onClose} onCancel={onClose} className={MODAL_CLASS}>
       <div className={`${wide ? "w-[min(92vw,27.5rem)]" : "w-[min(92vw,25rem)]"} text-right`}>
         {/* tabIndex -1 on the ✕: showModal() focuses the first focusable element, and that must stay
             ביטול (see the footer). The ✕ is for the pointer; Escape is the keyboard's way out. */}
@@ -89,11 +90,12 @@ export function ConfirmDialog({
           tile={<Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />}
           tileClassName={danger ? "bg-alert-tint text-alert-ink" : "bg-accent-tint text-accent"}
           title={<span className="whitespace-normal leading-snug">{title}</span>}
+          titleId={titleId}
           facts={facts}
           onClose={onClose}
           closeTabIndex={-1}
         />
-        {body && <div className="flex flex-col gap-3.5 px-5 pb-5 pt-[18px] text-sm leading-relaxed text-ink-soft">{body}</div>}
+        {body && <div id={`${titleId}-body`} className="flex flex-col gap-3.5 px-5 pb-5 pt-[18px] text-sm leading-relaxed text-ink-soft">{body}</div>}
 
         {/* ⚠ THE ORDER IS LOAD-BEARING. showModal() focuses the first focusable element, so ביטול is
             first — a dialog that appears under someone's hands must not be able to destroy anything

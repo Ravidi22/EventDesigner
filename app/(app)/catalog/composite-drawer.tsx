@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { Move, Trash2 } from "lucide-react";
-import type { CompositionLine, Product } from "@/lib/catalog/types";
+import { QUOTE_INCLUDES_MAX, type CompositionLine, type Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, styleTagsOf } from "@/lib/catalog/categories";
 import { canBePart, compositeShell, compositionCounts, isTableSet, layoutRecipe } from "@/lib/catalog/composition";
 import { loadProducts, productById } from "@/lib/catalog/storage";
@@ -253,7 +253,7 @@ export function CompositeDrawer({
                 </p>
               </div>
             )}
-            {submitted && empty && <p className="mt-1 text-sm text-alert-ink">יש להוסיף לפחות רכיב אחד.</p>}
+            {submitted && empty && <p role="alert" className="mt-1 text-sm text-alert-ink">יש להוסיף לפחות רכיב אחד.</p>}
           </div>
 
           {total && !empty && (
@@ -322,6 +322,15 @@ export function CompositeDrawer({
             </div>
           </div>
 
+          <TextField
+            id="c-includes"
+            label="מה כולל, בהצעת המחיר"
+            multiline
+            rows={2}
+            value={draft.quoteIncludes ?? ""}
+            onChange={(v) => setDraft((d) => ({ ...d, quoteIncludes: v.slice(0, QUOTE_INCLUDES_MAX) || undefined }))}
+            placeholder="ריק = החלקים של הפריט"
+          />
           <TextField
             id="c-spec"
             label="הערות"

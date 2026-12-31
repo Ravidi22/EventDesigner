@@ -12,6 +12,7 @@ import {
   Combine,
   Eye,
   FileText,
+  ListChecks,
   Flower2,
   Route,
   ImagePlus,
@@ -57,7 +58,7 @@ import { useSupplierPicker } from "@/lib/suppliers/use-suppliers";
 import { SupplierSelect } from "@/app/(app)/suppliers/supplier-select";
 import { catalogBox, frontFace, resolveContent, resolveFootprint, roundSizeMm, rowShapeDims } from "@/lib/studio/footprint";
 import { SOFA_CATEGORY, SOFA_SEATS_FIELD, sofaSeatsOf } from "@/lib/catalog/sofa";
-import { RESIZE_DEFAULT_STEP_MM, type ResizeSpec } from "@/lib/catalog/types";
+import { QUOTE_INCLUDES_MAX, RESIZE_DEFAULT_STEP_MM, type ResizeSpec } from "@/lib/catalog/types";
 import { HANG_FIELD, HANG_MAX_MM } from "@/lib/studio/hang";
 import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, LAYERS, PLACES, categoryNamed, isSettingPiece, styleTagsOf, type CategoryDef } from "@/lib/catalog/categories";
 import { pieceDesignOf } from "@/lib/catalog/piece-look";
@@ -653,7 +654,7 @@ function setSummary(setting: PlaceSetting | undefined): string {
   return [n === 1 ? "חלק אחד" : `${n} חלקים`, venue ? `${venue} של האולם` : ""].filter(Boolean).join(" · ");
 }
 
-type RowKey = "img" | "set" | "piece" | "flowers" | "aisle" | "shades" | "price" | "plan" | "spec" | "stock" | "vis";
+type RowKey = "img" | "set" | "piece" | "flowers" | "aisle" | "shades" | "price" | "plan" | "includes" | "spec" | "stock" | "vis";
 type RequiredKey = "name" | "shape" | "dims" | "height";
 
 /** The folded rows a row opens with: every one folded, but an aisle's make-up — the piece that lines
@@ -1272,6 +1273,7 @@ export function ProductDrawer({
     ]
       .filter(Boolean)
       .join(" · "),
+    includes: draft.quoteIncludes?.trim() ? `${draft.quoteIncludes.trim().slice(0, 30)}${draft.quoteIncludes.trim().length > 30 ? "…" : ""}` : "ריק",
     spec: draft.spec?.trim() ? `${draft.spec.trim().slice(0, 30)}${draft.spec.trim().length > 30 ? "…" : ""}` : "ריק",
     stock: [STOCK_KIND_LABEL[kind], kind === "owned" && draft.stockQty ? `${draft.stockQty} במלאי` : "", kind !== "owned" ? (supplierName ?? "ללא ספק") : ""]
       .filter(Boolean)
@@ -1412,7 +1414,7 @@ export function ProductDrawer({
                         <button
                           type="button"
                           onClick={() => open3d(draft)}
-                          aria-label="הפריט בתלת־ממד"
+                          aria-label="תלת־ממד של הפריט"
                           className="inline-flex h-8 items-center gap-1.5 rounded-pill border-[1.5px] border-accent-line bg-surface px-3 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint"
                         >
                           <Box className="h-3.5 w-3.5" strokeWidth={2} />
@@ -1564,7 +1566,7 @@ export function ProductDrawer({
                     </div>
                   );
                 })()}
-                {submitted && missing.dims && !stretch && <p className="text-xs text-alert-ink">יש להשלים את המידות - לפיהן מצויר הפריט.</p>}
+                {submitted && missing.dims && !stretch && <p role="alert" className="text-xs text-alert-ink">יש להשלים את המידות - לפיהן מצויר הפריט.</p>}
                 {!stretch && !(submitted && missing.dims) && (
                   <p className="text-xs leading-relaxed text-muted">אותן מידות כמו בעורך המראה - שינוי באחד מעדכן את השני.</p>
                 )}
@@ -1933,6 +1935,21 @@ export function ProductDrawer({
                 </div>
               </div>
             </FoldRow>
+
+            {!supplierOrg && (
+              <FoldRow icon={ListChecks} title="מה כולל, בהצעת המחיר" summary={sum.includes} open={rows.has("includes")} onToggle={() => toggleRow("includes")}>
+                <TextField
+                  id="p-includes"
+                  multiline
+                  rows={2}
+                  value={draft.quoteIncludes ?? ""}
+                  onChange={(v) => patch({ quoteIncludes: v.slice(0, QUOTE_INCLUDES_MAX) || undefined })}
+                  placeholder="למשל: מסגרת עץ, בד שיפון ופרחים טריים"
+                  aria-label="מה הפריט כולל, כפי שהלקוח יקרא בהצעת המחיר"
+                />
+                <p className="mt-2 text-xs leading-relaxed text-muted">הלקוח קורא את זה מתחת לשם הפריט. אפשר לשנות להצעה אחת, בעמוד ההצעה.</p>
+              </FoldRow>
+            )}
 
             <FoldRow icon={FileText} title="מפרט" summary={sum.spec} open={rows.has("spec")} onToggle={() => toggleRow("spec")}>
               <TextField

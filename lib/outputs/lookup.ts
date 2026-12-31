@@ -84,6 +84,7 @@ export const priceLookup: QuoteLookup = (variantId) => {
     categoryOrder: catOrder.get(r.product.category) ?? 99,
     unitPrice: r.price,
     priceUnit: r.product.priceUnit ?? "unit",
+    ...(r.product.quoteIncludes ? { includes: r.product.quoteIncludes } : {}),
     // …and quoted as itself, at its own price (lib/outputs/quote-sections.ts).
     composition: r.product.composition,
   };

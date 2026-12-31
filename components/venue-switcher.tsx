@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Building2, CalendarSearch, Camera, Check, ChevronDown, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import type { Venue } from "@/lib/venues/storage";
@@ -100,6 +100,8 @@ export function VenueSwitcher({
   // Which venue the refusal is about, so its link can point at that venue's events.
   const [deleteError, setDeleteError] = useState<(VenueDeleteRefusal & { venueId: string }) | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
   const active = venues.find((v) => v.id === activeId) ?? venues[0];
 
   const startRename = (v: Venue) => {
@@ -150,7 +152,11 @@ export function VenueSwitcher({
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) closeMenu();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeMenu();
+      if (e.key !== "Escape") return;
+      // Only when the focus is still here: Escape in the delete question's dialog is that dialog's.
+      if (e.target instanceof Element && e.target.closest("dialog") && !rootRef.current?.closest("dialog")) return;
+      if (rootRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
+      closeMenu();
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -192,9 +198,10 @@ export function VenueSwitcher({
   return (
     <div ref={rootRef} className={"relative " + (inline ? "mb-2" : collapsed ? "mb-6 px-0" : "mb-6 px-2")}>
       <button
+        ref={triggerRef}
         type="button"
-        aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
         aria-label={collapsed ? (active ? `אולם נבחר: ${active.name}` : "אין עדיין אולם") : undefined}
         title={collapsed ? active?.name : undefined}
         onClick={() => (open ? closeMenu() : setOpen(true))}
@@ -224,7 +231,10 @@ export function VenueSwitcher({
 
       {open && (
         <div
-          role="listbox"
+          // A group of buttons, not a listbox (EVE-10): a row also renames and deletes, which an
+          // option may not hold, and as options the venues could not be reached from the keyboard.
+          id={panelId}
+          role="group"
           aria-label="בחירת אולם"
           className={
             // z-40: above the sidebar's own floating collapse toggle (app-shell.tsx, z-30) — an open
@@ -255,7 +265,7 @@ export function VenueSwitcher({
                     <span
                       className={
                         "absolute inset-0 flex items-center justify-center rounded-full bg-ink/45 text-canvas transition-opacity " +
-                        (logoBusyId === v.id || !v.logoUrl ? "opacity-100" : "opacity-0 group-hover/logo:opacity-100")
+                        (logoBusyId === v.id || !v.logoUrl ? "opacity-100" : "opacity-0 group-hover/logo:opacity-100 group-focus-visible/logo:opacity-100")
                       }
                     >
                       {logoBusyId === v.id ? (
@@ -316,40 +326,42 @@ export function VenueSwitcher({
             return (
               <div
                 key={v.id}
-                role="option"
-                aria-selected={selected}
-                onClick={() => {
-                  onSelect(v.id);
-                  closeMenu();
-                }}
                 className={
-                  "group flex cursor-pointer items-center gap-2.5 rounded-sm px-3 py-2 text-sm transition-colors " +
+                  "group flex items-center gap-2.5 rounded-sm pe-3 text-sm transition-colors " +
                   (selected
                     ? "bg-accent-wash font-semibold text-accent-hover"
                     : "text-ink-soft hover:bg-accent-tint hover:text-accent-hover")
                 }
               >
-                <VenueAvatar venue={v} />
-                <span className="min-w-0 flex-1 leading-tight">
-                  <span className="block truncate">{v.name}</span>
-                  {/* Somebody else's property: whose, and that it is read-only unless they let you edit. */}
-                  {v.ownerName && (
-                    <span className="block truncate text-[11px] font-normal text-muted">
-                      {v.ownerName}
-                      {v.access === "viewer" ? " · צפייה" : ""}
-                    </span>
-                  )}
-                </span>
-                {selected && <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} />}
+                <button
+                  type="button"
+                  aria-current={selected || undefined}
+                  onClick={() => {
+                    onSelect(v.id);
+                    triggerRef.current?.focus();
+                    closeMenu();
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 rounded-sm py-2 ps-3 text-start"
+                >
+                  <VenueAvatar venue={v} />
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block truncate">{v.name}</span>
+                    {/* Somebody else's property: whose, and that it is read-only unless they let you edit. */}
+                    {v.ownerName && (
+                      <span className="block truncate text-[11px] font-normal text-muted">
+                        {v.ownerName}
+                        {v.access === "viewer" ? " · צפייה" : ""}
+                      </span>
+                    )}
+                  </span>
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden />}
+                </button>
                 {(v.access ?? "manager") === "manager" && (
                 <button
                   type="button"
                   aria-label={`שינוי שם ${v.name}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    startRename(v);
-                  }}
-                  className="shrink-0 rounded-sm p-1 opacity-0 transition-opacity hover:bg-canvas group-hover:opacity-100"
+                  onClick={() => startRename(v)}
+                  className="shrink-0 rounded-sm p-1 opacity-0 transition-opacity hover:bg-canvas focus-visible:opacity-100 group-hover:opacity-100"
                 >
                   <Pencil className="h-3.5 w-3.5" strokeWidth={2} />
                 </button>
@@ -358,12 +370,11 @@ export function VenueSwitcher({
                 <button
                   type="button"
                   aria-label={`מחיקת ${v.name}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onClick={() => {
                     setDeleteError(null);
                     setPendingDelete(v);
                   }}
-                  className="shrink-0 rounded-sm p-1 text-ink-soft opacity-0 transition-colors hover:bg-canvas hover:text-alert-ink group-hover:opacity-100"
+                  className="shrink-0 rounded-sm p-1 text-ink-soft opacity-0 transition-colors hover:bg-canvas hover:text-alert-ink focus-visible:opacity-100 group-hover:opacity-100"
                 >
                   <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
                 </button>
@@ -374,7 +385,7 @@ export function VenueSwitcher({
 
           {deleteError && (
             <div className="w-full rounded-sm bg-alert-tint px-4 py-3 text-xs leading-relaxed">
-              <p className="break-words text-alert-ink">{deleteError.error}</p>
+              <p role="alert" className="break-words text-alert-ink">{deleteError.error}</p>
               {/* The way out of the refusal. /production scoped to this venue lists every event on
                   it — undated and archived ones included — with open and delete on each row. */}
               {deleteError.eventCount > 0 && (
@@ -391,7 +402,7 @@ export function VenueSwitcher({
           )}
 
           {editError && (
-            <p className="w-full break-words rounded-sm bg-alert-tint px-4 py-3 text-xs leading-relaxed text-alert-ink">
+            <p role="alert" className="w-full break-words rounded-sm bg-alert-tint px-4 py-3 text-xs leading-relaxed text-alert-ink">
               {editError.message}
             </p>
           )}

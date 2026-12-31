@@ -246,6 +246,9 @@ export function Popover({
       const r = el.getBoundingClientRect();
       const left = r.left - placed.current;
       const right = r.right - placed.current;
+      // Rects are read AFTER transforms: on a page drawn zoomed (the outputs stage) a nudge and a cap in
+      // screen px are too small by the zoom, and the panel stayed half off the page.
+      const k = el.offsetWidth > 0 ? r.width / el.offsetWidth || 1 : 1;
       let dx = 0;
       if (left < b.left + M) dx = b.left + M - left;
       else if (right > b.right - M) dx = b.right - M - right;
@@ -256,9 +259,10 @@ export function Popover({
       const head = el.firstElementChild as HTMLElement | null;
       const body = el.lastElementChild as HTMLElement | null;
       const natural = (head?.offsetHeight ?? 0) + (body?.scrollHeight ?? 0) + 2;
-      const maxH = natural > room ? Math.max(160, Math.floor(room)) : undefined;
+      const maxH = natural > room / k ? Math.max(160, Math.floor(room / k)) : undefined;
       placed.current = dx;
-      setPlace((p) => (p.dx === dx && p.maxH === maxH ? p : { dx, maxH }));
+      const nudge = dx / k;
+      setPlace((p) => (p.dx === nudge && p.maxH === maxH ? p : { dx: nudge, maxH }));
     };
     measure();
     window.addEventListener("resize", measure);

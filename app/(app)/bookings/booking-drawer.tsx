@@ -399,7 +399,7 @@ export function BookingDrawer({
                     קישור
                   </Button>
                 </div>
-                {linkError && <p className="text-xs text-alert-ink">{linkError}</p>}
+                {linkError && <p role="alert" className="text-xs text-alert-ink">{linkError}</p>}
               </div>
             )}
           </DrawerSection>

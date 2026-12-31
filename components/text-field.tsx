@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { boxedControlClassName, controlClassName, fieldLabelClassName } from "./control";
 
 export function TextField({
@@ -42,7 +43,7 @@ export function TextField({
   errorMessage?: string;
   id?: string;
   className?: string;
-  /** Classes for the outer <label> — e.g. a grid col-span the input's own className can't reach. */
+  /** Classes for the outer box — e.g. a grid col-span the input's own className can't reach. */
   wrapperClassName?: string;
   autoFocus?: boolean;
   /** Let the browser's password manager do its job — without it, a change-password form is three
@@ -61,46 +62,56 @@ export function TextField({
     error ? "border-alert hover:border-alert" : ""
   } ${className}`;
 
+  const errorId = useId();
+  const failed = error && errorMessage ? errorId : undefined;
+
+  // The message stands beside the <label>, not in it: inside, it was read as part of the field's name.
   return (
-    <label className={`block ${wrapperClassName}`}>
-      {label && (
-        <span className={fieldLabelClassName}>
-          {label}
-          {required && <span className="text-alert-ink"> *</span>}
-        </span>
-      )}
-      {multiline ? (
-        <textarea
-          id={id}
-          rows={rows}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          dir={dir}
-          required={required}
-          readOnly={readOnly}
-          aria-label={ariaLabel}
-          className={inputClass}
-        />
-      ) : (
-        <input
-          id={id}
-          type={type}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          dir={dir}
-          required={required}
-          autoFocus={autoFocus}
-          autoComplete={autoComplete}
-          readOnly={readOnly}
-          aria-readonly={readOnly}
-          aria-label={ariaLabel}
-          list={list}
-          className={inputClass}
-        />
-      )}
-      {error && errorMessage && <p className="mt-1 text-xs text-alert-ink">{errorMessage}</p>}
-    </label>
+    <div className={wrapperClassName}>
+      <label className="block">
+        {label && (
+          <span className={fieldLabelClassName}>
+            {label}
+            {required && <span className="text-alert-ink"> *</span>}
+          </span>
+        )}
+        {multiline ? (
+          <textarea
+            id={id}
+            rows={rows}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder={placeholder}
+            dir={dir}
+            required={required}
+            readOnly={readOnly}
+            aria-label={ariaLabel}
+            aria-invalid={error || undefined}
+            aria-describedby={failed}
+            className={inputClass}
+          />
+        ) : (
+          <input
+            id={id}
+            type={type}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder={placeholder}
+            dir={dir}
+            required={required}
+            autoFocus={autoFocus}
+            autoComplete={autoComplete}
+            readOnly={readOnly}
+            aria-readonly={readOnly}
+            aria-label={ariaLabel}
+            aria-invalid={error || undefined}
+            aria-describedby={failed}
+            list={list}
+            className={inputClass}
+          />
+        )}
+      </label>
+      {failed && <p id={errorId} role="alert" className="mt-1 text-xs text-alert-ink">{errorMessage}</p>}
+    </div>
   );
 }

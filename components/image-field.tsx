@@ -83,7 +83,7 @@ export function ImageField({
         ref={picker}
         type="file"
         accept="image/jpeg,image/png,image/webp,image/avif"
-        className="sr-only"
+        className="hidden"
         onChange={(e) => {
           void choose(e.target.files?.[0]);
           // Cleared so picking the SAME file again still fires a change event.
@@ -139,7 +139,7 @@ export function ImageField({
 
         <div className="min-w-0 text-[13px] leading-relaxed">
           {error ? (
-            <p className="text-alert-ink">{error}</p>
+            <p role="alert" className="text-alert-ink">{error}</p>
           ) : uploading ? (
             <p className="text-ink-soft">מעלה…</p>
           ) : (

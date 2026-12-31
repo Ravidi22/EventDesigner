@@ -93,7 +93,8 @@ export function packingOf(s: EventScope, extra: Readonly<Record<string, number>>
 
 /** The quote as /outputs builds it from this drawing and this draft: its sections, lines and figures. */
 export function quoteOf(s: EventScope, layoutGiven: QuoteLayout | null, settings: Pick<BusinessSettings, "vatRate" | "pricesIncludeVat" | "quotePlaceSettings">) {
-  const layout = normalizeLayout(layoutGiven ?? {});
+  // Always by area, however the designer arranged it: hide, gift, title and note are said by area keys.
+  const layout = { ...normalizeLayout(layoutGiven ?? {}), arrange: "areas" as const };
   return inCatalog(
     s.products,
     () => {

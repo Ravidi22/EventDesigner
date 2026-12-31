@@ -8,7 +8,7 @@
 // a foreign key to the exact shade). This file is the whole of that translation.
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { products, productVariants } from "@/lib/db/schema";
-import type { Product, Variant, PriceUnit, Visibility, StockKind } from "./types";
+import { QUOTE_INCLUDES_MAX, type Product, type Variant, type PriceUnit, type Visibility, type StockKind } from "./types";
 import type { Layer } from "@/lib/design-document/types";
 
 export type ProductRow = InferSelectModel<typeof products>;
@@ -50,6 +50,7 @@ export function toProduct(row: ProductRow, variantRows: VariantRow[]): Product {
     },
     categoryFields: row.categoryFields,
     spec: orUndefined(row.spec),
+    quoteIncludes: orUndefined(row.quoteIncludes),
     flowers: orUndefined(row.flowers),
     unitPrice: toNumber(row.unitPrice),
     // The column is NOT NULL DEFAULT 'unit', but the type says "absent = unit, which is every
@@ -125,6 +126,7 @@ export function toProductRow(p: Product, organizationId: string): ProductInsert 
     heightMm: Math.round(p.dimensions.heightMm),
     categoryFields: p.categoryFields,
     spec: p.spec ?? null,
+    quoteIncludes: p.quoteIncludes?.trim().slice(0, QUOTE_INCLUDES_MAX) || null,
     // Absent and empty are one answer — "no spec" — and the column holds it as NULL, not as [].
     flowers: p.flowers?.length ? p.flowers : null,
     unitPrice: toNumeric(p.unitPrice),

@@ -824,6 +824,9 @@ export interface FlowerLine {
   colour?: string;
 }
 
+/** One or two lines of a quote. */
+export const QUOTE_INCLUDES_MAX = 200;
+
 export interface Product {
   id: string;
   name: string;
@@ -835,6 +838,9 @@ export interface Product {
   // every other trait goes in the free-text spec.
   categoryFields: Record<string, string | number>;
   spec?: string; // free specification text ("6 מודולים, 2 מדרגות")
+  /** What the client reads under the item in a quote ("כולל: …"), at most QUOTE_INCLUDES_MAX. Written
+   *  for the client: never filled from `spec`, which is the studio's own. */
+  quoteIncludes?: string;
   /** The flower spec — only for a category that takes one (CategoryDef.flowers). Absent = no spec,
    *  and the stem count, if any, is the typed `categoryFields.stems`. See FlowerLine. */
   flowers?: FlowerLine[];

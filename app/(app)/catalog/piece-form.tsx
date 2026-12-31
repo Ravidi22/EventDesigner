@@ -150,12 +150,12 @@ export function PieceForm({ product, onChange }: { product: Product; onChange: (
             <Segmented label={f.label} value={String((design as unknown as Record<string, unknown>)[f.field])} options={f.options} onChange={(v) => pick(f.field, v)} />
             {design.kind === "plate" && f.field === "pattern" && design.pattern === "image" && (
               <div className="mt-2 flex items-center gap-2">
-                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} onChange={(e) => void onFile(e.target.files?.[0])} />
+                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
                 <Button type="button" variant="outline" size="sm" disabled={upload.busy} onClick={() => fileRef.current?.click()}>
                   <ImagePlus className="h-4 w-4" aria-hidden />
                   {upload.busy ? "מעלה…" : design.patternImage ? "החלפת התמונה" : "העלאת תמונה לדוגמה"}
                 </Button>
-                {upload.error && <span className="text-xs text-alert-ink">{upload.error}</span>}
+                {upload.error && <span role="alert" className="text-xs text-alert-ink">{upload.error}</span>}
               </div>
             )}
           </div>

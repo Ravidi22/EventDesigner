@@ -95,7 +95,7 @@ export function NewDocumentDialog({
   const chosen = eventId || events[0]?.id || "";
 
   return (
-    <dialog ref={ref} onClose={onClose} onCancel={onClose} className={MODAL_CLASS}>
+    <dialog ref={ref} aria-label="מסמך חדש" onClose={onClose} onCancel={onClose} className={MODAL_CLASS}>
       <div className="w-[min(92vw,27.5rem)] text-right">
         <ModalHeader tile={<FilePlus className="h-[18px] w-[18px]" strokeWidth={1.75} />} tileClassName="bg-accent-tint text-accent" title="מסמך חדש" facts="מסמך מופק תמיד על אירוע" onClose={onClose} />
         <div className="flex flex-col gap-4 px-5 pb-5 pt-[18px] text-sm">

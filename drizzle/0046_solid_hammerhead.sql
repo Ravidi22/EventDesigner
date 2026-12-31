@@ -1,0 +1,1 @@
+ALTER TABLE "products" ADD COLUMN "quote_includes" text;

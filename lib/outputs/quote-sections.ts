@@ -33,7 +33,7 @@ import { compositeParts, compositionDoc, partsDifference, pricedParts, roomless 
 import type { QuoteLookup } from "./quote";
 import { settingLines, type SettingRowInfo } from "@/lib/design-document/setting-count";
 
-export type SectionKind = "zone" | "kit" | "floor" | "ceiling" | "settings" | "chairs" | "extras";
+export type SectionKind = "zone" | "kit" | "floor" | "ceiling" | "settings" | "chairs" | "extras" | "category";
 
 export interface SectionLine {
   /** `${section}|${variant}` — what the designer's hide/gift choices name. */
@@ -53,6 +53,10 @@ export interface SectionLine {
   partial?: boolean;
   /** Said after the label, in words: "כולל מדרגות וחצאית". */
   detail?: string;
+  /** What the studio wrote that it includes (Product.quoteIncludes); read instead of `detail`. */
+  includes?: string;
+  /** Its catalog category, for the quote by category (lib/quotes/by-category.ts). */
+  categoryId?: string;
   categoryOrder: number;
 }
 
@@ -170,6 +174,8 @@ function linesOf(sectionKey: string, totals: Map<string, number>, opts: SectionO
       unitPrice: info.unitPrice,
       lineTotal: round2((info.unitPrice ?? 0) * quantity),
       priced: typeof info.unitPrice === "number",
+      ...(info.includes ? { includes: info.includes } : {}),
+      categoryId: info.categoryId,
       categoryOrder: info.categoryOrder,
     });
   }
@@ -220,6 +226,7 @@ function stagesLine(sectionKey: string, doc: DesignDocumentContent, stages: Plac
     priced: priced > 0,
     partial: priced > 0 && unpriced > 0,
     detail,
+    categoryId: "stages",
     categoryOrder: -1,
   };
 }
@@ -399,6 +406,8 @@ function compositeLines(sectionKey: string, list: readonly CountedComposite[], o
       priced: unitPrice !== undefined,
       ...(partial ? { partial: true } : {}),
       ...(said.length ? { detail: `כולל ${said.join(", ")}` } : {}),
+      ...(info.includes ? { includes: info.includes } : {}),
+      categoryId: info.categoryId,
       categoryOrder: info.categoryOrder,
     });
   }
@@ -556,6 +565,8 @@ export function quoteSections(doc: DesignDocumentContent, opts: SectionOptions):
       ...(l.unitPrice > 0 ? { unitPrice: l.unitPrice } : {}),
       lineTotal: round2(l.unitPrice * l.seats),
       priced: l.unitPrice > 0,
+      ...(l.fromId && opts.lookup(l.fromId)?.includes ? { includes: opts.lookup(l.fromId)!.includes } : {}),
+      categoryId: "place-settings",
       categoryOrder: 0,
     }));
     if (lines.length) sections.push({ key: "settings", kind: "settings", title: "כלי שולחן", lines });

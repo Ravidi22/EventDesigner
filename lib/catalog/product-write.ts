@@ -71,6 +71,7 @@ export function assertProduct(value: unknown): asserts value is Product {
   if (!p.dimensions || typeof p.dimensions.heightMm !== "number") {
     throw new Error("product.dimensions.heightMm is required");
   }
+  if (p.quoteIncludes !== undefined && p.quoteIncludes !== null && typeof p.quoteIncludes !== "string") throw new Error("product.quoteIncludes must be text");
   if (!Array.isArray(p.styleTags)) throw new Error("product.styleTags must be an array");
   if (!Array.isArray(p.variants)) throw new Error("product.variants must be an array");
   for (const v of p.variants) assertId(v?.id, "variant.id");

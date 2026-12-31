@@ -147,7 +147,7 @@ export function ClientAccessCard({ event, bare }: { event: EventSummary; bare?: 
               <Switch checked={editor} onChange={setEditor} label="יכול/ה להציע שינויים בסקיצה" />
               <span aria-hidden className="text-[13px] text-ink-soft">יכול/ה להציע שינויים בסקיצה</span>
             </div>
-            {error && <p className="text-[13px] font-semibold text-alert-ink">{error}</p>}
+            {error && <p role="alert" className="text-[13px] font-semibold text-alert-ink">{error}</p>}
             <div className="flex gap-2">
               <Button size="sm" onClick={() => void share()} disabled={busy || !email.trim()} className="flex-1">
                 שליחת הזמנה
@@ -269,7 +269,7 @@ function InviteLink({
           )}
         </Button>
       )}
-      {mailError && <p className="mt-2 text-xs font-semibold text-alert-ink">{mailError}</p>}
+      {mailError && <p role="alert" className="mt-2 text-xs font-semibold text-alert-ink">{mailError}</p>}
     </div>
   );
 }

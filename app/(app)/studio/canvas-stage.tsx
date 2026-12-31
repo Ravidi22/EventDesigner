@@ -5000,7 +5000,19 @@ function draggable(at: Point, ctx: CanvasLayerContext, h: DragProps) {
       e.stopPropagation();
       h.onClick(isAdditiveClick(e));
     },
+    onKeyDown: (e: React.KeyboardEvent) => enterPicks(e, h),
   };
+}
+
+/** Enter on a focused item is a click on it: it is a button to a screen reader, and only the arrows did
+ *  anything (EVE-10). Not Space, which is the plan's hand (lib/keyboard.ts). True when it took the key. */
+function enterPicks(e: React.KeyboardEvent, h: DragProps): boolean {
+  if (e.key !== "Enter" || e.target !== e.currentTarget) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  h.onPress(isAdditiveClick(e));
+  h.onClick(isAdditiveClick(e));
+  return true;
 }
 
 /** A table's own look: its row's, under what the inspector set on it. */
@@ -5140,6 +5152,7 @@ const TableNode = memo(function TableNode({
           : undefined
       }
       onKeyDown={(e) => {
+        if (enterPicks(e, drag)) return;
         const onNudge = drag.onNudge;
         const d = onNudge ? arrowDelta(e) : null;
         if (!d || !onNudge) return;
@@ -5971,6 +5984,7 @@ function PlacementNodeView({
       // (lib/studio/nudge.ts). Only what moves on its own takes them: an item on a table is moved in
       // its table's focus mode.
       onKeyDown={(e) => {
+        if (enterPicks(e, drag)) return;
         const onNudge = drag.onNudge;
         const d = onNudge && !dragOrigin ? arrowDelta(e) : null;
         if (!d || !onNudge) return;

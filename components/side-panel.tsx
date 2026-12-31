@@ -78,6 +78,7 @@ export function SidePanel({
 
   return (
     <aside
+      aria-label={label}
       className={
         "group/panel relative flex flex-col rounded-lg bg-surface shadow-card transition-[width] duration-200 ease-fluid " +
         className +

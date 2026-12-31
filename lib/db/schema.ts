@@ -786,6 +786,9 @@ export const products = pgTable(
       .notNull()
       .default({}),
     spec: text("spec"),
+    /** What the CLIENT reads under the item's name in a quote ("כולל: …"). Its own column and never
+     *  `spec`, which holds sizes, supplier codes and the studio's own notes. NULL = nothing said. */
+    quoteIncludes: text("quote_includes"),
     /** The flower spec of an arrangement — rows of { name, qty } (FlowerLine), for the categories
      *  that take one. JSON rather than a child table because it is only ever read whole, with its
      *  product, and nobody queries "every arrangement with peonies"; a florist's order is reduced
