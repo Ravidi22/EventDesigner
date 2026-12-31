@@ -73,6 +73,17 @@ export const HIDDEN_DASH = "11 5.5";
 /** An LED strip's line on a crew sheet: dash-dot, 4 · 1.2 · 0.8 · 1.2 mm on the paper. */
 export const LED_DASH = [4, 1.2, 0.8, 1.2].map((mm) => mm * MM).join(" ");
 
+/** How far off a wall's line a crew sheet draws the strip hung on it, in printed mm to the strip's middle.
+ *  Its true place, 4 cm off the wall, is under the wall's own thick line at 1:100 and smaller. */
+export const LED_OFF_WALL_MM = 1;
+
+/** Where in HIDDEN_DASH its swatch starts: one dash fills most of the 4 mm box and read as a solid line,
+ *  so the box shows a gap in its middle with the ends of two dashes round it. */
+export const HIDDEN_SWATCH_OFFSET = (() => {
+  const [dash, gap] = HIDDEN_DASH.split(" ").map(Number);
+  return dash - (SWATCH_MM * MM - gap) / 2;
+})();
+
 export type LegendSwatch = "hatch-diagonal" | "hatch-cross" | "dot-ghost" | "solid" | "outline" | "overhead" | "hidden" | "mark" | "fill" | "dash-dot" | "flowers-light" | "flowers-regular" | "flowers-dense";
 
 /** The "dash-dot" swatch: LED_DASH at a third, so the legend's 4 mm box shows more than its one dash. */
@@ -616,7 +627,7 @@ function LegendSwatchGlyph({ swatch, mark, color, x, y, size = 5 }: { swatch: Le
     return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.overhead} strokeDasharray={OVERHEAD_DASH} vectorEffect="non-scaling-stroke" />;
   }
   if (swatch === "hidden") {
-    return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} strokeDasharray={HIDDEN_DASH} vectorEffect="non-scaling-stroke" />;
+    return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.annotation} strokeDasharray={HIDDEN_DASH} strokeDashoffset={HIDDEN_SWATCH_OFFSET} vectorEffect="non-scaling-stroke" />;
   }
   if (swatch === "dash-dot") {
     return <line x1={x} y1={y + size / 2} x2={x + size} y2={y + size / 2} stroke={INK} strokeWidth={LINE_WEIGHTS.feature} strokeDasharray={LED_SWATCH_DASH} vectorEffect="non-scaling-stroke" />;
