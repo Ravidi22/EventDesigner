@@ -590,8 +590,8 @@ async function main() {
     check((await mcp(live, "tools/list")).status === 200, "10. …and the same token, for /api/mcp, is served");
 
     const init = await mcp(live, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "verify", version: "1" } });
-    const serverInfo = (init.body?.result as { serverInfo?: { name?: string }; instructions?: string } | undefined) ?? {};
-    check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.instructions, `10. initialize answers as "eve", with instructions (${init.status})`);
+    const serverInfo = (init.body?.result as { serverInfo?: { name?: string; icons?: { src: string }[] }; instructions?: string } | undefined) ?? {};
+    check(init.status === 200 && serverInfo.serverInfo?.name === "eve" && !!serverInfo.serverInfo.icons?.[0].src.startsWith("data:image/png") && !!serverInfo.instructions, `10. initialize answers as "eve", with its icon and instructions (${init.status})`);
     const listed = await mcp(live, "tools/list");
     const names = ((listed.body?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => t.name).sort();
     const studioTools = [...toolsFor(["catalog:read", "catalog:write", "events:read", "events:write", "guests:read", "guests:write"], "studio")].sort();

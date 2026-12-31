@@ -1,6 +1,7 @@
 // The Eve mark as the app's icons (EVE-26): app/icon.svg (the tab), app/apple-icon.png (an iPhone's
 // home screen, 180×180), app/favicon.ico (16/32/48, for whatever still asks /favicon.ico — Google's
-// result favicon among them) and public/icons/ (the installed app's, app/manifest.ts).
+// result favicon among them), public/icons/ (the installed app's, app/manifest.ts) and lib/mcp/icon.ts
+// (what /api/mcp tells an AI app, inline).
 //
 //   npm run brand:icons   — writes them all; commit them.
 //
@@ -17,6 +18,8 @@ import sharp from "sharp";
 
 const APP = join(process.cwd(), "app");
 const INSTALLED = join(process.cwd(), "public", "icons");
+
+const MCP_ICON_PX = 96;
 
 const E_INK = "#3b2418"; // --color-ink
 const DOT_INK = E_INK; // the dot sits on the waves' edge, where a cream one is lost at 16px
@@ -111,7 +114,15 @@ async function main() {
     writeFileSync(join(INSTALLED, `icon-${size}.png`), await png(tab, size));
     writeFileSync(join(INSTALLED, `icon-maskable-${size}.png`), await png(markSvg({ rounded: false }), size));
   }
-  console.log("wrote app/icon.svg, app/apple-icon.png, app/favicon.ico, public/icons/*.png");
+  const inline = (await png(tab, MCP_ICON_PX)).toString("base64");
+  writeFileSync(
+    join(process.cwd(), "lib", "mcp", "icon.ts"),
+    `// WRITTEN BY \`npm run brand:icons\` (scripts/brand/icons.ts) — never by hand. The Eve mark, inline: Claude\n` +
+      `// reads a server's icon only from a data: URI, 64–128 px and under 10 KB (check:mcp-tools holds it).\n` +
+      `export const MCP_ICON_SIZE = "${MCP_ICON_PX}x${MCP_ICON_PX}";\n` +
+      `export const MCP_ICON_DATA_URI =\n  "data:image/png;base64,${inline}";\n`,
+  );
+  console.log("wrote app/icon.svg, app/apple-icon.png, app/favicon.ico, public/icons/*.png, lib/mcp/icon.ts");
 }
 
 main().catch((e) => {

@@ -46,15 +46,17 @@
 #                                made in SQL that may only READ: never the owner role, and never a
 #                                role made in Neon's console (those join neon_superuser)
 #   BACKUP_R2_ACCOUNT_ID         the Cloudflare account id
-#   BACKUP_R2_ACCESS_KEY_ID      a token made through Cloudflare's API with two policies: object WRITE
-#   BACKUP_R2_SECRET_ACCESS_KEY  on the backup bucket, object READ on the photo bucket. Not a dashboard
-#                                token: that gives one permission on every bucket it lists, so one
-#                                that writes the backup and reads the photos could overwrite photos
+#   BACKUP_R2_ACCESS_KEY_ID      an R2 token that may read and write objects in the backup bucket and
+#   BACKUP_R2_SECRET_ACCESS_KEY  nothing else (made on R2's own page, "Manage API tokens")
 #   BACKUP_R2_BUCKET             a bucket of its own, with NO public access and no custom domain —
 #                                the photo bucket is public to anyone holding a URL, so a dump stored
 #                                there would be a download link to every client's details
-#   BACKUP_MEDIA_BUCKET          optional: the photo bucket's name, to copy it too. A secret, not a
-#                                variable, so the name is masked wherever it is printed
+#   BACKUP_MEDIA_BUCKET          optional, all three or none: the photo bucket's name, to copy it too,
+#   BACKUP_MEDIA_ACCESS_KEY_ID   and a SECOND R2 token, which may only READ that bucket. Two tokens,
+#   BACKUP_MEDIA_SECRET_ACCESS_KEY  because one made on R2's page has a single permission for every
+#                                bucket it lists: one that writes the backup and reads the photos could
+#                                also overwrite or delete the photos. The name is a secret, not a
+#                                variable, so it is masked wherever it is printed
 # Repository variables (the same page → "Variables"), both optional:
 #   BACKUP_R2_JURISDICTION       eu — when the buckets were created under a jurisdiction
 #   BACKUP_REQUIRED              true — set it once the secrets are in: from then on a scheduled or
@@ -307,8 +309,9 @@ jobs:
           RUN: ${{ github.event_name }} ${{ github.ref }}
           # Whether all five secrets are set, as true or false: this step never holds a secret's value.
           BACKUP_CONFIGURED: ${{ secrets.BACKUP_DATABASE_URL != '' && secrets.BACKUP_R2_ACCOUNT_ID != '' && secrets.BACKUP_R2_ACCESS_KEY_ID != '' && secrets.BACKUP_R2_SECRET_ACCESS_KEY != '' && secrets.BACKUP_R2_BUCKET != '' }}
-          # Whether the optional photo bucket is set, also as true or false (EVE-181).
-          MEDIA_CONFIGURED: ${{ secrets.BACKUP_MEDIA_BUCKET != '' }}
+          # Whether any of the three optional photo secrets is set, also as true or false (EVE-181). Any,
+          # not all: with one missing the photo step runs and fails, after the dump is safely stored.
+          MEDIA_CONFIGURED: ${{ secrets.BACKUP_MEDIA_BUCKET != '' || secrets.BACKUP_MEDIA_ACCESS_KEY_ID != '' || secrets.BACKUP_MEDIA_SECRET_ACCESS_KEY != '' }}
           # A repository variable, not a secret: once true, "off" fails the run (EVE-181).
           BACKUP_REQUIRED: ${{ vars.BACKUP_REQUIRED }}
         run: |
@@ -411,31 +414,71 @@ jobs:
             echo "Photos: not copied (no media bucket set)." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # A copy, never a mirror: no --delete, so a photo removed from the app stays here.
+      # A copy, never a mirror: nothing is deleted, so a photo removed from the app stays here.
+      # Two tokens (EVE-13): one only reads the photo bucket, the other only knows the backup bucket. No
+      # one token can do a copy inside R2 then, so the photos pass through the runner: only the ones the
+      # backup lacks, 200 at a time, so neither the time nor the disk grows with the bucket.
       - name: Copy the photos
         if: steps.mode.outputs.mode == 'production' && steps.mode.outputs.media == 'true'
         env:
           R2_ACCOUNT_ID: ${{ secrets.BACKUP_R2_ACCOUNT_ID }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          BACKUP_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          BACKUP_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.BACKUP_R2_BUCKET }}
+          MEDIA_KEY_ID: ${{ secrets.BACKUP_MEDIA_ACCESS_KEY_ID }}
+          MEDIA_KEY: ${{ secrets.BACKUP_MEDIA_SECRET_ACCESS_KEY }}
           MEDIA_BUCKET: ${{ secrets.BACKUP_MEDIA_BUCKET }}
         run: |
           set -euo pipefail
+          if [ -z "$MEDIA_BUCKET" ] || [ -z "$MEDIA_KEY_ID" ] || [ -z "$MEDIA_KEY" ]; then
+            echo "::error title=Backup::The dump is stored, but the photos were not copied: of BACKUP_MEDIA_BUCKET, BACKUP_MEDIA_ACCESS_KEY_ID and BACKUP_MEDIA_SECRET_ACCESS_KEY, at least one is missing. Set all three, or none."
+            exit 1
+          fi
           # A photo's key names its business (<org>/<kind>/<uuid>), and aws names each photo it could
           # not copy: its messages go to a file a failed run stores privately, not to the log.
           mkdir -p "$RUNNER_TEMP/failed"
-          exec 2>>"$RUNNER_TEMP/failed/photos.log"
+          LOG="$RUNNER_TEMP/failed/photos.log"
+          exec 2>>"$LOG"
           trap '[ $? -eq 0 ] || echo "::error title=Backup::The photo copy failed. Its messages name the photos of each business, so they are kept out of this log: see failed/ in the backup bucket."' EXIT
           ENDPOINT="https://${R2_ACCOUNT_ID}.${R2_JURISDICTION:+${R2_JURISDICTION}.}r2.cloudflarestorage.com"
-          # R2 has no object tags, and aws asks for them when it copies a file in parts (from 8 MB; a photo
-          # may be 25). So every photo is copied in one request, and --metadata-directive COPY keeps its
-          # type. NOT --copy-props: it puts a tagging header on every small copy, which R2 refuses.
-          export AWS_CONFIG_FILE="$RUNNER_TEMP/aws-config"
-          printf '[default]\ns3 =\n  multipart_threshold = 4GB\n' > "$AWS_CONFIG_FILE"
-          aws s3 sync "s3://${MEDIA_BUCKET}" "s3://${R2_BUCKET}/media" --metadata-directive COPY --endpoint-url "$ENDPOINT" --only-show-errors >>"$RUNNER_TEMP/failed/photos.log"
-          # Read back as before (a copy with nothing in it fails here); the count stays out of the summary.
-          aws s3 ls "s3://${R2_BUCKET}/media/" --recursive --endpoint-url "$ENDPOINT" >/dev/null
+          photos() { AWS_ACCESS_KEY_ID="$MEDIA_KEY_ID" AWS_SECRET_ACCESS_KEY="$MEDIA_KEY" aws "$@" --endpoint-url "$ENDPOINT"; }
+          backup() { AWS_ACCESS_KEY_ID="$BACKUP_KEY_ID" AWS_SECRET_ACCESS_KEY="$BACKUP_KEY" aws "$@" --endpoint-url "$ENDPOINT"; }
+          # "<size> <key>" a line, sorted. An empty listing is "None" in text output, hence json and jq.
+          list() { jq -r '.Contents[]? | "\(.Size) \(.Key)"' | LC_ALL=C sort; }
+          in_backup() {
+            backup s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix media/ --output json | list | sed -E 's#^([0-9]+) media/#\1 #' | LC_ALL=C sort
+          }
+          WORK="$RUNNER_TEMP/photos"
+          mkdir -p "$WORK"
+          copy_bucket() {
+            local FROM="$1" KEYS ONLY KEY
+            photos s3api list-objects-v2 --bucket "$FROM" --output json | list > "$WORK/source"
+            # A bucket with nothing in it is a wrong name or token, not a studio without photos.
+            [ -s "$WORK/source" ] || { echo "The photo bucket's listing is empty." >&2; exit 1; }
+            in_backup > "$WORK/kept"
+            LC_ALL=C comm -23 "$WORK/source" "$WORK/kept" | cut -d' ' -f2- > "$WORK/new"
+            while mapfile -t -n 200 KEYS && [ "${#KEYS[@]}" -gt 0 ]; do
+              ONLY=(--exclude '*')
+              for KEY in "${KEYS[@]}"; do ONLY+=(--include "$KEY"); done
+              rm -rf "$WORK/batch"
+              photos s3 cp "s3://${FROM}" "$WORK/batch" --recursive "${ONLY[@]}" --only-show-errors >>"$LOG"
+              # aws sets each file's type again from its extension, which the app gave it from its type.
+              if [ -d "$WORK/batch" ]; then
+                backup s3 cp "$WORK/batch" "s3://${R2_BUCKET}/media" --recursive --only-show-errors >>"$LOG"
+              fi
+            done < "$WORK/new"
+            rm -rf "$WORK/batch"
+            # Read back: every photo listed at the start, unless the app deleted it meanwhile, is in the
+            # backup with its size. The counts stay out of the log and the summary.
+            photos s3api list-objects-v2 --bucket "$FROM" --output json | list > "$WORK/source-now"
+            in_backup > "$WORK/kept"
+            LC_ALL=C comm -12 "$WORK/source" "$WORK/source-now" | LC_ALL=C comm -23 - "$WORK/kept" > "$WORK/missing"
+            if [ -s "$WORK/missing" ]; then
+              { echo "Not in the backup after the copy:"; cat "$WORK/missing"; } >&2
+              exit 1
+            fi
+          }
+          copy_bucket "$MEDIA_BUCKET"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "The photo copy is up to date." >> "$GITHUB_STEP_SUMMARY"
 
