@@ -54,10 +54,11 @@ assert(displayName(["א", "ב", "ג"]) === "א, ב וג", "three: commas, then �
 
 // Cleaning what arrives over HTTP.
 const cleaned = cleanPeople({
-  clients: [{ id: "c1", name: "  נועה ", idNumber: "12a3-45 6", phone: " 050-1 " }, { id: "c2", name: "", phone: "" }, "junk"],
+  clients: [{ id: "c1", name: "  נועה ", idNumber: "12a3-45 6", phone: " 050-1 ", email: " noa@example.test " }, { id: "c2", name: "", phone: "" }, "junk"],
   contacts: [{ id: "k1", name: "מפיק", role: "מפיק/ה" }],
 });
 assert(cleaned.clients.length === 1 && cleaned.clients[0].name === "נועה" && cleaned.clients[0].phone === "050-1", "an empty row and junk are dropped, the rest trimmed");
+assert(cleaned.clients[0].email === "noa@example.test", "a client's email is kept, trimmed");
 assert(cleaned.clients[0].idNumber === "123-456", "a ת.ז keeps digits and dashes only");
 assert(cleaned.contacts[0].role === "מפיק/ה", "a contact keeps its role");
 assert(cleanPeople(undefined).clients.length === 0 && cleanPeople({ clients: "x" }).clients.length === 0, "nothing usable is an empty list");

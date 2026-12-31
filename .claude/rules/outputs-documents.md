@@ -60,6 +60,8 @@ paths:
   - The studio's signature is a PRIVATE file: `signatureUrl` is a link that expires (`fetchSettings`), never to be stored (.claude/rules/platform.md, EVE-55).
   - "שיתוף PDF" issues first when needed (sealing the drawing). The PDF embeds fonts read off ALL pages.
 
+- **The quote is mailed from the app (2026-12-31, EVE-64).** "שליחה במייל" issues first, as sharing does, then POSTs the browser's PDF to `app/api/quotes/email` → `emailQuote` (`lib/quotes/email-write.ts`, plain). The file is never stored and never over 4 MB (Vercel's body limit): the screen photographs a heavier one again, lighter. Sent only for the very issue the PDF shows (`issuedAt`). Who got it is `emailed` beside the issued layout (raw jsonb; `normalizeLayout` drops it, `mailingsOf` reads it), gone on the next issue. `check:quote-email`, `db:verify:quote-email`.
+
 - **On an iPhone every document leaves as a FILE, never through iOS printing (2026-12-30, EVE-222).**
   - iOS adds its own margins, address and time, and prints backgrounds; no page can stop it. `crewFoot` puts "שיתוף PDF" first on an iPhone/iPad; elsewhere the printer stays first.
   - The page can change while the file is made: `makeSheetFile` drops it. Whatever changes a page goes in `fileKey`; no export recorded, no file.

@@ -6,7 +6,7 @@ import { fetchEventWorkspace } from "@/lib/events/workspace";
 import { clearDocument, fetchDocument, saveDocument, sealDocument } from "@/lib/studio/actions";
 import { deleteLibraryItem, fetchLibrary, renameLibraryItem, saveLibraryItem } from "@/lib/catalog/library-actions";
 import { deleteSketchTemplate, fetchSketchTemplateContent, fetchSketchTemplates, saveSketchTemplate, seedEventDocument, setSketchPhoto } from "@/lib/studio/sketch-actions";
-import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
+import { fetchIssuedQuote, fetchQuoteDraft, fetchQuoteMail, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 import { readQuoteDraft } from "@/lib/quotes/draft-write";
 import { fetchExports, fetchNextExportNumber, fetchSpares, recordExport, saveSpare } from "@/lib/outputs/actions";
@@ -16,6 +16,7 @@ import { addComment, deleteComment, editComment, fetchComments, replyToComment, 
 import { fetchPendingProposals, fetchSubmittedProposal, resolveProposal } from "@/lib/proposals/actions";
 import { deletePresentation, fetchFolder, fetchImages, fetchPresentations, saveImage, saveImagesBatch, savePresentation, toggleLike } from "@/lib/gallery/actions";
 import { deleteAppointment, fetchAppointments, saveAppointment, setAppointmentDone } from "@/lib/appointments/actions";
+import { fetchClientMessages, fetchEventMessages, setClientMessage, setEventMessagesStopped } from "@/lib/client-messages/actions";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { Cases } from "./types";
 
@@ -49,6 +50,12 @@ export const STUDIO_CASES: Cases = {
   "lib/events/actions.ts#markEventLost": { call: (a) => markEventLost(a.eventId) },
   "lib/events/actions.ts#reopenEvent": { call: (a) => reopenEvent(a.eventId) },
   "lib/events/workspace.ts#fetchEventWorkspace": { call: (a) => fetchEventWorkspace(a.eventId) },
+
+  // ── the automatic client messages ──
+  "lib/client-messages/actions.ts#fetchClientMessages": { call: () => fetchClientMessages() },
+  "lib/client-messages/actions.ts#setClientMessage": { call: () => setClientMessage("quote", { on: true }) },
+  "lib/client-messages/actions.ts#fetchEventMessages": { call: (a) => fetchEventMessages(a.eventId) },
+  "lib/client-messages/actions.ts#setEventMessagesStopped": { call: (a) => setEventMessagesStopped(a.eventId, true) },
 
   // ── an event's clients ──
   "lib/events/client-actions.ts#fetchEventClients": { call: (a) => fetchEventClients(a.eventId) },
@@ -94,6 +101,7 @@ export const STUDIO_CASES: Cases = {
   // ── quotes ──
   "lib/quotes/actions.ts#fetchIssuedQuote": { call: (a) => fetchIssuedQuote(a.eventId) },
   "lib/quotes/actions.ts#fetchQuoteDraft": { call: (a) => fetchQuoteDraft(a.eventId) },
+  "lib/quotes/actions.ts#fetchQuoteMail": { call: (a) => fetchQuoteMail(a.eventId) },
   // At the draft's CURRENT revision (read by the harness, not the caller), so A's own call lands and
   // B's refusal is the ownership check, not a stale revision.
   "lib/quotes/actions.ts#saveQuoteDraft": {

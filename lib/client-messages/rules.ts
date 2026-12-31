@@ -23,7 +23,7 @@ export type ClientMessageRules = Record<ClientMessageKind, MessageRule>;
 
 /** What the settings screen draws and the days are held to. In the order they reach a client. */
 export const CLIENT_MESSAGES: readonly { kind: ClientMessageKind; label: string; hint: string; unit: string; days: number; min: number; max: number }[] = [
-  { kind: "quote", label: "תזכורת על הצעת מחיר", hint: "ללקוח שקיבל הצעת מחיר והאירוע עוד לא אושר", unit: "ימים אחרי שההצעה נשלחה", days: 4, min: 2, max: 30 },
+  { kind: "quote", label: "תזכורת על הצעת מחיר", hint: "ללקוח שקיבל הצעת מחיר במייל מ־Eve, והאירוע עוד לא אושר", unit: "ימים אחרי שההצעה נשלחה", days: 4, min: 2, max: 30 },
   { kind: "sketch", label: "מעבר על הסקיצה לפני האירוע", hint: "ללקוח של אירוע מאושר", unit: "ימים לפני האירוע", days: 30, min: 7, max: 120 },
   { kind: "guests", label: "אישור מספר האורחים", hint: "ללקוח של אירוע מאושר", unit: "ימים לפני האירוע", days: 14, min: 3, max: 60 },
 ];
@@ -63,7 +63,7 @@ export function changeRule(rules: ClientMessageRules, kind: ClientMessageKind, c
 export interface MessageEvent {
   /** yyyy-mm-dd, or empty while no date is set. */
   date?: string | null;
-  /** The day the quote last went out (yyyy-mm-dd, Israel). */
+  /** The day the quote was last MAILED from Eve (yyyy-mm-dd, Israel): one only downloaded may have reached nobody. */
   quoteSentOn?: string | null;
   confirmed: boolean;
   lost: boolean;
@@ -138,10 +138,24 @@ export interface MessagePerson {
   editor: boolean;
 }
 
-/** Who gets it: the people the event is shared with who take part in it, else the address the quote was
- *  mailed to, else nobody. A viewer is not chased about a quote or a guest count. */
-export function recipients(people: readonly MessagePerson[], quoteEmail: string | null): MessagePerson[] {
+/** The addresses an event knows. */
+export interface EventAddresses {
+  /** The clients it is shared with. */
+  people: MessagePerson[];
+  /** The clients' own addresses, typed in the event's details. */
+  saved: string[];
+  /** Where its quote was last mailed (EVE-64). */
+  quoteEmail: string | null;
+}
+
+/** Who gets it. A quote is followed up where it was MAILED and nowhere else: the message says "we sent you a
+ *  quote". The rest: the people the event is shared with who take part in it, else the addresses in its
+ *  details, else the quote's, else nobody. A viewer is not chased about a guest count. */
+export function recipients(kind: ClientMessageKind, { people, saved, quoteEmail }: EventAddresses): MessagePerson[] {
+  const plain = (email: string): MessagePerson => ({ email, name: null, canOpen: false, editor: true });
+  const quoted = quoteEmail ? [plain(quoteEmail)] : [];
+  if (kind === "quote") return quoted;
   const editors = people.filter((p) => p.editor);
   if (editors.length) return editors;
-  return quoteEmail ? [{ email: quoteEmail, name: null, canOpen: false, editor: true }] : [];
+  return saved.length ? [...new Set(saved)].map(plain) : quoted;
 }

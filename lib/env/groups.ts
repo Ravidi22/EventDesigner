@@ -200,7 +200,7 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   const jobs = cronJobsOn(env.CRON_JOBS);
   const strange = jobs.filter((j) => !(CRON_JOBS_KNOWN as readonly string[]).includes(j));
   if (!cron && !jobs.length) say("cron", production ? "ok" : "off", "the nightly jobs are off (CRON_SECRET, CRON_JOBS) - a business closed for 30 days is erased only by hand (npm run accounts:erase-due)");
-  else if (!production) say("cron", "error", "CRON_SECRET or CRON_JOBS is set outside production - they turn on the job that erases closed businesses");
+  else if (!production) say("cron", "error", "CRON_SECRET or CRON_JOBS is set outside production - they turn on jobs that erase closed businesses and mail clients");
   else if (!cron) say("cron", "error", "CRON_JOBS is set but CRON_SECRET is not - the nightly jobs stay off");
   else if (cron.length < CRON_SECRET_MIN) say("cron", "error", `CRON_SECRET is shorter than ${CRON_SECRET_MIN} characters - the nightly jobs stay off`);
   else if (strange.length) say("cron", "error", `CRON_JOBS holds ${strange.length} name(s) that are no job - the jobs are: ${CRON_JOBS_KNOWN.join(", ")}`);

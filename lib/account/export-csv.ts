@@ -33,7 +33,7 @@ function peopleCells(e: Row): [clients: string, contacts: string] {
     contacts: Array.isArray(e.contacts) ? (e.contacts as EventContact[]) : undefined,
   });
   const join = (parts: (string | undefined)[]) => parts.filter(Boolean).join(" · ");
-  return [p.clients.map((c) => join([c.name, c.phone, c.idNumber])).join("; "), p.contacts.map((c) => join([c.name, c.role, c.phone])).join("; ")];
+  return [p.clients.map((c) => join([c.name, c.phone, c.email, c.idNumber])).join("; "), p.contacts.map((c) => join([c.name, c.role, c.phone])).join("; ")];
 }
 
 export function eventsCsv(d: ExportData): string {

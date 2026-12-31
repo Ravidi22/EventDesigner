@@ -4,12 +4,12 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { currentActor, type Actor } from "@/lib/db/org";
-import { clientMessageStops, events, organizations, studioSettings } from "@/lib/db/schema";
+import { clientMessageStops, events, issuedQuotes, organizations, studioSettings } from "@/lib/db/schema";
 import { cronJobsOn } from "@/lib/cron/door";
 import { emailEnabled } from "@/lib/email/config";
 import { clientMessageEmail } from "@/lib/email/templates/client-message";
 import { sampleIds } from "@/lib/onboarding/sample-id";
-import { peopleOfEvents, replyAddress } from "./reads";
+import { lastMailing, mailedColumn, peopleOfEvents, replyAddress } from "./reads";
 import { MESSAGE_KINDS, addDays, changeRule, cleanRules, isMessageKind, israelDay, plannedMessages, recipients, type ClientMessageKind, type ClientMessageRules } from "./rules";
 import { sentMessages } from "./sweep";
 
@@ -85,7 +85,7 @@ export interface EventMessages {
   /** What will still go, by day. Listed for a stopped event too (`stopped` says that it will not). */
   next: { kind: ClientMessageKind; on: string }[];
   sent: { kind: ClientMessageKind; on: string; email: string }[];
-  /** Who they go to. Empty: no address is known, so nothing can be sent. */
+  /** Who the next one goes to. Empty: no address is known, so nothing can be sent. */
   to: string[];
 }
 
@@ -95,14 +95,14 @@ export async function fetchEventMessages(eventId: string): Promise<EventMessages
   const event = await ownEvent(eventId, organizationId);
   if (!event || event.id === sampleIds(organizationId).eventId) return null;
   const [log, about] = await Promise.all([sentMessages(organizationId, [event.id]), peopleOfEvents(organizationId, [event.id])]);
-  const quoteSentOn = event.quoteSentAt ? israelDay(event.quoteSentAt) : null;
+  const quoteSentOn = lastMailing(event.mailed)?.on ?? null;
   const rules = cleanRules(event.stored);
   const planned = plannedMessages({ date: event.date, quoteSentOn, confirmed: !!event.confirmedAt, lost: !!event.lostAt, archived: event.archived, stopped: false }, rules, israelDay(new Date()));
   const next = planned.filter((m) => !log.some((l) => l.kind === m.kind && l.key === m.key)).map((m) => ({ kind: m.kind, on: m.sendOn }));
   const sent = log.map((l) => ({ kind: l.kind, on: israelDay(l.sentAt!), email: l.email }));
   if (!event.stop && next.length === 0 && sent.length === 0) return null;
   const who = about.get(event.id)!;
-  return { stopped: !!event.stop, next, sent, to: recipients(who.people, who.quoteEmail).map((p) => p.email) };
+  return { stopped: !!event.stop, next, sent, to: next.length ? recipients(next[0].kind, who).map((p) => p.email) : [] };
 }
 
 /** Stop one event's messages, or let them go again. */
@@ -119,9 +119,10 @@ export async function setEventMessagesStopped(eventId: string, stopped: boolean)
 async function ownEvent(eventId: string, organizationId: string) {
   if (typeof eventId !== "string" || !UUID_RE.test(eventId)) throw new Error("eventId must be a uuid");
   const [row] = await db()
-    .select({ id: events.id, date: events.eventDate, quoteSentAt: events.quoteSentAt, confirmedAt: events.confirmedAt, lostAt: events.lostAt, archived: events.archived, stored: studioSettings.clientMessages, stop: clientMessageStops.eventId })
+    .select({ id: events.id, date: events.eventDate, mailed: mailedColumn, confirmedAt: events.confirmedAt, lostAt: events.lostAt, archived: events.archived, stored: studioSettings.clientMessages, stop: clientMessageStops.eventId })
     .from(events)
     .leftJoin(studioSettings, eq(studioSettings.organizationId, events.organizationId))
+    .leftJoin(issuedQuotes, eq(issuedQuotes.eventId, events.id))
     .leftJoin(clientMessageStops, eq(clientMessageStops.eventId, events.id))
     .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)))
     .limit(1);

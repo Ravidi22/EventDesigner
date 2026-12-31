@@ -59,9 +59,13 @@ assert(israelDay(new Date("2027-01-03T22:30:00Z")) === "2027-01-04", "half past 
 // ── Who ──
 const dana = { email: "d@x.co", name: "דנה", canOpen: true, editor: true };
 const mother = { email: "m@x.co", name: "אמא", canOpen: true, editor: false };
-assert(recipients([dana, mother], "q@x.co").map((p) => p.email).join() === "d@x.co", "the couple, not the parent who only looks");
-assert(recipients([mother], "q@x.co").map((p) => p.email).join() === "q@x.co", "else the address the quote went to");
-assert(recipients([], null).length === 0, "else nobody");
+const to = (kind: "quote" | "guests", people: typeof dana[], saved: string[], quoteEmail: string | null) => recipients(kind, { people, saved, quoteEmail }).map((p) => p.email).join();
+assert(to("quote", [dana], ["s@x.co"], "q@x.co") === "q@x.co", "a quote is followed up where it was mailed");
+assert(to("quote", [dana], ["s@x.co"], null) === "", "…and nowhere when it was not");
+assert(to("guests", [dana, mother], ["s@x.co"], "q@x.co") === "d@x.co", "the couple, not the parent who only looks");
+assert(to("guests", [mother], ["s@x.co", "s@x.co"], "q@x.co") === "s@x.co", "else the addresses in the event's details, once");
+assert(to("guests", [], [], "q@x.co") === "q@x.co", "else the address the quote went to");
+assert(to("guests", [], [], null) === "", "else nobody");
 
 // ── The words ──
 for (const m of CLIENT_MESSAGES) {

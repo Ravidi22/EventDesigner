@@ -1,14 +1,34 @@
 // Who an event's automatic messages go to, and who answers (EVE-233). A PLAIN module, never "use server": it
 // takes an organisation id and trusts it.
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { eventClients, events, users } from "@/lib/db/schema";
-import type { MessagePerson } from "./rules";
+import { eventClients, events, issuedQuotes, users } from "@/lib/db/schema";
+import { mailAddress, mailingsOf } from "@/lib/quotes/email";
+import { israelDay, type EventAddresses } from "./rules";
 
-/** Per event: the clients it is shared with, and the address its quote was mailed to. */
-export async function peopleOfEvents(organizationId: string, eventIds: readonly string[]): Promise<Map<string, { people: MessagePerson[]; quoteEmail: string | null }>> {
-  const out = new Map(eventIds.map((id) => [id, { people: [] as MessagePerson[], quoteEmail: null as string | null }]));
+/** The mailings kept beside an issued quote's layout (EVE-64), without the layout. Beside a left join. */
+export const mailedColumn = sql<unknown>`${issuedQuotes.layout} -> 'emailed'`;
+
+/** Where and on which day the quote was last mailed. Issued again, it was mailed to nobody yet. */
+export function lastMailing(emailed: unknown): { to: string; on: string } | null {
+  const last = mailingsOf({ emailed }).at(-1);
+  return last ? { to: last.to, on: israelDay(new Date(last.at)) } : null;
+}
+
+/** Per event: every address it knows. */
+export async function peopleOfEvents(organizationId: string, eventIds: readonly string[]): Promise<Map<string, EventAddresses>> {
+  const out = new Map(eventIds.map((id) => [id, { people: [], saved: [], quoteEmail: null } as EventAddresses]));
   if (eventIds.length === 0) return out;
+  const own = await db()
+    .select({ id: events.id, clients: events.clients, mailed: mailedColumn })
+    .from(events)
+    .leftJoin(issuedQuotes, eq(issuedQuotes.eventId, events.id))
+    .where(and(eq(events.organizationId, organizationId), inArray(events.id, [...eventIds])));
+  for (const e of own) {
+    const about = out.get(e.id)!;
+    about.saved = (e.clients ?? []).map((c) => mailAddress(c.email)).filter((a): a is string => !!a);
+    about.quoteEmail = lastMailing(e.mailed)?.to ?? null;
+  }
   const rows = await db()
     .select({ eventId: eventClients.eventId, email: users.email, name: users.name, state: users.state, role: eventClients.role })
     .from(eventClients)

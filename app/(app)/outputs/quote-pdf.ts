@@ -128,8 +128,9 @@ function fontsOf(pages: HTMLElement[]): HTMLElement {
 
 /** `trueSize`: each page takes its element's own size (a booklet mixes A3 and landscape sheets, all
  *  laid out in real mm — CSS px × 0.75 is points) instead of A4 portrait.
- *  `flow`: the paper a `FLOW_SHEET` is cut to. */
-export async function buildQuotePdf(pages: HTMLElement[], fileName: string, meta: { title: string; author?: string; trueSize?: boolean; flow?: { heightMm: number; marginMm: number } }): Promise<File> {
+ *  `flow`: the paper a `FLOW_SHEET` is cut to.
+ *  `photo`: a lighter photograph of each page, for a file with a size limit (an email's, EVE-64). */
+export async function buildQuotePdf(pages: HTMLElement[], fileName: string, meta: { title: string; author?: string; trueSize?: boolean; flow?: { heightMm: number; marginMm: number }; photo?: { pixelRatio: number; quality: number } }): Promise<File> {
   // Loaded on demand: two libraries nobody needs until the moment they share.
   const [{ toCanvas, toJpeg, getFontEmbedCSS }, { PDFDocument }] = await Promise.all([import("html-to-image"), import("pdf-lib")]);
   const filter = (node: HTMLElement) => !(node instanceof Element && node.hasAttribute(NO_CAPTURE));
@@ -226,6 +227,7 @@ export async function buildQuotePdf(pages: HTMLElement[], fileName: string, meta
     const options = {
       pixelRatio: 2,
       quality: 0.88,
+      ...meta.photo,
       backgroundColor: "#ffffff",
       width: el.offsetWidth,
       height: el.offsetHeight,

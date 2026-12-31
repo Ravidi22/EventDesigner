@@ -66,7 +66,7 @@ export function ClientMessagesRow({ eventId, stamp, open, onToggle }: { eventId:
                 אל <span dir="ltr">{to.join(", ")}</span>
               </>
             ) : (
-              "אין לאן לשלוח. שתפו את האירוע עם הלקוח לפי כתובת מייל, או שלחו את ההצעה במייל."
+              "אין לאן לשלוח. הוסיפו מייל ללקוח בפרטי האירוע, או שתפו איתו את האירוע."
             )}
           </p>
         )}

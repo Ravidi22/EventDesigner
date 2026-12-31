@@ -13,5 +13,6 @@ export { notificationEmail } from "./notification";
 export { venueInvitationEmail } from "./venue-invitation";
 export { signInCodeEmail } from "./sign-in-code";
 export { clientMessageEmail } from "./client-message";
+export { quoteEmail } from "./quote";
 export type { RenderedEmail } from "./layout";
 

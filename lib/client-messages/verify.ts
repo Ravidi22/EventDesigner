@@ -11,7 +11,7 @@ import { actAsUserForScript } from "@/lib/auth/session";
 import { closeBusiness } from "@/lib/account/actions";
 import { db } from "@/lib/db";
 import { refusal } from "@/lib/db/isolation/env";
-import { clientMessageLog, clientMessageStops, eventClients, events, organizations, studioSettings, users } from "@/lib/db/schema";
+import { clientMessageLog, clientMessageStops, eventClients, events, issuedQuotes, organizations, studioSettings, users } from "@/lib/db/schema";
 import type { OutgoingEmail, SendResult } from "@/lib/email/send";
 import { sampleIds } from "@/lib/onboarding/sample-id";
 import { fetchClientMessages, fetchEventMessages, setClientMessage, setEventMessagesStopped } from "./actions";
@@ -65,14 +65,16 @@ async function main() {
   await database.insert(users).values([[couple, "couple", "active"], [parent, "parent", "active"], [pending, "pending", "pending"]].map(([uid, who, state]) => ({ id: uid, kind: "client" as const, email: mail(who), name: who, state })) as never);
 
   try {
-    const [quoted, confirmed, unshared, stopped, theirs] = [id(), id(), id(), id(), id()];
+    const [quoted, confirmed, typed, nowhere, downloaded, stopped, theirs] = [id(), id(), id(), id(), id(), id(), id()];
     const sample = sampleIds(studio).eventId;
     const quoteSentAt = noon(addDays(mailDay, -4)); // due on mailDay, by the app's own four days
     const far = addDays(mailDay, 90);
     await database.insert(events).values([
       { id: quoted, organizationId: studio, clientName: "נועה ואיתי", eventDate: far, quoteSentAt },
       { id: confirmed, organizationId: studio, clientName: "מיכל ודניאל", eventDate: addDays(mailDay, 14), quoteSentAt, confirmedAt: quoteSentAt, guests: 320 },
-      { id: unshared, organizationId: studio, clientName: "בלי כתובת", eventDate: far, quoteSentAt },
+      { id: typed, organizationId: studio, clientName: "עם מייל", eventDate: addDays(mailDay, 14), confirmedAt: quoteSentAt, clients: [{ id: "1", name: "ליה", email: mail("typed").toUpperCase() }] },
+      { id: nowhere, organizationId: studio, clientName: "בלי כתובת", eventDate: addDays(mailDay, 14), confirmedAt: quoteSentAt },
+      { id: downloaded, organizationId: studio, clientName: "הורידו", eventDate: far, quoteSentAt },
       { id: stopped, organizationId: studio, clientName: "עצרו", eventDate: far, quoteSentAt },
       { id: sample, organizationId: studio, clientName: "אירוע לדוגמה", eventDate: far, quoteSentAt },
       { id: theirs, organizationId: other, clientName: "של אחרים", eventDate: far, quoteSentAt },
@@ -85,6 +87,15 @@ async function main() {
       { eventId: sample, userId: couple, role: "editor" },
       { eventId: theirs, userId: couple, role: "editor" },
     ] as never);
+
+    // As lib/quotes/email-write.ts records a mailing. The one only downloaded was issued, and mailed to nobody.
+    const mailed = (eventId: string, organizationId: string, on: string | null) => {
+      const layout = (on ? { emailed: [{ to: mail("typo"), at: noon(on).getTime() - 1 }, { to: mail("couple"), at: noon(on).getTime() }] } : {}) as never;
+      return database.insert(issuedQuotes).values({ eventId, organizationId, documentVersion: 1, total: "1", layout }).onConflictDoUpdate({ target: issuedQuotes.eventId, set: { layout } });
+    };
+    for (const e of [quoted, confirmed, stopped, sample]) await mailed(e, studio, addDays(mailDay, -4));
+    await mailed(theirs, other, addDays(mailDay, -4));
+    await mailed(downloaded, studio, null);
 
     // ── off ──
     await round(mailDay);
@@ -106,7 +117,8 @@ async function main() {
     check("two switches at once both land, from today", rules.quote.on && rules.guests.on && !rules.sketch.on && rules.quote.since === today, rules);
     const plan = await fetchEventMessages(quoted);
     check("the event says what will go, when, and to whom", plan?.next.length === 1 && plan.next[0].on === mailDay && plan.to.join() === mail("couple"), plan);
-    check("…and that there is nowhere to send another", (await fetchEventMessages(unshared))?.to.length === 0);
+    check("…and that there is nowhere to send another", (await fetchEventMessages(nowhere))?.to.length === 0);
+    check("a quote that was only downloaded is not followed up", (await fetchEventMessages(downloaded)) === null);
     await setEventMessagesStopped(stopped, true);
     check("a stopped event says so", (await fetchEventMessages(stopped))?.stopped === true);
     actAsUserForScript(stranger);
@@ -121,7 +133,7 @@ async function main() {
     fail = false;
     await Promise.all([round(mailDay), round(mailDay)]);
     const sent = mine();
-    check("two calls at once: each client once, and only these", sent.map((m) => m.to).sort().join() === [mail("couple"), mail("pending")].sort().join(), sent.map((m) => [m.to, m.subject]));
+    check("two calls at once: each client once, and only these", sent.map((m) => m.to).sort().join() === [mail("couple"), mail("pending"), mail("typed")].sort().join(), sent.map((m) => [m.to, m.subject]));
     const quoteMail = sent.find((m) => m.to === mail("couple"))!;
     const guestMail = sent.find((m) => m.to === mail("pending"))!;
     check("from the studio by name, answered to the studio", quoteMail.fromName === "אירית עיצובים" && quoteMail.replyTo === mail("owner"));
@@ -136,11 +148,11 @@ async function main() {
     // ── again, for a new reason ──
     let second = addDays(mailDay, 10);
     while (isQuietDay(second)) second = addDays(second, 1);
-    await database.update(events).set({ quoteSentAt: noon(addDays(second, -4)) }).where(eq(events.id, quoted));
+    await mailed(quoted, studio, addDays(second, -4));
     await round(second);
     check("a new quote is followed up again", mine().map((m) => m.to).join() === mail("couple"));
     await setEventMessagesStopped(stopped, false);
-    await database.update(events).set({ quoteSentAt: noon(addDays(second, -4)) }).where(eq(events.id, stopped));
+    await mailed(stopped, studio, addDays(second, -4));
     await setClientMessage("quote", { on: false });
     await round(second);
     check("turned off, nothing goes", mine().length === 0);
