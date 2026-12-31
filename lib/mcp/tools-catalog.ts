@@ -23,6 +23,7 @@ import { changedKeys, changedProduct, meaningfulChanges, newProductFrom, type In
 import { newArrangementFrom, newMixFrom } from "./mix-input";
 import { spendInOrder, spendLimit } from "./rate-limit";
 import { attachPhoto } from "./photo";
+import { designNote } from "./tools-models";
 import { caller, FAILED, json, NO_MONEY, refused, type Caller } from "./tool-kit";
 
 /** The money fields before and after an edit, when any of them changed — for the audit row. */
@@ -166,7 +167,7 @@ async function createRows(w: Caller, list: Product[]) {
   }
   const ctx = await summaryContext(w);
   const unpriced = list.some((p) => isAreaMix(p) && unpricedMix(p));
-  return json({ created: list.map((p) => summarize(p, ctx)), ...(unpriced ? { notes: [UNPRICED_NOTE] } : {}) });
+  return json({ created: list.map((p) => summarize(p, ctx)), ...(unpriced ? { notes: [UNPRICED_NOTE] } : {}), ...designNote(list, w.scopes) });
 }
 
 type Register = (server: McpServer) => void;
@@ -229,7 +230,7 @@ export const CATALOG_TOOLS = {
         const c = await caller();
         const p = await readProduct(productId);
         if (!p) return refused({ error: "אין בקטלוג מוצר עם המזהה הזה - חפשו אותו ב־search_catalog." });
-        return json({ product: { ...detail(p, await summaryContext(c)), ...(p.archived ? { archived: true } : {}) } });
+        return json({ product: { ...detail(p, await summaryContext(c)), ...(p.archived ? { archived: true } : {}) }, ...designNote([p], c.scopes) });
       },
     ),
 
@@ -343,7 +344,7 @@ export const CATALOG_TOOLS = {
       "create_products",
       {
         title: "Create catalog products",
-        description: `Add 1–${CREATE_MAX} new products to the business's catalog in one call - all of them or none. Sizes in centimetres, prices in ₪. Each product needs a name and a creatable category, plus the sizes its category's measuredBy asks for (and a height unless the category has a default). If any product is refused, nothing is created and the answer lists each refused product by its index with the reason, in Hebrew. Photos cannot be added here.`,
+        description: `Add 1–${CREATE_MAX} new products to the business's catalog in one call - all of them or none. Sizes in centimetres, prices in ₪. Each product needs a name and a creatable category, plus the sizes its category's measuredBy asks for (and a height unless the category has a default). If any product is refused, nothing is created and the answer lists each refused product by its index with the reason, in Hebrew. Photos and the 3D look cannot be added here: design_product builds the 3D afterwards.`,
         inputSchema: { products: z.array(z.object(PRODUCT_FIELDS)).min(1).max(CREATE_MAX) },
         annotations: WRITES,
       },
@@ -470,7 +471,7 @@ export const CATALOG_TOOLS = {
           console.error("[mcp] update_product failed", error);
           return refused({ error: FAILED });
         }
-        return json({ updated: summarize(built.product, await summaryContext(w)), changed: keys, ...(note ? { note } : {}) });
+        return json({ updated: summarize(built.product, await summaryContext(w)), changed: keys, ...(note ? { note } : {}), ...designNote([built.product], w.scopes) });
       },
     ),
 } satisfies Record<string, Register>;

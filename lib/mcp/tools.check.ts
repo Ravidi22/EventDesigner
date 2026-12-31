@@ -8,6 +8,7 @@ import type { Product } from "@/lib/catalog/types";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { categoriesFor, cm, detail, examplesOf, findDuplicates, searchProducts, summarize } from "./catalog-view";
 import { CHANGE_FIELDS, PRODUCT_FIELDS, REGISTERED_TOOLS, STUDIO_ONLY, SUPPLIER_FIELDS, TOOL_SCOPES, serverInfo, serverInstructions, toolsFor, type ToolName } from "./tools";
+import { designNote } from "./tools-models";
 import { supplierNameTaken } from "./names";
 import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
@@ -201,6 +202,15 @@ const arms = summarize(product({ category: "chandeliers", categoryFields: { arms
 assert(arms.fields?.arms === 8, "the category's count fields are read back");
 const withPhotos = detail(product({ imageUrl: "https://x/a.webp", variants: [{ id: "v1", name: "זהב", imageUrl: "https://x/b.webp" }] }), { seesMoney: true });
 assert(withPhotos.imageUrl === "https://x/a.webp" && withPhotos.shades[0].imageUrl === "https://x/b.webp", "get_product reads the photo addresses");
+
+{
+  const lamp = product({ category: "lamps", dimensions: { diameterMm: 350, heightMm: 730 } });
+  const told = designNote([lamp], ["catalog:write"]).about3d ?? "";
+  assert(/design_product/.test(told) && /refresh the tools list/.test(told) && /new chat/.test(told), "an answer about a lamp with no design names the tool, and what to do when the app's tool list is old");
+  assert(!designNote([lamp], ["catalog:read"]).about3d, "…never to a connection that may not write");
+  assert(!designNote([product({ ...lamp, appearance: { shape: "circle", content: "none", model: { sizeCm: { width: 35, depth: 35, height: 73 }, parts: [] } } })], ["catalog:write"]).about3d, "…nor about one that has a design");
+  assert(!designNote([product({ category: "tables", dimensions: { diameterMm: 1800, heightMm: 750 } })], ["catalog:write"]).about3d, "…nor about a table, which takes none");
+}
 
 const list = [
   product({}),

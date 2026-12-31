@@ -82,6 +82,16 @@ export function modelRefusal(p: Product): string | null {
   return null;
 }
 
+/** Said in the ANSWER about a row that may take a design and has none. An AI app keeps its own copy of
+ *  the tool list for hours after a deploy (Claude: about six), so a new tool is unknown to it while it
+ *  tells the person that Eve cannot do this; an answer is never such a copy. */
+const DESIGN_NOTE =
+  "3D: Eve shows its own general picture for this category. To make it look like the real item, use Eve's design_product tool (simple parts in cm; Eve takes no .glb). " +
+  "If you do not have design_product, your copy of Eve's tool list is old, and Eve can do this: ask the person to refresh the tools list of the Eve connector in their AI app's connector settings (in Claude: Settings > Connectors > Eve > Refresh tools list) and then to start a new chat.";
+export function designNote(products: readonly Product[], scopes: readonly string[]): { about3d?: string } {
+  return scopes.includes("catalog:write") && products.some((p) => !p.appearance?.model && modelRefusal(p) === null) ? { about3d: DESIGN_NOTE } : {};
+}
+
 export const MODEL_TOOLS = {
   design_product: (server: McpServer) =>
     server.registerTool(
