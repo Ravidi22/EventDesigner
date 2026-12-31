@@ -6,5 +6,6 @@
       "**": false,
       "master": true
     }
-  }
+  },
+  "crons": [{ "path": "/api/cron/erase-closed", "schedule": "0 1 * * *" }]
 }

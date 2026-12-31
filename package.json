@@ -436,6 +436,7 @@
     "check:tableware": "tsx lib/scene/tableware.check.ts",
     "check:legal": "tsx lib/legal/documents.check.ts",
     "check:seo": "tsx lib/seo/site.check.ts",
+    "check:cron": "tsx lib/cron/door.check.ts",
     "check:account": "tsx lib/account/rules.check.ts",
     "check:google-sign-up": "tsx lib/auth/google-sign-up.check.ts",
     "check:account-tables": "tsx lib/account/tables.check.ts",
