@@ -325,6 +325,8 @@ Being allowed to ask gives nothing: what an app may do is on its tokens, from a 
 
 **Nothing stored is trusted.** `ownedAppearance` cleans `model` on every save, whoever sends it, and `storedModel` cleans it again before the room builds it (once a stored object).
 
+**A new tool is unknown to a connected app for hours.** The tool went live at 13:17 UTC on 2026-12-31; at 16:57 Alik's Claude still answered that Eve had no way to define a 3D shape. Claude keeps its own copy of a connector's tools for up to about six hours, and a new chat does not read the list again ([an Anthropic collaborator's answer](https://github.com/anthropics/claude-ai-mcp/issues/1450)); "Refresh tools list" on the connector does. Our endpoint is stateless, with no stream to announce a change on. What is never an old copy is an ANSWER, so `create_products`, `update_product` and `get_product` carry `about3d` for a row that may take a design and has none (`designNote`): the tool's name, and what to do when the app does not have it.
+
 **What it does not change.** The plan and the paper outputs keep the category's symbol. A resized product scales its design. In the drawer's look editor a note says where the 3D came from, with one button back to Eve's own drawing. A photo pasted into a chat is still added in Eve's drawer.
 
 **Checks.** `check:item-model` builds the lamp of the photo (item-model.sample.ts) and holds each limit and each solid's bounds; `db:verify:ai-connections` 13b sends it through `/api/mcp`.

@@ -1264,6 +1264,7 @@ async function main() {
     //      designed through /api/mcp, read back, resized, refused when it is not its size, and removed.
     const lampMade = toolJson(await call("create_products", { products: [{ name: "מנורת כד מחורץ", category: "lamps", sizeCm: { diameter: 35, height: 73 }, shades: [{ name: "שמנת", colour: "#ede6da" }] }] }));
     const lampId = lampMade?.created?.[0]?.id as string | undefined;
+    check(/design_product/.test(String(lampMade?.about3d)) && /design_product/.test(String(toolJson(await call("get_product", { productId: lampId }))?.about3d)), "13b. a new lamp's answers say how its 3D is made");
     const modelOf = async () => (lampId ? (await database.select().from(products).where(eq(products.id, lampId)))[0]?.appearance?.model : undefined);
     const designed = await call("design_product", { productId: lampId, parts: FLUTED_LAMP });
     check(!toolRefused(designed) && toolJson(designed)?.measuredCm?.height === 73 && (await modelOf())?.parts.length === FLUTED_LAMP.length, `13b. design_product stores the lamp (${JSON.stringify(toolJson(designed)).slice(0, 200)})`);

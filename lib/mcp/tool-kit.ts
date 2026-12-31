@@ -29,6 +29,8 @@ export interface Caller {
   organizationKind: string | null;
   userId: string;
   clientId: string;
+  /** What the connection was approved for. */
+  scopes: readonly string[];
   seesMoney: boolean;
 }
 
@@ -41,6 +43,7 @@ export async function caller(): Promise<Caller> {
     organizationKind: actor.organizationKind ?? null,
     userId: person.userId,
     clientId: person.clientId,
+    scopes: person.scopes,
     seesMoney: ROLE_CAPABILITIES[actor.role].money,
   };
 }
