@@ -1,6 +1,6 @@
 // What a deployment's environment must hold — the pure half of `npm run env:check` (EVE-90).
 //
-// The app reads its variables in ten groups, and every group is all-or-nothing by design
+// The app reads its variables in groups, and every group is all-or-nothing by design
 // (lib/files/driver.ts, lib/email/config.ts, lib/google/config.ts, lib/bot-check/config.ts each fall back to "off" when one
 // of theirs is missing). That is right for a laptop and wrong for production, where "off" is
 // silent: email off means anyone signs up as any address and a password reset sends nothing; files
@@ -10,6 +10,7 @@ import { reachable, supportFrom } from "@/lib/help/support";
 import { parseBases } from "@/lib/files/keys";
 import { operatorEmails, waitlistArmed } from "@/lib/access/rules";
 import { isTestSecret } from "@/lib/bot-check/rules";
+import { CRON_SECRET_MIN } from "@/lib/cron/door";
 import { cleanEnv, hasStrayEdge } from "./clean";
 
 export type EnvMap = Record<string, string | undefined>;
@@ -67,6 +68,7 @@ export const KNOWN_VARIABLES = [
   "SUPPORT_EMAIL",
   "AI_CONNECTIONS_BETA",
   "NEXT_PUBLIC_BILLING_OPEN",
+  "CRON_SECRET",
 ];
 
 const BUSINESS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -189,6 +191,15 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   if (!billing) say("billing", "ok", "billing is closed (NEXT_PUBLIC_BILLING_OPEN) - no order, invoice or receipt can be issued");
   else if (billing !== "1") say("billing", "error", "NEXT_PUBLIC_BILLING_OPEN opens billing only when it is exactly 1 - it is closed");
   else say("billing", production ? "warn" : "ok", "billing is OPEN - studios issue numbered tax documents (EVE-16 must be done)");
+
+  // ── The scheduled jobs (lib/cron/door.ts, EVE-53) ─────────────────────────────────────────────
+  // Unset is OFF, by design. The one job there is deletes businesses for good, so its secret has no place
+  // on a laptop or on develop.
+  const cron = cleanEnv(env.CRON_SECRET);
+  if (!cron) say("cron", production ? "ok" : "off", "the nightly jobs are off (CRON_SECRET) - a business closed for 30 days is erased only by hand (npm run accounts:erase-due)");
+  else if (cron.length < CRON_SECRET_MIN) say("cron", "error", `CRON_SECRET is shorter than ${CRON_SECRET_MIN} characters - the nightly jobs stay off`);
+  else if (!production) say("cron", "error", "CRON_SECRET is set outside production - it turns on the job that erases closed businesses");
+  else say("cron", "ok", "the nightly jobs are ON - a business closed for 30 days is erased for good (docs/runbooks/scheduled-jobs.md)");
 
   // ── What a paste left round a value ───────────────────────────────────────────────────────────
   // Said for every variable, cleaned by its reader or not: a secret with a line break after it

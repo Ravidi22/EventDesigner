@@ -44,7 +44,7 @@ const text = (findings: ReturnType<typeof judgeEnv>) => findings.map((f) => f.te
 
 const all = prod({});
 assert(envPasses(all) && all.every((f) => f.level === "ok"), "a complete production environment passes with nothing to say");
-assert(new Set(all.map((f) => f.group)).size === 12, "…and every one of the twelve groups is judged");
+assert(new Set(all.map((f) => f.group)).size === 13, "…and every one of the thirteen groups is judged");
 
 // AI connections' beta (EVE-117): unset is nobody — said, never a fault; a value that is no id is.
 assert(level(prod({ AI_CONNECTIONS_BETA: undefined }), "ai-beta") === "off" && envPasses(prod({ AI_CONNECTIONS_BETA: "" })), "no beta list: AI connections are off, and that passes");
@@ -57,6 +57,13 @@ assert(level(prod({ ACCESS_WAITLIST: undefined }), "access") === "warn", "produc
 assert(envPasses(prod({ ACCESS_WAITLIST: "" })), "…and still passes (opening Eve is a decision, not a fault)");
 assert(level(prod({ OPERATOR_EMAILS: "" }), "access") === "error", "the waitlist on with no operator is an error");
 assert(level(judgeEnv({ ...good, ACCESS_WAITLIST: undefined }, { production: false }), "access") === "off", "a laptop without the waitlist is simply off");
+
+// The scheduled jobs (lib/cron/): off is a decision; a weak secret, or one outside production, is a fault.
+assert(level(prod({ CRON_SECRET: undefined }), "cron") === "ok" && text(prod({})).includes("the nightly jobs are off"), "production without the jobs' secret says they are off, and passes");
+assert(level(prod({ CRON_SECRET: SECRET }), "cron") === "ok" && text(prod({ CRON_SECRET: SECRET })).includes("the nightly jobs are ON"), "…and with it says they are on");
+assert(level(prod({ CRON_SECRET: "tooshort" }), "cron") === "error", "a short one is an error");
+assert(level(judgeEnv({ ...good, CRON_SECRET: SECRET }, { production: false }), "cron") === "error", "outside production it is an error");
+assert(!text(prod({ CRON_SECRET: SECRET })).includes(SECRET), "…and is never printed");
 
 // Help's contact (lib/help/): a way to write is not required, and a value that is none is an error.
 assert(level(prod({ SUPPORT_EMAIL: undefined }), "help") === "warn" && envPasses(prod({ SUPPORT_EMAIL: "" })), "no support address is said, and passes");

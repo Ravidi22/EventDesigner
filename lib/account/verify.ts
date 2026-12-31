@@ -36,6 +36,7 @@ import { fetchDesignerSketch, inviteDesigner } from "@/lib/event-links/actions";
 import { eraseBusiness, sweepAccounts } from "@/lib/account/erase";
 import { ACCOUNT_TABLES, isSecretColumn } from "@/lib/account/tables";
 import { exportData } from "@/lib/account/export";
+import { GET as eraseRoute } from "@/app/api/cron/erase-closed/route";
 import { GET as exportRoute } from "@/app/api/account/export/data/route";
 import { shareEventWithClient, unshareEventClient } from "@/lib/events/client-actions";
 import { removeProduct } from "@/lib/catalog/actions";
@@ -731,6 +732,58 @@ step("a business whose files cannot be listed does not stop the sweep", async (f
   // S had nothing to keep, so it may be gone altogether — either way its files were finished.
   const [s] = await db().select().from(schema.organizationClosures).where(eq(schema.organizationClosures.organizationId, f.orgS));
   assert(!report.filesPending.includes(f.orgS) && (report.gone.includes(f.orgS) || s?.filesErasedAt), "S's files were finished all the same");
+});
+
+step("one business that cannot be erased does not stop the others, and is tried again", async (f) => {
+  assert(/^[0-9a-f-]{36}$/.test(f.orgA), "a business id");
+  await as(f.ownerA, async () => closeBusiness({ confirmName: await nameOf(f.orgA) }));
+  await as(f.supplierUserS, async () => closeBusiness({ confirmName: await nameOf(f.orgS) }));
+  await db().execute(sql.raw(`create or replace function verify_refuse_erase() returns trigger language plpgsql as $$ begin raise exception 'erase refused (db:verify:account)'; end $$`));
+  await db().execute(sql.raw(`create trigger verify_refuse_erase before delete on events for each row when (old.organization_id = '${f.orgA}') execute function verify_refuse_erase()`));
+  const before = await rowsOfOrgs([f.orgA]);
+  try {
+    const report = await sweepAccounts({ now: later(31), dryRun: false });
+    assert(report.failed.includes(f.orgA) && !report.erased.includes(f.orgA), `A failed and is named (${JSON.stringify(report)})`);
+    assert(report.erased.includes(f.orgS), "S was erased all the same");
+    const after = await rowsOfOrgs([f.orgA]);
+    // By row, not by value: S's own erase cuts A's supplier link to S.
+    assert(before.size > 0 && [...before.keys()].every((k) => after.has(k)), "A is whole: its erase was rolled back");
+  } finally {
+    await db().execute(sql.raw(`drop trigger if exists verify_refuse_erase on events`));
+    await db().execute(sql.raw(`drop function if exists verify_refuse_erase()`));
+  }
+  const next = await sweepAccounts({ now: later(31), dryRun: false });
+  assert(next.erased.includes(f.orgA) && next.failed.length === 0, "the next run erased it");
+});
+
+step("the nightly job: off without its secret, refused without the right one, and only what is due goes", async (f) => {
+  const secret = randomUUID() + randomUUID();
+  const call = (authorization?: string) => eraseRoute(new Request("http://localhost/api/cron/erase-closed", { headers: authorization ? { authorization } : {} }));
+  const closure = async (org: string) => (await db().select().from(schema.organizationClosures).where(eq(schema.organizationClosures.organizationId, org)))[0];
+  await as(f.ownerA, async () => closeBusiness({ confirmName: await nameOf(f.orgA) }));
+  await as(f.supplierUserS, async () => closeBusiness({ confirmName: await nameOf(f.orgS) }));
+  // A's 30 days are over; S closed just now.
+  await db().update(schema.organizationClosures).set({ closedAt: later(-31), eraseAfter: later(-1) }).where(eq(schema.organizationClosures.organizationId, f.orgA));
+  const had = process.env.CRON_SECRET;
+  try {
+    delete process.env.CRON_SECRET;
+    assert((await call(`Bearer ${secret}`)).status === 404, "off without the secret");
+    process.env.CRON_SECRET = secret;
+    assert((await call()).status === 401 && (await call("Bearer no")).status === 401, "a stranger is refused");
+    assert((await closure(f.orgA)).erasedAt === null, "and none of those calls erased anything");
+
+    // A timer may call twice at once.
+    const answers = await Promise.all([call(`Bearer ${secret}`), call(`Bearer ${secret}`)]);
+    const counts = (await Promise.all(answers.map((a) => a.json()))) as { erased: number }[];
+    assert(answers.every((a) => a.status === 200), `both runs finished (${JSON.stringify(counts)})`);
+    assert(counts[0].erased + counts[1].erased === 1, `A was erased once (${JSON.stringify(counts)})`);
+    assert(!JSON.stringify(counts).includes(f.orgA), "the answer names no business");
+    assert((await closure(f.orgA)).erasedAt !== null, "A is erased");
+    assert((await closure(f.orgS)).erasedAt === null && (await countOf("products", f.orgS)) > 0, "S, still inside its 30 days, is untouched");
+  } finally {
+    if (had === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = had;
+  }
 });
 
 step("an unused venue goes, and when retention is over nothing is left", async (f) => {

@@ -74,3 +74,15 @@ The reasoning behind `.claude/rules/platform.md`, under the same bold titles. Th
   **What was found on the way.** With `serverExternalPackages: ["postgres"]` the adapter takes the driver's own Workers build, which connected through Hyperdrive in the local runtime; the failure of 2026-12-03 was the Node build speaking TLS itself. `sharp` and the guarded download are off in a Worker, not loosened (the runbook names what replaces them).
 
   **Why the adapter and wrangler have their own folder** (`cloudflare/package.json`, as `scripts/local-postgres` has): in the root they added 304 packages, some with install scripts, to every production build on Vercel. `cloudflare/.npmrc` turns off peer installs, so the adapter finds the app's own `next` one folder up, and install scripts.
+
+- **The nightly erase is a route a timer calls, and `CRON_SECRET` is its switch (2026-12-31, EVE-53).** `GET /api/cron/erase-closed` runs the sweep `npm run accounts:erase-due` runs by hand. It is off until Ravid sets `CRON_SECRET` on production.
+
+  **Why a route and not a Vercel-only job.** Hosting may move to Cloudflare (EVE-101). A route opened by `Authorization: Bearer <secret>` can be called by any timer, so only the caller changes. Vercel's `crons` sends that header by itself when the variable is named `CRON_SECRET`, hence the name. Vercel calls `crons` legacy and says it will move them to its newer Schedules by itself.
+
+  **Why one variable is both the secret and the switch.** A second "enabled" variable could be on while the secret was missing or weak. Unset, or shorter than 32 characters, the route answers 404 to everybody, Vercel's nightly call included. A second job would be switched on by the same variable: give a job that must wait its own switch.
+
+  **Why it refuses by place too.** Develop holds real data, and a laptop may point at it. So a deleting job runs only in a production process that is not a Vercel preview, or on a database on this machine, and in production only with the R2 file driver (`eraseRunRefusal`): the local folder would list nothing and stamp the files as erased.
+
+  **What the sweep had to learn.** By hand, an error stopped the run and a person read it. Every night, one business that cannot be erased would have blocked all those after it for ever. Now each business is on its own: a failure rolls back, is logged, is named in `failed`, and the next night tries again. The answer is 500 when anything was left, so the host's list shows a failed run.
+
+  **What it cannot do.** Vercel does not repeat a failed call and mails nobody about one. The log is the only record of which businesses went.
