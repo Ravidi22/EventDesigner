@@ -72,7 +72,7 @@ export function AuthShell({
         }`}
       >
         <div className="flex items-center justify-between gap-4">
-          <Link href="/" aria-label="Eve - לעמוד הבית">
+          <Link href="/" aria-label="Eve. - לעמוד הבית">
             <Wordmark tone="solid" className="text-[30px]" />
           </Link>
           <ThemeToggle />
@@ -192,7 +192,7 @@ export function Field({
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="text-[13px] font-semibold text-alert-ink">
+        <p id={`${id}-error`} role="alert" className="text-[13px] font-semibold text-alert-ink">
           {error}
         </p>
       )}

@@ -4312,6 +4312,8 @@ export function StudioScreen({
       if (e.key !== "Escape") return;
       // A dialog over the plan (the add-product form) owns its own Escape (lib/keyboard.ts keyIsDialogs).
       if (keyIsDialogs(e)) return;
+      // An open "…" holds the focus: this Escape closes it, the arm stays.
+      if (e.target instanceof Element && e.target.closest('[role="menu"]')) return;
       // A field in the end panel has the focus: this Escape leaves the field, the arm stays.
       if (escapeLeavesField(e)) return;
       e.preventDefault();

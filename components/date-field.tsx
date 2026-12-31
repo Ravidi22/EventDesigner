@@ -82,6 +82,7 @@ export function DateField({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const ownId = useId();
+  const errorId = `${ownId}-error`;
   const triggerId = id ?? ownId;
   const labelId = `${triggerId}-label`;
   const cellRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -185,6 +186,7 @@ export function DateField({
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={ariaLabel}
+        aria-describedby={error && errorMessage ? errorId : undefined}
         // The label and then the chosen day, which is the button's own text: "תאריך האירוע 7 בדצמבר 2026".
         aria-labelledby={label && !ariaLabel ? `${labelId} ${triggerId}` : undefined}
         onClick={() => setOpen((o) => !o)}
@@ -196,7 +198,7 @@ export function DateField({
         <Calendar className="h-4 w-4 shrink-0 text-muted" strokeWidth={2} />
         <span className={`nums flex-1 truncate ${selected ? "text-ink" : "text-quiet"}`}>{selected ? fullLabel(selected) : placeholder}</span>
       </button>
-      {error && errorMessage && <p className="mt-1 text-xs text-alert-ink">{errorMessage}</p>}
+      {error && errorMessage && <p id={errorId} role="alert" className="mt-1 text-xs text-alert-ink">{errorMessage}</p>}
 
       {open && (
         <div className={`absolute ${align === "end" ? "end-0" : "start-0"} top-[calc(100%+6px)] z-20 w-72 rounded-md border border-border bg-surface p-3 shadow-lifted`}>

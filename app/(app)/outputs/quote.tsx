@@ -559,7 +559,7 @@ export function Quote({
             todo.length === 1 ? "דבר אחד" : `${todo.length} דברים`,
             <div className="flex flex-col gap-2">
               {todo.map((t) => (
-                <GroupLine key={t.text} action={t.href ? <Link href={t.href} className="hover:text-accent-hover">{t.link}</Link> : undefined}>
+                <GroupLine key={t.text} action={t.href ? <Link href={t.href} className="inline-flex min-h-6 items-center hover:text-accent-hover">{t.link}</Link> : undefined}>
                   <span className="nums">{t.text}</span>
                 </GroupLine>
               ))}

@@ -22,7 +22,7 @@ export function View3DChip({ product, onOpen, className = "" }: { product: Produ
     <Tooltip label="הפריט בתלת־ממד">
       <button
         type="button"
-        aria-label={`תלת־ממד של ${product.name}`}
+        aria-label={`3D - תלת־ממד של ${product.name}`}
         onClick={open}
         className={
           "pointer-events-auto absolute bottom-2 end-2 z-10 inline-flex h-[26px] items-center gap-1 rounded-pill border border-border bg-surface px-[9px] text-xs font-bold text-ink-soft shadow-floating transition-colors hover:border-accent-line hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +

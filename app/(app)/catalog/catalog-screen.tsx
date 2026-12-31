@@ -230,7 +230,7 @@ export function CatalogScreen({
           ref={fileRef}
           type="file"
           accept=".csv,text/csv"
-          className="sr-only"
+          className="hidden"
           onChange={(e) => {
             void importCsv(e.target.files?.[0]);
             e.target.value = "";

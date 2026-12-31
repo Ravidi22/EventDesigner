@@ -278,7 +278,7 @@ export function CatalogRail({
             <button
               type="button"
               onClick={onAddProduct}
-              aria-label="הוספת פריט חדש לקטלוג"
+              aria-label="מוצר חדש לקטלוג"
               title="הוספת פריט חדש לקטלוג"
               className={RAIL_ADD}
             >
@@ -710,20 +710,9 @@ const ProductRow = memo(function ProductRow({
         draggable
         // A button as well as a drag source: a click arms the row and the plan places it, click after
         // click, until Escape — forty tables are forty clicks, not forty drags across the screen.
-        role={onArm ? "button" : undefined}
-        tabIndex={onArm ? 0 : undefined}
-        aria-pressed={onArm ? armed : undefined}
-        title={onArm ? (armed ? "לחיצה נוספת מפסיקה את ההנחה" : "לחיצה - הנחה על התוכנית; גרירה - הנחה אחת") : undefined}
+        // The button is the row's face, not the whole row: its "…" is a button too, and one inside another
+        // is not told apart by a screen reader (EVE-10). A press anywhere on the row still arms it.
         onClick={onArm ? toggle : undefined}
-        onKeyDown={
-          onArm
-            ? (e) => {
-                if (e.key !== "Enter" && e.key !== " ") return;
-                e.preventDefault();
-                toggle();
-              }
-            : undefined
-        }
         onDragStart={(e) => {
           // A drag is its own one-off placement; holding an armed item through it would leave the
           // plan placing something the designer has visibly moved on from.
@@ -741,24 +730,41 @@ const ProductRow = memo(function ProductRow({
           (armed ? "border-accent-line bg-accent-tint" : "border-transparent hover:border-border hover:bg-bg")
         }
       >
-        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-sm bg-inset">
-          <ProductImage product={p} />
+        <div
+          role={onArm ? "button" : undefined}
+          tabIndex={onArm ? 0 : undefined}
+          aria-pressed={onArm ? armed : undefined}
+          title={onArm ? (armed ? "לחיצה נוספת מפסיקה את ההנחה" : "לחיצה - הנחה על התוכנית; גרירה - הנחה אחת") : undefined}
+          onKeyDown={
+            onArm
+              ? (e) => {
+                  if (e.key !== "Enter" && e.key !== " ") return;
+                  e.preventDefault();
+                  toggle();
+                }
+              : undefined
+          }
+          className="flex min-w-0 flex-1 items-center gap-2.5 rounded-sm"
+        >
+          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-sm bg-inset">
+            <ProductImage product={p} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className={"truncate text-sm font-medium " + (armed ? "text-accent" : "text-ink")}>{p.name}</p>
+            <p className="nums truncate text-xs text-muted">{mixFacts(p) ?? formatDimensions(p.dimensions)}</p>
+          </div>
+          {armed ? (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs font-semibold text-accent">
+              <MousePointerClick className="h-3.5 w-3.5" strokeWidth={2} />
+              מניחים
+            </span>
+          ) : p.composition ? (
+            <span className="shrink-0 rounded-sm bg-bg px-1.5 py-0.5 text-xs text-ink-soft">מורכב</span>
+          ) : null}
         </div>
-        <div className="min-w-0 flex-1">
-          <p className={"truncate text-sm font-medium " + (armed ? "text-accent" : "text-ink")}>{p.name}</p>
-          <p className="nums truncate text-xs text-muted">{mixFacts(p) ?? formatDimensions(p.dimensions)}</p>
-        </div>
-        {armed ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs font-semibold text-accent">
-            <MousePointerClick className="h-3.5 w-3.5" strokeWidth={2} />
-            מניחים
-          </span>
-        ) : p.composition ? (
-          <span className="shrink-0 rounded-sm bg-bg px-1.5 py-0.5 text-xs text-ink-soft">מורכב</span>
-        ) : null}
         {(onEdit || onDuplicate) && (
-          // The row is itself a button (it arms): the menu's clicks and keys stop here, so opening
-          // it, or choosing from it with Enter, never arms the item as well.
+          // A press on the row arms it, and the plan listens for keys: the menu's clicks and keys stop here, so
+          // opening it, or choosing from it, never arms the item or moves what is selected.
           <span className="-me-1 shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
             <Menu
               label={`אפשרויות ל${p.name}`}

@@ -125,6 +125,7 @@ export function Select({
                 id={`${listboxId}-${index}`}
                 role="option"
                 aria-selected={isSelected}
+                data-active={isActive || undefined}
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => commit(index)}
                 className={`flex cursor-pointer items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-sm transition-colors ${

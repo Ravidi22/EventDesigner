@@ -81,7 +81,7 @@ export function DocRail<Id extends string>({
       </div>
       )}
       {open && <PanelPuck at="top" edge="end" label="כיווץ רשימת המסמכים" icon={ChevronsRight} onClick={toggle} expanded />}
-      <nav className={(open ? "" : "md:hidden ") + "scroll-slim flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2.5 pt-3.5"}>
+      <nav aria-label="המסמכים" className={(open ? "" : "md:hidden ") + "scroll-slim flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2.5 pt-3.5"}>
         {client.length > 0 && <Heading first>ללקוח</Heading>}
         {client.map((d) => (
           <Row key={d.id} doc={d} active={d.id === active} onClick={() => onSelect(d.id)} />

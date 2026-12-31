@@ -15,8 +15,10 @@ import { IconButton } from "./icon-button";
 // Built by hand for the same reason Select is (components/select.tsx): the native control cannot
 // take the EvE treatment and its popup ignores this app's RTL logical properties. The keyboard
 // contract is Select's, deliberately — ↑↓ to move, Enter/Space to choose, Escape to close, Tab to
-// leave — and like Select it keeps focus on the trigger and points at the active row with
-// aria-activedescendant rather than moving focus into the panel.
+// leave. One thing differs: the focus goes INTO the panel while it is open (EVE-10). A Select's
+// trigger is a combobox, which may point at a row with aria-activedescendant; a plain button may not,
+// so a screen reader heard the menu open and then nothing as the arrows moved. The panel (role="menu")
+// may, and closing hands the focus back to the trigger.
 export interface MenuItem {
   label: string;
   icon?: LucideIcon;
@@ -147,6 +149,16 @@ export function Menu({
     return () => item?.onHover?.(false);
   }, [aimed]);
 
+  // Into the panel as it opens. Never scrolls: the panel hangs beside a trigger that is already in view.
+  useEffect(() => {
+    if (open) panelRef.current?.focus({ preventScroll: true });
+  }, [open]);
+  /** Back to the trigger, before the panel that holds the focus goes: a dialog the choice opens then
+   *  returns there too when it closes. */
+  const toTrigger = () => {
+    if (panelRef.current?.contains(document.activeElement)) rootRef.current?.querySelector<HTMLElement>("[aria-haspopup=menu]")?.focus({ preventScroll: true });
+  };
+
   // Memoised only so the outside-click listener below can depend on it honestly. A caller that
   // passes an inline arrow re-binds one document listener per render, which costs nothing.
   const setOpen = useCallback(
@@ -177,6 +189,7 @@ export function Menu({
 
   const choose = (index: number) => {
     const item = items[index];
+    toTrigger();
     setOpen(false);
     setActiveIndex(-1);
     item?.onSelect();
@@ -207,11 +220,16 @@ export function Menu({
           // selection on it — and one press that both closed this menu and wiped the selection would
           // take the menu's own trigger off the screen with it.
           e.stopPropagation();
+          toTrigger();
           setOpen(false);
         }
         break;
       case "Tab":
-        if (open) setOpen(false);
+        // From the trigger, so Tab goes on to what follows it.
+        if (open) {
+          toTrigger();
+          setOpen(false);
+        }
         break;
     }
   };
@@ -224,8 +242,7 @@ export function Menu({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
-          aria-activedescendant={open && activeIndex >= 0 ? `${menuId}-${activeIndex}` : undefined}
-          onClick={() => (open ? setOpen(false) : openAt(-1))}
+          onClick={(e) => (open ? setOpen(false) : openAt(e.detail === 0 ? 0 : -1))}
           onKeyDown={onKeyDown}
           className={open ? "bg-accent-tint text-accent-hover" : ""}
         >
@@ -239,8 +256,7 @@ export function Menu({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
-          aria-activedescendant={open && activeIndex >= 0 ? `${menuId}-${activeIndex}` : undefined}
-          onClick={() => (open ? setOpen(false) : openAt(-1))}
+          onClick={(e) => (open ? setOpen(false) : openAt(e.detail === 0 ? 0 : -1))}
           onKeyDown={onKeyDown}
           className={
             "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm text-[13px] font-semibold transition-colors hover:text-accent-hover " +
@@ -258,8 +274,7 @@ export function Menu({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
-          aria-activedescendant={open && activeIndex >= 0 ? `${menuId}-${activeIndex}` : undefined}
-          onClick={() => (open ? setOpen(false) : openAt(-1))}
+          onClick={(e) => (open ? setOpen(false) : openAt(e.detail === 0 ? 0 : -1))}
           onKeyDown={onKeyDown}
           className={
             trigger === "pill"
@@ -283,6 +298,9 @@ export function Menu({
           role="menu"
           aria-label={heading ? undefined : label}
           aria-labelledby={heading ? `${menuId}-heading` : undefined}
+          aria-activedescendant={activeIndex >= 0 ? `${menuId}-${activeIndex}` : undefined}
+          tabIndex={-1}
+          onKeyDown={onKeyDown}
           ref={panelRef}
           // Fixed: hidden for the one frame before it is measured, so it never flashes at 0,0.
           style={fixed ? (placed ?? { position: "fixed", top: 0, left: 0, visibility: "hidden" }) : undefined}
@@ -312,8 +330,9 @@ export function Menu({
                   type="button"
                   id={`${menuId}-${index}`}
                   role="menuitem"
-                  // Focus stays on the trigger (aria-activedescendant), so these are not tab stops.
+                  // Focus stays on the panel (aria-activedescendant), so these are not tab stops.
                   tabIndex={-1}
+                  data-active={index === activeIndex || undefined}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => choose(index)}
                   className={`flex w-full items-center gap-2 rounded-sm px-2.5 py-2 text-start text-sm transition-colors ${

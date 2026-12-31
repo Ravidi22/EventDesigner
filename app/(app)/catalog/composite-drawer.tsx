@@ -253,7 +253,7 @@ export function CompositeDrawer({
                 </p>
               </div>
             )}
-            {submitted && empty && <p className="mt-1 text-sm text-alert-ink">יש להוסיף לפחות רכיב אחד.</p>}
+            {submitted && empty && <p role="alert" className="mt-1 text-sm text-alert-ink">יש להוסיף לפחות רכיב אחד.</p>}
           </div>
 
           {total && !empty && (
