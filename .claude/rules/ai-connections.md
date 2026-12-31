@@ -16,9 +16,9 @@ paths:
   - "app/*/settings/ai-section.tsx"
 ---
 
-# AI connections (MCP)
+# AI (MCP)
 
-Claude, ChatGPT or Gemini connects to Eve through OAuth and acts AS the person who approved it, at `/api/mcp` only. Spec: docs/superpowers/specs/2026-12-15-ai-connections-mcp-design.md (12 DECIDEs); long form: docs/decisions/ai-connections.md.
+Claude, ChatGPT or Gemini connects to Eve through OAuth and acts AS the person who approved it, at `/api/mcp` only. Spec: …/specs/2026-12-15-ai-connections-mcp-design.md; long form: docs/decisions/ai-connections.md.
 
 - **Every action has a row in lib/mcp/coverage.ts (EVE-211, `check:mcp-coverage`):** a tool, a reason or a keyed gap.
 
@@ -40,7 +40,7 @@ Claude, ChatGPT or Gemini connects to Eve through OAuth and acts AS the person w
 
 - **Dynamic registration infers native apps (`clientRegistrationDefaultApplicationType: "infer"`).** One returning to `http://localhost`/`127.0.0.1` is native; the default "web" refused it.
 
-- **The AI writes through the app's own write, with its audit row in the same transaction (lib/catalog/product-write.ts, 2026-12-15, EVE-117 step 4).** `saveProduct`/`importProducts` are thin wrappers over `writeProduct`/`writeNewProducts` (PLAIN, never "use server" — `afterWrite` must not be something a browser can hand in; they read currentOrg() themselves). The tools pass `afterWrite` to write `ai.products_created` / `ai.product_updated` (one row per CALL, naming the app). `ai.connected` is written by `decideConnection` BEFORE `/oauth2/consent` stores the consent — a stored consent lets later authorizations skip the page, so a row written after could fail and leave a connection with no row. Outside text enters a summary only through `auditText`; the AI rows have their own chip (`AuditGroup` `ai`), and a money edit records before/after. `update_product` reads ONE row (`readProduct`) and writes with `unchangedSince` — a drawer save in between wins (`PRODUCT_CHANGED_REFUSAL`).
+- **The AI writes through the app's own write, with its audit row in the same transaction (lib/catalog/product-write.ts, 2026-12-15, EVE-117 step 4).** `saveProduct`/`importProducts` are thin wrappers over `writeProduct`/`writeNewProducts` (PLAIN, never "use server" — `afterWrite` must not be something a browser can hand in; they read currentOrg() themselves). The tools pass `afterWrite` to write `ai.products_created` / `ai.product_updated` (one per CALL, naming the app). `ai.connected` is written by `decideConnection` BEFORE `/oauth2/consent` stores the consent — a stored consent lets later authorizations skip the page, so a row written after could fail and leave a connection with no row. Outside text enters a summary only through `auditText`; the AI rows have their own chip (`AuditGroup` `ai`), and a money edit records before/after. `update_product` reads ONE row (`readProduct`) and writes with `unchangedSince` — a drawer save in between wins (`PRODUCT_CHANGED_REFUSAL`).
 
 - **What an AI may write is a fixed shape, in the person's units (lib/mcp/product-input.ts, `PRODUCT_FIELDS`/`CHANGE_FIELDS` in tools.ts).** Sizes in cm, a supplier by NAME, a category by id, label or a part only one label has. Never an id (minted), visibility (always private), the look (a 3D design is a tool of its own, below), a composite, a flower spec or a stem count. Not creatable by AI: built-ins, a studio's supplier categories, composites and aisles (`aiCreatable`). `create_products` is all or none, refusals by index in Hebrew. An edit changes only what it names: shades are matched by name and never removed; a hand-drawn or front-panel row keeps its sizes (`simpleLook`); archived and composite rows, and a built-in's category, are Eve's alone. Cost and supplier need `money`.
 
@@ -53,10 +53,12 @@ Claude, ChatGPT or Gemini connects to Eve through OAuth and acts AS the person w
   - **Limits:** one 10 s deadline, 25 MB as the bytes arrive, `identity` encoding; 20/min per connection, 30 per person, 60 per business, spent IN ORDER (`spendInOrder`: a refused count spends no further one). The same rows as `update_product` are refused (`editRefusal`: archived, composite, aisle), before the download.
   - **Bytes:** `sniffImageType`, never the header; `cleanImage` redraws — format re-checked, 60 MP plus a header decode budget (`tooHeavy`), one at a time per instance (≤ 4 waiting, ≤ 20 s wait, then "busy"), 15 s timeout; `/api/mcp`'s `maxDuration` covers the whole call (check:remote-image), metadata gone.
   - **Storage:** `putFile` under `buildKey(org…)`, then `writePhoto` — ONE column under a row lock, never a whole row read before the download; a failed write takes the file back. The address never reaches a log.
-  - **Holding it:** `check:remote-image`, no network. Never fetch a URL elsewhere.
+  - Never fetch a URL elsewhere (`check:remote-image`).
 
 - **Settings › חיבורי AI lists a business's connections and ends them; the beta is a list in the environment (lib/ai-connections/list.ts, ./actions.ts, app/(app)/settings/ai-section.tsx, 2026-12-16, EVE-117 step 6).**
   - A connection IS its consent row (app × person × business); "last used" is the newest token's. The owner sees and ends everyone's, anyone else their own; `disconnectAi` deletes tokens + consent in the CALLER's business only, with `ai.disconnected` in the same transaction.
   - `AI_CONNECTIONS_BETA` (ids or "all"; UNSET IS NOBODY) is read by `connectRefusal` — the approval page, its action and every /api/mcp call. Settings shows the section to whoever may connect AND, off the list, to whoever still has a connection to end (`aiSectionShown`, lib/ai-connections/section.ts) — ending one never waits on the beta.
 
 - **Round 2 — a studio's events, drawing and quote draft (2026-12-19).** Spec: …/specs/2026-12-19-mcp-stages-design.md. `events:*`, `guests:*` (EVE-213): studios only; a scope ships WITH its tools. `oauth_resources` seeds in `resourceSeedMode: "merge"`. Writes: PLAIN modules with `afterWrite`; `update_event` writes `keepDesignerOwned` (never a status it read). A drawing change (lib/mcp/design-change.ts): revision check → SEAL → `apply` → `writeDrawing(…, since)` → `ai.design_changed`. `saveDocument(…, since)` answers `conflict`; the studio sends it, reloads, adopts `resolveProposal`'s revision (a seal is no change). Positions: zone + layout (design-input.ts). Catalog state only via `inCatalog`. Own measures: `ownMeasureActions`, no fold on read (EVE-203).
+
+- **Eve's icon goes inline in `serverInfo` (lib/mcp/icon.ts).**

@@ -328,3 +328,11 @@ Being allowed to ask gives nothing: what an app may do is on its tokens, from a 
 **What it does not change.** The plan and the paper outputs keep the category's symbol. A resized product scales its design. In the drawer's look editor a note says where the 3D came from, with one button back to Eve's own drawing. A photo pasted into a chat is still added in Eve's drawer.
 
 **Checks.** `check:item-model` builds the lamp of the photo (item-model.sample.ts) and holds each limit and each solid's bounds; `db:verify:ai-connections` 13b sends it through `/api/mcp`.
+
+## **Eve's icon goes inline in `serverInfo` (lib/mcp/icon.ts).** (2026-12-31, written by `npm run brand:icons`)
+
+**What was asked.** In Claude's list of connectors Eve stands beside a grey placeholder, and Alik wanted Eve's own icon there.
+
+**What Eve does.** The `initialize` answer names the server "Eve", its address and its icon, as the MCP specification has it: a 96 px PNG inline, then the 192 px one by its address. Claude's documentation (claude.com/docs/connectors/building/mcp-apps/design-guidelines, "Declare an app icon for Claude") takes only an inline PNG or JPEG of 64 to 128 px under 10 KB, one of them, in a `serverInfo` under about 16,000 characters; past that it drops all of it. `check:mcp-tools` holds those limits.
+
+**What it does not do.** That documentation promises the icon for MCP Apps (screens inside a chat), not for the connector list. No Anthropic page says where the list's icon comes from. People who build connectors report (github.com/anthropics/claude-ai-mcp/issues/152) that Claude asks Google's favicon service for the LAST TWO LABELS of the connector's host, and that a `.com.br` or `.co.uk` address therefore gets the placeholder. For `evestudio.co.il` that would be `co.il`, which is nobody's site. If that is right, no favicon or header of ours changes it; it changes when Claude fixes it, when Eve is listed in Claude's directory (a listing has its own logo), or if the connector's address moves to a domain with a one-part ending such as `.com`, which means every connected app connects again.
