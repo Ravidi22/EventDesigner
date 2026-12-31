@@ -131,22 +131,32 @@ export function itemSceneKey(p: Product): string {
   return JSON.stringify([p.name, p.category, p.layer, p.dimensions, p.appearance, p.categoryFields, p.imageUrl, p.variants.map((v) => [v.id, v.swatch, v.archived])]);
 }
 
+/** The most a STANDING piece (taller than it is wide) is looked down on in its own pane. */
+export const STANDING_PITCH_DEG = 14;
+/** …and on a low one that stands on a table: a footed bowl seen from higher is a disc with no foot. */
+export const LOW_PITCH_DEG = 20;
+
 /** How many of its own sizes back a SMALL piece is looked at from in its own pane, and the nearest
  *  the eye comes. The sketch's portrait stands 1.7 m back at eye height — right for a table in a
  *  room, and a 30 cm lamp or a candlestick was a dozen pixels in the middle of the pane (seen
  *  headless, 2026-11-13). */
-export const CLOSE_UP = { sizes: 2.6, nearestMm: 650 } as const;
+export const CLOSE_UP = { sizes: 1.5, nearestMm: 420 } as const;
 
 /** `focus` brought in toward what it looks at, for a piece `sizeMm` across (its footprint's diagonal
  *  or its height, whichever is more): the same bearing and pitch, the eye `CLOSE_UP.sizes` of the
- *  piece away. A piece big enough to fill the portrait is left as it was. */
-export function closeUp(focus: Viewpoint, sizeMm: number): Viewpoint {
+ *  piece away. `maxPitchDeg` is the most it looks down: a standing lamp seen from a tall person's eyes is a
+ *  shade with a stub under it. A piece big enough to fill the portrait is left as it was. */
+export function closeUp(focus: Viewpoint, sizeMm: number, maxPitchDeg = 90): Viewpoint {
   const d = { x: focus.eye.x - focus.look.x, y: focus.eye.y - focus.look.y, z: focus.eye.z - focus.look.z };
   const len = Math.hypot(d.x, d.y, d.z);
   const want = Math.max(CLOSE_UP.nearestMm, sizeMm * CLOSE_UP.sizes);
   if (!(len > want)) return focus;
   const k = want / len;
-  return { ...focus, eye: { x: focus.look.x + d.x * k, y: focus.look.y + d.y * k, z: focus.look.z + d.z * k } };
+  const flat = Math.hypot(d.x, d.y);
+  const rise = Math.min(Math.atan2(d.z, flat), (maxPitchDeg * Math.PI) / 180);
+  if (!(flat > 0) || rise === Math.atan2(d.z, flat)) return { ...focus, eye: { x: focus.look.x + d.x * k, y: focus.look.y + d.y * k, z: focus.look.z + d.z * k } };
+  const out = (want * Math.cos(rise)) / flat;
+  return { ...focus, eye: { x: focus.look.x + d.x * out, y: focus.look.y + d.y * out, z: focus.look.z + want * Math.sin(rise) } };
 }
 
 /** The id an UNSAVED row is built under. A new draft's id is "" and, with no shade, so is the variant
@@ -183,7 +193,8 @@ export function itemScene(draft: Product, variantId?: string, opts: { seams?: bo
     // A small piece standing by itself (a lamp, a vase, a candlestick) is looked at from close by.
     if (!focus || product.category === "tables" || product.layer === "ceiling") return { scene, focus };
     const b = footprintBounds(resolveFootprint(product));
-    return { scene, focus: closeUp(focus, Math.max(Math.hypot(b.w, b.h), product.dimensions.heightMm ?? 0)) };
+    const tall = (product.dimensions.heightMm ?? 0) > 0.8 * Math.max(b.w, b.h);
+    return { scene, focus: closeUp(focus, Math.max(Math.hypot(b.w, b.h), product.dimensions.heightMm ?? 0), tall ? STANDING_PITCH_DEG : product.layer === "table" ? LOW_PITCH_DEG : undefined) };
   });
 }
 

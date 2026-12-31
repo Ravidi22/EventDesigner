@@ -24,7 +24,7 @@ export const LIT_BY_MOOD: Record<Mood, { glow: number; albedo: number }> = {
   day: { glow: 0.25, albedo: 0.9 },
   evening: { glow: 0.55, albedo: 0.5 },
   night: { glow: 0.8, albedo: 0.3 },
-  studio: { glow: 0.7, albedo: 0.22 },
+  studio: { glow: 1.05, albedo: 0.3 },
 };
 /** How much of their own colour petals hung overhead give back (MaterialRef.hung): the light through them
  *  and off the floor, which the room's one sky does not reach. A uniform (MaterialCache.setBounce). */
@@ -52,6 +52,14 @@ export function intensityOf(strength: number): number {
   if (s <= 0.4) return (s / 0.4) * 1.5;
   if (s <= LAMP_CLASS) return 1.5 + ((s - 0.4) / (LAMP_CLASS - 0.4)) * 3.5;
   return 5 + ((s - LAMP_CLASS) / (1 - LAMP_CLASS)) * 2.5;
+}
+
+/** In the photo studio a small lamp is seen from 40 cm, not across a hall: at a hall's candela its own bulb, ten
+ *  centimetres off, burned its shade and its foot to one flat white (2026-12-31). A lamp under 30 cm across the
+ *  glow keeps a share of it that falls with its size. */
+export function closeLampShare(radiusM: number): number {
+  const s = Math.min(1, Math.max(0, radiusM) / 0.3);
+  return Math.max(0.04, s * s);
 }
 
 /** How far a light reaches, in metres: four times the emitter's radius, plus a metre and a half —

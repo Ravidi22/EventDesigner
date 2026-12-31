@@ -14,6 +14,11 @@ const OCTAGON: readonly [number, number][] = [[0.001, -0.42], [0.42, -0.42], [0.
 /** A pear drop from its foot up to its hook, about its middle: shares of its width and its length. */
 const PEAR_MIDDLE = 0.62;
 const PEAR = ([[0.001, -1], [0.3, -0.98], [0.78, -0.86], [1, -0.66], [0.72, -0.42], [0.34, -0.16], [0.1, 0], [0.001, 0.02]] as const).map(([r, z]): [number, number] => [r, z + PEAR_MIDDLE]);
+/** A bell-cut prism from its foot up to its pierced head, about its middle: narrow where it hangs, widest
+ *  a little over its foot. */
+const PRISM = ([[0.001, -0.5], [0.5, -0.46], [1, -0.3], [0.92, -0.14], [0.62, 0.06], [0.56, 0.2], [0.34, 0.44], [0.001, 0.5]] as const).map(([r, z]): [number, number] => [r, z]);
+/** A straight bar of glass from its foot up to where it hangs, about its middle: six flat sides, its ends cut. */
+const BAR = ([[0.001, -0.5], [0.72, -0.488], [1, -0.465], [1, 0.47], [0.6, 0.5], [0.001, 0.5]] as const).map(([r, z]): [number, number] => [r, z]);
 const SIDES = 8;
 
 /** Sizes are kept to half a millimetre, so beads that look alike share one shape. */
@@ -52,6 +57,11 @@ export interface GemPlace {
   piece?: PartKey;
   /** How far the strand leans here, degrees from hanging straight. */
   leanDeg?: number;
+  /** Which way it faces, degrees round the up axis: a stone of a shade that hangs off the item's axis. */
+  outDeg?: number;
+  /** How far a stone may be turned from facing straight out, all told (degrees): a bead loose on its string
+   *  110, one set in a frame's window a few. */
+  twistDeg?: number;
 }
 
 function request(shape: string, part: Part, g: GemPlace, turn: { rotationDeg: number; tiltDeg?: number }): InstanceRequest {
@@ -78,9 +88,9 @@ export function redressed(req: InstanceRequest, m: MaterialRef): InstanceRequest
 export function octagonBead(r: number, place: GemPlace): InstanceRequest {
   const g = { ...place, at: placed(place.at) };
   const R = step(r);
-  const out = deg(Math.atan2(g.at.y, g.at.x));
+  const out = g.outDeg ?? deg(Math.atan2(g.at.y, g.at.x));
   // An instance's lean tips its up axis toward its own +y: at 90 the octagon's axis lies level.
-  const twist = (steady(g.at, 1) - 0.5) * 110;
+  const twist = (steady(g.at, 1) - 0.5) * (g.twistDeg ?? 110);
   return request(`octagon:${R}`, lathe(OCTAGON, R, R, 1, cutOf(g.material), g.piece), g, { rotationDeg: out - 90 + twist, tiltDeg: 90 - (g.leanDeg ?? 0) });
 }
 
@@ -92,6 +102,45 @@ export function pearDrop(w: number, len: number, place: GemPlace): InstanceReque
   // (components/scene/cut-crystal.ts), and one whose origin was its hook was one flat grey.
   const g = { ...place, at: placed(vec3(place.at.x, place.at.y, place.at.z - PEAR_MIDDLE * L)) };
   return request(`pear:${W}:${L}`, lathe(PEAR, W, L, 0.62, cutOf(g.material), g.piece), g, { rotationDeg: 360 * steady(g.at, 2) });
+}
+
+/** A bell-cut prism hung from `at`, `w` wide and `len` long: what the tiers of a prism chandelier are hung with. */
+export function prismDrop(w: number, len: number, place: GemPlace): InstanceRequest {
+  const W = step(w / 2);
+  const L = step(len);
+  const g = { ...place, at: placed(vec3(place.at.x, place.at.y, place.at.z - L / 2)) };
+  return request(`prism:${W}:${L}`, { ...lathe(PRISM, W, L, 0.72, cutOf(g.material), g.piece), segments: 6 } as Part, g, { rotationDeg: deg(Math.atan2(g.at.y, g.at.x)) - 90 + (steady(g.at, 3) - 0.5) * (g.twistDeg ?? 70) });
+}
+
+/** A round bead centred at `at` in any material: wood, pearl, brass. Turned smooth and never cut. */
+export function roundBead(r: number, place: GemPlace): InstanceRequest {
+  const R = step(r);
+  const g = { ...place, at: placed(place.at) };
+  const ball = Array.from({ length: 6 }, (_, i) => {
+    const a = -Math.PI / 2 + (i / 5) * Math.PI;
+    return { r: Math.max(0.01, R * Math.cos(a)), z: R * Math.sin(a) };
+  });
+  return { ...request(`round:${R}:${g.material.kind}`, { shape: "lathe", profile: ball, at: vec3(0, 0, 0), segments: 8, material: g.material, ...(g.piece ? { piece: g.piece } : {}) }, g, { rotationDeg: 0 }), fine: true };
+}
+
+/** A straight bar hung from `at`: glass, or a metal tube beside the glass ones. */
+export function barDrop(w: number, len: number, place: GemPlace): InstanceRequest {
+  const W = step(w / 2);
+  const L = Math.max(2, Math.round(len / 4) * 4);
+  const g = { ...place, at: placed(vec3(place.at.x, place.at.y, place.at.z - L / 2)) };
+  const material = isBeadCrystal(g.material) ? cutOf(g.material) : g.material;
+  return request(`bar:${W}:${L}:${material.kind}`, { ...lathe(BAR, W, L, 1, material, g.piece), segments: 6 } as Part, { ...g, material }, { rotationDeg: 60 * steady(g.at, 4) });
+}
+
+/** `count` beads threaded one under another, hung from `at` as one piece: a curtain of chains is hundreds of
+ *  strings, and a bead of its own for each would be a hundred thousand facets a tier. */
+export function beadString(w: number, len: number, count: number, place: GemPlace): InstanceRequest {
+  const W = step(w / 2);
+  const L = Math.max(2, Math.round(len / 4) * 4);
+  const g = { ...place, at: placed(vec3(place.at.x, place.at.y, place.at.z - L / 2)) };
+  const section: [number, number][] = [[0.12, -0.5]];
+  for (let i = 0; i < count; i++) section.push([1, (i + 0.32) / count - 0.5], [1, (i + 0.62) / count - 0.5], [0.12, (i + 1) / count - 0.5]);
+  return request(`string:${W}:${L}:${count}`, { ...lathe(section, W, L, 1, cutOf(g.material), g.piece), segments: 6 } as Part, g, { rotationDeg: 60 * steady(g.at, 5) });
 }
 
 /** Every crystal bead a recipe laid as a small ball, hung as a cut octagon instead. The rest of the

@@ -17,7 +17,7 @@
  },
  "decor/C14737-SET@clear": {
   "name": "סט פמוטי זכוכית דגם OASIS · שקוף",
-  "hash": "2d769bf2f27b5e73770f9f089438203272ce5ed2d50578bda794e19883df960f"
+  "hash": "cb566fa94da163763078bb837230ebac84eed6a10e7ad4f73521b9feb3c8bbcb"
  },
  "decor/C15506-SET@clear": {
   "name": "סט פמוטי זכוכית דגם SEATTLE · שקוף",
@@ -777,155 +777,155 @@
  },
  "sami/15567@s0": {
   "name": "מנורת שולחן שמפיין עגול אהיל מרובע · זהב",
-  "hash": "3d8a12e3c017da9b408ea8929e157a3779b53af09849dc9b1815bfbe9ec988ca"
+  "hash": "c6d109fa6f75771da9c303f98e0021b51d297f18e428a4f76a08d1e5e2b2dc76"
  },
  "sami/15567@s1": {
   "name": "מנורת שולחן שמפיין עגול אהיל מרובע · כסף",
-  "hash": "3d8a12e3c017da9b408ea8929e157a3779b53af09849dc9b1815bfbe9ec988ca"
+  "hash": "c6d109fa6f75771da9c303f98e0021b51d297f18e428a4f76a08d1e5e2b2dc76"
  },
  "sami/15568@s0": {
   "name": "מנורת שולחן מתכת מסולסל · זהב",
-  "hash": "098c12428f4c28861269245fbb2ef6d5b80bb8c0f3c8f4cffcb8562e53cad5c4"
+  "hash": "993897edec573031cad7a7fee4d94df6f2b4d44239420f708d8d6a64465440c1"
  },
  "sami/15568@s1": {
   "name": "מנורת שולחן מתכת מסולסל · כסף",
-  "hash": "098c12428f4c28861269245fbb2ef6d5b80bb8c0f3c8f4cffcb8562e53cad5c4"
+  "hash": "993897edec573031cad7a7fee4d94df6f2b4d44239420f708d8d6a64465440c1"
  },
  "sami/15569@s0": {
   "name": "מנורת שולחן פנינה פורצלן לבן · לבן בשילוב ניקל",
-  "hash": "379c84015f8db54e9f288a81be3fd821daea19b0d255f1a5347cde82fc3a1708"
+  "hash": "e92a8cd382ee376c87efe1a398f766ab77e40e241b278fc650fe176f94692054"
  },
  "sami/15570@s0": {
   "name": "מנורת שולחן אפריקאי אהיל פעמון עם פרנזים · שחור-אפור",
-  "hash": "a8af86aacb6bab84bbdda10938d4ef2c7d45ce294ec855ccb13251b7a8a4b0ef"
+  "hash": "556d205b9ee4d1815748fb0f1abfe20f9a78a725cc97871ecd3490b54a9940b6"
  },
  "sami/15571@s0": {
   "name": "מנורת שולחן דאלי פליז מרוקע · זהב מרוקע",
-  "hash": "ccf3a2bf8da95177004cff8a9b90693c4763b9646d40cd221797ef3b35d26661"
+  "hash": "3daa902171337bbbf53551a04293d4c3140a41edccc3de659aae634082bc75c2"
  },
  "sami/15572@s0": {
   "name": "מנורת שולחן צ'מפיון כד עם ידיות · אהיל שחור, בסיס צהוב ליים",
-  "hash": "be11bdf74e45ecd3db7be312bc13521bbb65ff61f3284c07e73805ebfd7cbe46"
+  "hash": "53ec5f7f194b4a018c8ba706cee5585a2daa6e731a83ad5e110719967f571354"
  },
  "sami/15575@s0": {
   "name": "מנורת שולחן מעמד אפליקציה פרחוני · אהיל שמנת, בסיס שחור פרחוני",
-  "hash": "0ee2ed9e71fe3413d55121ebb39f15643c51a5efe60873ef23158285ab21fca4"
+  "hash": "cc56dfc7f920a1e1441b07a1b8b34a185b5e914ddc3b2a7326814caee9e9cec4"
  },
  "sami/15593@s0": {
   "name": "אהיל בד פליסה 80 · לבן",
-  "hash": "cf63da942450dbff14cf36f9860ab33addef72e2cd3e44b5b25f1af5f9b9a9ef"
+  "hash": "9833e1cba4d64d5a759e45dd161dbed550b5d4fed94657f0094ed7e11da78abe"
  },
  "sami/15593@s1": {
   "name": "אהיל בד פליסה 80 · שמנת",
-  "hash": "0c6625e9f0c3268adfba5e15635b11a034499488d34f99124a16fb322913e9ac"
+  "hash": "2d477c129bd3bcad8872550b776ac840dc1b4e5ac07932effb15d0834939599d"
  },
  "sami/15593@s10": {
   "name": "אהיל בד פליסה 80 · כחול",
-  "hash": "0db13911145c76ffeb20005dad0c0fd2b1a6ecb66cd9fb0953a93b94c0116038"
+  "hash": "65aa9fc8406c8c2f2dd4f9f5d7a4c10eb985de882d3238fab5af96faa082fe2f"
  },
  "sami/15593@s11": {
   "name": "אהיל בד פליסה 80 · תחרה כסף וזהב",
-  "hash": "7c8cdd9701536e6d181a0b228322ac6351696c885773bb6d3fa1f852209730e2"
+  "hash": "e014d18982bef16b6d7f5308ac54d3b0787deaaf06bd4d51c99989c43f45da1e"
  },
  "sami/15593@s2": {
   "name": "אהיל בד פליסה 80 · שחור",
-  "hash": "23a83a199172c5328936aea6aacd0ceebfbf1188bea3496e7ab10fa7f93b745b"
+  "hash": "deddb290d0c4f33a12aa8bef1b87b156ae963f06235c52a1e42fc4f3347ab907"
  },
  "sami/15593@s3": {
   "name": "אהיל בד פליסה 80 · סגול",
-  "hash": "16475c7ac0573efeea1b777b380c3e6257f6a4fc3b26ca47ed691bf68179df8d"
+  "hash": "990c7de5286f8c5dbf046e9da8d6b322ca650e0e3f25a2841a8b26ef45f44f1c"
  },
  "sami/15593@s4": {
   "name": "אהיל בד פליסה 80 · אדום",
-  "hash": "6d88d790285f404b9dda06c3848e2db7ebdddff2804c215d84b586943547b1df"
+  "hash": "c3dfd6b4652088d7b24e9738af944924357113a682cc5c45b9bb689f76005372"
  },
  "sami/15593@s5": {
   "name": "אהיל בד פליסה 80 · אפור",
-  "hash": "ce6c1e340bb2c63755752fcd3bc985829f5557e9eb2f7038b152f5571ba2ac1e"
+  "hash": "e9c04a5ba8e930ef7ec271f82401e6a8fd1395baa3091b7dfdc67291a82ac827"
  },
  "sami/15593@s6": {
   "name": "אהיל בד פליסה 80 · טורקיז",
-  "hash": "765045dcd80a44100d1451206b1460cac72a8db46fb4476d10995005c4c63c72"
+  "hash": "9257c269b8b7ead1e5d630efc9fcd7aacaf24d8d05df3c591e4802fb6d0b4cd6"
  },
  "sami/15593@s7": {
   "name": "אהיל בד פליסה 80 · בורדו",
-  "hash": "00ab55d1e3074350f1f12568e3466d19c9e4e1653f3612176b1965fc0c2d7e02"
+  "hash": "6e822ad11b5bbbb98ce59d468c84fffc6e608d6c3d98014fe643c94a7a3c7a56"
  },
  "sami/15593@s8": {
   "name": "אהיל בד פליסה 80 · כסף",
-  "hash": "1440c9c9a7f6b6831b082dc0ab574c661845af9a94694f45b271b6a1657b5395"
+  "hash": "a0012ca0edbabaaf057f55bb9d061a9541a12648698584ae10946ede607f9517"
  },
  "sami/15593@s9": {
   "name": "אהיל בד פליסה 80 · צהוב",
-  "hash": "fa43807a0786bdb6b87e8eea2052f28ef22b329074aed811ae6ba1ec9f42cf9e"
+  "hash": "93f7ae157e9da637c356067dc1b7b08773a7743b125090800665b2f6164cd56b"
  },
  "sami/15595@s0": {
   "name": "אהיל בד קונוס 80 · שחור",
-  "hash": "0131759ef1c5a8de2819218c90f59c6a2ad715ca343effbcac5cc324b0e934c3"
+  "hash": "ad658b83bacd79f57d3d553948f12b30114fdd6435e771b0be26a091552c10eb"
  },
  "sami/15595@s1": {
   "name": "אהיל בד קונוס 80 · לבן",
-  "hash": "08aa38f29e2889871334b3840f31b914622dea6e6790eb61665645b446f38bea"
+  "hash": "5bad58db029ecef3cbe0f63e0ff9355a06d5c5edf22935907f9a30fb8acbb8c7"
  },
  "sami/15595@s10": {
   "name": "אהיל בד קונוס 80 · כסף",
-  "hash": "e03ff195df744b7e91613f36c1a844427c536d105e9caf0ea4a383abfc91f80f"
+  "hash": "3350b6578a2ea9579622fd0913a45debe066f5be888514b547d557a9b246b9e4"
  },
  "sami/15595@s2": {
   "name": "אהיל בד קונוס 80 · שמנת",
-  "hash": "85310db9bfa729fa64d0735d01fe5b98dd1167658fbd27c722350c496f0252c8"
+  "hash": "e7a7241ae49d77c48b1121cca5dc8806727276389ae31c3e229087838a7c26bf"
  },
  "sami/15595@s3": {
   "name": "אהיל בד קונוס 80 · אדום",
-  "hash": "9dbfd70eae074252ae4860157ada73cb5e0fa5f5908165357e44c2df8c3ec814"
+  "hash": "70cba80cc312c09c28ef674ce704c01a5283bcadf61965cf62e8767a68e99d83"
  },
  "sami/15595@s4": {
   "name": "אהיל בד קונוס 80 · טורקיז",
-  "hash": "9341fd58e4412ca27a222b1f21305a4b60d88fae2487a4643784414fda6aa806"
+  "hash": "cf3b3219b895cf2a7b21d99579140b5380523f4cfedc452ad460c77d959afc9a"
  },
  "sami/15595@s5": {
   "name": "אהיל בד קונוס 80 · חום",
-  "hash": "65569d9d0de17cffcede0777d22f2fce65d0088774157cce738859e24d952e3a"
+  "hash": "60119b7e00afb2de6daaca078bfc462ffd5ab144a05cf643b10bf9ef1580267e"
  },
  "sami/15595@s6": {
   "name": "אהיל בד קונוס 80 · צהוב",
-  "hash": "ceb5d0ed6b44ce2800f43272782f992dbd062dfc7907e28a2573d508d8ab7c5a"
+  "hash": "b192034765b71a7d842ed7c9b3dd9a551f9670b4719dd2a498b1845bf9c3fe65"
  },
  "sami/15595@s7": {
   "name": "אהיל בד קונוס 80 · סגול",
-  "hash": "fe0c4c29072c7ef2ec1b73609c6c1c8e647744e457bcbbcad847648531c474b8"
+  "hash": "9b6f6209a4037579b9607f55da807b901ceac04b506d8d20f65942d4e76e4497"
  },
  "sami/15595@s8": {
   "name": "אהיל בד קונוס 80 · כתר כסף",
-  "hash": "223b2ee8f8125a1f9fc798280fc7107544e1c23e689209dcb33711ae561c5b12"
+  "hash": "d8746e2edb37d8789991a549eb1810270d63da49f6ab93a4a8d2c38d90df727f"
  },
  "sami/15595@s9": {
   "name": "אהיל בד קונוס 80 · ירוק פרחוני",
-  "hash": "4b868d95d730dd3ec791a6d8f2f0d7182a3a2c611d40789b1c47fac3682340c1"
+  "hash": "2470ced2201b7a413311626e025311d0e9c2695dab7e2de6bf15d81b62b11260"
  },
  "sami/15596@s0": {
   "name": "אהיל בד פליסה 60 · לבן",
-  "hash": "48e58f50dd508d0784455bd20d7b57b5f106260b42ec7e7f0773877e1ddb4f60"
+  "hash": "8d21f6e5059aa6110d8dd966506d66a1cf1b286c73be0102eccbee60c19d5bda"
  },
  "sami/15596@s1": {
   "name": "אהיל בד פליסה 60 · כסף",
-  "hash": "74930cc28297e1af805eb82e92814c492c5b3708c56dd2f92da78f93fbe3ff28"
+  "hash": "a63ef385b05a91ea692bd21c109cb2f6df9db41dedc0984b60d651203d3644d9"
  },
  "sami/15596@s2": {
   "name": "אהיל בד פליסה 60 · שחור",
-  "hash": "61b00365de980ace3033acadba06bf535026d1b74300c6717e73cfbb2abe1784"
+  "hash": "ca550fcbbaab19728ad9da3f013fb41cfe2e08e902a39f3b4f221cef997fed69"
  },
  "sami/15596@s3": {
   "name": "אהיל בד פליסה 60 · אדום",
-  "hash": "6073617884cacb9a6e265c9375e303a6bf674e3055434e9a9e86fe07f5a39193"
+  "hash": "9c2a1a30e3e2cb74a0d30cd6fdc34306a6d800bd741cb794fc6c4383ae0f3577"
  },
  "sami/15596@s4": {
   "name": "אהיל בד פליסה 60 · צהוב",
-  "hash": "b2d56108944ecb129bafa37b8bd9a1da2bfa8c1acfd8f4bce6d772e6d83c99da"
+  "hash": "a9fc47685fe6e361c10121c170fb8a58e6c4c321bb00f253be5bdf91b53776e1"
  },
  "sami/15596@s5": {
   "name": "אהיל בד פליסה 60 · זהב",
-  "hash": "83ce33c0f629f8e33ff35ae174f09db60412f57a03a004008849b8cd53044a02"
+  "hash": "fc35f4f04c3ff7f01affcb04ed298c3679c835c1f4a1e0d03b9af91b83d63bac"
  },
  "sami/15598@s0": {
   "name": "נברשת קריסטל מריה תרזה 80 שקוף · שקוף",
@@ -973,7 +973,7 @@
  },
  "sami/15618@s0": {
   "name": "כדור קריסטל תלוי · כסף",
-  "hash": "34ac96b82ef0359ded4c661eae3d68f9de16043fbb748f9c5d2190338adf18c1"
+  "hash": "5bd27ca2624b215c893f0942e0bb5dacff9f861d9c488edfff16b4a715d40a1d"
  },
  "sami/15620@s0": {
   "name": "נברשת אימפריה אגס זהב 170 · זהב",
@@ -985,7 +985,7 @@
  },
  "sami/15628@s0": {
   "name": "עששית מרוקאית ביצה זהב · זהב",
-  "hash": "ebeed73696b0b7996d0548994399e6bc7007f60bec897a97c48c7b61282328b4"
+  "hash": "1785681c9d1f3816c2f8f2885c610a7ed849b3016b02342c865898c7efb35cf9"
  },
  "sami/15629@s0": {
   "name": "נברשת אתניקה זהב עם אהילי בד · זהב",
@@ -993,35 +993,35 @@
  },
  "sami/15630@s0": {
   "name": "נברשת פאנג שוואי פעמונים מרוקאים · זהב",
-  "hash": "685d0659955ae802b5b12640e8212d2e8a15c9f063a61595747576d0a9112e1e"
+  "hash": "a4d8c588432eee77ed8f9fd3bcac52a8406e6c039afd20840d44a57dcbd3d915"
  },
  "sami/15631@s0": {
   "name": "מנורת טיפאני ויטראז' תלויה · ויטראז' שמנת-ענבר",
-  "hash": "fe7691dcdac2527ac32435cca48dd507456823bbc7b14ef0f278bd8a2638615b"
+  "hash": "23fec6183f29c8481910a70c172c88a786f28ab8597793822434f20a3bdde351"
  },
  "sami/15632@s0": {
   "name": "נברשת טיפאני 6 ויטראז'ים · ויטראז' שמנת-ענבר",
-  "hash": "699f56fc1992a4b79b668659c2a62cae8243c290859bbe3021590621a79799ea"
+  "hash": "b6849401f3c8fea37c14b2f7242041946ca4d571a756b73efedd0d1f7a284a40"
  },
  "sami/15633@s0": {
   "name": "מנורת רצפה קונוס פיליפ סטארק – לבן · לבן",
-  "hash": "31a503095a78445bc2c48a4ab95f0fedf5bdd292d254476715346cdee0f9f963"
+  "hash": "69ecb7a5836d893f7628600b60e9074eea5c31d95073cd294eb460cbf266462e"
  },
  "sami/15633@s1": {
   "name": "מנורת רצפה קונוס פיליפ סטארק – לבן · זהב",
-  "hash": "e0a2e547f590d555cffe0a2f3f7d5d186c8b055ef9953c9adf980a2a360ff2a3"
+  "hash": "b543167db4adc1a087e5ff78180df0380cfc764bc27cf4d86c56ff149b777c51"
  },
  "sami/15633@s2": {
   "name": "מנורת רצפה קונוס פיליפ סטארק – לבן · כסף",
-  "hash": "ac008039821bca7115553c592bfd128db48f678cea9c73952b6143d91200df10"
+  "hash": "7d655532e7cbca9af5328b5f766789173497cb69383a65462dff36baff782def"
  },
  "sami/15634@s0": {
   "name": "מנורת רצפה איטלקית 2 מטר · אדום",
-  "hash": "a8a14cb848508c279f4c55006ce4673015c67ed5f2014c6d17f90158389116a9"
+  "hash": "ce75e80a897c573719a7ea180b5c1b744b00416b1a62c1ddd137768b84e69848"
  },
  "sami/15635@s0": {
   "name": "נברשת טיפאני 7 ויטראז'ים · ויטראז' שמנת-ענבר",
-  "hash": "1c84d4d2d22747096857d4bbee1a9aea40cca56fe44deb5aeec903b96fb73df4"
+  "hash": "4a80bc3c6b5cf4d28bfb9f9fc70d3813c68c1782a69b90c0b1e598897349b612"
  },
  "sami/15638@s0": {
   "name": "מנורת רצפה פיליפ סטארק חיתוך לייזר · כסף",
@@ -1033,7 +1033,7 @@
  },
  "sami/15641@s0": {
   "name": "פנס רחוב פריזאי – 3 פנסים · לבן",
-  "hash": "d02ee65e073f64b24b72ca307f719a0dd10fea92ff11268f7ef2cdccc3d7ad9b"
+  "hash": "8e6ef209c1e0ce6dc61f46c72ae8dc5300cf8e4e3c8ca8a76b856df2e9692124"
  },
  "sami/15642@s0": {
   "name": "מנורת צלמניה (פורטוני) · שחור",
@@ -1045,7 +1045,7 @@
  },
  "sami/15643@s0": {
   "name": "מנורת רצפה ספגטי · כסף",
-  "hash": "acc89c2d735777c2f067b0cf9501768a837a9e357c7e4f8824708758d618d945"
+  "hash": "8b54a88b32bd02b818e01c80643b350b53c5c3023a651997453eee2baee7404d"
  },
  "sami/15644@s0": {
   "name": "מנורת קשת סלון (ארקו) · כסף (כרום)",
@@ -1053,15 +1053,15 @@
  },
  "sami/15646@s0": {
   "name": "מנורת רצפה אבן זהב · זהב",
-  "hash": "f7619cb41f766751cdd613d03cb3dd68a46f5521c939ecb555145a9c5284ef96"
+  "hash": "b27ff3d7c463e0a0e4bda2ddcf33e3473073459f1712fb7636f9a5f7b1540866"
  },
  "sami/15648@s0": {
   "name": "מנורת שולחן עמוד ברזל אהיל זהב · זהב",
-  "hash": "a9d762f334c42d5a53e386888e9b682f48976ed986b5f934776846a2af1ffd79"
+  "hash": "eb43e0765657a8b5e50406bb06f1f102c8f9c34068999cdc6541148fdbb1a6de"
  },
  "sami/15648@s1": {
   "name": "מנורת שולחן עמוד ברזל אהיל זהב · כסף",
-  "hash": "a9d762f334c42d5a53e386888e9b682f48976ed986b5f934776846a2af1ffd79"
+  "hash": "eb43e0765657a8b5e50406bb06f1f102c8f9c34068999cdc6541148fdbb1a6de"
  },
  "sami/15649@s0": {
   "name": "מנורת שולחן אהיל סברובסקי על עמוד ברזל · זהב",
@@ -1077,11 +1077,11 @@
  },
  "sami/15666@s0": {
   "name": "אהיל בד ענק מסה שחור · שחור",
-  "hash": "1732f8fa5643562ec83067cee1eefb68868454a55bbe497bfba76fc1dd2fdd6b"
+  "hash": "a61df1394fb64c98b31ef2c7dde538511c2a3fefc2a2eac4cfd24058c8c7a442"
  },
  "sami/15666@s1": {
   "name": "אהיל בד ענק מסה שחור · לבן",
-  "hash": "c7e9a11b5a2b93bf1e8f967aca526c331edc2a7e98c48e5fc2884e5c5437525d"
+  "hash": "5fe1f6648c5dd53669c32919c3dc22cc5ebe9972a5762ee5e6d209e9222be0a2"
  },
  "sami/15678@s0": {
   "name": "אהיל בד מרובע 2 מטר · לבן",
@@ -1089,11 +1089,11 @@
  },
  "sami/15683@s0": {
   "name": "אהיל בד בייבי מסה · לבן",
-  "hash": "0c99269f09d404569cfbfb34c7df8f16d6d17325b17de05da758b7e4bf804606"
+  "hash": "00c497ca084f3497bcbbe73fa5da88807baf562e48bb74272594acc96d793983"
  },
  "sami/15685@s0": {
   "name": "אהיל שיפון שמנת · שמנת",
-  "hash": "5a2f87b82b928526f00215d75911270f85efd5858ff8cf707d85be795c28f995"
+  "hash": "131c65fbc4dd945b76b0b0e7bb86d81b4459ce32b072db441726d456fc14eb34"
  },
  "sami/15689@s0": {
   "name": "מנורת קיר סברובסקי זהב · זהב",
@@ -1125,11 +1125,11 @@
  },
  "sami/15695@s0": {
   "name": "מנורת קיר כדור סברובסקי · כסף",
-  "hash": "91320fff108f73d8348e5533025ce9944a1910fc9b7f9b0dea6c95b53929c87d"
+  "hash": "1d8aebe5d482def352810b4d200bc98f244d0069fc9e6df103cf7a29ee53976c"
  },
  "sami/15703@s0": {
   "name": "עץ לדים 3.5 מ׳ · לבן חם (לד)",
-  "hash": "c0f5637f3cf9cf685d7bde901597aeebe4c952eff4ddcd4933d648c5b96c0482"
+  "hash": "1379682a19361362114c6e737bed14fe789207eb9a33452b73e950ce82d137e8"
  },
  "sami/15707@s0": {
   "name": "עששית עץ אותנטית 45 ס״מ · עץ מיושן",
@@ -1141,11 +1141,11 @@
  },
  "sami/15713@s0": {
   "name": "כדור קריסטל לשולחן - כסף · כסף",
-  "hash": "f210ca91149562e248d2a87152d181696297d9ffc284c7988fa821bedbe758eb"
+  "hash": "a3e40bdea829a976ecd9d2caf536626288488282594d061c8d27a02b8547b0ac"
  },
  "sami/15715@s0": {
   "name": "כדור קריסטל לשולחן - זהב · זהב",
-  "hash": "f210ca91149562e248d2a87152d181696297d9ffc284c7988fa821bedbe758eb"
+  "hash": "8f0256da77b1aed20636ebff75f4bd3b36a6872e5ce54cd22bcf838a73d07b82"
  },
  "sami/15722@s0": {
   "name": "נברשת קריסטל מריה תרזה 170 שחור · שחור",
@@ -1157,7 +1157,7 @@
  },
  "sami/15724@s0": {
   "name": "מנורת רצפה איטלקית 1.60 מטר · לבן",
-  "hash": "2f8e414edb9027bdd8dc1f1cc16d73cb252265f56530794ac8926165db07b848"
+  "hash": "db21857b04373dd3c20d55164ccb9f435aa466c0ea8fc82b0fde2d1d4d5d56de"
  },
  "sami/15725@s0": {
   "name": "מנורת שולחן פיליפ סטארק חיתוך לייזר 1.8 מ' · זהב",
@@ -1165,27 +1165,27 @@
  },
  "sami/15726@s0": {
   "name": "אהיל אקורדיון פרספקס · לבן",
-  "hash": "fb02a0b719d332c2f552ce14455a8babe40ad361d70579ae3bcb0f8441390231"
+  "hash": "77443d2c5abaa6b85425ce94865284c32e825ec281490728e1c6c376229320c1"
  },
  "sami/15727@s0": {
   "name": "מנורת רצפה פיליפ ענק · לבן",
-  "hash": "a8a36a9486f205d876bc458ff246e564e57d26fdbd14eadb30e3e0691ee6fb61"
+  "hash": "a5209416da409391059fc53e93425c1ae06619146f3438517653f319a2ad8057"
  },
  "sami/15729@s0": {
   "name": "מנורת שולחן עמוד ברזל 90 ס\"מ אהיל מסולסל · זהב",
-  "hash": "fd9db277947de7fc4d33e68a8dab5d019602f5d4d246242c31c547288b324350"
+  "hash": "dceca183c93d68a8d40c9dc4ce481153bba65e5323ff26de6ab3a07734d3a5ea"
  },
  "sami/15729@s1": {
   "name": "מנורת שולחן עמוד ברזל 90 ס\"מ אהיל מסולסל · לבן",
-  "hash": "fd9db277947de7fc4d33e68a8dab5d019602f5d4d246242c31c547288b324350"
+  "hash": "dceca183c93d68a8d40c9dc4ce481153bba65e5323ff26de6ab3a07734d3a5ea"
  },
  "sami/15729@s2": {
   "name": "מנורת שולחן עמוד ברזל 90 ס\"מ אהיל מסולסל · שחור",
-  "hash": "fd9db277947de7fc4d33e68a8dab5d019602f5d4d246242c31c547288b324350"
+  "hash": "dceca183c93d68a8d40c9dc4ce481153bba65e5323ff26de6ab3a07734d3a5ea"
  },
  "sami/15729@s3": {
   "name": "מנורת שולחן עמוד ברזל 90 ס\"מ אהיל מסולסל · כסף",
-  "hash": "fd9db277947de7fc4d33e68a8dab5d019602f5d4d246242c31c547288b324350"
+  "hash": "dceca183c93d68a8d40c9dc4ce481153bba65e5323ff26de6ab3a07734d3a5ea"
  },
  "sami/15730@s0": {
   "name": "נברשת אימפריה אגס כסף 100 · כסף",
@@ -1205,7 +1205,7 @@
  },
  "sami/15733@s0": {
   "name": "מנורת רצפה טרייפוד שחור · שחור מבריק",
-  "hash": "37614fb3a3ffe58f4ad4684a3b1f54ccb7e5a63b35825b581a4735106be216fb"
+  "hash": "1fa3c5f4bb78255508e408ac07a40ceaeb886630398a275a51c0204b2f2b995d"
  },
  "sami/15735@s0": {
   "name": "נברשת אימפריה אגס כסף 210 · כסף",
@@ -1213,27 +1213,27 @@
  },
  "sami/15737@s0": {
   "name": "מנורת רצפה פיליפ · לבן",
-  "hash": "2624aa3df4e5ef718a6a75423101ecabe1ca2d3f0425a2b0c0961638fcc7d160"
+  "hash": "f2e3fc78d5eb53ebbcba807d596cb3ffc95adbd4ed784e0f6ae91cccd19da75a"
  },
  "sami/15737@s1": {
   "name": "מנורת רצפה פיליפ · שחור",
-  "hash": "2624aa3df4e5ef718a6a75423101ecabe1ca2d3f0425a2b0c0961638fcc7d160"
+  "hash": "f2e3fc78d5eb53ebbcba807d596cb3ffc95adbd4ed784e0f6ae91cccd19da75a"
  },
  "sami/15740@s0": {
   "name": "מנורת רצפה טרייפוד לבן · לבן",
-  "hash": "b4ff0ee443a06720414ee42fe17daf05ed78b8e2c82d4cfa05f797785fe6960b"
+  "hash": "3065f055858cbd83f31c322ef21315d8208a941f86c96dc23b256ca2812ac6be"
  },
  "sami/15741@s0": {
   "name": "מנורת רצפה מילאן שזור · לבן (בתמונה)",
-  "hash": "8eeb03ea378f04312169d735d416900a99342429e581a364e6e68e882f270369"
+  "hash": "13a674e28a1685f26cfde868f34b95dd7aaf716eab33a0080b4d6dd8562a2665"
  },
  "sami/15741@s1": {
   "name": "מנורת רצפה מילאן שזור · כסוף",
-  "hash": "addb8b90355c133cf58ccff9d4c344eaae7419080636e91dce88e89a5c362812"
+  "hash": "906da819ce44c446e3abc8d76a04305b74e87d92c289e550a92f8a4edcdf757f"
  },
  "sami/15742@s0": {
   "name": "פנס רחוב טוסקני – 3 פנסים · שחור",
-  "hash": "1ce02478fce97d8325f5a3feb3a42fbf26ca629635507ada5e8b648348d08d49"
+  "hash": "a6449a10da4c1aeb10b654340e3d6a355f318801055d7b05d07cb6e3ff5f743f"
  },
  "sami/15744@s0": {
   "name": "מנורת רצפה קרני עץ (קרני אייל) · קרן טבעית",
@@ -1241,43 +1241,43 @@
  },
  "sami/15747@s0": {
   "name": "מנורת טריפוד שחורה אהיל תוף · שחור מבריק",
-  "hash": "55b71efdd16eec18487442cae16f611ab02e2453e16865c3d04dee6c506b2a05"
+  "hash": "3874f07c90300b3e1a8ff521d73c2c026284c45259de46403d09ffdde5590393"
  },
  "sami/15749@s0": {
   "name": "מנורת שולחן בייבי ספגטי אהיל פרספקס · ניקל, אהיל פרספקס לבן",
-  "hash": "090d8bb83f6b8adf2028b51908ae12f8bad7855fa42e0ec3ae388b0ad07ecd41"
+  "hash": "aaa4f42aeaddc6b666ba40c0a403488cb15ea7505a955b2700d81da404a3b4d5"
  },
  "sami/15750@s0": {
   "name": "מנורת ג'אז שולחנית קטנה · לבן",
-  "hash": "025a9f6c3cfeb1c7f2c6ce8d0e6a3ff6d1944c260fd4c2ae57caf491e431dafd"
+  "hash": "5b676ba2baeede3bf51e7a94070457b62f0b424e3fb062b300ded0a81e99f56f"
  },
  "sami/15750@s1": {
   "name": "מנורת ג'אז שולחנית קטנה · שחור",
-  "hash": "ae70b91a58f5e999ed49ff738f55301e87f89268424301778f23fa2e20bd8744"
+  "hash": "1fa1c38ea689d368369d801d741ea3a88b708cd02045edb0354259caeb5b8e76"
  },
  "sami/15750@s2": {
   "name": "מנורת ג'אז שולחנית קטנה · זהב",
-  "hash": "a72a1ff19e21ce2f17f565f0a726d4eb3ee782897cc53a127cac4a8aa3ed2805"
+  "hash": "3f1cc906f6a26c0039a8a40ef62915de50047c6a22346992c99262cc48355a94"
  },
  "sami/15750@s3": {
   "name": "מנורת ג'אז שולחנית קטנה · כסף",
-  "hash": "541b81a89964af8eeac3de1a432647373901fd1c267388a4c8028b9f4bd9751d"
+  "hash": "1de1279b277128eab9058af0bedb5297c9add1dfdb22594b40710a19ff33a0d3"
  },
  "sami/15756@s0": {
   "name": "פמוט רגל ספרדית · זהב",
-  "hash": "ad3d2d85524f641a7feccfb446f8ffb2a5b9e34fb72070899ddec85f568a7d69"
+  "hash": "cca20f7060a26ff66092039be6ae455142acce157270313439e6af1c5b655f32"
  },
  "sami/15756@s1": {
   "name": "פמוט רגל ספרדית · שחור",
-  "hash": "20794fb808edfa0d3870ef132cbb5fa88bdf689b4b53c772004103bf117423b0"
+  "hash": "d72c374e4fb175aed1e41d4943e0a49a16d0824564d9a732b07ffa81570a46e4"
  },
  "sami/15756@s2": {
   "name": "פמוט רגל ספרדית · לבן",
-  "hash": "604e6354c3f97ad9dc45903c106aa3c1d399092bf1399cfd4850a3cc2d1b2a4d"
+  "hash": "0dbc7a6ab562b0f4e7fd7055998ff7ec48900093aed4cb12897fc4b652c6a10c"
  },
  "sami/15756@s3": {
   "name": "פמוט רגל ספרדית · כסף",
-  "hash": "578aed5271de9f67dce9c535acc13122971d08ca95aae40f0cbe4a3ef5111c5f"
+  "hash": "4b33af4b1f0a2d9001d4a4f9f26c93bff474892125f08942abe7f3a878924ed9"
  },
  "sami/15757@s0": {
   "name": "פמוט ריקו חריטות זהב 12 קנים · זהב",
@@ -1285,19 +1285,19 @@
  },
  "sami/15761@s0": {
   "name": "אהיל פשתן שק · פשתן שק",
-  "hash": "b98a3567dc3ce4655993affd79f8e6ae4175b339eaa13e5347733609962254cd"
+  "hash": "551830212351edc09e2dbf6881796f1b70291d3e77093cff7b52b27c97db87fd"
  },
  "sami/15762@s0": {
   "name": "אהיל גליל כריסטופר · פשתן ולבן עם פס כהה",
-  "hash": "bc1a8e91915fb23e35986af0186f1d5c642bdda77e92ec9088dc4ff01efcb735"
+  "hash": "e3d1e9ab5228d696c9aa4c2c57ca036b6d7bad8731a79a53dac1a24cd0f0450e"
  },
  "sami/15762@s1": {
   "name": "אהיל גליל כריסטופר · שחור",
-  "hash": "70808dee90ffdf0f3ef69810c35ad3c6e6294f8c94f6e8b318a661a4e7f3cfb9"
+  "hash": "8cb1bec32edff37ddef9a99571688f3d0fdffb10009eeb833997d12c494badd5"
  },
  "sami/15762@s2": {
   "name": "אהיל גליל כריסטופר · לבן",
-  "hash": "9948cd9b87f0af48aad4e91935b996368e362f0095376c97546c5e2137daeb55"
+  "hash": "ce533c700375d18e6c483993517d94be531264064308ea7839a788715f1efd1a"
  },
  "sami/15763@s0": {
   "name": "אהיל בד מלבני 1.80 · לבן",
@@ -1305,15 +1305,15 @@
  },
  "sami/15764@s0": {
   "name": "אהיל גליל בוקה · לבן (פסים אדומים)",
-  "hash": "48a037d53268a5f92af413b797e016f0b239555b6f27b1d25a0dfdc3891a4d09"
+  "hash": "b2534ec2dc0dd50558cbdd7d8bd366495405e6a0fe6662b29e97f78011803643"
  },
  "sami/15765@s0": {
   "name": "אהיל בד ג׳וניור מסה · לבן",
-  "hash": "d75b0dc96bf398305a9ace45bdc7163f22571e22ff3479d44f9a0a866a39fcac"
+  "hash": "d8ecd5e3a88ba9dc2c1c94473c9709dd8312cef1374579f27ff03865149b5b7d"
  },
  "sami/15765@s1": {
   "name": "אהיל בד ג׳וניור מסה · שחור",
-  "hash": "f050b3c906c228794fa2f54d6a477069164767e82ef8973a32a57d6969359fd1"
+  "hash": "cb071a006145e314429192201db49d3aeb05188de38caa9d28a63e467e432b8e"
  },
  "sami/15766@s0": {
   "name": "מנורת שולחן אהיל נוצות · לבן",
@@ -1321,7 +1321,7 @@
  },
  "sami/15767@s0": {
   "name": "מנורת קיר טפאו (פנס תכשיטים) · זהב",
-  "hash": "f2ef1f346b3b5c9842714f579d9ef7b3b5b487c05c661c2150744c756e15bd08"
+  "hash": "7237f482460ef579f26f13c7bdf541dfd1a719cccea5643f3d6c9c7be474e3b1"
  },
  "sami/15769@s0": {
   "name": "מנורת קיר קרני עץ (קרני צבי) · קרן טבעית",
@@ -1329,7 +1329,7 @@
  },
  "sami/15772@s0": {
   "name": "כדור זכוכית מונלייט שקוף תלוי · שקוף",
-  "hash": "0a89e4a43574618b995d86369c2731d7a5acf2bc87475aa4a4ecdd15015f86cf"
+  "hash": "c0dac498c7e3cadd0bf6934fba3a8b52fc74ab83477a7fa525f4ce614fd5f6f9"
  },
  "sami/15773@s0": {
   "name": "נברשת גדילים · כסף",
@@ -1349,47 +1349,47 @@
  },
  "sami/15785@s0": {
   "name": "אהיל קצפת 3 קומות · לבן",
-  "hash": "4228c822ee4143f1893b19cf2fd105dbe3d4676244ade16e0cc53dfbd036b42a"
+  "hash": "a2d203c72160a15631f404706f11fff7355d06b3593fc8630bbca289f9f04e8f"
  },
  "sami/15786@s0": {
   "name": "ביצת פברז'ה תלויה כסף מלוכלך · כסף מלוכלך",
-  "hash": "4778df57779729fe9405120a206cf0e475bb09ef3844ab69bf863e3b1d3fd8ac"
+  "hash": "4f1492986526892f3f18122bb2b4a89a2903c41a4095bef6a3e73c4271760506"
  },
  "sami/15787@s0": {
   "name": "כדור בראסרי זכוכית מחורצת זהב · שקוף מחורץ · טבעת זהב",
-  "hash": "09ae8919e2e0f0463d8f2ee9b0a3cb8b6bdc03624451f698cf828805932443e6"
+  "hash": "e6e1cb049d456df6334b095f8f0f17e0336e8d3a836b2159adc6aefa8fafbe57"
  },
  "sami/15788@s0": {
   "name": "כדור בראסרי זכוכית מחורצת ענתיק · שקוף מחורץ · טבעת ענתיק",
-  "hash": "212fad43a9a4ad5c7b6823dd0fbddb0ad3f65e06fa62a42a06ae4eef43529b75"
+  "hash": "a76238462a419e5d492bbe4a1d41c85949e6a3806eb45de31a520dbda771c25f"
  },
  "sami/15789@s0": {
   "name": "ביצת פברז'ה תלויה זהב מלוכלך · זהב מלוכלך",
-  "hash": "ac4727e167fc523aa5efdde126df271b4598daff52a4e6a2759852c7170bfa82"
+  "hash": "da5006379d4816a0199a4f27e2a8f6aa01cb6b01ff47afb721545e08a21d5784"
  },
  "sami/15790@s0": {
   "name": "כדור בראסרי זכוכית מחורצת כסף מלוכלך · שקוף מחורץ · טבעת כסף מלוכלך",
-  "hash": "46d56bed041e309e2c14337d5d1ea8b41c4c420007630a7c94057e4f9dd5a49f"
+  "hash": "a856159c05ca62e57b96de73b222cad0568832d6c4a85ec2366e6b7447b57961"
  },
  "sami/15791@s0": {
   "name": "מנורה תלויה זכוכית ארובה מרטין · שקוף",
-  "hash": "bd75c042a7d5d060ea5ae67d42c6aa4d7138302adfa7940d6c6f9a0027b3cf5c"
+  "hash": "f80cf0ab0e976338f5fc176555a160ad0b7d66fb59cc5a464e0ee5f31bfac04e"
  },
  "sami/15793@s0": {
   "name": "אהיל קריסטל ענבר מלבני · ענבר",
-  "hash": "b5e82dcd67d95637970058d900cf64d889f8cb74d33bc3323ca40ff2c73bb4ce"
+  "hash": "443ce80fe2bb19d6ab115c4e97d7b862c4cfb350af2145b01a08f4db5d0f7309"
  },
  "sami/15794@s0": {
   "name": "מנורה תלויה זכוכית ארובה ניאו · שקוף",
-  "hash": "f1a9f9231f6c246e61425d8b3734c07772e5d0e0bf23aa63dc029fa66ad0c534"
+  "hash": "36f88c8d7dbae025ca73c87ab8db87a151f6b87ab4256cd542b52b5fdc5d5d19"
  },
  "sami/15795@s0": {
   "name": "פעמון זכוכית תלוי שקוף · שקוף",
-  "hash": "542c20ff196ea98969c8a6a58048eec0590bef4828bae5ba6fe6808a37950dfa"
+  "hash": "e3817f986f89eedf707cdf225a3055f33413d0f3be75a4d44c7d4dc1c800aa65"
  },
  "sami/15796@s0": {
   "name": "פעמון זכוכית תלוי עם גדיל · שקוף",
-  "hash": "3110c0a0d42e9332b1d2c1e8c8b7261dfc57dc098c82691cd497c80d57893ff3"
+  "hash": "c4379114ae67909af6ec46786435917b8abd59f339728826493dd1db091ef044"
  },
  "sami/15798@s0": {
   "name": "נברשת מגה איירון גולד · זהב",
@@ -1397,15 +1397,15 @@
  },
  "sami/15801@s0": {
   "name": "נברשת קריסטל 250 שקוף/זהב · שקוף",
-  "hash": "3bb384d81ab66fd712ae4c0eb878e5ffcebb57acad244799817fee56f2bd76d5"
+  "hash": "df6274509ccbb40ba86ba950c25355cf8abb0742d0f2b25bcc9a93da31d92855"
  },
  "sami/15801@s1": {
   "name": "נברשת קריסטל 250 שקוף/זהב · זהב",
-  "hash": "3bb384d81ab66fd712ae4c0eb878e5ffcebb57acad244799817fee56f2bd76d5"
+  "hash": "df6274509ccbb40ba86ba950c25355cf8abb0742d0f2b25bcc9a93da31d92855"
  },
  "sami/15802@s0": {
   "name": "מובייל נורות ליבון (אדיסון) 2 מ׳ · שקוף",
-  "hash": "116aa8bb6f7e401a69900919df5d0f0b09b4d5f76261054f4848ee06ba517e25"
+  "hash": "2c1530d006ec44ba93cb5934485d7fedab4d3fa85b23f45575ba053ca5bb0275"
  },
  "sami/15805@s0": {
   "name": "פס נורות ליבון 3.2 מ׳ · שחור",
@@ -1413,7 +1413,7 @@
  },
  "sami/15806@s0": {
   "name": "קורת עץ אדן רכבת עם נורות ליבון · עץ",
-  "hash": "6d8cc69eb8a9c1ec1715effcf12dd774ef688bad3e2abae104ed9417db2f3959"
+  "hash": "fa03eec76697bca3c39f964176c4967e6ad19f105a26fa164fc4288edb6e4404"
  },
  "sami/16674@s0": {
   "name": "גרלנדת תאורה (שרשרת נורות) למטר · שחור",
@@ -1473,7 +1473,7 @@
  },
  "sami/16683@s0": {
   "name": "מנורת פנס ימי Sea Lamp · שקוף",
-  "hash": "5695781b66b1e8878831e8ccea134b4b3b05c1865d130461cd004197dea7f30a"
+  "hash": "89af2440dc7dfcf3bf80794d2d4203de2e19415e63566a66cbcd969fc2d7158a"
  },
  "sami/16684@s0": {
   "name": "נברשת ברזל הכס עלים · עץ חלודה",
@@ -1481,7 +1481,7 @@
  },
  "sami/16685@s0": {
   "name": "מנורת אהיל מתכת מסולסל סאני · שחור",
-  "hash": "e986d79856b1120a974529e629bfc13e4f761efb1cae1334bcd6e71fa96e861f"
+  "hash": "5a5c4447a6d8b627a13c17c01be4b7b262a18cd9d5a1d87f34b9a6cce9f4961e"
  },
  "sami/16686@s0": {
   "name": "נברשת מגש נרות ויקינג · שחור",
@@ -1497,19 +1497,19 @@
  },
  "sami/16690@s0": {
   "name": "כדור מונלייט חלבי תלוי · לבן חלבי",
-  "hash": "2421ab4a61bb77d4a4f0b92f62c116f816010292853c45a43aedad29cc5053f2"
+  "hash": "3bd42ddd07b09ba6f2ac59888fb855405caf88ed31663240bb45fc75c947e781"
  },
  "sami/16691@s0": {
   "name": "פנס רחוב תלוי סינגל · שקוף במסגרת לבנה",
-  "hash": "fd395c4cd9838fce2eacfad93c6ab22bd41ce2295aa933d201c03c4c36de78d5"
+  "hash": "dfef60891efd90d379c47336d176397eec5cc043a72c3d6fe38eafd64a6f9b51"
  },
  "sami/16693@s0": {
   "name": "פנס רחוב תלוי טריו (3 פנסים) · שקוף במסגרת לבנה",
-  "hash": "16b88336a38aab83dbca7e149f9bd151ec335498f234c474e8984b601f1b9fde"
+  "hash": "bf41177dae5f4479a41a03458ac7601bc9e24aa5638038c9b4193c13c4de822b"
  },
  "sami/16694@s0": {
   "name": "מנורת כלוב שלטר (כלוב נורה) · שחור",
-  "hash": "02fe7f7fa6200f1f30f2e2b16fecf8a792a698777c0786b3a68f28e2cfec71b3"
+  "hash": "13051b2f38b6f29582b418a0e48c2e8530690aaf3fbee16d76137add0fb0d572"
  },
  "sami/16695@s0": {
   "name": "מנורת רצפה בינצ'י · שחור",
@@ -1529,7 +1529,7 @@
  },
  "sami/16699@s0": {
   "name": "מנורת רצפה עץ גושני · עץ טבעי",
-  "hash": "4951b310823ecb4a22204e3739788884e6224badbce8227c6d9695f6d8a77ca0"
+  "hash": "ccd3b6782baa61af3878372af86bbc1e6e9073849cf2e1cc85fc466d9a0d0eeb"
  },
  "sami/16700@s0": {
   "name": "פנס כביש 4.10 מטר · מתכת (גלוון)",
@@ -1541,7 +1541,7 @@
  },
  "sami/16703@s0": {
   "name": "בראסרי אביניון – מעמד עם כדורים תלויים · זהב/ענתיק",
-  "hash": "f804f6497b3cfb66d940a20aea8e9d957945dd32d0d6e1f8ca0abd5a2b55505d"
+  "hash": "9832456b7e00429b53835837c42acade27d04ec4d418bc9741bc94adbb5bd1ab"
  },
  "sami/16704@s0": {
   "name": "עמוד תאורה לגינה גארדן · אפור",
@@ -1561,7 +1561,7 @@
  },
  "sami/16714@s0": {
   "name": "מנורת שולחן גבוהה בלק ממבה · שחור",
-  "hash": "c2984948e95cf969e4cafe44d22dba86241cab5501ac2c69fb15c59f278e176a"
+  "hash": "abeb93a1d559f04f56c1c52e03d93b257cb885ea656640049f55374c6e88289b"
  },
  "sami/16715@s0": {
   "name": "מנורת כלוב ציפורים עם נורת פחם · זהב",
@@ -1605,15 +1605,15 @@
  },
  "sami/16870@s0": {
   "name": "מנורת שולחן בראסרי גלובוס זכוכית · זהב",
-  "hash": "86553ebbf608f2240d7dcfd43118bbd6005fd90b3906637560331acc28118c76"
+  "hash": "fc0a728b9f15b5229b722c9b923c03b182b7fb8a8df61d858cc36bb41f0de61a"
  },
  "sami/16870@s1": {
   "name": "מנורת שולחן בראסרי גלובוס זכוכית · ענתיק",
-  "hash": "1fe40774f031c6f5e550f36ec0dfd73fb694a80a2d3f72348c9ef985ec987ae1"
+  "hash": "509036fb762565170fbd22a23d1f27dd2ec616cb30481c1acb4367f4f9a97a3b"
  },
  "sami/16872@s0": {
   "name": "מנורת שולחן פיוטר שמנת אהיל תוף · שמנת",
-  "hash": "b0cd7fce2d991a8c12ab41c72baa2fe12564441eea0a8866ff868294e909ceac"
+  "hash": "4535f57640dea3ea437447bb449b7654f85ef099d07d1761c91621beb9eb438a"
  },
  "sami/16878@s0": {
   "name": "פמוט פוקסי 5 קנים שחור · שחור מבריק",
@@ -1673,15 +1673,15 @@
  },
  "sami/16903@s0": {
   "name": "אהיל גליל צר 2 מטר · לבן",
-  "hash": "b6252e8d835c7590c785d861792eb712f083f1dba0c6c7c30a4f69bf91fa4c2a"
+  "hash": "f1c3ebc38d005d839cb52c4d8c57cbc687c194dacdd4550b2170f35adefab3cc"
  },
  "sami/16904@s0": {
   "name": "אהיל קובייה קאנטרי פשתן · פשתן שק",
-  "hash": "a8fa11a3b70082329913fd32ac0e037b08c30af4e136892381ee346e5d23935f"
+  "hash": "9a1dc3aafc30055452d8f74aedc79f089b6bfaa894355480dae018188662b68a"
  },
  "sami/16904@s1": {
   "name": "אהיל קובייה קאנטרי פשתן · פשתן לבן",
-  "hash": "4e290912b57769eb6aee3a4eed2709e5d98cbb2fc80a40ad3d9b86c89c7731fc"
+  "hash": "daae0105d096899eba3665528bad4f5adf535d169553395850d57424424995fc"
  },
  "sami/16905@s0": {
   "name": "אהיל דואט קאנטרי פשתן · לבן",
@@ -1689,15 +1689,15 @@
  },
  "sami/16906@s0": {
   "name": "עמוד אור גליל קאוונטר · לבן",
-  "hash": "164a4b57415d5a1002e062a0e06b00e46ce305e6c5e80e07722fc4bab6773623"
+  "hash": "6b41054870e455137f0ad3ffb239ef9fe7c80eaf19e78cbfd70482721a21da69"
  },
  "sami/16907@s0": {
   "name": "אהיל בד גריי · אפור, קונטור לבן",
-  "hash": "0792842f2bc826a187dd649b91862ae350cd38860b5fecaf6598fa854876a36e"
+  "hash": "16d07e89ed83201f4c7ce762eabe86d432b387d75c462c40a45885a0a4c737c8"
  },
  "sami/16908@s0": {
   "name": "אהיל בד גריי גדול · אפור, קונטור לבן",
-  "hash": "7878aec599bb858ee51fd08888da4d34d62a68066e678e76254126664f07b525"
+  "hash": "6e1347506416a2e5675fe32bc311e8063dad3ead62f8a28191e7b77323c79108"
  },
  "sami/16909@s0": {
   "name": "אשכול אהילי בד טריו גריי · אפור, קונטור לבן",
@@ -1705,15 +1705,15 @@
  },
  "sami/16910@s0": {
   "name": "אשכול אהילי בד קוואטרו גריי · אפור, קונטור לבן",
-  "hash": "d857a544edd1b7b2c32b72be8124d9a40833e465d0697b4c9ddeb0449b430bb3"
+  "hash": "158af3a66b740eca8fe241c4387d9783e56a947923f1aae6b5e2a294f0e4b74b"
  },
  "sami/16911@s0": {
   "name": "אהיל מגה קצפת 2 קומות · לבן",
-  "hash": "6ccd555337fb1d6275d5ec9ebbe0b8a3338e33c8e5283c85b79c476bbda40377"
+  "hash": "46ad25b1aa56287b1739c11417171bd3b3f90307c784ba05d5eaf070d7fa0fa2"
  },
  "sami/16912@s0": {
   "name": "אהיל מגה קצפת 3 קומות · לבן",
-  "hash": "84a5f2935e830d71aed716404224149f720876d420d4b19fa3a1a305c9dee2ef"
+  "hash": "8d6fd1582e78e4a6711cc1b17b61a72703daabb935a210a84043d0359894233d"
  },
  "sami/16913@s0": {
   "name": "עמוד אור מרובע חופה · שמנת מלוכלך",
@@ -1721,27 +1721,27 @@
  },
  "sami/16914@s0": {
   "name": "מנורת שולחן Living Room · אפור בהיר, קנט לבן",
-  "hash": "9a275355427f81aa5d9c2822ba4362b2f5daad4917a247e233e31c734966638a"
+  "hash": "765bd324ab0948f68a658472fced16f5fafb67eeca8d6a8ceeddd640c5a3719c"
  },
  "sami/16914@s1": {
   "name": "מנורת שולחן Living Room · כחול בהיר, קנט נחושת",
-  "hash": "9a275355427f81aa5d9c2822ba4362b2f5daad4917a247e233e31c734966638a"
+  "hash": "765bd324ab0948f68a658472fced16f5fafb67eeca8d6a8ceeddd640c5a3719c"
  },
  "sami/16915@s0": {
   "name": "אהיל קטיפה ברברה · שמנת",
-  "hash": "ecbf9b8bf3e5f054ef7d1cc13a1e1db0d2cc4f5fcf3c0224e0a57193c2aa085b"
+  "hash": "f5a381ae98fdbc6b796aad54e725976a16d290202d402672ed247ffcd4088584"
  },
  "sami/16916@s0": {
   "name": "מנורת רצפה ברברה · לבן",
-  "hash": "5cde803233e7818998da76467fea1946ee7530f2466fcfe60a059341047f3bc1"
+  "hash": "ba39318f83c7bdce62c6425c57672d949acc97326e01238e03778034d47bbefc"
  },
  "sami/16917@s0": {
   "name": "מנורת שולחן ברברה · מוקה בהיר",
-  "hash": "e0504d2c104fede01aca6b957cf7b0b7df40159d162be7c6b27d4bd2afd659af"
+  "hash": "37d07b3cc0c925c444f04fdc3336a0eb1474bed8c1ccbd26a3c7e7de7d9b5826"
  },
  "sami/16918@s0": {
   "name": "מנורת שולחן זברה · שחור-לבן זברה, קנט כסף",
-  "hash": "084a5052e31d2dfb12b5ceb1b9cb6f2e8c951706eacd1632427dac2ca1827b87"
+  "hash": "1605711a2b8a1a01a9fe5add0216018b0297958d97a1f8851225bc085b57561f"
  },
  "sami/16921@s0": {
   "name": "מנורת שולחן Air Light · לבן",
@@ -1749,27 +1749,27 @@
  },
  "sami/16923@s0": {
   "name": "אהיל תוף ענק · לבן",
-  "hash": "b929ea9162b9bea702504d3bf5f3ee3b28644a22f92b2ee838c6a20e06ca5a4f"
+  "hash": "3ffe163a9a05a5f3542fc1dd36352db4af6dc856f3b24f03eeb8a546facbf647"
  },
  "sami/16924@s0": {
   "name": "מנורת שולחן טרפז · לבן",
-  "hash": "2c91cfdf9590f4c604d835bc1beae8ae0d8ee3a64431b87b610be2613ebd4a70"
+  "hash": "9d40298f5bd77a95e7ca935e855f5f8a4429a2aadcb8e6bd8591046d7572d77e"
  },
  "sami/16924@s1": {
   "name": "מנורת שולחן טרפז · שחור",
-  "hash": "5e7cb344a582e83fdfd78c4e8004ab65f3228dda83f27bd898305b8b1d0e61da"
+  "hash": "13b02f60d191dd802a951460b3ea85d857678115ef5ba5407d49fe502d3910fd"
  },
  "sami/16924@s2": {
   "name": "מנורת שולחן טרפז · סגול",
-  "hash": "5fe774c60bd35bc79c11e5ddabc8c86ad2a8365d3ddfbc1d64e55f60b17300a5"
+  "hash": "a0a01a96f5ee21c3c4d9473b2c7e58d561ed4d8eef80998c63851ffcab27c148"
  },
  "sami/16925@s0": {
   "name": "מנורת שולחן ראנץ׳ פנינה · פנינה",
-  "hash": "54dca55a61d91f0c147b3d50a720e0a2509c20171f971af7f0c85e4a4415b580"
+  "hash": "f900b833d8fb9b817e459186c39196dfe574b2aa1ca17c7785aef37064661f4b"
  },
  "sami/16926@s0": {
   "name": "מנורת שולחן ראנץ׳ בראון · בראון (קלף מנומר)",
-  "hash": "060801800df821694450090734033cf7a30c95588d678576027232f29f6dd583"
+  "hash": "8ea480ad6d511f7a4e98afba708b5971fda5c2039dfa83c3bb902a1fc68efe25"
  },
  "sami/16927@s0": {
   "name": "מנורת קיר כונכייה · זהב (בכל צבע)",
@@ -1785,11 +1785,11 @@
  },
  "sami/16930@s0": {
   "name": "מנורת קיר פנס רחוב לבן · לבן",
-  "hash": "aec3672449dc9051f928ddf2daf498587c831730dbd9b2a19812946f9dcf9a66"
+  "hash": "a2c57ebdd6b7b188502aa9ae0e6ec961d06023c2c07b21f21ab51540a4a7e0d5"
  },
  "sami/16931@s0": {
   "name": "מנורת קיר פנס רחוב שחור · שחור",
-  "hash": "b218879f0e954c60d3f5b8af7ade0af250b75383eb3db229f6222afe4ef440f5"
+  "hash": "b655f5a5282eef26839437c5ede76cac9a8c139725b58439fcbd8fbc5759e706"
  },
  "sami/16932@s0": {
   "name": "מנורת קיר קנים קריסטל לבן – 2 קנים · לבן שנהב",
@@ -1797,7 +1797,7 @@
  },
  "sami/16933@s0": {
   "name": "מנורת קיר לינסטרה · שחור",
-  "hash": "0e9a30da60e11b9723bd49771bdc01f991fabe7f253d46f1f75c66a24a9f5a34"
+  "hash": "6577d2b010f17c94bffced6991d0e9092bd456f9ec8d6db6802509593fec2d6c"
  },
  "sami/16934@s0": {
   "name": "מנורת קיר סמפל · לבן",
@@ -1821,19 +1821,19 @@
  },
  "sami/17236@s0": {
   "name": "מנורה תלויה בקבוק ויסקי קריסטל · טיפה",
-  "hash": "aa51b449d2a27f749d200992e4a63ea3c160b09b1ca6ae9255c09a0c543e419f"
+  "hash": "06163c0ec3119c6e70bd38343f1c2659a30492443618b848a4c25074af000271"
  },
  "sami/17236@s1": {
   "name": "מנורה תלויה בקבוק ויסקי קריסטל · מרובע",
-  "hash": "46ee6130493ee0eed6bf3db9423b36f0d6d907599a6049635881afec3d7e5cb6"
+  "hash": "c4869fec3ab9d13c949c0bb46ed7131fda54c8957c55966ad2a240d719d975e6"
  },
  "sami/17236@s2": {
   "name": "מנורה תלויה בקבוק ויסקי קריסטל · קנקן עגול",
-  "hash": "32095135dd33617e946d7cd61fc0238a08291e92e470e5c0375b097480402f70"
+  "hash": "a37606d3650b598191643c5c86a9de9cde422dd6e579a0e9cf4d888aebe7f14d"
  },
  "sami/17636@s0": {
   "name": "אהיל תוף spark · לבן",
-  "hash": "ae35bd890fa554e94656380e6f96b5cb0fdcd16e5831a99b7c6a3665182f0149"
+  "hash": "744e12c5a225b3e239016546e87874801f1c50d23dde58ee24a298c5728700ca"
  },
  "sami/17681@s0": {
   "name": "נברשת אימפריה אגס זהב 160 · זהב",
@@ -1857,11 +1857,11 @@
  },
  "sami/34901@s0": {
   "name": "מנורת כלוב טיפה · זהב",
-  "hash": "59b2623b7df30bfe247d6dcbd7865de3d2048069957bf61115f6bae651d325d4"
+  "hash": "c1940658012af39b18cfaa99140de76808230acdd77cec40086a1a501d0e88a4"
  },
  "sami/34901@s1": {
   "name": "מנורת כלוב טיפה · שחור",
-  "hash": "fa88a3c4f6f7e153d1b4a881784779688e84d718ff8fe2189d5450311cc1ffc0"
+  "hash": "7e26ff61e940fa7e3e1d6eb648a1af5c5ecab143c9980bcd14389efba14ecf72"
  },
  "sami/34902@s0": {
   "name": "מנורת אהיל מתכת שחור-זהב (ביט) · שחור",
@@ -1869,11 +1869,11 @@
  },
  "sami/34903@s0": {
   "name": "טיובת זהב תלויה עם נורה · זהב",
-  "hash": "325cf749385a342fac5e7b9b34cf7d031c83985bb6e16cd33503c1878688b465"
+  "hash": "fe79fc64062258b179bc4ada57f963ad5bf96aa1c6d4c9c7bdae3f8473c38dd7"
  },
  "sami/34903@s1": {
   "name": "טיובת זהב תלויה עם נורה · אלומיניום טבעי",
-  "hash": "ddfe160f6d07313100ae4262e451c693d114161e189d0596a7b661a68a64a0f8"
+  "hash": "1d7add5149e4a02d765e1ef0dbcca224c342d2d66a0d5d4101a3ce88720ebaea"
  },
  "sami/34904@s0": {
   "name": "נברשת טיובות זהב 2 קומות · זהב",
@@ -1925,11 +1925,11 @@
  },
  "sami/34918@s0": {
   "name": "נורת פחם לד ענקית MEGA · ענבר דבש (שקוף)",
-  "hash": "87ccaeae3a9ed7dde29589e33c04031b18733c8416687ca1258ce86051696046"
+  "hash": "8ee68005855e42842118dae01ee8138426b75ce362df680a6613ae7831ab690e"
  },
  "sami/34919@s0": {
   "name": "נורת פחם לד גדולה COAL · ענבר דבש (שקוף)",
-  "hash": "49c95b7060b6f90d84222951a86efcb845d30df4df84a72bd2bdabd92477686e"
+  "hash": "e339fdff55f0a869501f448bc98381bbdeaef3476e1ac580922cd8ed0b613813"
  },
  "sami/34920@s0": {
   "name": "נברשת ספיידר משרדי (זרועות ארכיטקט) · שחור",
@@ -1941,11 +1941,11 @@
  },
  "sami/34922@s0": {
   "name": "מנורת יהלום זהב (טרריום) · שקוף במסגרת זהב",
-  "hash": "8622f8dae4d17341ac43e4a629be5f097a261b30630c12dfc12d5052414181c6"
+  "hash": "acb36ca4d5164f0aac891e0367fff776e2a022ba91915451a63eac8ec66a062b"
  },
  "sami/34923@s0": {
   "name": "נברשת חישוק DECORATION LAMP · שחור וענתיק",
-  "hash": "e80c5afb313ea02e0d7e6d51fb1c60b818182548f674e01ac81ec506f5069271"
+  "hash": "2155c8f3f73b8b27878abe87eea5985e3e2875e47bb3950e178ede1ee99b5dbc"
  },
  "sami/34924@s0": {
   "name": "מנורת שבלול עץ · עץ",
@@ -1953,7 +1953,7 @@
  },
  "sami/34925@s0": {
   "name": "בוט מנורות ליבון (ענן נורות) · שקוף",
-  "hash": "638657c70b5c03995e8223cd860846173139f09c97e52846aaa9afce1f62606b"
+  "hash": "54c07ebefedde6fc12e772ca53bd23ee7ce7763bb6acbf33ff8e5b646ca8f074"
  },
  "sami/34926@s0": {
   "name": "תקרת פרחים מלאכותיים עם נברשות · לבן עם ורוד",
@@ -1981,11 +1981,11 @@
  },
  "sami/34945@s0": {
   "name": "נברשת מלבן גבישי קריסטל · שקוף",
-  "hash": "c0107eba7950c8335a2cbb9627a7d187417bbd371d8709c31ca377f41ddf0b94"
+  "hash": "989e5e316cc54a9afd0d8b4bf30e425e13fe4bf17cd559153ffdbb8e98b8618a"
  },
  "sami/34946@s0": {
   "name": "מנורה תלויה זכוכית הילטון · שקוף",
-  "hash": "2cff42265ddaedf4c1eb3691a5b5a9ac301320e688f07e010c4ae7f17be4dd71"
+  "hash": "691db38dff23b15e749e9c6278224f29459da865e4dfaac1c9c3f8896b67ce27"
  },
  "sami/34947@s0": {
   "name": "נברשת קריסטל מריה תרזה גדול 45 קנים · שקוף",
@@ -1993,11 +1993,11 @@
  },
  "sami/34948@s0": {
   "name": "נברשת פריזמה זהב 2 קומות · זהב",
-  "hash": "0c800ad3a737619a62c321731278b3cef67f6eb709701a18643977fa73d2ff3a"
+  "hash": "3146ec7c7082a891014b363b91b4e71b6ed911e9fe00ae6243ab7212328b1c45"
  },
  "sami/34950@s0": {
   "name": "נברשת פריזמה זהב מלבנית · זהב",
-  "hash": "0b184dfc71dc6135e68f2163d7cb3d7a458c9afaff9e0299c3ce4ddfefceb0e1"
+  "hash": "3ac529b42ec361862710d8b0655589276edc63e3879df94febd140cb8ce56f6d"
  },
  "sami/34952@s0": {
   "name": "נברשת קריסטל עם טיובות · שקוף",
@@ -2005,43 +2005,43 @@
  },
  "sami/34953@s0": {
   "name": "תליון נטיפי קריסטל · שקוף",
-  "hash": "166e18c7b29d1ec0ea7be0ed046f6b66e88752b81c637fba86c1d06c7aeab5b6"
+  "hash": "ad395604d3b0838c6ed83d8f7b8f0c9fa252985d035f4184457ac75ba5b4c42a"
  },
  "sami/34954@s0": {
   "name": "מנורה מרוקאית ערבסקה · שחור בחוץ זהב בפנים",
-  "hash": "d8e81a0f3394cfd9c9b392258142fc6a25c3c45e75101ef50189e3badf2ac224"
+  "hash": "b464d0bf1b756d4de5fa4f0b29db0a6e27fe23d41e715d543ee09f2e8d87311a"
  },
  "sami/34955@s0": {
   "name": "עששית מרוקאית טוטם BILAL · זהב ענתיק",
-  "hash": "45e48fa125d60370ee134cb80f60fae7a5ee2424e9b7adbb49c013e6f40db5c1"
+  "hash": "25427440459e96998dfc977097d0c2ce7fef13ddbcd98cc7fccb0eb10e4f742d"
  },
  "sami/34956@s0": {
   "name": "עששית מרוקאית ELIAS · זהב ענתיק",
-  "hash": "be2c46d8fe9a1c19862009f95046df3922a6266cb6ef33b95f213d52013ed215"
+  "hash": "96262883a34d528829f979f9ea32cf9397cfae65352600478280c286971ddb75"
  },
  "sami/34956@s1": {
   "name": "עששית מרוקאית ELIAS · כסף מבריק",
-  "hash": "042944eb4ef4d68f527ab977b8d5c3cb5850cbd01235d5f642a9d171a3892353"
+  "hash": "e0b67ecd1610c69c2f810d07db17c58e80431d15d00526f3c74e70f4f1c02daf"
  },
  "sami/34957@s0": {
   "name": "נברשת פסיפס טורקית MOUNIR · ויטראז' שקוף כסף מראה",
-  "hash": "0a1d550adaaf810a28c3e2fbf9db3623bbd8360d695eac88755aca87f421286d"
+  "hash": "c6a822801a7d4eaa5b5ac7b20f8a56c0a8c160495284ae45fb476f2305aea9ab"
  },
  "sami/34958@s0": {
   "name": "מנורה מרוקאית פעמון LAFITA · זהב ענתיק",
-  "hash": "81ab269ffcf2620cd2e05e5d3dc6fc2cc0200a285f06db290af0a1430949e28b"
+  "hash": "5649c58d6b195d28aeb38e73a443bb482acb1dab965d4746064db2f16e4e41b2"
  },
  "sami/34959@s0": {
   "name": "עששית מרוקאית ביצה SANA · כסף",
-  "hash": "53a5b3f36c5be46e0cb0bc31a431a242e3e6e63805e3b36b8b65394f57713629"
+  "hash": "bd9af17f9c78b9da02c9e298d8a72596983940fbd3d433c63ce59af64e9e0246"
  },
  "sami/34960@s0": {
   "name": "עששית מרוקאית קפסולה MARYAN · זהב ענתיק",
-  "hash": "5f327e51d1ac3e565e33d6f10c93c24a39a8a4981a03956c970de2a3d03cf58b"
+  "hash": "b47d22f05f7b68cfc2733b8316420a0a3f18ffdee58f3e02bbc6afd170371bdf"
  },
  "sami/34961@s0": {
   "name": "עששית מרוקאית כד SOFIA · כסף מבריק",
-  "hash": "d3dbbe980ea0b8f12f51db37320fa06cdc9e23010744b3f26056ccf437355e54"
+  "hash": "cc3544538c06bf88455d7a18a2cbdc5b323f10badb4eb5845c486663a8cb67aa"
  },
  "sami/34962@s0": {
   "name": "אהיל קש תוכי במבוק · במבוק טבעי",
@@ -2049,15 +2049,15 @@
  },
  "sami/34964@s0": {
   "name": "אהיל קש כיפה · במבוק טבעי",
-  "hash": "be8a112b13e8f471e749ff703056a6ba10ef821a56b09fe4e0372af1cac74316"
+  "hash": "b15c17c18a594dbd02c94a251fff4f4da413acad7a6eacbcfe7e94f19a070356"
  },
  "sami/34965@s0": {
   "name": "אהיל קש BASKET · במבוק טבעי",
-  "hash": "8cecb7d9a988c89626998482c7b486ef3d8f2ad8bc374a48c6a9ce0eae1adbf4"
+  "hash": "15a1ede2aceec3f1c8fd19f013c0ad5ce70fbd9a9b7f55d593aad4d619191187"
  },
  "sami/34967@s0": {
   "name": "אהיל קש קלאסי · ראטן טבעי",
-  "hash": "c878e327664a2a8ef5d7d1875fc39feefe149d21cfbda496eb65f975fc5cfda7"
+  "hash": "15ad5bbc25d44660f7822ef84c5edba991ffddaa5ac25f3482ac285961c973ce"
  },
  "sami/34968@s0": {
   "name": "אהיל קש סירת במבוק · במבוק טבעי",
@@ -2089,11 +2089,11 @@
  },
  "sami/34975@s0": {
   "name": "אהיל במבוק מגה פחם · פחם (במבוק כהה)",
-  "hash": "0ba02e9557acad53eae4de93b4da3f9cd98a54c8310d55580fd83499d1f26a03"
+  "hash": "155d969347a30ba54ad8aa1b2f1551d110a653eb8d7915e4f402dfe74ca3829a"
  },
  "sami/34976@s0": {
   "name": "תורן לאהיל קש · תורן שחור, אהיל במבוק",
-  "hash": "426c45d8c0d08837685e45a81985ed3fc8bf94bade542b2011fd9264ddede82a"
+  "hash": "1f2d5bf22cfbd23eee848e820b629fb6a764f9e2d7747d113d22838f1af7bcff"
  },
  "sami/34979@s0": {
   "name": "אהיל קובייה CUBE · לבן",
@@ -2101,19 +2101,19 @@
  },
  "sami/34980@s0": {
   "name": "אהיל גליל בוקה ג׳וניור · לבן",
-  "hash": "8d049c347898713c366db9004251898e8c0d720c390cc2288394a945150aad27"
+  "hash": "2e2bfe5b88cf53674dac6866c9f391eb48321679880dfcd4548a6a1d3fa0c793"
  },
  "sami/34981@s0": {
   "name": "פנס משי JAPANIKA · מוקה",
-  "hash": "5d56064b5e75bfdbbba64ed5c8750512bb839283824ca925f08e6871e2c3c661"
+  "hash": "189b1559ef99723cd13c3879349f50dae5ba252a48288b13fa69814bc943b6fe"
  },
  "sami/34982@s0": {
   "name": "אהיל בד קלף בייבי מסה · לבן",
-  "hash": "255e99125f996cb0b7104283ce267ebc3324fda6dc0afc0a854a10df5b2b3bd3"
+  "hash": "bfe2c29670d66a59b6dfbc8abf03ab55e8bfb61b65b9b75e5f46d3d638c9ac90"
  },
  "sami/34983@s0": {
   "name": "אהיל בד קוטור · לבן פס שחור",
-  "hash": "d0360866fd3dec1e339c0cc5262de76ecb10acc85236b309b4826bfed40e11ef"
+  "hash": "3c265bbd88a0565e8257c9f7ff71fb35ec8ba01358ba40169085fc05b8222a97"
  },
  "sami/34985@s0": {
   "name": "מנורת קשת CANDY CAN – אהיל קש · טבעי (חבל וקש)",
@@ -2145,27 +2145,27 @@
  },
  "sami/34992@s0": {
   "name": "מנורת שולחן גבוהה גולד ממבה · זהב",
-  "hash": "bf9327c1c45cccb1c89dcd82c2e0167f70ee0c6d3ec8fe39ff4ee3ecde157fdd"
+  "hash": "4543bcc74cf77e9a39e7cedd2a8fc5a18aa6380254ab9844f8135f5ac8ade1c2"
  },
  "sami/34993@s0": {
   "name": "מנורת שולחן סרווסה קטלנה אהיל מרובע · שחור",
-  "hash": "a3e4c167a52883280972e447e96aab738f30ba2d5898ad95a2bb28256895e580"
+  "hash": "50cf847ccd7a42100ae10efff81dce815b5749f81ed3d9c87df1fe45bd8835c2"
  },
  "sami/34993@s1": {
   "name": "מנורת שולחן סרווסה קטלנה אהיל מרובע · לבן",
-  "hash": "a3e4c167a52883280972e447e96aab738f30ba2d5898ad95a2bb28256895e580"
+  "hash": "50cf847ccd7a42100ae10efff81dce815b5749f81ed3d9c87df1fe45bd8835c2"
  },
  "sami/34994@s0": {
   "name": "מנורת שולחן רגל זכוכית כד מחורץ · שקוף",
-  "hash": "8b9dc4952e8a670e644dc2a55807e5b0f37538296681d75a493847a144325b3d"
+  "hash": "cf52b2fe1c0562fc6d1640d20442dba0600947020e708ae525478180baa909a7"
  },
  "sami/35079@s0": {
   "name": "מעמד רומי לפרחים מוזהב 1.20 · זהב",
-  "hash": "cc318c54dbf06416e91d0b293c0dfe9bfcc0cc0c52c8311457ecfce522436895"
+  "hash": "4ba02188c8f4519aa7adbc3129518aecefd086262b25a0d4316d35d5bebe3dd6"
  },
  "sami/35079@s1": {
   "name": "מעמד רומי לפרחים מוזהב 1.20 · כסף",
-  "hash": "18d9236873f0168a34cbb4dfe1dcc5a7189c1dd9063873fbc3e9e93a8147fbbc"
+  "hash": "a1362397651b36c9ce113c08cecf09acf03ab43409e4ff7a07ed2d176ce6bb6a"
  },
  "sami/35091@s0": {
   "name": "נברשת קריסטל בכלוב BAKARA CAGE · שחור/שקוף",
@@ -2173,15 +2173,15 @@
  },
  "sami/35161@s0": {
   "name": "נברשת מפל טיובות זהב MEGA 3 קומות · זהב",
-  "hash": "4d5acb3390274fbf440d8799f081806ad50e0b0ada372864e32b1c07f91285ef"
+  "hash": "7687057c5b38ba0596bfe9fc0caad6b775bf2fcae281491d8d459ebf51d135ef"
  },
  "sami/35400@s0": {
   "name": "מנורת קיר בראסרי · פליז",
-  "hash": "5093c1dffbe4aa31743e69231a97f12d7ebea7742529bfbca31f8aa6fa37a931"
+  "hash": "ae91e956c883967b3f81f30e92b6ddaa28561419b453e4320947d0f3d66a0fa5"
  },
  "sami/35431@s0": {
   "name": "אהיל קטיפה ג׳וניור מסה נייבי · כחול נייבי קטיפה",
-  "hash": "5dcc7941e5185e54a11fdba21dbbc3019cf1ec31cda4624cabf5e3a1eeb32c6d"
+  "hash": "70af80fd1dbc4b2e7f5d490b0b0e34b487387f7eb52464ab578dd4bc65e0773c"
  },
  "sami/35432@s0": {
   "name": "מנורת קשת GOLD CANDY CAN – אהיל תוף · זהב",
@@ -2201,15 +2201,15 @@
  },
  "sami/38147@s0": {
   "name": "אהיל במבוק TUBE NET · במבוק טבעי",
-  "hash": "4a89a768f27cb5574250c6a80fed4322046b1862827e8ac3f1fba2510b2db9b5"
+  "hash": "e71a96740c687480cd591ba22fb8087f09ac72178b769f6cc1c394e39d6a7b3f"
  },
  "sami/38151@s0": {
   "name": "אהיל במבוק SKIN NET · במבוק טבעי",
-  "hash": "752ec0c507dc5d8be64ab80484cc419fcc8c05cbffc408918abe21df1212793b"
+  "hash": "c82bca6baea2193b797b1f21b3a8c03bbfc88beec096a9b8c3673abd34019b91"
  },
  "sami/38152@s0": {
   "name": "אהיל ראטן CAP · ראטן טבעי",
-  "hash": "1f4c39c3265f73e910c035ff9a30c724b56ce5bf04cd29b80aa722c7b7904f22"
+  "hash": "1f1e3afa5aaa55e9299bd6b102bd98e01c0590b7943e3159f48415c8b7a4a0db"
  },
  "sami/38246@s0": {
   "name": "אהיל במבוק TIPPY LEATHER · במבוק דבש",
@@ -2225,11 +2225,11 @@
  },
  "sami/38249@s0": {
   "name": "אהיל במבוק CASK · במבוק טבעי",
-  "hash": "9f145c688e1ca0e71b48ed4cc419a73e988562f21dfb319d0f12ba9b2face21e"
+  "hash": "c792d464789bf5753a536d5698bc728319244d7643dc2996c4a8fbdba508edb5"
  },
  "sami/38250@s0": {
   "name": "אהיל ראטן CEILING BASKET · ראטן טבעי",
-  "hash": "c995b70d33a7ac14fe1f1e96d68028b707be3ba1c5c2b546ef5715a3ae17d9a9"
+  "hash": "038a9987ba19201cd1b28444012dd25c64894ba10f8bc62cc8f08aa4d42bfecb"
  },
  "sami/38251@s0": {
   "name": "אהיל ראטן CRICKET BAMBOO · ראטן טבעי",
@@ -2237,11 +2237,11 @@
  },
  "sami/38252@s0": {
   "name": "אהיל במבוק DIM BASKET · במבוק טבעי",
-  "hash": "44361def665601ea9421e0fb0d1828b801da8a24966bc69c2d5f94a777b044d7"
+  "hash": "58e0996b885149f28afe1e5b57637615ed302b6e3af40aa8b7e3189f796ab8f7"
  },
  "sami/38253@s0": {
   "name": "אהיל במבוק FIRFIR · במבוק טבעי",
-  "hash": "91499cad04524129aedefd04d96909e1a14f92c5ef8b60913903983cb4636f70"
+  "hash": "29d0f39d67f0d16b27ba5e2e0041d7ad8ce3bcc38a474de98130c9156349601f"
  },
  "sami/38254@s0": {
   "name": "אהיל כלוב במבוק INDIAN CAGE · במבוק טבעי",
@@ -2257,7 +2257,7 @@
  },
  "sami/38257@s0": {
   "name": "מנורת רצפה ראטן ORION · ראטן טבעי",
-  "hash": "3ee99d09d2da4aea201c105e50f63d8f884f0d439705e2dd2bb306b883e7025f"
+  "hash": "aab150ca132aabd15527895b5bd642aa041220f07097ea04f9cae38c010416af"
  },
  "sami/38258@s0": {
   "name": "כדור ראטן RATTEN BALL · ראטן טבעי",
@@ -2269,7 +2269,7 @@
  },
  "sami/38260@s0": {
   "name": "אהיל במבוק SQUEEZED NET · במבוק טבעי",
-  "hash": "0879e3a74a473521c569a4ed2af803449d227f37b6ceaabad338409be9bb9ea4"
+  "hash": "b17c811adec60ee1f4ca824185951168a13993078fa5d19d61f47bc8aee10cb2"
  },
  "sami/38261@s0": {
   "name": "אהיל במבוק STRIP BELL · במבוק טבעי",
@@ -2333,11 +2333,11 @@
  },
  "sami/41804@s0": {
   "name": "אהיל דיור · לבן עם עיטור זהב",
-  "hash": "8101760843ae00820b7aeef853ba7fb1f0ae96c30f8b0f1ac343a43e35cb8397"
+  "hash": "5ad0589f1b58f5aa3cc1ab2849b480b6fa1cd6f133c538541f526f76d004f92e"
  },
  "sami/41805@s0": {
   "name": "נברשת חרוזי עץ אגס · טבעי (עץ)",
-  "hash": "d50cfa06234dd2bda5b2ef631e8cd0425f32d2c5aba71bca0fbe5cb792377757"
+  "hash": "899baa21436efea71a6063010ef7cd84cac06a390c51aa0f9a21c68be68a8085"
  },
  "sami/41807@s0": {
   "name": "פרגולה להשכרה · עץ טבעי",
@@ -2357,11 +2357,11 @@
  },
  "sami/42313@s0": {
   "name": "נברשת AQUARIUM · ברונזה כהה",
-  "hash": "e125859f13ba456cf9e2a2bfeabf9be1877733ead42e312e961ca8b28a132d38"
+  "hash": "f33743b31b5541fd1ab90864e213ad44a56b1c3a82dbf0780a0a486acc01e76b"
  },
  "sami/42689@s0": {
   "name": "נברשת חרוזי עץ אגס גדולה · טבעי (עץ)",
-  "hash": "ed8cfbca76e1aafe3b2f1dc4b318008a518ab54cb51b676b862dd2d63dc326ba"
+  "hash": "190525c547c0adfcf110bd65a0d4e6d2170fac94aee8a75dba685d9b9f25a253"
  },
  "sami/42690@s0": {
   "name": "נברשת מובייל חרוזי עץ 3 קומות · חום עץ",
@@ -2369,11 +2369,11 @@
  },
  "sami/42693@s0": {
   "name": "מנורת כלוב צלחות מרחף · זהב",
-  "hash": "18161f1d8ad3dbc8746472bfe4bec580b0c76744011cf61fb07ab75bf87600eb"
+  "hash": "d7f7cf6dc68dbcce37775e4439cfc094d17746b3c73f658c5bf92f80907cbf18"
  },
  "sami/42694@s0": {
   "name": "נברשת קריסטל מגן דויד · שקוף",
-  "hash": "61fa0a63446ee8e171a5df0fae642c6e81103b58292284fe51c184df4c161b4c"
+  "hash": "26ee737e095e9b630ab12aaff1ef3ad4cbba32ac804b35f8e08f85073cacefa2"
  },
  "sami/42695@s0": {
   "name": "נברשת איירון גולד 18 קנים · זהב",
@@ -2381,15 +2381,15 @@
  },
  "sami/42699@s0": {
   "name": "נברשת מובייל חבלים 3 קומות · לבן (שמנת)",
-  "hash": "f0f35675ef47d71c1a104d0e0f3cacc1c2777ed7673edcff97f1513e0af1b816"
+  "hash": "2e713171714fda2aa4135f2f5fdb2d5ee12742a75cb7cf2b8cc531e01283dab6"
  },
  "sami/42699@s1": {
   "name": "נברשת מובייל חבלים 3 קומות · שחור",
-  "hash": "bf4ef7c6298160a373ebcc977bad5c190a8b90d7c96b007d0916dcf03c521001"
+  "hash": "5f8c48efd0e781a3bb9c1c4952c254c4ffb363c46ce2a2a11637eb8ac578f1ff"
  },
  "sami/42699@s2": {
   "name": "נברשת מובייל חבלים 3 קומות · חום",
-  "hash": "ed6841ea1a2a4067eef6ba329921753761147491956bd364cf6d3a0567ea4157"
+  "hash": "707ae83aa41e885df327d44a4875a24fca420e0de33e139b5255b5ca7ea76bde"
  },
  "sami/42701@s0": {
   "name": "מנורה תלויה זכוכית מנופחת GOLD GLASS · מראה זהב",
@@ -2409,11 +2409,11 @@
  },
  "sami/44764@s0": {
   "name": "אהיל חבל 7 קומות · חבל יוטה טבעי",
-  "hash": "635d9f3357eb2d4c08572b658612fa79580031d1e602710381b61bbd61717075"
+  "hash": "3bb0c7b054387ae54f8cc127ae28a2a4c7c91c57174fe24a5abd904edc761615"
  },
  "sami/45469@s0": {
   "name": "מנורת שולחן אלחוטית LUCIANO · אהיל יוטה, בסיס חום-שחור",
-  "hash": "332e2e145fda24e02debdf0bdbb6f4cdf637568842f3c45c70203d253de0a253"
+  "hash": "449a29b7e827278cf4c51e8d9e0624bb5a2f317c3ace3af7a1aa0b02123e90bf"
  },
  "sami/45470@s0": {
   "name": "מנורת שולחן אלחוטית STEFANO · אהיל פשתן לבן עם שוליים שחורים, בסיס עץ כהה",
@@ -2421,71 +2421,71 @@
  },
  "sami/45471@s0": {
   "name": "מנורת שולחן אלחוטית MISO · אהיל שחור, בסיס אבן כהה",
-  "hash": "34df028b521b28ddcaa40b95de134b3065b666df9c09f074b82e8e5ce1dae0fc"
+  "hash": "2d9caa8204f1ad51550d5acc4925d0fc08cf89e37eb85fb9f154bc2000105b83"
  },
  "sami/45472@s0": {
   "name": "מנורת שולחן אלחוטית CARLO · שחור עם פס זהב",
-  "hash": "12e251006ce0bef6ac46d83c2b0891fb9c09481f858df0710b2e877ea382c414"
+  "hash": "3245485af2afa21d6e90ab6a15d756f538aae2671f0a812984d37a6af9f60d1f"
  },
  "sami/45474@s0": {
   "name": "מנורת שולחן אלחוטית MARBELLA · לבן אבן",
-  "hash": "a9f3539868c567515a162c3efb570ae144ba5bbcb1205bb010b4b43d8fe56e7e"
+  "hash": "0703834459e6e5cee237b66dc24b520e5f131fe740b3ab00597a8fb83958ddb8"
  },
  "sami/45475@s0": {
   "name": "מנורת שולחן אלחוטית CARINA כד עם ידיות · לבן אבן",
-  "hash": "f48e480cd7abdee0d2c79f84b935eb05f1e8ddb5ed4c3abbe1a917fc82c6d874"
+  "hash": "c89c6a04fb20566334557350b9bd84462caec7a544057d469b0b2822be14dc76"
  },
  "sami/45476@s0": {
   "name": "מנורת שולחן אלחוטית LUNA · לבן עתיק",
-  "hash": "30602d076dabcdbdf2e12d39bff10756b94fe270d647ee88aa96403e064fb618"
+  "hash": "837d1f597dce5b30dc2e3db41d8be1a6b4f282bc722f832feafc91ed3bc3d608"
  },
  "sami/45477@s0": {
   "name": "מנורת שולחן אלחוטית ALDO · אהיל פשתן, בסיס קרמיקה ירוק-חום",
-  "hash": "a4c77280e55b84aad986aa540accff87942ca771c9f701817caf970431f3014e"
+  "hash": "29913949e01e97bdd164bcf9c85403106eb7548dc505c12c2d77768f5ef755c9"
  },
  "sami/45478@s0": {
   "name": "מנורת שולחן אלחוטית ARIA · אהיל יוטה, בסיס קרמיקה חום-ירוק",
-  "hash": "b598ba8f1894d1c05f941eb3de2371ef007196617dfb86e6fcd88ac2996b9393"
+  "hash": "bd846ab06a826adcde7e536389ae5320b3d278681293c1e97fdfc4fee8472de0"
  },
  "sami/45479@s0": {
   "name": "מנורת שולחן אלחוטית KIRA · אהיל יוטה, בסיס ברונזה-חום",
-  "hash": "7d3388b39db9cb4db0d75999278226a40e31242ad8033761e2e4354c880c19d7"
+  "hash": "fa6d94ad21e5090f90585f8066f89f240c67e7d8b5560f037a59aa8d3220a6ab"
  },
  "sami/45480@s0": {
   "name": "מנורת שולחן אלחוטית ZARA אמפורה · לבן אבן מנומר",
-  "hash": "883ec3ec8e15688fddb7ba296e1ea424b6906da7447506ccae416e1ef5d2380b"
+  "hash": "9905167a398d44f6f4648025834bc0c0c2eac57bff63f4cf63e9979040ad6270"
  },
  "sami/45482@s0": {
   "name": "מנורת שולחן אלחוטית LEONARDO שחור · שחור",
-  "hash": "4d9131ffeb8ebbbb30b7988029e5677d4c8da3bef6979f846db02c90ce173c5c"
+  "hash": "c4be40132c65d4394709f8901df50957e3b73b9432400f395a48f9549b251dc6"
  },
  "sami/45483@s0": {
   "name": "מנורת שולחן אלחוטית LEONARDO כתום · כתום",
-  "hash": "278ac8c668412bd3f567fe3e41f5cdffbd9aec0ac910f7db26384e9c120adf3a"
+  "hash": "29172f45ec0dfbdabad21f270a3a156a1dddc9ad3b2ce9e2b5158b944bb8e3ae"
  },
  "sami/45484@s0": {
   "name": "מנורת שולחן אלחוטית LEONARDO שמנת · שמנת",
-  "hash": "69552c1dd189873e80d00010fd778719f1b93a5b8ef75f11e333f1b68c07c6d4"
+  "hash": "f0d5e1fa374f28c6af7527d546e69d1c6b270f93612b4a9a7ab32e34f1bc757d"
  },
  "sami/45485@s0": {
   "name": "מנורת שולחן אלחוטית LEONARDO אפור · אפור",
-  "hash": "92c951a04d9b971c284b571496dbe5898b0feb32262205b7ddff7df84ff907c6"
+  "hash": "7193cb669dc10f4fe9fa50974d55d793656d24e7691d4befe24e870749cf7712"
  },
  "sami/45486@s0": {
   "name": "מנורת שולחן אלחוטית ROCCO · טורקיז",
-  "hash": "4176c343ff7f36274d9ce40a3cf654537b51e61a73ea16bda4b15c1382475f7c"
+  "hash": "0c9a28b4b9a53996543720d3cc39e187cb6b0c458ad43c36e4351f39c68d6d30"
  },
  "sami/45489@s0": {
   "name": "מנורת שולחן אלחוטית RINO · ירוק בקבוק",
-  "hash": "97401ac36e9f69f0b59f33055de37daec6f03fefaf5c9680abe48503aef1d2c9"
+  "hash": "0c7c7198df93cb3b4df9debb3c633e857cb553b4e92f9e5cb712cf560a47c06a"
  },
  "sami/45490@s0": {
   "name": "מנורת שולחן אלחוטית ALBA · טורקיז, בסיס כחול-ירוק",
-  "hash": "5fef8ec5264bd5b94a942d1136d7524964e7cb3a201ae808ab2e35685a50cdaa"
+  "hash": "1222c6899c52c2a1b51ea0b0dbeb923bc1ef849b3c52e2bc4586a077bc347976"
  },
  "sami/45491@s0": {
   "name": "מנורת שולחן אלחוטית SERAFFINA זכוכית · זכוכית שקופה, אהיל יוטה",
-  "hash": "034de27fa1334348f61c21c4b652df3630d549c9777e6e82639d6871dfbefb5d"
+  "hash": "00eb332afa19cc11babd1ffc85b9449c54c3afba7e9ea7f65348396d3d9e9ed7"
  },
  "sami/45495@s0": {
   "name": "מנורת שולחן אלחוטית VALERYA דיסקים · שחור",
@@ -2497,59 +2497,59 @@
  },
  "sami/45498@s0": {
   "name": "מנורת שולחן אלחוטית GRACE קריסטל · קריסטל וזהב, אהיל לבן",
-  "hash": "c9a3ad00cd3d0d8e969cc46cafd656a4cab994e1b4d8091235c789e7c061e5bb"
+  "hash": "0be680a0a5ef3582a6f6480c41bb9104fe28177f111b288c63431959738e629d"
  },
  "sami/45499@s0": {
   "name": "מנורת עץ אלחוטית BIANCA · עץ טבעי, אהיל פשתן",
-  "hash": "87576f6098f0705d79e8068472c83bfb9932e2b9effcd751f87904281c38c19e"
+  "hash": "5aa67fb9b6df098ad0baaa2404667968df8420b42020350df95291d076eb5160"
  },
  "sami/45500@s0": {
   "name": "מנורת שולחן אלחוטית SOLIS כד ג'ינג'ר · שמנת עם פרחים בחום",
-  "hash": "b7243ef05120cbcc1ccd6e1aca42945dafa01b784efd1a4a0771c6cd37bf486b"
+  "hash": "0d0cd19f51ae630e69967503640a8afabee1a61c4222798f69b774d6f53545a5"
  },
  "sami/45501@s0": {
   "name": "מנורת שולחן אלחוטית MASSIMO פורצלן כחול-לבן · כחול-לבן",
-  "hash": "40893d923c9f955d46d6f3e8a7197fd3b8863e38e668a8741d3052994bdffb5a"
+  "hash": "a18194685aee5077099c543dd8089bebad954a940fc260d33e01440c0b214b02"
  },
  "sami/45502@s0": {
   "name": "מנורת שולחן אלחוטית MILA כד ג'ינג'ר כחול-לבן · כחול-לבן",
-  "hash": "b3174025e2433e9f26c25e0d853c6bcf6e1b7052e7ecca54bf6f0f576dc91a3d"
+  "hash": "2d0bf17ac438cb9ec8dcacb50a67e331a6486aeff20ad16a782e8c1e58d450f1"
  },
  "sami/45503@s0": {
   "name": "מנורת שולחן אלחוטית ZOEY · שמנת עם פטינה חומה",
-  "hash": "dac5d756a5bdd4713ecd7c9df468ffea6ba52ea96da014dbf2433b4857d188dd"
+  "hash": "a6850cfdc4f84c7b574afee89cc54d4296a11a9ecde99a8daa78150401a00bb2"
  },
  "sami/45504@s0": {
   "name": "מנורת שולחן אלחוטית ZEOS · שמנת עם פטינה חומה",
-  "hash": "a9a6d5cfd00950fc176dcd6ba8f95a954304b85287ed40b905690a0ce172a48c"
+  "hash": "5c58cbf52c6b90a858728ace907ec1bd27623a2d408358c58409168944731f4b"
  },
  "sami/45505@s0": {
   "name": "מנורת שולחן אלחוטית ZORO · שמנת עם פטינה חומה",
-  "hash": "6ec2f7bc840d74e0432f106ca5a25da8b622269e5d6af7988a7f009ca68f4c82"
+  "hash": "247f77d3737e89a7ebbe96098849c1cca6967d4717d194d1fdfb974447d55e34"
  },
  "sami/45506@s0": {
   "name": "מנורת שולחן אלחוטית LORA מחורצת · אפור-לבן עתיק",
-  "hash": "9d98d10978186563e518012455c9802b0213649ea5368f4e9db72ec123c27fe6"
+  "hash": "f8ef4fef4462f23f3a4171c41b18c7aa525fbd23d25c938fb33934ee6a1bcb8f"
  },
  "sami/45507@s0": {
   "name": "מנורת שולחן אלחוטית NOGA זהב מרוקע · זהב מרוקע, אהיל שחור",
-  "hash": "03d1aef316e288e03ede2c7e9d4fa21fecd9613b1d20ab1f79e61972749f493c"
+  "hash": "459a59e73a5a77ccb9cae7833932ae7aab143895ba7201b99289694d6b7d0293"
  },
  "sami/45513@s0": {
   "name": "מנורת שולחן אלחוטית ISABELLA כד זהב · זהב מבריק, אהיל טאופ",
-  "hash": "0a6ce3274d06eda5e06b129dcfefe235e38bce4d4087f5d5d524feff001854d4"
+  "hash": "f8831365d5d145770e0dce6bb310e8e1e2ad48c7b08711dea11fddf0b192643c"
  },
  "sami/45514@s0": {
   "name": "מנורת שולחן אלחוטית SALINA פליז · זהב מוברש, אהיל לבן",
-  "hash": "9eb5227b9c4cda342473f62fe41c25372a9f0b29d2ec9fafe39502adff81df3e"
+  "hash": "2a6608e8e218d8c4cb70338f85ee356144901e8ec7273ff369eedcb5cb19f71d"
  },
  "sami/45515@s0": {
   "name": "מנורת שולחן אלחוטית LIO אהיל אוריגמי · שחור וזהב",
-  "hash": "e53c0558618fd67ad3968bd77f201204d2e4f4e66ef9fe0efe366e6183a89080"
+  "hash": "1df63f3846b6b638a5394a40a981bc5f095a028677158fabe42f6bfbb2c83653"
  },
  "sami/45784@s0": {
   "name": "מנורה מרוקאית מתומנת SAHARA · לבן-זהב",
-  "hash": "a8ae2a20f3f0222118a1e981ba1e626715035746667a114b7122c5b5210c32d1"
+  "hash": "7129f6b7a27092816c4d51a817e3e3dbd662744c26f442b888d7dbeb58b112a2"
  },
  "sami/45785@s0": {
   "name": "אהיל פרנזים BARELLA · פשתן טבעי, פרנזים חום-חלודה",
@@ -2557,19 +2557,19 @@
  },
  "sami/45786@s0": {
   "name": "אהיל מטריה OMBRELLA · פשתן, פרנזים ירוק-כתום",
-  "hash": "3e64e7a6eddf21d10a718ebe5b108584a8e0034288e988d51c17cd4819c0c822"
+  "hash": "3229d13409e94e314ccc1d4b900a3f6b2998ebd917964012e4623457a410a4ad"
  },
  "sami/45824@s0": {
   "name": "נברשת מפל זכוכית חלבית L-MILO · לבן חלבי",
-  "hash": "48c2d4ff40f4c0a308c18835a74be770aff6270d84caebc2b7addbcb7fe7411b"
+  "hash": "13aaa3bd8bdc478ed91745da5c7b356e1056dce232a48350f2716d8377a05ba6"
  },
  "sami/45977@s0": {
   "name": "נברשת מפל קריסטל MEGA K9 · שקוף",
-  "hash": "123425fdbc904025ee0986fa81122d1c5f3edf21dc590c93000683958c4559fa"
+  "hash": "0e7dbd4925fb27dc8a3945a4be0ed8caf34f5fa54a6eb0273c3747fb1819616c"
  },
  "sami/45978@s0": {
   "name": "נברשת מפל קריסטל K9 · שקוף",
-  "hash": "38d67d7003170a51e8f26ac7133a5d985a72e0799532be602a619f93063d4f21"
+  "hash": "4ea931708cd73a7cf8b7ae3cbbd4465dadff3c377903eaf8ca28b9ab3b57e214"
  },
  "sami/46009@s0": {
   "name": "כיפת טיח URBAN DOME · אפור טיח",
@@ -2577,7 +2577,7 @@
  },
  "sami/46010@s0": {
   "name": "אהיל פרנזים BELLA VISTA · פשתן טבעי, פרנזים ורוד עתיק",
-  "hash": "85d71ac5cdebfd850abb3c689dc876b2fba48ec5c921e7e55daf2047b619c3ab"
+  "hash": "749dee906eae4e44cb7836a515897a1c54417386fc5a1508427eec92e89a605a"
  },
  "sami/46016@s0": {
   "name": "נברשת אימפריה רנסנס זהב · זהב",
@@ -2585,15 +2585,15 @@
  },
  "sami/46019@s0": {
   "name": "מנורת שולחן אלחוטית NICO אהיל אוריגמי · זהב מרוקע, אהיל שחור",
-  "hash": "080e22d207f961ecea5c7dc7b8e2adc4a547cc715019540d965a790ff3f677e8"
+  "hash": "176a0aeb25e577bd922564926f7c7b2fc79862b37855590881d9968007d417df"
  },
  "sami/46158@s0": {
   "name": "מנורת קיר BLAZE · פליז",
-  "hash": "dc894ef054a43df3ce19991a77d81085a9922bfd16070862a702a360457d15a0"
+  "hash": "b67267b5a6d0e9ba15e264c8aa7b37a03f9e8c9c32081b8a25295282cee43235"
  },
  "sami/46160@s0": {
   "name": "מנורת קיר STELLA – מפל קריסטל · קריסטל שקוף, שולי זהב",
-  "hash": "6c124041b4c030aedcd00bf1f86b1ae319b359e5143c6b64b88518c437798d14"
+  "hash": "ada77dfcf26c76d7efc4ab825146d944bb6b1df8842e4da123d669906fc7156f"
  },
  "sami/46162@s0": {
   "name": "מנורת קיר MIRAGE – פנס מרוקאי · פליז",
@@ -2605,7 +2605,7 @@
  },
  "sami/46164@s0": {
   "name": "מנורת קיר FRAME · שחור",
-  "hash": "85856519db60e05757c65474a76082e3b5910b1aa0388e05f6067b8a353ac573"
+  "hash": "18589cee67a966a9d8a2b64642c8b06f1bb9e9d1b1e5ff4bff51d241e2f94c61"
  },
  "sami/46165@s0": {
   "name": "מנורת קיר RIVA (קש וינאי) · קש טבעי",
@@ -2613,23 +2613,23 @@
  },
  "sami/46166@s0": {
   "name": "נברשת מפל פריזמה GOLD ELISYA · זהב",
-  "hash": "6df91eca0d09591171a2d061cd72e2699cff3c92700559a44c5683faf1777556"
+  "hash": "6834cb6fee86f63f8d70f30e4d30ac741606960fb0406d1d5968e9ace567a7e6"
  },
  "sami/46166@s1": {
   "name": "נברשת מפל פריזמה GOLD ELISYA · כסף",
-  "hash": "8aa7b76b21cb2d2bf331534458d8f40a0e18a05f89e5c758ac97abc6cbae87ef"
+  "hash": "f0c3212dc6a6acda26b65a8cd2b8a436fce9033121b6d34435e186c2aede8fe8"
  },
  "sami/46168@s0": {
   "name": "נברשת קריסטל יהלום DUBAI · שקוף",
-  "hash": "5fb14c84f0df10c20eb6d9db13f5c754273a8c9f2c74510979a04cae39e6bed0"
+  "hash": "a8563c06180f885127a1a0fa815ca92e650f9247efd2ca1aba9e64093240a813"
  },
  "sami/46173@s0": {
   "name": "נברשת מפל פריזמה PRESTIGE · שקוף",
-  "hash": "65c2935a19d08071f46fdcd54bfdf36c2182a72531212d0c0d0c8657d06ca600"
+  "hash": "d44b33a12b892721c905527ea40ade40ddcafe6416d53c68127112dc32eb10db"
  },
  "sami/46177@s0": {
   "name": "אהיל פרנזים SAFIRA · שמנת עם רצועה אדומה מעוטרת",
-  "hash": "90681432fbfad81f893e359570819ce5db7610f679f1a1deee694e0d28227afa"
+  "hash": "85f13fde40bb961c637b0ee650fc2e29bca929b36b26db2fbe7006561e96db14"
  },
  "sami/46179@s0": {
   "name": "נברשת קריסטל מריה תרזה קטנה · שקוף",
@@ -2641,7 +2641,7 @@
  },
  "sami/46183@s0": {
   "name": "נברשת שרשראות אגס קפה · קפה",
-  "hash": "1256e3be3af20e601cbd3bc95393f45ac3ffd840653a7815193323fea6bbc07c"
+  "hash": "7bcabe14168b8a27829ad57004c1170db092706d8d5dd867fe95393e7a18710a"
  },
  "sami/46184@s0": {
   "name": "נברשת קני במבוק לבן · לבן",
@@ -2649,23 +2649,23 @@
  },
  "sami/46185@s0": {
   "name": "נברשת מפל פריזמה SILVER ELISYA · שקוף",
-  "hash": "128108ac2d3aa1e3142b15969bbef2c291404a89bc986cb63e88cf38847fdd57"
+  "hash": "4f834d7053cca6848dcfc098d68e486f0ecc2cdaadf615304703727f51e7142f"
  },
  "sami/46186@s0": {
   "name": "נברשת מלבן שרשראות כרום · כרום",
-  "hash": "91dcf1ac6752b6f341315ae96824107dc108ae9a82405f8eca986049a61f3da7"
+  "hash": "6b5cdb56af6526ce883b1b7627b35568c576194308fb153ceb5dee7dea554b14"
  },
  "sami/46187@s0": {
   "name": "נברשת מלבן שרשראות שמפניה · שמפניה",
-  "hash": "d9363ec4295abeeee4149191a2b706afb46b390f8bbe99a9ef8227cec61a712f"
+  "hash": "7892af4c9d475ef00f12a572c5f5dba5a2c955993f2f95cdfbf69bc518f2bb3c"
  },
  "sami/46189@s0": {
   "name": "נברשת מובייל שרשראות כרום (מפל) · שקוף/כרום",
-  "hash": "7bd82004c844887f832996ae3ef94771d9fce5ce6803a67edb3b371a521f1ba4"
+  "hash": "b43c751f002b8d4edee5170b310025d47c3816104b9a9904a18120aa6180fc76"
  },
  "sami/46190@s0": {
   "name": "נברשת סל קריסטל GALA · פליז",
-  "hash": "d9ea1485148b53883e4770da864a31b548da125b2339c91e10fbbff8dca5310c"
+  "hash": "48aec7978cb96fdaf37913e5419906b9f320be14aee486f984556cda4475ce80"
  },
  "sami/46191@s0": {
   "name": "מנורה תלויה זכוכית מנופחת CHROME GLASS · כרום",
@@ -2673,19 +2673,19 @@
  },
  "sami/46192@s0": {
   "name": "נברשת פריזמה זהב 4 קומות · זהב",
-  "hash": "995822dfb522edf870d327edf2d85305659d9ef7aa360b1341a911c4e037e338"
+  "hash": "f6c947ebfe9eaa43402fade9fd15deaef86b6c87f5240b4f1563ced5b3b690f8"
  },
  "sami/46193@s0": {
   "name": "אהיל קטיפה CABARET אדום · אדום קטיפה",
-  "hash": "b4492d29bb41db96533b1b8177962f4e12b373d85a137debb92d7ffcf3192397"
+  "hash": "b6b5e2b437847c8f765f2085ab9f50e397944a9aab19b1353eee6f0cbcc12c36"
  },
  "sami/46194@s0": {
   "name": "אהיל קטיפה CABARET כחול · כחול רויאל קטיפה",
-  "hash": "aaef99734b966f9e24b99a849ae75e2eaf1a87739120af871f04683340d1cee8"
+  "hash": "673dcf3626b5806c2a8e897b508310c013ace282bed1c1de7fcaed5991e27240"
  },
  "sami/46195@s0": {
   "name": "אהיל קטיפה CABARET ירוק · ירוק זית קטיפה",
-  "hash": "9552dc888d54d2096fe74d21eed73e674ea69ce7b8993e7d6bebe7ecb299e39f"
+  "hash": "8a792b81e6483a8de0f7627c1df252d6f8c2ee8a08fb5c3444b2ee24bc32c20d"
  },
  "sami/46196@s0": {
   "name": "אהיל CABARET שמנת · שמנת",
@@ -2693,15 +2693,15 @@
  },
  "sami/46202@s0": {
   "name": "מנורת שולחן אלחוטית GAYA גיאומטרית · אהיל לבן, בסיס שחור-לבן",
-  "hash": "b5915146aff72b49ef4949fce5d28460c13e4f44e16aa4efe38f5eafc8a12d61"
+  "hash": "4d92b1a1a75693e30467437cd64a4aa3a254f5c539c096b71788b9ca12f46878"
  },
  "sami/46205@s0": {
   "name": "נברשת שרשראות אגס כרום · כרום",
-  "hash": "8bda90b52081124d7d4c30fb1d782cafd69648a023fa7e970cf8cf20919c4ec0"
+  "hash": "3e7b9fd4ddaef1fa548adec5e8a945f55d577c9203383c5c3a03dc8b548d16ba"
  },
  "sami/46206@s0": {
   "name": "נברשת שרשראות אגס שחור · שחור",
-  "hash": "503de7b0e6b84c110a8776774d49ee71d20f5fcd969966eb38a23e8ea7a339dc"
+  "hash": "c8b8a13d05868d4f61240e11c81b9774a251a34530ff880d961e2942bfb72576"
  },
  "sami/46216@s0": {
   "name": "נברשת מגה מריה תרזה כחולה · כחול",
@@ -2709,7 +2709,7 @@
  },
  "sami/46219@s0": {
   "name": "נברשת מפל זכוכית חלבית S-MILO · לבן חלבי",
-  "hash": "1b734282db040e08dc38e7d52314bce42e86ee3639c1062d38382675bdc0e109"
+  "hash": "8b77c4eb3ccde7be846b2de4b913baecdf44e81f442291072902aeb85700b418"
  },
  "sami/46220@s0": {
   "name": "נברשת קריסטל 250 לבן עם אהילונים · לבן",
@@ -2725,7 +2725,7 @@
  },
  "sami/46239@s0": {
   "name": "מנורת רצפה טרייפוד זהב · זהב",
-  "hash": "2cf280d7fed9e7f1bc362ab998881133173e586e6a73b62d615faeee500afda9"
+  "hash": "6c9be3ddb5cbe677ab49f700c8767c6d59d3216c92ece39de6b5b4c6b9f15204"
  },
  "sami/46244@s0": {
   "name": "מנורת רצפה אייפל · שחור",
@@ -2745,11 +2745,11 @@
  },
  "sami/46247@s0": {
   "name": "פנס רחוב סינגל שחור · שחור",
-  "hash": "63a647124998ab71b460c526621123b6e8f1febddd5de5a97b1112151f79426e"
+  "hash": "0fce76b9263f1eb25cb6432d942e936233a2f201b53c5d4c9065d03545331979"
  },
  "sami/46247@s1": {
   "name": "פנס רחוב סינגל שחור · לבן",
-  "hash": "63a647124998ab71b460c526621123b6e8f1febddd5de5a97b1112151f79426e"
+  "hash": "0fce76b9263f1eb25cb6432d942e936233a2f201b53c5d4c9065d03545331979"
  },
  "sami/46248@s0": {
   "name": "מנורת שולחן אלחוטית UNITY שני כדורים · אופל לבן, מתכת שחורה",
@@ -2757,51 +2757,51 @@
  },
  "sami/46254@s0": {
   "name": "מנורת שולחן אלחוטית EVELINE · לבן",
-  "hash": "6f0802132548acd2db205ddaa298bbc980262e88cafe1211238c8769fbf27bff"
+  "hash": "3ce58062d67703fcf728c4543206828dad6543dd62b4b4c32c49b1b7c5fe9580"
  },
  "sami/46322@s0": {
   "name": "נברשת מפל קריסטל SILVER MILAN · כסף",
-  "hash": "d3fdc24922823b57ce4c42755deb8b7221f2deac18e14fcea8cdd46aaddba1c6"
+  "hash": "c13eadbdb654aaf44b7cb4d59b79d6cd5120418118bd0b34b46b77c3662f5aa0"
  },
  "sami/46323@s0": {
   "name": "נברשת מפל קריסטל GOLD MILAN · זהב",
-  "hash": "086fbcb6ee3441c06a4c7d65b1fb7b450f5006e4432ff2f3ef26ba35e8ea70ed"
+  "hash": "099206eca667189e6b46eacbfc0988e88a51ab7ab4d66313dfe93fd6488e5346"
  },
  "sami/46325@s0": {
   "name": "נברשת מפל שרשראות קריסטל VARCHELI · זהב",
-  "hash": "67d86906f4842f254b921ec00bbe207c4d1828417dcd3ee929dd3548b35f9786"
+  "hash": "bfd01395ff8aadb2cdf21999c9048516972d8872d76b8bc96a8b34cdfa4f1fd2"
  },
  "sami/46327@s0": {
   "name": "אהיל פרנזים SOLIS · טרקוטה, פרנזים ענבר",
-  "hash": "01531f1442b8fc53b063c6d4c634d972188485ff04c7aa372cf525678492c38d"
+  "hash": "f6625c452e15373b56108193c28bc30bace86f509826256dbf6160b8ba99ddb3"
  },
  "sami/46328@s0": {
   "name": "אהיל פרנזים NOMA · פשתן טבעי, שחור",
-  "hash": "916c3b07fb7d7853996365b09876de3b927b95f10faf90a74118d713deb4da24"
+  "hash": "c298a055dc72012444658a1870f68e09102fffdd47cd470772d7fef9be5c5e21"
  },
  "sami/46329@s0": {
   "name": "אהיל פרנזים NORMA · פשתן טבעי, שחור",
-  "hash": "4cffc6e51456305e795f692b6639befc13c15be40ffe3214ce738e0062ee08d5"
+  "hash": "b8f584c0ed6d03cf695bd04c66b6b21096a24e8951ee4d222ad41cf96df4bbe1"
  },
  "sami/46330@s0": {
   "name": "אהיל פרנזים TERRA · שמנת בוקלה, שחור",
-  "hash": "ffb352c8b0d219cdc84339d4e64cc1187b8d07df77344ca79311937f9341032a"
+  "hash": "69812e1d27c49ccceec07717d5bb7ba7519c4371ef3b62b02efb068d05c73f99"
  },
  "sami/46336@s0": {
   "name": "אהיל פרנזים RIVA · ירוק מרווה, פרנזים שמנת",
-  "hash": "70ca67a7a914e2716f3ce9d63e59b270716b00a74223b8eabef780bd0ece245e"
+  "hash": "2346e3d74538c913679faa8297c9e93cf294fc679b7561e9a06150f4e5a17c39"
  },
  "sami/46337@s0": {
   "name": "אהיל פרנזים RIVAL · ירוק מרווה, פרנזים שמנת",
-  "hash": "b35a8e4d5e8470c1c281648dc67172c102b33250ee8ae9b609a03556615da481"
+  "hash": "efdab29a784a50202ded9719d026bcfe3471a3bc2881d60d30933ff7db11d5c2"
  },
  "sami/46338@s0": {
   "name": "אהיל פרנזים SOUL · פסים כתום-לבן, פרנזים שמנת",
-  "hash": "7274a6067cbb1bd0ccc54d9fc9cbeef27d6de89aac040793a49671637c72a025"
+  "hash": "57e7d0709e14f5563a006a88db886f1f1ac82484ecd44ec1b81fc17b7d4400f6"
  },
  "sami/46339@s0": {
   "name": "אהיל פרנזים MARINA · פסים כחול-לבן, פרנזים שמנת",
-  "hash": "039e8e0e666156f68945de966bb0f34a23586af36023d5b8d491d52700494007"
+  "hash": "20fe8d1bba31373f30d87b6ed40ea3f7d8f28e9866564f13df478ac16ac05d89"
  },
  "sami/46340@s0": {
   "name": "אהיל עור LEATHER SHADE · עור קוניאק",
@@ -2809,7 +2809,7 @@
  },
  "sami/46341@s0": {
   "name": "פנס משושה BECELINO · פשתן חלבי, מסגרת כהה",
-  "hash": "f15046574ed8e96fbd4c35e12387ec2968233c64970453cd0b3040c3bc675c4e"
+  "hash": "bcddd7dc3651b0924b60ac1967d69b5af52e4cad6800096a77a33eec7bf36596"
  },
  "sami/46342@s0": {
   "name": "נברשת פרנזים CALMA בז׳ · בז׳ טבעי",
@@ -2833,11 +2833,11 @@
  },
  "sami/46354@s0": {
   "name": "תליון מוטות זכוכית HALO · שקוף",
-  "hash": "74f0de0bb5290124af019eea640230330939ce5525d3ec492c3601b23ea5c3a5"
+  "hash": "22779899b0ffeeaba0c8bd8a7ef5058359661feee10ee2de74881406e2ef47d2"
  },
  "sami/46355@s0": {
   "name": "נברשת מפל עלי זכוכית TIFFANY · לבן חלבי",
-  "hash": "7071f56afceeb3336009cd28bef311226747a985d5a0f5720bc1b6bc68cfd2a2"
+  "hash": "5e12299b9c1870d6b05ebc504e00a43fbb095e83b5d692f0051690c3f888bdc0"
  },
  "sami/46356@s0": {
   "name": "נברשת טבעות ORBIT 3 קומות · שחור",
@@ -2865,39 +2865,39 @@
  },
  "sami/46367@s0": {
   "name": "מנורת שולחן אלחוטית HOBBIT טרקוטה · אהיל פשתן, בסיס טרקוטה",
-  "hash": "e5f254166a0783d73aa07305d1712da5236d38bf620a88939ca458f5f2738703"
+  "hash": "4345d2ff57247dcc43a07fa9cb46d359396daa6d66917ae6998db5a939b7ec27"
  },
  "sami/46368@s0": {
   "name": "מנורת שולחן אלחוטית LIBRA שיש · שיש שמנת, אהיל פשתן",
-  "hash": "4b2ddcd4b8de753aaed9ac4b6f5e72242625c969396b5db0c2f1b6561e3d0732"
+  "hash": "b803f6bbdd87e07236491710aa23832c9bf8be5a4378078b2fb9853ccf583d44"
  },
  "sami/46369@s0": {
   "name": "מנורת שולחן אלחוטית DELI פמוט מגולף · לבן עתיק, אהיל פשתן",
-  "hash": "20c1dcaa249ff5391199af0c64747570feccb68b58e2e24fa0e4be6f9e8e9f08"
+  "hash": "392981f7f385e7b6ed770a2639891e6e6e6647c5d220e3b70b73d66f6236b953"
  },
  "sami/46370@s0": {
   "name": "מנורת שולחן אלחוטית MANARA גליל עץ · עץ טבעי, אהיל פשתן",
-  "hash": "479347064c143c42af32f1e8ef80d27f6708e0993c462d9015b59de9b5a91eaa"
+  "hash": "bccf43233fa72336e405badd14005c90199a1bf32effbd0a9bbb3792150f610f"
  },
  "sami/46371@s0": {
   "name": "מנורת שולחן אלחוטית VENUS כדור עץ · עץ טבעי, אהיל פשתן",
-  "hash": "651a312b5fcbc9d8163f7b7c9652e0c1c70dcbf2f9e4e49b1fef1966d9d9d6d0"
+  "hash": "502b9c22e85e5e733f9673648194baa7be86d1e11e2fb09e6852ca45c5bfd56d"
  },
  "sami/46372@s0": {
   "name": "מנורת שולחן אלחוטית PALMA · חום-בז' עתיק, אהיל לבן",
-  "hash": "eec66d7d004955c7612a51bc39240835974a5870a71e4bd445be3566223aeb08"
+  "hash": "a3ba3e0b4076bc698f794f73275a1a96fed43d0015923ef5123664ab4bf8ba19"
  },
  "sami/46373@s0": {
   "name": "מנורת שולחן אלחוטית NOYA באלוסטר · לבן עתיק, אהיל בז' מודפס",
-  "hash": "91948df1a9bce3967202e914842bb2bbeb3b6d480a08e8b8fd03d3ae60e0c43c"
+  "hash": "d33e208ce857c95d902b98d57bef2c3e24b5feb363ba5c7db4dacb1cee698237"
  },
  "sami/46374@s0": {
   "name": "מנורת שולחן אלחוטית TRACY כד עץ · עץ טבעי, אהיל לבן",
-  "hash": "310bd83e20289d8a0065eade08f589d0b4cda47a5015f6925104e39dcd437eef"
+  "hash": "a446a65b5c3050ad467873c742c8be5a2c5a5af303542acef9e0c0b793c60575"
  },
  "sami/46375@s0": {
   "name": "מנורת שולחן אלחוטית MOONA פטרייה שיש · שיש לבן, כיפה אפורה",
-  "hash": "33660227a0b4a2bde443da62d96a51debea058cb367a0c26449cba9c5aeb8229"
+  "hash": "9e38424f0cfdf17077840ac612e269a59069a1e10f8a39ae37bc4ff655895e6b"
  },
  "sami/46376@s0": {
   "name": "מנורת שולחן אלחוטית PASCADO תוף כפול · לבן, מתכת שחורה",
@@ -2909,7 +2909,7 @@
  },
  "sami/46378@s0": {
   "name": "מנורת שולחן אלחוטית ZIGA פסים · פסים שחור-שמנת",
-  "hash": "ddde4f20ad416b5f1aae16e77e1406c867222e180e029cd0b8f5b56e64e1722a"
+  "hash": "09508c35c1d8eb1c10452dd50c5582482822958bdc700e4e7c4c26ab5f59c735"
  },
  "sami/46380@s0": {
   "name": "מנורת שולחן אלחוטית LOREN אהיל אובלי · פשתן טבעי",
@@ -2917,19 +2917,19 @@
  },
  "sami/46382@s0": {
   "name": "מנורת שולחן אלחוטית BRESLEV כיפה עם מלמלה · פשתן שמנת",
-  "hash": "5180c734c07384467f5eb43cc67a355bf230a7d82ecacf5a202b0b37b0d58624"
+  "hash": "7020b8af7c8042fa77162c558f09c5c248317bc971e3c7d9bf847167a8803735"
  },
  "sami/46383@s0": {
   "name": "מנורת שולחן אלחוטית DUKLEN כיפה גלית · פשתן לבן, זהב",
-  "hash": "d750dffe7aabecadd9087470e9e1cc4d8afce0c7f61e0b6742896ae6dc3a63ca"
+  "hash": "d1799385a2099e51534fe0cc57ac64be6c29b376c116dfc8e897bcc7d5fb36c7"
  },
  "sami/46385@s0": {
   "name": "מנורת שולחן אלחוטית S-BORGON שלושה כדורים · אופל שיש לבן, בסיס שיש שחור",
-  "hash": "9c9415e9c988b4251d52070a788932548a5c598671f86f8e24950764029b2e6a"
+  "hash": "f3e7415f2c3e0a519f17ff367a908c62d9b50fc3b44e44edb0247f37f215a4d0"
  },
  "sami/46387@s0": {
   "name": "מנורת שולחן אלחוטית L-BORGON חמישה כדורים · אופל שיש לבן, בסיס שיש שחור",
-  "hash": "5bceb250ffa6c51eb0cd8630d883eb935a95a958c014a0ab2f4ae8538ddb1efb"
+  "hash": "00a00c0840aa7cdd617def4b98d5c6d70a6bb11be193a76e2a0d66d672849f70"
  },
  "sami/46388@s0": {
   "name": "מנורת רצפה אלחוטית VIANNA כדורים · צהוב",
@@ -2937,27 +2937,27 @@
  },
  "sami/46389@s0": {
   "name": "מנורת רצפה אלחוטית WHITE PILLAR · לבן",
-  "hash": "c2951635a24ce08be36cb40e52645b49247841bebb18d6ab5866cfddef2b79d3"
+  "hash": "a34e93c175d7f347aaa1e13e8ceae7254d552c907f4e7320e00d4a4e3d073b03"
  },
  "sami/46390@s0": {
   "name": "מנורת רצפה אלחוטית BLACK PILLAR · שחור",
-  "hash": "71cee86ab74f175198aab976d371c866713407d1282cea238fe3d3157825c540"
+  "hash": "4059b1cd816475e5a60cc17f62313be80216e9a7e0053d74b4655a76cde21303"
  },
  "sami/46413@s0": {
   "name": "מנורת שולחן אלחוטית JULIS רפיה · רפיה טבעית",
-  "hash": "9764dd36982e4cb7b4c697f7012df36503338f1d5de49ca7af89ad8d519c675c"
+  "hash": "9ba532014567665883d800c199cabf74a9d77b4cddf90a3c5aa57a6a532a6087"
  },
  "sami/46516@s0": {
   "name": "נברשת פנס CHATEAU · שקוף במסגרת שחורה",
-  "hash": "a9c1ce88199d3d6b7c448917226786185fd87c469ab02c86c2c894d95aedf639"
+  "hash": "87b4c7bf252b4a8bfd520cb414e70d611ab9b7f53b7b97d36c1ac37d14efd57f"
  },
  "sami/46526@s0": {
   "name": "נברשת כתר ומפל VELORA · לבן חלבי",
-  "hash": "0c56b788fff8769a46be47f2c64f02ff2c41c40e99f69d24e31d866482a11226"
+  "hash": "a13ed87dd053e3bb540c0333bec150ed2b7f075e4fe7d5d60990f658d4c06503"
  },
  "sami/46744@s0": {
   "name": "מנורת שולחן אלחוטית BELLA כיפת זכוכית · זהב, זכוכית חלבית",
-  "hash": "dc72685a7437e71c46015eb4f0da0501b16137192b14ec971e5b3d8cd1c75e17"
+  "hash": "77091da971fd55d3fc6a243c6b791b78cb747272eba9032a23792aa088be3536"
  },
  "standard/bar-round-150": {
   "name": "בר עגול 150",

@@ -21,6 +21,7 @@
 //
 // Pure: no React, no three. `npm run check:items` runs the self-check.
 import { crystalCandelabrum, eastCandlestick } from "./crystal-arms";
+import { crystalCandleBall } from "./lit-pieces";
 import { ricoCandelabrum } from "./rico";
 import type { Footprint } from "@/lib/studio/footprint";
 import { footprintOutlines } from "@/lib/studio/footprint";
@@ -906,7 +907,9 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
     return { ...rest, shape: "lathe", profile: [{ r: 0, z: 0 }, { r: rBottom, z: 0 }, { r: rTop, z: h }, { r: 0, z: h }] };
   };
   const b = built.parts.some((p) => asTurned(p) !== p) ? { ...built, parts: built.parts.map(asTurned) } : built;
-  const turned = new Set(b.parts.filter((p): p is Lathe => p.shape === "lathe" && !selfLit((p.material ?? b.material).kind)));
+  // A lamp's shade lit from within is still its cloth: a relief presses it as it did unlit.
+  const litCloth = (p: Part) => finishes?.kind === "lamp" && !!p.piece?.startsWith("shade") && (p.material ?? b.material).kind === "lit";
+  const turned = new Set(b.parts.filter((p): p is Lathe => p.shape === "lathe" && (litCloth(p) || !selfLit((p.material ?? b.material).kind))));
   if (!turned.size) return b;
   const radius = (p: Lathe) => Math.max(0, ...p.profile.map((q) => q.r));
   // The widest of what was BUILT turned: a cylinder read as a lathe for its own relief never moves the line.
@@ -964,7 +967,7 @@ export function withGlass(built: ItemBuild, spec: GlassSpec | undefined, reads: 
     const own = p.material ?? b.material;
     const side = own.side ? { side: own.side } : {};
     if (g.relief && own.kind === "glass" && (own.opacity ?? 0.35) < 0.5)
-      next.material = g.relief === "cut" || g.relief === "hobnail" ? { colour: own.colour, kind: "crystal", opacity: 0.34, ...side } : { ...own, opacity: 0.3 };
+      next.material = g.relief === "cut" || g.relief === "hobnail" ? { colour: own.colour, kind: "crystal", opacity: 0.34, ...(own.glass ? { glass: own.glass } : {}), ...side } : { ...own, opacity: 0.3 };
     if (g.lustre) next.material = { colour: own.colour, kind: "metal", opacity: 0.82, ...side };
     const profileRadiusAt = (zTarget: number): number => {
       for (let i = 1; i < p.profile.length; i++) {
@@ -1413,6 +1416,7 @@ function candlestickPicture(ctx: ItemContext, finish: CandlestickLook): ItemBuil
   // A bespoke piece stands as it was measured until the designer picks another style, lays its arms or
   // strings its drops.
   if (ctx.lamp?.form === "rico-candelabrum" && style === "ring" && !ctx.strand && !ctx.arrange) return ricoCandelabrum(ctx, finish.frame);
+  if (ctx.lamp?.form === "crystal-candle-ball" && style === "ring" && !ctx.arrange) return crystalCandleBall(ctx.widthMm, ctx.depthMm, ctx.heightMm, ctx.tone);
   const armed = ctx.lamp?.form === "crystal-candelabrum" ? crystalCandelabrum : ctx.lamp?.form === "east-candlestick" ? eastCandlestick : null;
   if (armed && style === "ring" && !ctx.strand && !ctx.arrange) return armed(ctx, finish);
   // The spec's candles, guards, heights and crystal (lib/catalog/candles.ts); none = the old candles.

@@ -37,7 +37,7 @@ import { fittedIn, fittedRound } from "./pattern";
 import { resolveIn, type Finish } from "@/lib/catalog/finish";
 import { flowerBuild } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
-import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, materialRefOf, metalMaterial } from "./materials";
+import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, lampSurface, materialRefOf, metalMaterial } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import { type MaterialRef, type NodeTag, type Part, type Vec3, tagRest, tagged, vec3 } from "./types";
 import { ROOT, type PartKey, tierKey } from "@/lib/catalog/part-registry";
@@ -45,7 +45,8 @@ import { frondSpan } from "./organic";
 import { sweepSpan } from "./sweep";
 import { fractionAtReach } from "./rod-forms";
 import { cageParts, rod, wireOf } from "./cage";
-import { redressed } from "./gems";
+import { curtain, curved, WIRE_KEY } from "./crystal-skin";
+import { barDrop, beadString, redressed } from "./gems";
 import { ironGold, mariaTheresa } from "./crystal-arms";
 import { buildSamiPendant } from "./sami-pendants";
 import { strungWithin, type StrandLay } from "./stone-parts";
@@ -261,14 +262,14 @@ export function openBelow(pts: readonly { r: number; z: number }[]): { r: number
 const fittingMaterial = (f: PendantFitting): MaterialRef => (f === "white" ? { colour: FITTING_COLOUR.white, kind: "gloss" } : metalMaterial(FITTING_COLOUR[f]));
 /** An Edison bulb (an ST64 teardrop), bottom to top as fractions of its radius and height; its glass,
  *  its filament. */
-const EDISON = [
+const EDISON = curved([
   { r: 0.05, z: 0 },
   { r: 0.7, z: 0.1 },
   { r: 1, z: 0.35 },
   { r: 0.85, z: 0.6 },
   { r: 0.42, z: 0.85 },
   { r: 0.36, z: 1 },
-];
+], 3);
 const BULB_GLASS: MaterialRef = { colour: "#f6ead2", kind: "glass", opacity: 0.3 };
 const FILAMENT: MaterialRef = { colour: "#ffb347", kind: "emissive" };
 /** A pendant's cord: a few millimetres, never a chandelier's chain. */
@@ -399,10 +400,16 @@ function chandelierBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "chandelie
   const parts = b.parts.map((p) => {
     const m = p.material && isStone(p.piece) ? (p.stone ? strungIn(look.stone(p.piece!), p.material) : look.stone(p.piece!, p.material)) : p.material && p.piece ? (look.part(p.piece) ?? p.material) : p.material;
     const q = m === p.material ? p : { ...p, material: m };
-    return p.piece === "globes" ? q : fittedIn(q, b.material);
+    const r = p.piece === "globes" ? q : fittedIn(q, b.material);
+    return lampSurface(r);
   });
-  // …and the stones a recipe hung one by one (./gems.ts).
-  const instanced = b.instanced.map((req) => (isStone(req.parts[0]?.piece) ? redressed(req, look.stone(req.parts[0].piece!)) : req));
+  // …and the stones a recipe hung one by one (./gems.ts): in the glass it cut them from, until a finish says else.
+  const instanced = b.instanced.map((req) => {
+    const piece = req.parts[0]?.piece;
+    // The wires between them (./crystal-skin.ts) in the frame's own finish.
+    if (piece && !isStone(piece) && req.key.startsWith(WIRE_KEY)) return look.part(piece) ? redressed(req, look.part(piece)!) : req;
+    return !isStone(piece) || look.stone(piece!, req.material) === req.material ? req : redressed(req, look.stone(piece!));
+  });
   return { ...b, parts, instanced };
 }
 
@@ -855,6 +862,16 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
                 b.parts.push(tagged("globes", tubePart(pts.map((q) => vec3(q.r * ca, q.r * sa, q.z)), wR, vec3(x, y, z0), wireM, { radialSegments: 5, tubularSegments: 14 })));
               }
               for (const q of [pts[0], pts[pts.length - 1]]) if (q.r > wR * 2) b.parts.push(tagged("globes", torus(q.r, wR * 1.4, vec3(x, y, z0 + q.z), wireM)));
+            } else if (ownShade?.pattern?.kind === "basket" || said.material === "rattan") {
+              // WOVEN straw or rattan with the light coming through it: the whole wall is the weave, cut open
+              // between its strands, over a few ribs and its two rims (2026-12-31: bare ribs and hoops read as a wire cage).
+              b.parts.push({ shape: "lathe", profile: pts, at: vec3(x, y, z0), segments: 48, material: { colour: wireM.colour, kind: "matte", twoSided: true, pattern: { kind: "cane" } }, piece: "globes" });
+              const wR = wireOf(sr);
+              for (let ri = 0; ri < 8; ri++) {
+                const [ca, sa] = [Math.cos((ri / 8) * Math.PI * 2), Math.sin((ri / 8) * Math.PI * 2)];
+                b.parts.push(tagged("globes", tubePart(pts.map((q) => vec3(q.r * ca, q.r * sa, q.z)), wR, vec3(x, y, z0), wireM, { radialSegments: 5, tubularSegments: 14 })));
+              }
+              for (const q of [pts[0], pts[pts.length - 1]]) if (q.r > wR * 2) b.parts.push(tagged("globes", torus(q.r, wR * 1.8, vec3(x, y, z0 + q.z), wireM)));
             } else {
               b.parts.push(...cageParts(pts, vec3(x, y, z0), clamp(Math.round(sr / 18), 8, 16), wireOf(sr), wireM).map((q) => tagged("globes", q)));
             }
@@ -970,14 +987,15 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
         b.parts.push(box(hw * 2, bar, bar, vec3(0, -hd, topZ), frame), box(hw * 2, bar, bar, vec3(0, hd, topZ), frame));
         b.parts.push(box(bar, hd * 2, bar, vec3(-hw, 0, topZ), frame), box(bar, hd * 2, bar, vec3(hw, 0, topZ), frame));
         const strandsAt = rectStrands(ctx.widthMm, ctx.depthMm);
-        const strandR = rectStrandR(ctx.widthMm, ctx.depthMm);
+        const pitch = rectStrandR(ctx.widthMm, ctx.depthMm) / 0.14;
         // Strung (ruling T3-a): each a free drop of the strand from the frame, never cut — it is the lowest.
         if (ctx.strand) strung((cap) => strandsAt.flatMap((p, i) => dropPlaces({ x: p.x, y: p.y, z: topZ }, ctx.strand!, -Infinity, custom, i, cap)));
         else strandsAt.forEach((p, i) => {
           // a little longer and shorter by turns, as hand-hung strands are
           const foot = footZ + (i % 3) * h * 0.025;
-          b.parts.push(tagged("crystal", cyl(strandR, Math.max(1, topZ - foot), vec3(p.x, p.y, foot), CRYSTAL, 6)));
-          b.parts.push(tagged("crystal", sphere(strandR * 1.6, vec3(p.x, p.y, foot), CRYSTAL, 6)));
+          const len = Math.max(1, topZ - foot), at = vec3(p.x, p.y, topZ);
+          if (ctx.lamp?.dense) b.instanced.push(barDrop(Math.round(pitch * 0.86), len, { at, material: CRYSTAL, piece: "crystal" }));
+          else b.instanced.push(beadString(Math.round(pitch * 0.62), len, Math.max(2, Math.round(len / (pitch * 0.7))), { at, material: CRYSTAL, piece: "crystal" }));
         });
         const m = Math.max(1, Math.min(6, Math.round(Math.max(hw, hd) / 300)));
         for (let i = 0; i < m; i++) {
@@ -1141,9 +1159,10 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
         b.parts.push(tagged(tierKey(tid(k)), torus(r, tube, vec3(0, 0, z + hh), ring(k, prismRingM))));
         spokes(r, z + hh + tube, rodR, 4);
         if (densePrisms) {
-          // Continuous shoulder-to-shoulder fluted crystal/frosted prism wall + warm inner glow
-          const wallM = ctx.material === "glass-frosted" ? { colour: "#faeed4", kind: "lit" as const } : CRYSTAL;
-          b.parts.push({ shape: "lathe", profile: [{ r: r * 0.98, z: 0 }, { r: r, z: hh * 1.08 }], at: vec3(0, 0, z - hh * 0.06), segments: 48, relief: { kind: "fluted", count: clamp(Math.round((2 * Math.PI * r) / 28), 32, 96), depthMm: clamp(r * 0.025, 4, 12) }, material: wallM, piece: `${tierKey(tid(k))}.stones` });
+          // Shoulder to shoulder, every rod a bar of its own and a second row behind their gaps: the curtain
+          // hides the hoop under it, and there is no wall for the light to go flat on.
+          const glass = ctx.material === "glass-frosted" ? { ...CRYSTAL, colour: "#ffe3b0" } : { ...CRYSTAL, colour: "#fff0d8" };
+          curtain(b, { r, z: z + hh, lenMm: hh * 1.12, widthMm: clamp(Math.round(R * 0.05), 12, 34), hang: "bar", material: glass, piece: `${tierKey(tid(k))}.stones` });
           b.emitters.push({ at: vec3(0, 0, z + hh * 0.5), radiusMm: r * 0.9, colour: ENVELOPE.bulb, strength: BULB });
         } else {
           const lr = lampR(Math.min(R * 0.05, ((Math.PI * r * CASCADE.lightR) / t.count) * 0.3));

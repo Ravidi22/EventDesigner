@@ -51,6 +51,7 @@ import { type ItemContext, fallbackBody } from "./item-context";
 import { chairParts, chairRequest, darkened, pale } from "./items";
 import { flowerBuild } from "./flowers";
 import { archBuild, gateParts } from "./entrance";
+import { ledTree } from "./lit-pieces";
 import { treeEnvelopeParts, treeParts } from "./plants";
 import { applyTransform, compose, turn } from "./frame";
 import { turnSweep } from "./sweep";
@@ -626,6 +627,7 @@ function treeBody(ctx: ItemContext): ItemBuild {
   const rx = w / 2;
   const ry = d / 2;
   const H = Math.max(h, ((rx + ry) / 2) * 1.4);
+  if (ctx.lamp?.form === "led-tree") return ledTree(Math.min(rx, ry), H, tone);
   const b = make(foliageMaterial(tone));
   // A crown of its OWN shape (ItemContext.profile, the editor's ״צורת הצמרת״): leaves inside the
   // envelope, trunk where it is thin — a ball on a stem, a cypress, a two-ball topiary.

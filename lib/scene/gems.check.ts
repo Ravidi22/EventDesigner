@@ -2,8 +2,9 @@
 // Run: npm run check:scene-gems
 import { parityRows } from "@/scripts/scene-parity-core";
 import { itemScene } from "./item-scene";
-import { cutOf, isBeadCrystal, octagonBead, redressed, withCutBeads } from "./gems";
-import { crystalMaterial } from "./materials";
+import { curtain, curved, strands, studded } from "./crystal-skin";
+import { barDrop, beadString, cutOf, isBeadCrystal, octagonBead, prismDrop, redressed, roundBead, withCutBeads } from "./gems";
+import { bulbThrough, crystalMaterial, lampGlass } from "./materials";
 import { stonesAlong } from "./renaissance";
 import { vec3, type BodyNode } from "./types";
 
@@ -43,6 +44,49 @@ assert(!redressed(octagonBead(14, place), { colour: "#111111", kind: "metal" }).
   const run = stonesAlong([[0.4, 0], [0.4, -0.3]], 0.03);
   const gaps = run.slice(1).map((s, i) => run[i].z - s.z);
   assert(run.length === 10 && gaps.every((g) => Math.abs(g - 0.03) < 0.001), "a strand's stones hang bead against bead, one pitch apart");
+}
+
+// ── a skin of stones (./crystal-skin.ts) ────────────────────────────────────────────────────────
+{
+  const empty = () => ({ parts: [], material: CRYSTAL, instanced: [], emitters: [] }) as Parameters<typeof studded>[0];
+  const trace = [{ r: 40, z: 0 }, { r: 200, z: 120 }, { r: 60, z: 300 }];
+  const line = curved(trace);
+  assert(trace.every((p) => line.some((q) => Math.hypot(q.r - p.r, q.z - p.z) < 1e-6)) && line.every((q) => q.r <= 200 && q.r >= 40), "a curved outline keeps every traced point and never swells past them");
+
+  const hang = vec3(0, 0, 1000);
+  for (const [what, req, len] of [["a prism", prismDrop(20, 80, { at: hang, material: CRYSTAL }), 80], ["a bar", barDrop(8, 80, { at: hang, material: CRYSTAL }), 80], ["a string of beads", beadString(8, 80, 9, { at: hang, material: CRYSTAL }), 80]] as const) {
+    const part = req.parts[0];
+    const zs = part.shape === "lathe" ? part.profile.map((p) => p.z) : [];
+    assert(!!req.material.cut && Math.abs(Math.max(...zs) + Math.min(...zs)) < 1 && Math.abs(req.at.at.z + Math.max(...zs) - 1000) < 1 && Math.abs(Math.max(...zs) - Math.min(...zs) - len) < 1, `${what} is cut, hangs from its point, and its origin is its middle`);
+  }
+  assert(!barDrop(8, 80, { at: hang, material: { colour: "#c9a24a", kind: "metal" } }).material.cut && !roundBead(6, { at: hang, material: { colour: "#b98a5a", kind: "matte" } }).material.cut, "a metal tube and a wooden bead are not cut glass");
+
+  const ball = empty();
+  studded(ball, line, vec3(0, 0, 0), { round: 24, crystal: CRYSTAL });
+  const off = empty();
+  studded(off, line, vec3(500, 0, 0), { round: 24, crystal: CRYSTAL });
+  assert(ball.instanced.length > 100 && new Set(ball.instanced.map((r) => r.key)).size <= 12, `a studded shape is ${ball.instanced.length} stones of a few shapes`);
+  const turned = (b: typeof ball) => b.instanced.slice(0, 6).map((r) => Math.round(r.at.rotationDeg / 60));
+  assert(new Set(turned(off)).size > 1, "a stone of a shade off the item's axis faces out from its own shade");
+
+  const veil = empty();
+  strands(veil, line, vec3(0, 0, 0), { count: 30, mm: 1, material: { colour: "#b98a5a", kind: "matte" }, beadMm: 12 });
+  assert(!veil.parts.length && veil.instanced.filter((r) => r.key.startsWith("wire:")).length === 30 && new Set(veil.instanced.map((r) => r.key)).size === 2 && veil.instanced.every((r) => r.fine), "strings of beads are one line shape and one bead shape, both drawn simpler far off");
+  const rain = empty();
+  curtain(rain, { r: 200, z: 500, lenMm: 300, widthMm: 10, hang: "bar", material: CRYSTAL, ragged: 0.2 });
+  assert(new Set(rain.instanced.map((r) => r.key)).size <= 5, "a ragged curtain is at most five shapes");
+}
+
+// ── a lamp's glass and its cloth (./materials.ts) ───────────────────────────────────────────────
+{
+  const clear = { colour: "#eef2f4", kind: "glass" as const, opacity: 0.3 };
+  assert(lampGlass(clear).glass === "clear-wall" && lampGlass(clear).thin === true && lampGlass(clear, true).kind === "crystal", "a lamp's clear glass is blown; pressed with ribs it is crystal");
+  const smoked = { ...clear, colour: "#3a3a3a" };
+  const frosted = { ...clear, glass: "frosted" as const };
+  assert(lampGlass(smoked) === smoked && lampGlass(frosted) === frosted, "smoked and frosted glass stay as they are");
+  const cloth = { colour: "#f0e2c8", kind: "lit" as const };
+  const dark = { ...cloth, colour: "#1d2a3a" };
+  assert(!!bulbThrough(cloth, 0, 300).hot && bulbThrough(dark, 0, 300) === dark && bulbThrough(cloth, 0, 40) === cloth, "a pale shade shows its bulb; a dark cloth and a narrow trim do not");
 }
 
 // ── the pieces measured off their photographs ───────────────────────────────────────────────────

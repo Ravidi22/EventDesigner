@@ -130,6 +130,7 @@ const cloths = kinds("cloth", classic);
 assert(cloths.some((b) => b.parts.some((p) => p.shape === "drape") && hasForms(b, b.material, 24, 8960)), "a cloth's fall has forms");
 assert(cloths.some((b) => b.parts.some((p) => p.shape === "extrude")) && cloths.every((b) => !b.parts.some((p) => p.shape === "extrude") || !hasForms(b, b.material, 1000, 508)), "the sheet on top never: its rim lies on the fall's");
 assert(kinds("item", classic).every((b) => !hasForms(b, b.material, 1000, 5000)), "an item never: its bands stand a hair proud of it");
+assert(kinds("item", classic).every((b) => hasForms({ ...b, fine: true }, b.material, 1000, 5000)), "...but for its beads and wires, which hang hundreds of times");
 const chair = kinds("chair", classic)[0];
 assert(hasForms(chair, chair.material, 240, 1000) && !hasForms(chair, chair.material, 1, 1e6) && !hasForms(chair, chair.material, 5, 1000), "one thing, or a few, stay as built");
 assert(!hasForms({ ...chair, keepPieces: true }, chair.material, 240, 1000) && !hasForms({ ...chair, lod: { tier: "near", beyondMm: 5000, area: true } }, chair.material, 240, 1000), "nor a one-item room's parts, nor a drawn flower area");

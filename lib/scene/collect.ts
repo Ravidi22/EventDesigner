@@ -26,6 +26,8 @@ export interface InstanceRequest {
   tag: NodeTag;
   lod?: BodyNode["lod"];
   castShadow?: boolean;
+  /** BodyNode.fine: a bead, a wire or a bud, which far off may be drawn in a simpler form. */
+  fine?: true;
   /** In the frame of the item (or table, or stage) the request belongs to. */
   at: Transform;
 }
@@ -114,6 +116,7 @@ export class SceneCollector {
     const node: BodyNode = { kind: "body", id: `i:${req.key}`, parts: req.parts, material: req.material, instances: [at], tag: req.tag };
     if (req.lod) node.lod = req.lod;
     if (req.castShadow !== undefined) node.castShadow = req.castShadow;
+    if (req.fine) node.fine = true;
     this.shared.set(req.key, node);
   }
 
