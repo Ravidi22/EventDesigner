@@ -157,6 +157,7 @@ function fixture(): Product {
     dimensions: { widthMm: 3200, depthMm: 3200, heightMm: 5 },
     categoryFields: { arms: 5 },
     spec: "בד קטיפה",
+    quoteIncludes: "מפה עד הרצפה, אחת לכל שולחן",
     unitPrice: 45.75,
     styleTags: ["קלאסי", "זוהר"],
     variants: [

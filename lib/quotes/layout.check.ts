@@ -1,6 +1,6 @@
 // npm run check:quote-layout — the self-check of ./layout.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { QuoteSection, SectionLine } from "@/lib/outputs/quote-sections";
-import { applyOrder, DEFAULT_LAYOUT, discountShown, extrasSection, layoutSignature, MAX_SECTION_PHOTOS, normalizeLayout, quoteFigures, quoteTitle, resolveSections } from "./layout";
+import { applyOrder, DEFAULT_LAYOUT, discountShown, extrasSection, includesMoved, layoutSignature, MAX_SECTION_PHOTOS, normalizeLayout, quoteFigures, quoteTitle, resolveSections, writtenIncludes } from "./layout";
 
 // ponytail: self-check. Run: npm run check:quote-layout
 const assert = (c: boolean, m: string) => {
@@ -60,5 +60,36 @@ const one = normalizeLayout({ titles: { a: "1", b: "2" }, gifts: ["x", "y"], pho
 const two = normalizeLayout({ photos: { s: ["p2", "p1"] }, gifts: ["y", "x"], titles: { b: "2", a: "1" } });
 assert(layoutSignature(one) === layoutSignature(two), "key order (a jsonb round-trip) is not a change");
 assert(layoutSignature(one) !== layoutSignature({ ...one, photos: { s: ["p1", "p2"] } }), "photo order is");
+
+// By category (./by-category.ts): the same lines, gathered under the catalog's departments.
+const of = (key: string, categoryId: string, total: number, more: Partial<SectionLine> = {}): SectionLine => ({ ...line(key, total), categoryId, ...more });
+const event: QuoteSection[] = [
+  { key: "zone:c", kind: "zone", title: "עיצוב חופה", lines: [of("zone:c|arch", "chuppahs", 10000, { includes: "מסגרת עץ" }), of("zone:c|lamp", "lamps", 200, { quantity: 2, unitPrice: 100 }), of("zone:c|stages", "stages", 900, { detail: "כולל מדרגות" })] },
+  { key: "kit:a", kind: "kit", title: "שולחנות", perTable: true, lines: [of("kit:a|lamp", "lamps", 1700, { quantity: 17, unitPrice: 100, perUnit: 1 })] },
+  { key: "floor", kind: "floor", title: "האולם", lines: [of("floor|stages", "stages", 500), of("floor|odd", "no-such-category", 70)] },
+  { ...ex2 },
+];
+const cats = normalizeLayout({ arrange: "categories", priceMode: "itemized", extras: withExtras.extras });
+const dep = resolveSections(event, cats);
+assert(dep.map((s) => s.key).join() === "cat:grp-chuppahs,cat:grp-table-design,cat:grp-stages,cat:grp-accessories,extras", `departments in order: ${dep.map((s) => s.key).join()}`);
+const lamps = dep[1].lines;
+assert(lamps.length === 1 && lamps[0].quantity === 19 && lamps[0].lineTotal === 1900 && lamps[0].unitPrice === 100 && lamps[0].perUnit === undefined, "one item in two areas is one line of their sum");
+assert(lamps[0].keys.join() === "zone:c|lamp,kit:a|lamp", "…naming both area lines");
+assert(dep[2].lines.length === 2, "two stages stay two lines");
+const money = { vatRate: 0.18, vatIncluded: true };
+assert(quoteFigures(dep, cats, money).total === quoteFigures(resolveSections(event, { ...cats, arrange: "areas" }), cats, money).total, "the arrangement never moves the price");
+const half = resolveSections(event, { ...cats, gifts: ["zone:c|lamp"], hidden: ["floor|stages"] });
+assert(half[1].lines.length === 2 && half[1].subtotal === 1700 && half[2].lines.length === 1, "a gift and a hide made by area hold by category");
+
+// What an item includes: this quote's words, the catalog's, what the drawing knows.
+const says = (l: Partial<typeof cats>, i = 0, j = 0) => resolveSections(event, { ...cats, ...l })[i].lines[j].detail;
+assert(says({}) === "מסגרת עץ" && says({}, 2, 1) === "כולל מדרגות", "the catalog's words, else the drawing's");
+assert(says({ includes: { arch: "בד שיפון" } }) === "בד שיפון" && says({ includes: { arch: "" } }) === "", "this quote's words win, an empty one too");
+const sent = { ...cats, sentIncludes: writtenIncludes(event, cats) };
+assert(sent.sentIncludes.arch === "מסגרת עץ" && !("stages" in sent.sentIncludes), "only written words are frozen");
+assert(!includesMoved(event, cats, sent) && includesMoved(event, { ...cats, includes: { arch: "אחר" } }, sent), "a changed word is a change to send");
+assert(!includesMoved(event, cats, cats), "a quote from before this says nothing of it");
+assert(layoutSignature(cats) === layoutSignature(sent) && layoutSignature(cats) !== layoutSignature({ ...cats, arrange: "areas" }), "the frozen words are no edit; the arrangement is");
+assert(normalizeLayout({}).arrange === "areas" && normalizeLayout({ includes: { a: 3, b: "" } }).includes.b === "", "by area unless chosen");
 
 console.log("quote-layout self-check passed");

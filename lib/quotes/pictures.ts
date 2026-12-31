@@ -54,7 +54,7 @@ export function relatedPhotos(s: ResolvedSection, pool: PhotoPool, liked: Readon
 export function sectionPhotos(s: ResolvedSection, layout: QuoteLayout, pool: PhotoPool, liked: ReadonlySet<string>): PickablePhoto[] {
   const chosen = layout.photos[s.key];
   if (chosen) return chosen.map((id) => pool.byId.get(id)).filter(present);
-  if (s.kind === "chairs" || s.kind === "extras") return [];
+  if (s.kind === "chairs" || s.kind === "extras" || s.kind === "category") return [];
   return relatedPhotos(s, pool, liked)
     .filter((p) => !p.category || !NOT_BY_DEFAULT.has(p.category))
     .slice(0, DEFAULT_PHOTOS);

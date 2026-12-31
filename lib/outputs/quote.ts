@@ -16,6 +16,8 @@ export interface QuoteItemInfo {
   categoryOrder: number;
   unitPrice?: number; // undefined = no price set on the product/variant
   priceUnit?: MeasureUnit; // what unitPrice is per; absent = "unit"
+  /** What the client reads it includes (Product.quoteIncludes). */
+  includes?: string;
   /** A COMPOSITE row's parts (Product.composition): a copy of it placed as one thing is quoted as ONE
    *  line of this row (./quote-sections.ts, EVE-125). */
   composition?: Composition;
