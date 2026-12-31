@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { controlClassName, fieldLabelClassName, inlineLabelClassName } from "./control";
 
 const format = (n: number, decimals?: number) => (decimals != null ? n.toFixed(decimals) : String(n));
@@ -98,7 +98,7 @@ export function NumberField({
   errorMessage?: string;
   id?: string;
   className?: string;
-  /** Classes for the outer <label> — e.g. `shrink-0` in a toolbar row. */
+  /** Classes for the outer box — e.g. `shrink-0` in a toolbar row. */
   wrapperClassName?: string;
   "aria-label"?: string;
   disabled?: boolean;
@@ -120,6 +120,8 @@ export function NumberField({
   mixed?: boolean;
 }) {
   const empty = blank || mixed;
+  const errorId = useId();
+  const failed = layout === "stack" && error && errorMessage ? errorId : undefined;
   const focused = useRef(false);
   // Typed (or nudged) since the focus — only then does a blur commit (blurValue).
   const edited = useRef(false);
@@ -193,6 +195,8 @@ export function NumberField({
       placeholder={placeholder ?? (mixed ? "—" : undefined)}
       disabled={disabled}
       aria-label={ariaLabel}
+      aria-invalid={error || undefined}
+      aria-describedby={failed}
       onFocus={() => {
         focused.current = true;
         edited.current = false;
@@ -225,16 +229,19 @@ export function NumberField({
     );
   }
 
+  // The message stands beside the <label>, not in it: inside, it was read as part of the field's name.
   return (
-    <label className={`block ${wrapperClassName}`}>
-      {label && (
-        <span className={fieldLabelClassName}>
-          {label}
-          {required && <span className="text-alert-ink"> *</span>}
-        </span>
-      )}
-      {input}
-      {error && errorMessage && <p className="mt-1 text-xs text-alert-ink">{errorMessage}</p>}
-    </label>
+    <div className={wrapperClassName}>
+      <label className="block">
+        {label && (
+          <span className={fieldLabelClassName}>
+            {label}
+            {required && <span className="text-alert-ink"> *</span>}
+          </span>
+        )}
+        {input}
+      </label>
+      {failed && <p id={errorId} role="alert" className="mt-1 text-xs text-alert-ink">{errorMessage}</p>}
+    </div>
   );
 }

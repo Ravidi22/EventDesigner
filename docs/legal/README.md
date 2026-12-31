@@ -21,10 +21,35 @@ and must not be published before a lawyer has read them.
 |---|---|
 | The switch (`draft` / `published`) and the text version | `lib/legal/status.ts` |
 | Every fact only the owner can supply | `lib/legal/facts.ts` |
+| The vendors that hold personal data | `lib/legal/subprocessors.ts` |
 | The texts | `lib/legal/docs/privacy.ts`, `terms.ts`, `accessibility.ts` |
 | The acceptance rule at sign-up | `lib/legal/acceptance.ts` (called by `signUp` in `lib/auth/actions.ts`) |
 | The self-check (refuses `published` while anything is owed) | `npm run check:legal` |
 | All three texts in one Markdown file, for the lawyer | `npm run legal:export -- docs/legal/drafts-for-review.md` (not committed) |
+
+## Who holds personal data (EVE-97)
+
+The policy's list and the `subprocessors` / `dataRegion` facts are drawn from `lib/legal/subprocessors.ts`.
+Looked up on 2026-12-31. The agreements were read through a search tool's summaries of the vendors' own pages,
+not on the pages themselves: open each link before relying on it.
+
+| Vendor | Where, and how we know | Data agreement |
+|---|---|---|
+| Vercel (the app, request logs) | Frankfurt: `vercel.json` sets `fra1`. Its agreement allows processing in the US too | [DPA](https://vercel.com/legal/dpa): names the Pro and Enterprise plans only, so Eve's plan has to be one of them (EVE-89) |
+| Neon, part of Databricks (the database) | Frankfurt, `aws-eu-central-1` (EVE-91). A project's region cannot change | [Part of the terms](https://neon.com/faqs/neon-dpa-gdpr-compliance), accepted by using the service. The pages do not say whether the free plan differs |
+| Cloudflare (R2 files, Turnstile, inbound mail) | Files: the EU jurisdiction (production's upload address is `….eu.r2.cloudflarestorage.com`). Turnstile and mail forwarding: its global network | [DPA](https://www.cloudflare.com/cloudflare-customer-dpa/), part of the self-serve agreement |
+| Resend (outbound mail) | United States, [whatever sending region is chosen](https://www.resend.com/docs/dashboard/domains/regions). Mail and logs are kept 30 days | [DPA](https://resend.com/legal/dpa), in force for every account on any plan |
+
+Google and a connected AI app are listed apart: data goes there only when a person connects them.
+
+Still open:
+
+- **Vercel's plan.** Move to Pro (EVE-89), or get Vercel's written answer that the agreement covers the free plan.
+- **GitHub.** Once the nightly backup runs (EVE-13), its job carries a dump of the database through GitHub's
+  servers: add GitHub to the list. The backup files themselves are at Cloudflare.
+- **The mailbox behind `support@`.** Cloudflare only forwards; whoever hosts the inbox it forwards to holds
+  those messages. Ravid says which provider that is.
+- **A move of the app to Cloudflare (EVE-101) or an error monitor (EVE-12)** changes the list.
 
 ## What is needed before going live (owner: Ravid)
 
@@ -33,8 +58,8 @@ and must not be published before a lawyer has read them.
    documents are kept, notice days before charging / before changing the terms, the court's city, the
    accessibility coordinator (name, phone, email), the reply time for accessibility requests, the audit
    date and what it covered.
-2. **The hosting stack** — the subprocessors and the region where data is stored (`subprocessors`,
-   `dataRegion`) depend on the environment choice (Vercel, Neon, R2, Resend…), which is still open.
+2. **The vendors' agreements** — the list is written (`lib/legal/subprocessors.ts`; the table below). Ravid
+   accepts each agreement, and closes the open points under the table.
 3. **A lawyer** (Israeli privacy law) reads all three texts and answers the notes in them
    (`npm run legal:export` puts them at the top of the file). Among them: the
    controller/processor wording after Amendment 13, whether a privacy officer is required, whether the

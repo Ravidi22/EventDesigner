@@ -139,7 +139,7 @@ export function ImageDropzone({
         ref={picker}
         type="file"
         accept="image/jpeg,image/png,image/webp,image/avif"
-        className="sr-only"
+        className="hidden"
         onChange={(e) => {
           void accept(e.target.files?.[0]);
           e.target.value = "";
@@ -147,7 +147,7 @@ export function ImageDropzone({
       />
 
       {(error || hint) && (
-        <p className={"mt-1 text-[11px] leading-relaxed " + (error ? "text-alert-ink" : "text-muted")}>
+        <p role={error ? "alert" : undefined} className={"mt-1 text-[11px] leading-relaxed " + (error ? "text-alert-ink" : "text-muted")}>
           {error ?? hint}
         </p>
       )}

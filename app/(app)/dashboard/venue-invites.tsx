@@ -107,7 +107,7 @@ export function InviteCard({
           דחייה
         </Button>
       </div>
-      {error && <p className="text-xs text-alert-ink">{error}</p>}
+      {error && <p role="alert" className="text-xs text-alert-ink">{error}</p>}
     </div>
   );
 }
