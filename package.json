@@ -354,6 +354,7 @@
     "db:verify:crew-catalog": "tsx lib/catalog/verify-crew.ts",
     "db:verify:shared-files": "tsx lib/files/verify-shared-files.ts",
     "db:verify:settings": "tsx lib/settings/verify.ts",
+    "db:verify:client-messages": "tsx lib/client-messages/verify.ts",
     "check:client-product": "tsx lib/client-portal/safe-product.check.ts",
     "check:scene": "tsx lib/scene/wiring.check.ts",
     "check:scene-wash": "tsx lib/scene/wash.check.ts",

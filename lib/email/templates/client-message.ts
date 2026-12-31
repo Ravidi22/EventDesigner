@@ -18,18 +18,20 @@ export interface ClientMessageInput {
   url?: string | null;
 }
 
+/** "מ" + a name: joined to a Hebrew word, through a maqaf to anything else. */
+const from = (name: string) => (/^[א-ת]/.test(name) ? `מ${name}` : `מ־${name}`);
 const day = (iso: string) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
 
 export function clientMessageEmail(input: ClientMessageInput): RenderedEmail {
   const studio = input.studioName.trim() || "הסטודיו";
   const on = input.eventDate ? ` ב־${day(input.eventDate)}` : "";
-  const footnote = `המייל נשלח אוטומטית מ־${studio}. לא רוצים לקבל תזכורות? השיבו למייל הזה, ונפסיק.`;
+  const footnote = `המייל נשלח אוטומטית ${from(studio)}. לא רוצים לקבל תזכורות? השיבו למייל הזה, ונפסיק.`;
   const sketch = input.url ? { action: { label: "לסקיצה שלכם", url: input.url } } : {};
 
   switch (input.kind) {
     case "quote":
       return renderEmail({
-        subject: `הצעת המחיר מ־${studio}`,
+        subject: `הצעת המחיר ${from(studio)}`,
         preheader: "רצינו לוודא שההצעה הגיעה, ולשמוע אם יש שאלות",
         heading: "יש שאלות על הצעת המחיר?",
         paragraphs: [

@@ -15,7 +15,7 @@ import { cleanEnv } from "@/lib/env/clean";
 export const CRON_SECRET_MIN = 32;
 
 /** Every job there is, by its folder under app/api/cron. */
-export const CRON_JOBS_KNOWN = ["erase-closed"] as const;
+export const CRON_JOBS_KNOWN = ["erase-closed", "client-messages"] as const;
 export type CronJob = (typeof CRON_JOBS_KNOWN)[number];
 
 /** The names in CRON_JOBS (commas or spaces between them), as typed: one that is no job starts nothing. */

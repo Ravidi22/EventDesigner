@@ -330,6 +330,13 @@
       "when": 1798723171645,
       "tag": "0046_solid_hammerhead",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798727456662,
+      "tag": "0047_amusing_red_hulk",
+      "breakpoints": true
     }
   ]
 }

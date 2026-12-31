@@ -45,6 +45,7 @@ import { clearDocument } from "@/lib/studio/actions";
 import { EventPalette } from "@/components/event-palette";
 import { FoldRow } from "@/components/fold-row";
 import { KIND_ICON, kindTheme, toISODate } from "./dashboard-view-utils";
+import { ClientMessagesRow } from "./client-messages-row";
 import { DrawerSection, SectionAction } from "./drawer-section";
 import { EventBillingSection } from "./event-billing-section";
 import { useRoleCan } from "@/components/studio-role-context";
@@ -477,6 +478,16 @@ export function EventDetailDrawer({
               <FoldRow icon={Share2} title="שיתוף עם הלקוח" summary={sharingSummary(mine ? mine.clients : undefined)} open={!!folds.sharing} onToggle={() => toggle("sharing")}>
                 <ClientAccessCard key={`clients-${event.id}`} event={event} bare />
               </FoldRow>
+            )}
+
+            {shares && (
+              <ClientMessagesRow
+                key={`messages-${event.id}`}
+                eventId={event.id}
+                stamp={[event.date, event.quoteSentAt, event.confirmedAt, event.lostAt, event.archived, mine?.clients?.map((c) => `${c.email}${c.role}`).join()].join("|")}
+                open={!!folds.messages}
+                onToggle={() => toggle("messages")}
+              />
             )}
 
             <SeatingRow key={`seating-${event.id}`} eventId={event.id} names={shares} />

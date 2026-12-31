@@ -14,6 +14,7 @@ import {
   KeyRound,
   LifeBuoy,
   ListChecks,
+  MailCheck,
   Palette,
   ReceiptText,
   ScrollText,
@@ -81,6 +82,7 @@ export const SECTIONS = [
   { id: "meeting", label: "מצב פגישה", icon: ListChecks, group: "work", words: "שלבים פגישה לקוח" },
   { id: "checkpoints", label: "לוח זמנים להפקה", icon: CalendarClock, group: "work", words: "נקודות בקרה ימים התראות יעדים" },
   { id: "setup", label: "יום ההקמה", icon: Truck, group: "work", words: "העמסה הגעה פירוק משאית הובלה למי לחזור תזכורת" },
+  { id: "messages", label: "הודעות ללקוחות", icon: MailCheck, group: "work", words: "אוטומטי תזכורת מייל לקוח הצעת מחיר מספר אורחים סקיצה מעקב" },
   { id: "stages", label: "במות", icon: Grid2x2, group: "work", words: "מעקה מדרגות במה" },
   { id: "calendar", label: "יומן Google", icon: CalendarSync, group: "work", words: "גוגל סנכרון יומן" },
   { id: "account", label: "פרופיל וכניסה", icon: UserRound, group: "me", words: "שם סיסמה מייל כתובת מחיקה החשבון שלי מסך הבית אפליקציה התקנה מצב כהה" },
@@ -102,7 +104,7 @@ export type NavMeta = Partial<Record<SectionId, { text: string; tone?: "ok" | "w
 
 /** A designer's own machinery — the meeting flow, the production clock, the setup day, the stage
  *  rules, the documents' look. A venue runs none of them, so its settings leave them out. */
-const DESIGNER_ONLY: ReadonlySet<SectionId> = new Set<SectionId>(["meeting", "checkpoints", "setup", "stages", "branding"]);
+const DESIGNER_ONLY: ReadonlySet<SectionId> = new Set<SectionId>(["meeting", "checkpoints", "setup", "messages", "stages", "branding"]);
 
 /** The sections this person sees: by the business's kind, and the owner's three once it is known
  *  they are the owner (absent while the person's row is still being read). חיבורי AI only for a
@@ -113,7 +115,7 @@ export function useSettingsSections(owner: boolean, ai = false) {
   const supplier = useIsSupplier();
   return SECTIONS.filter(
     // A hall's התראות במייל holds one switch, its clients' late payments (lib/notifications/email-groups.ts).
-    (s) => (!venue || !DESIGNER_ONLY.has(s.id)) && (!supplier || s.id !== "branding") && (owner || s.group !== "owner") && (ai || s.id !== "ai"),
+    (s) => (!venue || !DESIGNER_ONLY.has(s.id)) && (!supplier || (s.id !== "branding" && s.id !== "messages")) && (owner || s.group !== "owner") && (ai || s.id !== "ai"),
   );
 }
 

@@ -107,6 +107,8 @@ export const ACCOUNT_TABLES: Record<string, TableRule> = {
   design_documents: org("retain-design"),
   quote_drafts: org(),
   issued_quotes: org(),
+  client_message_stops: org(),
+  client_message_log: org(),
   exports: org(),
   appointments: org(),
 
@@ -168,6 +170,8 @@ export const ERASE_ORDER: readonly string[] = [
   "event_seating",
   "quote_drafts",
   "issued_quotes",
+  "client_message_stops",
+  "client_message_log",
   "exports",
   "appointments",
   "expenses",

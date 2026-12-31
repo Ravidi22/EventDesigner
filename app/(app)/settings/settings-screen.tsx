@@ -22,6 +22,7 @@ import { QuoteSection } from "./quote-section";
 import type { SetupRules } from "@/lib/production/setup-rules";
 import { saveSettings } from "@/lib/settings/actions";
 import { useLetterheadImages } from "./letterhead-images";
+import { ClientMessagesSection } from "./client-messages-section";
 import { StagesSection } from "./stages-section";
 import type { StageRules } from "@/lib/settings/actions";
 import { TeamSection } from "./team-section";
@@ -302,6 +303,7 @@ function SettingsSection({
         <CheckpointsSection initialOffsets={offsets} onOffsets={(o) => put({ offsets: o })} onSetup={has("setup") ? () => go("setup") : undefined} editable={studioWide} />
       )}
       {section === "setup" && <SetupSection initialRules={setupRules} onRules={(r) => put({ setupRules: r })} editable={studioWide} />}
+      {section === "messages" && <ClientMessagesSection owner={owner} />}
       {section === "stages" && <StagesSection initialRules={stageRules} onRules={(r) => put({ stageRules: r })} editable={studioWide} />}
       {section === "team" && (
         <TeamSection initialMembers={members} initialMe={me} emailEnabled={emailEnabled} onMembers={(m) => put({ members: m })} onSharing={() => go("sharing")} />
