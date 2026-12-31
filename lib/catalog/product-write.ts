@@ -37,6 +37,7 @@ import { isPlacedIn } from "./placed";
 import { cleanArrange } from "./arrange";
 import { cleanAddedParts } from "./part-registry";
 import { cleanForms } from "./part-forms";
+import { cleanModel } from "./item-model";
 import { cleanSizes } from "./part-sizes";
 import { cleanCustomStones } from "./stones";
 import { SYMBOL_BY_CATEGORY } from "./symbols";
@@ -83,7 +84,7 @@ export function assertProduct(value: unknown): asserts value is Product {
 
 function ownedAppearance(appearance: Product["appearance"], organizationId: string, category: string) {
   const owned = mapAppearanceFiles(appearance, (url) => ownedFileUrl(url, organizationId));
-  if (!owned || !("forms" in owned || "sizes" in owned || "stones" in owned || "arrange" in owned || "addedParts" in owned)) return owned;
+  if (!owned || !("forms" in owned || "sizes" in owned || "stones" in owned || "arrange" in owned || "addedParts" in owned || "model" in owned)) return owned;
   const kind = SYMBOL_BY_CATEGORY[category];
   const next = { ...owned };
   const stones = cleanCustomStones(owned.stones);
@@ -104,6 +105,10 @@ function ownedAppearance(appearance: Product["appearance"], organizationId: stri
   const added = cleanAddedParts(kind, owned.addedParts);
   if (added) next.addedParts = added;
   else delete next.addedParts;
+  // Its design made of parts (`model`, ./item-model.ts): only what reads, never one too heavy for a room.
+  const model = cleanModel(owned.model);
+  if (model) next.model = model;
+  else delete next.model;
   return next;
 }
 

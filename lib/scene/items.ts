@@ -37,6 +37,8 @@ import type { PlacementClimb } from "@/lib/design-document/types";
 import type { BenchLayout } from "@/lib/design-document/bench";
 import { type InstanceRequest, type ItemBuild } from "./collect";
 import { type ItemContext, type PartFinishes, candleShadeIn, ctxFinishes, dressedIn, fallbackBody, finishesAs, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn, wants, wantsShape } from "./item-context";
+import { MODEL_CATEGORIES } from "@/lib/catalog/item-model";
+import { modelBody, storedModel } from "./model-body";
 import { baseProfileOf, hasOwnBody } from "@/lib/element/adapter";
 import { revolveProfileMm } from "@/lib/element/revolve";
 import { frameFootprint, pictureFrame } from "@/lib/catalog/picture-frame";
@@ -742,6 +744,9 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
       const r = resolve(v);
       return r ? { product: r.product, swatch: r.swatch } : undefined;
     });
+  // A DESIGN MADE OF PARTS (./model-body.ts): the row's own whole body, in place of its category's picture.
+  const model = row && MODEL_CATEGORIES.has(row.category) ? storedModel(row.appearance) : null;
+  if (model) return modelBody(ctx, model);
   // Every part's finishes, read ONCE: handed to the recipe, and to the glass below.
   const finishes = kind ? ctxFinishes(ctx, kind) : undefined;
   // A part's own SHAPE (spec 2026-12-08, ./part-forms.ts): a pass over the finished build — every

@@ -77,13 +77,18 @@ assert(/catalog/i.test(serverInstructions(readOnly)) || /list_categories/.test(s
 assert(Object.keys(TOOL_SCOPES).every((n) => /^[a-z_]+$/.test(n)), "tool names are snake_case");
 assert(!(Object.keys(TOOL_SCOPES) as ToolName[]).some((n) => /delete|remove|archive/.test(n) && n !== "remove_items"), "no tool deletes or archives (DECIDE-4)");
 assert(TOOL_SCOPES.remove_items === "events:write" && STUDIO_ONLY.has("remove_items"), "…the one that removes takes things off a DRAWING, a studio's, under events:write — never a catalog row");
-// What an AI may never name (DECIDE-5/7/11): an id, who sees the row, its look, a composite, a flower
+// What an AI may never name (DECIDE-5/7/11): an id, who sees the row, its look
+// (a 3D design has a tool of its own, design_product), a composite, a flower
 // spec, the built-in key, where it was copied from, whether it is archived.
 const NEVER = ["id", "visibility", "appearance", "composition", "flowers", "builtIn", "sourceProductId", "sourceOrgId", "archived", "imageUrl", "layer"];
 for (const [what, fields] of [["create", PRODUCT_FIELDS], ["update", CHANGE_FIELDS]] as const) {
   const named = NEVER.filter((k) => k in fields);
   assert(named.length === 0, `${what} takes none of ${NEVER.join("/")} (${named.join(", ") || "none"})`);
 }
+
+// ── a product's 3D (2026-12-31) ──
+assert(TOOL_SCOPES.design_product === "catalog:write" && !STUDIO_ONLY.has("design_product"), "a 3D design is a catalog write, a supplier's too");
+assert(/design_product/.test(serverInstructions(toolsFor(allScopes, "supplier"))) && !/design_product/.test(serverInstructions(readOnly)), "the instructions offer it only where the tool is");
 
 // ── the seating (EVE-213) ──
 {

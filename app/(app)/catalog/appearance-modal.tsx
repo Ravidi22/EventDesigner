@@ -1700,6 +1700,16 @@ export function AppearanceModal({
   const panel = (
     <>
       {drawingPart ? <PanelGroupsHeader title="ציור צורה" /> : <PartHeader title={crumb.title} sub={crumb.sub} />}
+      {/* A design made of parts by an AI app (lib/catalog/item-model.ts) IS the 3D: nothing here changes
+          it but the shade and the size, so that is said, with the way back to Eve's own picture. */}
+      {!drawingPart && draft.appearance?.model && (
+        <div className="mx-4 mb-4 rounded-[12px] bg-canvas p-3 text-xs leading-relaxed text-ink-soft">
+          <p>התלת־ממד של הפריט נבנה דרך חיבור ה־AI. החלקים שכאן לא משנים אותו; כדי לתקן, בקשו מאפליקציית ה־AI.</p>
+          <button type="button" onClick={() => setAppearance({ model: undefined })} className="mt-2 font-semibold text-accent-deep underline underline-offset-2">
+            חזרה לציור של Eve
+          </button>
+        </div>
+      )}
       {drawingPart ? (
         <p className="px-4 pb-4 text-xs leading-relaxed text-muted">לחצו על הקנבס נקודה אחר נקודה. לחיצה על הנקודה הראשונה או Enter - סגירת הצורה; ״סיום כקווים״ - בלי לסגור.</p>
       ) : one ? (

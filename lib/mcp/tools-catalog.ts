@@ -221,7 +221,7 @@ export const CATALOG_TOOLS = {
       "get_product",
       {
         title: "Read one product",
-        description: "One product in full - everything search_catalog returns, plus the addresses of its photo and its shades' photos. Archived products are found too (archived: true).",
+        description: "One product in full - everything search_catalog returns, plus the addresses of its photo and its shades' photos, and its 3D design when it has one (design3d). Archived products are found too (archived: true).",
         inputSchema: { productId: z.string().uuid().describe("The product's id from search_catalog.") },
         annotations: READ_ONLY,
       },

@@ -11,6 +11,7 @@
 // Local databases only (lib/db/isolation/env.ts): it creates and deletes a business and its people.
 // The public steps go through the PUBLIC routes (the allow-list in lib/auth/public-routes.ts); the
 // approval goes in-process, as app/connect/consent does it.
+import { FLUTED_LAMP } from "@/lib/catalog/item-model.sample";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { refusal } from "@/lib/db/isolation/env";
@@ -1258,6 +1259,26 @@ async function main() {
     check(toolRefused(theirsPhoto) && /אין בקטלוג/.test(String(toolJson(theirsPhoto)?.error)), "13. …and another business's product, before any download");
     const [tableNow] = table ? await database.select().from(products).where(eq(products.id, table.id)) : [];
     check(!tableNow?.imageUrl, "13. a refused photo changes nothing");
+
+    // 13b. A product's 3D made of parts (design_product): the lamp of a photograph, created and
+    //      designed through /api/mcp, read back, resized, refused when it is not its size, and removed.
+    const lampMade = toolJson(await call("create_products", { products: [{ name: "מנורת כד מחורץ", category: "lamps", sizeCm: { diameter: 35, height: 73 }, shades: [{ name: "שמנת", colour: "#ede6da" }] }] }));
+    const lampId = lampMade?.created?.[0]?.id as string | undefined;
+    const modelOf = async () => (lampId ? (await database.select().from(products).where(eq(products.id, lampId)))[0]?.appearance?.model : undefined);
+    const designed = await call("design_product", { productId: lampId, parts: FLUTED_LAMP });
+    check(!toolRefused(designed) && toolJson(designed)?.measuredCm?.height === 73 && (await modelOf())?.parts.length === FLUTED_LAMP.length, `13b. design_product stores the lamp (${JSON.stringify(toolJson(designed)).slice(0, 200)})`);
+    const design3d = toolJson(await call("get_product", { productId: lampId }))?.product?.design3d;
+    check(Array.isArray(design3d) && !toolRefused(await call("design_product", { productId: lampId, parts: design3d })), "13b. …get_product returns it, and what it returns can be sent again");
+    await call("update_product", { productId: lampId, changes: { price: 90 } });
+    check((await modelOf())?.parts.length === FLUTED_LAMP.length, "13b. …an edit of another field keeps it");
+    const short = await call("design_product", { productId: lampId, parts: [{ shape: "turned", profile: [[17.5, 0], [17.5, 40]] }] });
+    check(toolRefused(short) && /40.*73/.test(String(toolJson(short)?.error)) && (await modelOf())?.parts.length === FLUTED_LAMP.length, "13b. …one that is not its size is refused, and changes nothing");
+    check(toolRefused(await call("design_product", { productId: table?.id, parts: FLUTED_LAMP })), "13b. …a table takes none");
+    const theirsDesigned = await call("design_product", { productId: theirs.id, parts: FLUTED_LAMP });
+    check(toolRefused(theirsDesigned) && /אין בקטלוג/.test(String(toolJson(theirsDesigned)?.error)), "13b. …nor another business's product");
+    const modelAudits = (await database.select().from(auditLog).where(and(eq(auditLog.organizationId, org.id), eq(auditLog.action, "ai.product_updated")))).filter((r) => JSON.stringify(r.details).includes("design3d"));
+    check(modelAudits.length === 2, "13b. …each design is audited, a refused one is not");
+    check(!toolRefused(await call("design_product", { productId: lampId, parts: null })) && (await modelOf()) === undefined, "13b. …and null brings back Eve's own picture");
 
     const secret = "EVE-GPS-SECRET";
     const photoBytes = await sharp({ create: { width: 3000, height: 1500, channels: 3, background: "#b8860b" } })

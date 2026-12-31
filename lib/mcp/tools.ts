@@ -20,6 +20,7 @@ import { TABLE_TOOLS } from "./tools-tables";
 import { QUOTE_TOOLS } from "./tools-quote";
 import { SEATING_TOOLS } from "./tools-seating";
 import { SUPPLY_TOOLS } from "./tools-supply";
+import { MODEL_TOOLS } from "./tools-models";
 import { WORK_TOOLS } from "./tools-work";
 
 export { CHANGE_FIELDS, CREATE_MAX, MIX_FIELDS, PRODUCT_FIELDS, SUPPLIER_FIELDS } from "./tools-catalog";
@@ -34,6 +35,7 @@ export const TOOL_SCOPES = {
   create_products: "catalog:write",
   update_product: "catalog:write",
   attach_photo: "catalog:write",
+  design_product: "catalog:write",
   create_flower_mix: "catalog:write",
   create_arrangement: "catalog:write",
   set_sourcing: "catalog:write",
@@ -112,7 +114,7 @@ export const AREA_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName>(["create
 // No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead
 // of `REGISTER[name] is not a function` on every /api/mcp call of that scope. check:mcp-tools also
 // holds the other direction, a registration with no scope.
-const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...TABLE_TOOLS, ...ITEM_TOOLS, ...DRESSING_TOOLS, ...FIXTURE_TOOLS, ...AREA_TOOLS, ...QUOTE_TOOLS, ...CLIENT_TOOLS, ...SEATING_TOOLS, ...WORK_TOOLS, ...SUPPLY_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
+const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...TABLE_TOOLS, ...ITEM_TOOLS, ...DRESSING_TOOLS, ...FIXTURE_TOOLS, ...AREA_TOOLS, ...QUOTE_TOOLS, ...CLIENT_TOOLS, ...SEATING_TOOLS, ...WORK_TOOLS, ...SUPPLY_TOOLS, ...MODEL_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
 /** Every tool that has a registration, for check:mcp-tools. */
 export const REGISTERED_TOOLS: readonly string[] = Object.keys(REGISTER);
 
@@ -124,6 +126,8 @@ const CATALOG_LINES = [
   "New products are private to the business. You can create and edit products and suppliers, never delete or archive them.",
   "A photo is added from a public https address of the image itself (attach_photo); never invent an address, and a picture pasted into the chat is added in Eve's own product drawer.",
 ];
+const MODEL_LINE =
+  "A product's 3D: when the person wants it to look like a photo or a design, build it with design_product - simple solids in centimetres, right after the product is created. Eve takes no 3D file.";
 
 const EVENT_READ_LINES = [
   "Events: list_events finds them (by date, name or client), get_event gives one event's details, get_event_design what is drawn on its plan - tables with their seats, chairs and items, loose items, which zone of the venue each stands in.",
@@ -165,6 +169,7 @@ export function serverInstructions(tools: readonly ToolName[]): string {
     "Eve is a Hebrew, right-to-left studio app for event designers and their suppliers.",
     "You act as the person who connected you, in their business only.",
     ...(tools.some((t) => TOOL_SCOPES[t].startsWith("catalog")) ? CATALOG_LINES : []),
+    ...(tools.includes("design_product") ? [MODEL_LINE] : []),
     ...(tools.includes("add_from_marketplace") ? [MARKET_LINE] : []),
     ...(tools.some((t) => TOOL_SCOPES[t] === "events:read") ? EVENT_READ_LINES : []),
     ...(tools.some((t) => TOOL_SCOPES[t] === "events:write") ? EVENT_WRITE_LINES : []),

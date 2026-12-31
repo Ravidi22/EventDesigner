@@ -1,0 +1,330 @@
+// A DESIGN MADE OF PARTS (`MapAppearance.model`, 2026-12-31): the item's whole 3D body as a short list
+// of simple solids — turned bodies, boxes, balls, rings, rods, plates — written by an AI app through
+// design_product (lib/mcp/tools-models.ts), so a lamp described from its photograph stands in the
+// room as that lamp and not as its category's general one. Text, never a file: no upload, no loader,
+// and every part is one of the room's own primitives (lib/scene/model-body.ts).
+//
+// The numbers are CENTIMETRES in the item's own frame: x to the right, y toward the front, z up from
+// what it stands on (or its underside, when it hangs), the middle at 0,0. `sizeCm` is the item's size
+// when it was designed: a row resized later scales its design with it.
+//
+// Whatever is stored is read only through `cleanModel` — on save (product-write.ts) and on read.
+// Pure. Run: npm run check:item-model
+import { MATERIALS, type Material } from "./material";
+
+export type P2 = [number, number];
+export type P3 = [number, number, number];
+
+/** Copies of a part: `count` in a row, each `step` further — or `around` the item's middle, evenly. */
+export type ModelRepeat = { count: number; step: P3 } | { count: number; around: true };
+
+interface ModelPartBase {
+  /** #rrggbb. Absent = the shade the item is shown in. */
+  colour?: string;
+  material?: Material;
+  /** Lit from inside: a lamp's shade, a bulb. */
+  glows?: true;
+  /** Where its middle stands, z its bottom (a ball's and a ring's: its centre). Absent = 0,0,0. */
+  at?: P3;
+  /** Turned on the plan, degrees. */
+  turn?: number;
+  /** At most two, the first inside the second. */
+  repeat?: ModelRepeat[];
+}
+export type ModelPart = ModelPartBase &
+  (
+    | { shape: "turned"; profile: P2[]; flutes?: { count: number; depth: number }; sides?: number }
+    | { shape: "box"; size: P3; rounded?: number }
+    | { shape: "ball"; radius: number }
+    | { shape: "ring"; radius: number; thickness: number }
+    | { shape: "rod"; points: P3[]; thickness: number; endThickness?: number; closed?: true; straight?: true }
+    | { shape: "plate"; outline: P2[]; thickness: number; upright?: true }
+  );
+export interface ItemModel {
+  sizeCm: { width: number; depth: number; height: number };
+  parts: ModelPart[];
+}
+
+export const MODEL_PARTS_MAX = 150;
+/** What one item may cost the room, its copies counted: solids, and triangles as `trianglesOf` counts. */
+export const MODEL_SOLIDS_MAX = 800;
+export const MODEL_TRIANGLES_MAX = 30_000;
+export const MODEL_POINTS_MAX = 60;
+const REACH_CM = 3000;
+
+/** The categories whose 3D is one body standing (or hanging) by itself. Not a table, a chair, a cloth
+ *  or a stage: the room builds those from the drawing. Not flowers: they are drawn from their stems. */
+export const MODEL_CATEGORIES: ReadonlySet<string> = new Set(["lamps", "candlesticks", "vases", "chandeliers", "columns", "fountains", "arches", "gates", "sofas", "bars", "chuppahs", "backdrops", "trees", "other"]);
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const num = (v: unknown, lo: number, hi: number): number | null => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v * 1000) / 1000 : null);
+const tuple = (v: unknown, n: number, lo = -REACH_CM): number[] | null => {
+  if (!Array.isArray(v) || v.length !== n) return null;
+  const out = v.map((x) => num(x, lo, REACH_CM));
+  return out.every((x) => x !== null) ? (out as number[]) : null;
+};
+const tuples = (v: unknown, n: number, min: number): number[][] | null => {
+  if (!Array.isArray(v) || v.length < min || v.length > MODEL_POINTS_MAX) return null;
+  const out = v.map((x) => tuple(x, n));
+  return out.every((x) => x !== null) ? (out as number[][]) : null;
+};
+
+function cleanRepeat(v: unknown): ModelRepeat[] | null {
+  if (!Array.isArray(v) || v.length > 2) return null;
+  const out: ModelRepeat[] = [];
+  for (const raw of v) {
+    const r = obj(raw);
+    const count = num(r?.count, 1, 200);
+    if (!r || count === null) return null;
+    const step = r.around === true ? null : tuple(r.step, 3);
+    if (r.around !== true && !step) return null;
+    out.push(step ? { count: Math.round(count), step: step as P3 } : { count: Math.round(count), around: true });
+  }
+  return out;
+}
+
+/** One part as it may be stored, or null when something it needs is missing or out of range. */
+export function cleanPart(raw: unknown): ModelPart | null {
+  const p = obj(raw);
+  if (!p) return null;
+  const base: ModelPartBase = {};
+  if (typeof p.colour === "string") {
+    if (!HEX.test(p.colour)) return null;
+    base.colour = p.colour.toLowerCase();
+  }
+  if (p.material !== undefined) {
+    const m = MATERIALS.find((x) => x === p.material);
+    if (!m) return null;
+    base.material = m;
+  }
+  if (p.glows === true) base.glows = true;
+  if (p.at !== undefined) {
+    const at = tuple(p.at, 3);
+    if (!at) return null;
+    base.at = at as P3;
+  }
+  if (p.turn !== undefined) {
+    const turn = num(p.turn, -360, 360);
+    if (turn === null) return null;
+    if (turn) base.turn = turn;
+  }
+  if (p.repeat !== undefined) {
+    const repeat = cleanRepeat(p.repeat);
+    if (!repeat) return null;
+    if (repeat.length) base.repeat = repeat;
+  }
+  switch (p.shape) {
+    case "turned": {
+      const profile = tuples(p.profile, 2, 2);
+      if (!profile || profile.some(([r]) => r < 0) || !profile.some(([r]) => r > 0)) return null;
+      const sides = p.sides === undefined ? undefined : num(p.sides, 3, 12);
+      const f = p.flutes === undefined ? undefined : obj(p.flutes);
+      const count = num(f?.count, 3, 80);
+      const depth = num(f?.depth, 0.02, 20);
+      if (sides === null || f === null || (f && (count === null || depth === null))) return null;
+      return { ...base, shape: "turned", profile: profile as P2[], ...(f ? { flutes: { count: Math.round(count!), depth: depth! } } : {}), ...(sides && !f ? { sides: Math.round(sides) } : {}) };
+    }
+    case "box": {
+      const size = tuple(p.size, 3, 0.02);
+      const rounded = p.rounded === undefined ? undefined : num(p.rounded, 0, 50);
+      if (!size || rounded === null) return null;
+      return { ...base, shape: "box", size: size as P3, ...(rounded ? { rounded } : {}) };
+    }
+    case "ball": {
+      const radius = num(p.radius, 0.02, REACH_CM);
+      return radius === null ? null : { ...base, shape: "ball", radius };
+    }
+    case "ring": {
+      const radius = num(p.radius, 0.05, REACH_CM);
+      const thickness = num(p.thickness, 0.02, 200);
+      return radius === null || thickness === null ? null : { ...base, shape: "ring", radius, thickness };
+    }
+    case "rod": {
+      const points = tuples(p.points, 3, 2);
+      const thickness = num(p.thickness, 0.02, 200);
+      const end = p.endThickness === undefined ? undefined : num(p.endThickness, 0.02, 200);
+      if (!points || thickness === null || end === null) return null;
+      const closed = p.closed === true && points.length >= 3;
+      return { ...base, shape: "rod", points: points as P3[], thickness, ...(end !== undefined && !closed ? { endThickness: end } : {}), ...(closed ? { closed: true } : {}), ...(p.straight === true ? { straight: true } : {}) };
+    }
+    case "plate": {
+      const outline = tuples(p.outline, 2, 3);
+      const thickness = num(p.thickness, 0.02, REACH_CM);
+      return !outline || thickness === null ? null : { ...base, shape: "plate", outline: outline as P2[], thickness, ...(p.upright === true ? { upright: true } : {}) };
+    }
+    default:
+      return null;
+  }
+}
+
+// ── what it costs ──
+/** Steps round a turned body, a ball, a rod's section: enough for its size to read as round. */
+export const roundSteps = (radiusCm: number): number => (radiusCm < 1 ? 10 : radiusCm < 3 ? 16 : radiusCm < 10 ? 32 : 48);
+export const rodSteps = (thicknessCm: number): number => (thicknessCm < 0.4 ? 4 : thicknessCm < 1.5 ? 8 : 12);
+export const ringSteps = (radiusCm: number): number => (radiusCm < 3 ? 24 : radiusCm < 10 ? 40 : 64);
+/** Rows along a rod: a curve through its points is sampled three times a point (scene-geometry.ts tubeGeometry). */
+export const rodRows = (p: Extract<ModelPart, { shape: "rod" }>): number => (p.straight || p.points.length < 3 ? p.points.length : p.points.length * 3);
+const RING_SECTION = 12;
+/** Steps round a fluted body (scene-geometry.ts reliefLathe): ten a flute, at most 320. */
+const fluteSteps = (count: number): number => Math.min(320, Math.max(24, count * 10));
+
+export const copiesOf = (p: ModelPart): number => (p.repeat ?? []).reduce((n, r) => n * r.count, 1);
+
+export function trianglesOf(p: ModelPart): number {
+  const one = (() => {
+    switch (p.shape) {
+      case "turned":
+        return 2 * (p.profile.length - 1) * (p.flutes ? fluteSteps(p.flutes.count) : (p.sides ?? roundSteps(Math.max(...p.profile.map(([r]) => r)))));
+      case "box":
+        return p.rounded ? 108 : 12;
+      case "ball":
+        return roundSteps(p.radius) ** 2;
+      case "ring":
+        return 2 * RING_SECTION * ringSteps(p.radius);
+      case "rod":
+        return 2 * rodSteps(Math.max(p.thickness, p.endThickness ?? 0)) * (rodRows(p) + 1);
+      case "plate":
+        return 4 * p.outline.length;
+    }
+  })();
+  return one * copiesOf(p);
+}
+
+const total = (parts: readonly ModelPart[], of: (p: ModelPart) => number): number => parts.reduce((n, p) => n + of(p), 0);
+
+/** A stored model, or undefined when it is not one: a part that does not read is left out, and a model
+ *  too heavy for a room is none at all. */
+export function cleanModel(raw: unknown): ItemModel | undefined {
+  const m = obj(raw);
+  const s = obj(m?.sizeCm);
+  if (!m || !s || !Array.isArray(m.parts) || m.parts.length > MODEL_PARTS_MAX) return undefined;
+  const [width, depth, height] = [s.width, s.depth, s.height].map((v) => num(v, 0.1, REACH_CM));
+  if (!width || !depth || !height) return undefined;
+  const parts = m.parts.map(cleanPart).filter((p): p is ModelPart => !!p);
+  if (!parts.length || total(parts, copiesOf) > MODEL_SOLIDS_MAX || total(parts, trianglesOf) > MODEL_TRIANGLES_MAX) return undefined;
+  return { sizeCm: { width, depth, height }, parts };
+}
+
+// ── its copies, and what it measures ──
+/** Where each copy stands: moved by `move`, after the part was turned `turn` about the item's middle. */
+export interface Copy {
+  turn: number;
+  move: P3;
+}
+const spun = ([x, y, z]: P3, deg: number): P3 => {
+  const a = (deg * Math.PI) / 180;
+  return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z];
+};
+export function copyPlaces(p: ModelPart): Copy[] {
+  let out: Copy[] = [{ turn: 0, move: [0, 0, 0] }];
+  for (const r of p.repeat ?? [])
+    out = Array.from({ length: r.count }, (_, i) => i).flatMap((i) =>
+      out.map((c) => {
+        if ("step" in r) return { turn: c.turn, move: [c.move[0] + r.step[0] * i, c.move[1] + r.step[1] * i, c.move[2] + r.step[2] * i] as P3 };
+        const deg = (360 / r.count) * i;
+        return { turn: c.turn + deg, move: spun(c.move, deg) };
+      }),
+    );
+  return out;
+}
+/** A point of the item's frame, as copy `c` has it. */
+export const placed = (at: P3, c: Copy): P3 => {
+  const [x, y, z] = spun(at, c.turn);
+  return [x + c.move[0], y + c.move[1], z + c.move[2]];
+};
+
+/** The part's outermost points about its own `at`, before its turn — and how far a surface stands off them. */
+function hull(p: ModelPart): { points: P3[]; offXY: number; offZ: number } {
+  switch (p.shape) {
+    case "turned": {
+      const zs = p.profile.map(([, z]) => z);
+      const r = Math.max(...p.profile.map(([x]) => x));
+      const [lo, hi] = [Math.min(...zs), Math.max(...zs)];
+      if (!p.sides) return { points: [[0, 0, lo], [0, 0, hi]], offXY: r, offZ: 0 };
+      const corner = r / Math.cos(Math.PI / p.sides);
+      const points = Array.from({ length: p.sides }, (_, i) => (90 - 180 / p.sides! - (360 / p.sides!) * i) * (Math.PI / 180)).flatMap((a) => [lo, hi].map((z): P3 => [corner * Math.cos(a), corner * Math.sin(a), z]));
+      return { points, offXY: 0, offZ: 0 };
+    }
+    case "box": {
+      const [w, d, h] = p.size;
+      return { points: [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [0, h].map((z): P3 => [(x * w) / 2, (y * d) / 2, z]))), offXY: 0, offZ: 0 };
+    }
+    case "ball":
+      return { points: [[0, 0, 0]], offXY: p.radius, offZ: p.radius };
+    case "ring":
+      return { points: [[0, 0, 0]], offXY: p.radius + p.thickness / 2, offZ: p.thickness / 2 };
+    case "rod": {
+      const off = Math.max(p.thickness, p.endThickness ?? 0) / 2;
+      // A rod that only rises ends flat: its thickness is beside it, never above it.
+      const upright = p.points.every(([x, y]) => x === p.points[0][0] && y === p.points[0][1]);
+      return { points: p.points, offXY: off, offZ: upright ? 0 : off };
+    }
+    case "plate":
+      return p.upright
+        ? { points: p.outline.flatMap(([x, z]) => [-1, 1].map((s): P3 => [x, (s * p.thickness) / 2, z])), offXY: 0, offZ: 0 }
+        : { points: p.outline.flatMap(([x, y]) => [0, p.thickness].map((z): P3 => [x, y, z])), offXY: 0, offZ: 0 };
+  }
+}
+
+export interface ModelBox {
+  min: P3;
+  max: P3;
+}
+/** The box the parts fill, in cm. */
+export function modelBox(parts: readonly ModelPart[]): ModelBox {
+  const min: P3 = [Infinity, Infinity, Infinity];
+  const max: P3 = [-Infinity, -Infinity, -Infinity];
+  for (const p of parts) {
+    const { points, offXY, offZ } = hull(p);
+    const [ax, ay, az] = p.at ?? [0, 0, 0];
+    const own = points.map((q) => spun(q, p.turn ?? 0)).map(([x, y, z]): P3 => [x + ax, y + ay, z + az]);
+    for (const c of copyPlaces(p))
+      for (const q of own) {
+        const at = placed(q, c);
+        at.forEach((v, i) => {
+          const off = i === 2 ? offZ : offXY;
+          min[i] = Math.min(min[i], v - off);
+          max[i] = Math.max(max[i], v + off);
+        });
+      }
+  }
+  return { min, max };
+}
+
+/** How far a design may be from the item's own size, in cm: half a centimetre, or 2 % of a big one. */
+const slack = (cm: number): number => Math.max(0.5, cm * 0.02);
+const say = (cm: number): string => String(Math.round(cm * 10) / 10);
+
+export interface ModelRead {
+  model: ItemModel;
+  measuredCm: { width: number; depth: number; height: number };
+  solids: number;
+  triangles: number;
+}
+/** What an AI sent, for an item of `sizeCm` — the model to store, or what is wrong with it, in Hebrew,
+ *  part by part. The design must BE the size the row says: a lamp of 73 cm measures 73. */
+export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"]): ModelRead | { error: string } {
+  if (!raw.length) return { error: "אין בעיצוב אף חלק." };
+  if (raw.length > MODEL_PARTS_MAX) return { error: `יותר מדי חלקים - עד ${MODEL_PARTS_MAX}. חלק שחוזר נכתב פעם אחת עם repeat.` };
+  const parts: ModelPart[] = [];
+  for (const [i, r] of raw.entries()) {
+    const p = cleanPart(r);
+    if (!p) return { error: `חלק ${i + 1} לא תקין: חסר בו שדה, או שמידה בו מחוץ לתחום.` };
+    parts.push(p);
+  }
+  const solids = total(parts, copiesOf);
+  const triangles = total(parts, trianglesOf);
+  if (solids > MODEL_SOLIDS_MAX) return { error: `העיצוב כבד מדי: ${solids} גופים עם העותקים, מתוך ${MODEL_SOLIDS_MAX}. צמצמו חזרות.` };
+  if (triangles > MODEL_TRIANGLES_MAX) return { error: `העיצוב כבד מדי: ${triangles} משולשים מתוך ${MODEL_TRIANGLES_MAX}. פחות נקודות בקווים ובפרופילים, או פחות עותקים.` };
+  const { min, max } = modelBox(parts);
+  const measuredCm = { width: max[0] - min[0], depth: max[1] - min[1], height: max[2] };
+  if (min[2] < -slack(sizeCm.height)) return { error: `העיצוב יורד ${say(-min[2])} ס״מ מתחת לרצפה - התחתית היא z = 0.` };
+  if (min[2] > slack(sizeCm.height)) return { error: `העיצוב מרחף ${say(min[2])} ס״מ מעל הרצפה - התחתית היא z = 0.` };
+  const off = (["width", "depth", "height"] as const).filter((k) => Math.abs(measuredCm[k] - sizeCm[k]) > slack(sizeCm[k]));
+  const WORD = { width: "הרוחב", depth: "העומק", height: "הגובה" } as const;
+  if (off.length) return { error: `העיצוב לא במידות המוצר: ${off.map((k) => `${WORD[k]} בעיצוב ${say(measuredCm[k])} ס״מ ובקטלוג ${say(sizeCm[k])}`).join(", ")}. תקנו את החלקים, או את מידות המוצר אם הן השגויות.` };
+  const middle = [0, 1].some((i) => Math.abs(min[i] + max[i]) / 2 > slack(i ? sizeCm.depth : sizeCm.width));
+  if (middle) return { error: "העיצוב לא ממורכז - האמצע שלו צריך להיות ב־x = 0, y = 0." };
+  return { model: { sizeCm, parts }, measuredCm: { width: +say(measuredCm.width), depth: +say(measuredCm.depth), height: +say(measuredCm.height) }, solids, triangles };
+}

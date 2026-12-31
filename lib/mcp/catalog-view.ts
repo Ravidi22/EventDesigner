@@ -6,6 +6,7 @@
 // Prices are shekels. The cost price is shown only to a role that sees money (ROLE_CAPABILITIES) —
 // today every role that can connect does, but the rule lives here, not in that coincidence.
 import { isTableSet } from "@/lib/catalog/composition";
+import type { ModelPart } from "@/lib/catalog/item-model";
 import { isAreaMix } from "@/lib/catalog/area-mix";
 import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, type CategoryDef } from "@/lib/catalog/categories";
 import { aiCreatable, settableFields } from "./product-input";
@@ -117,6 +118,8 @@ export interface ProductSummary {
 /** get_product's answer: the summary plus what only one row is worth reading — its photos. */
 export interface ProductDetail extends ProductSummary {
   imageUrl?: string;
+  /** Its 3D made of parts (design_product), as it was sent. */
+  design3d?: ModelPart[];
   shades: { id: string; name: string; colour?: string; price?: number; imageUrl?: string }[];
 }
 
@@ -173,6 +176,7 @@ export function detail(p: Product, ctx: SummaryContext): ProductDetail {
   return {
     ...s,
     ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
+    ...(p.appearance?.model ? { design3d: p.appearance.model.parts } : {}),
     shades: s.shades.map((sh) => (images.get(sh.id) ? { ...sh, imageUrl: images.get(sh.id) } : sh)),
   };
 }

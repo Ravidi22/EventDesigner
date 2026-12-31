@@ -16,15 +16,16 @@ paths:
 
 # The 3D scene
 
-Shader compiles, not frames, are what make it slow. Reasons, history, how it breaks: `docs/decisions/scene-3d.md`, same bold titles — read it first.
+Shader compiles make it slow. Why: `docs/decisions/scene-3d.md`, same titles — read first.
 
 - **The 3D scene is the fourth renderer of the design document, and three.js lives in ONE folder (2026-10-23).**
   - `lib/scene/` is PURE: `buildScene` (build.ts) returns bodies in plan mm, z up; a part's `at` is its BASE centre.
   - `frame.ts` is the ONE mapping into three: `toWorld` plan (x, y, z) → metres (x, z, y), `worldRotationY = −θ`. mm→m only in scene-geometry/scene-nodes.
   - Only `components/scene/` imports three / @react-three (`check:scene-boundary`).
   - No price reaches it: lib/scene, components/scene, app/(app)/scene and app/v are in `check:costs`' scan; `check:scene` asserts the fixture's secret price never appears.
+  - An item with `appearance.model` (an AI's) is built by `model-body.ts`.
   - The mood is the viewer's, never the builder's. No table numbers in the room. `quantity > 1` is drawn once, a spread's every copy (EVE-210); the ILLUSTRATED place settings are never counted; a table's own is (place-settings rule).
-  - The trusting reads (`lib/client-portal/reads.ts`, `lib/scene/reads.ts`, `lib/scene/share-read.ts`) are PLAIN modules: never "use server" nor imported by a client component (`check:scene-share`). `/v` is a server component calling `sceneByToken` — no endpoint. One live link per event (`mintSceneLink` revokes the last).
+  - The trusting reads (`lib/client-portal/reads.ts`, `lib/scene/reads.ts`, `lib/scene/share-read.ts`) are PLAIN modules: never "use server" nor imported by a client component (`check:scene-share`). `/v` is a server component calling `sceneByToken` — no endpoint. One live link per event (`mintSceneLink`).
   - The client's room and `/v` go through ONE view (`client-scene-view.tsx`) and ONE server assembly (`clientSceneFor`, `lib/scene/reads.ts`). `check:flowers` is the catalog's; the scene's is `check:scene-flowers`.
   - The light COUNT never changes across moods (lights go dark, never unmounted or invisible); the point-light pool is the profile's FULL size whenever there is any emitter (`CAPABLE.pointLights`, `EmitterLights`), never content-sized.
   - `FrameGate` holds the loop at "never" until `gl.compileAsync`; the environment is set in a LAYOUT effect and tone mapping in the Canvas `gl` props so nothing recompiles after it. `gl.debug.checkShaderErrors` stays off. MaterialKind `petal` is never physical. The camera's frame callback runs FIRST (`CAMERA_FIRST`).

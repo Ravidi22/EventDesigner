@@ -258,7 +258,7 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/catalog/actions.ts#isPlacedAnywhere": why("screen", "Tells the drawer whether a row will be deleted or archived."),
   "lib/catalog/actions.ts#isStandardProduct": why("screen", "Tells the drawer that a row came with Eve."),
   "lib/catalog/actions.ts#removeProduct": why("person", "No tool deletes or archives a catalog row (EVE-117, DECIDE-4)."),
-  "lib/catalog/actions.ts#saveProduct": tools(["update_product"], "writeProduct"),
+  "lib/catalog/actions.ts#saveProduct": tools(["update_product", "design_product"], "writeProduct"),
   "lib/catalog/actions.ts#saveStockCount": why("superseded", "The crew's one catalog write. update_product sets the same count."),
   "lib/catalog/library-actions.ts#deleteLibraryItem": why("screen", LIBRARY),
   "lib/catalog/library-actions.ts#fetchLibrary": why("screen", LIBRARY),
