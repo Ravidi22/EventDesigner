@@ -3,8 +3,8 @@
 //
 // A vendor is here because the app sends it something TODAY: adding, dropping or moving one is an edit here
 // in the same change. Where each line was checked, and whether its data agreement is in force, is the table
-// in docs/legal/README.md. The nightly backup is not running yet; once it is, GitHub joins the list, because
-// the job (.github/workflows/backup.yml) carries a dump of the database through GitHub's own servers.
+// in docs/legal/README.md. GitHub is here because the nightly backup
+// (.github/workflows/backup.yml) carries a dump of the database through GitHub's own servers.
 
 export interface Subprocessor {
   /** The company, as its own agreement names it. */
@@ -32,7 +32,7 @@ export const SUBPROCESSORS: Subprocessor[] = [
   {
     name: "Cloudflare",
     role: "אחסון קבצים, בדיקה נגד בוטים בהרשמה ובאיפוס סיסמה, והעברת מיילים שנשלחים אלינו",
-    holds: "תמונות, לוגו וחתימות; כתובת IP ופרטי הדפדפן בזמן הבדיקה; ומיילים שנשלחים לכתובות של Eve, בזמן העברתם",
+    holds: "תמונות, לוגו וחתימות; עותקי הגיבוי של מסד הנתונים ושל התמונות; כתובת IP ופרטי הדפדפן בזמן הבדיקה; ומיילים שנשלחים לכתובות של Eve, בזמן העברתם",
     where: "הקבצים באיחוד האירופי; הבדיקה והעברת המיילים ברשת העולמית שלה",
   },
   {
@@ -40,6 +40,12 @@ export const SUBPROCESSORS: Subprocessor[] = [
     role: "שליחת מיילים מהמערכת",
     holds: "הכתובת של מי שמקבל את המייל, ותוכן המייל",
     where: "ארצות הברית",
+  },
+  {
+    name: "GitHub (מקבוצת Microsoft)",
+    role: "הרצת הגיבוי הלילי",
+    holds: "עותק של מסד הנתונים ושל התמונות עובר דרך שרת זמני שלה בזמן הגיבוי, ואינו נשמר שם",
+    where: "GitHub אינה מתחייבת למיקום; ייתכן עיבוד בארצות הברית",
   },
 ];
 

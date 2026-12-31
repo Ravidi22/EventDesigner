@@ -30,7 +30,7 @@ A checklist for one person taking a pull request to production. It was written o
    5. If the old migration has already run on develop or production, make the new one a no-op there (`IF NOT EXISTS` and the like, as in 0039).
 
    Once a migration is on master and on production, never regenerate or edit it. Fix forward with a new migration.
-2. **Take a backup.** ⚠ The nightly Backup run shows green, but its steps are skipped. Its log says "production was NOT backed up" because the `BACKUP_` secrets are missing (2026-12-25). Until it really runs, take a dump yourself, from the main checkout:
+2. **Take a backup.** The nightly Backup has stored production since 2026-12-31, but its copy can be a day old. Before a migration take a dump yourself, from the main checkout:
    ```
    cd /c/dev/EventDesigner
    mkdir -p backups
@@ -170,4 +170,4 @@ EVE-56 will automate part of this list. Until it does, run the whole list by han
 - **EVE-95: staging.** A Neon staging branch and a deployment that reads it. It fits in at the staging step in §1.
 - **EVE-164: a deploy guard** that would refuse a deploy while `drizzle/meta/_journal.json` is ahead of production. It is not decided yet. Until it exists, §1 is the only thing that keeps migrations ahead of the code.
 - **EVE-56** will automate part of the §3 smoke test.
-- **The `BACKUP_` secrets (EVE-13)** would turn the nightly dump on. They are repository secrets, added only once EVE-181's `backup.yml` is on master: `docs/runbooks/restore.md`, "The job's credentials" (EVE-181). Until they are set, the §1 step 2 dump is the only one there is.
+- **The nightly backup (EVE-13)** runs since 2026-12-31. Still owed: one practice restore on Neon (`docs/runbooks/restore.md`, "Rehearse it").
