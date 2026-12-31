@@ -76,7 +76,7 @@ const fairy = (b: ItemBuild, at: Vec3, r: number): void => {
 /** The wisteria dome (16687): strands off a domed frame, red at the crown and lilac at their tips, bulbs among them. */
 const wisteriaDome: ShadeRecipe = (b, { R, H, chainMm }) => {
   const rnd = seededBy(16687);
-  const s = R * 0.05;
+  const s = R * 0.042;
   const reds = ["#b3142c", "#cf2340", "#8e1024", "#d8506a", "#e08a80"].flatMap((c, i) => [cluster(s, s * 1.7, 9, c, i), cluster(s * 0.85, s * 1.6, 8, c, i + 20)]);
   const low = ["#c23a68", "#b04a90", "#9a62b4"].map((c, i) => cluster(s * 0.8, s * 1.6, 8, c, i + 40));
   const tips = ["#a878c8", "#c08ad0", "#8a5cb0"].map((c, i) => cluster(s * 0.62, s * 2.2, 8, c, i + 60, true));
@@ -97,7 +97,7 @@ const wisteriaDome: ShadeRecipe = (b, { R, H, chainMm }) => {
     if (i % 2) lay(b, leaves[i % 2], vec3(p.x, p.y, top + s * 0.3), a);
     if (i % 3 === 0) fairy(b, vec3(out.x * 1.03, out.y * 1.03, top - len * (0.4 + rnd() * 0.6)), R * 0.012);
   }
-  b.parts.push(tagged("frame", torus(R * 0.95, 12, vec3(0, 0, H * 0.68), metalMaterial("#2c3a22"), { segments: 48 })));
+  b.parts.push(tagged("frame", torus(R * 0.8, 12, vec3(0, 0, H * 0.68), metalMaterial("#2c3a22"), { segments: 48 })));
   b.emitters.push({ at: vec3(0, 0, H * 0.45), radiusMm: R, colour: ENVELOPE.bulb, strength: 0.8 });
   addChain(b, H * 0.98, chainMm, BLACK_M, 6);
 };

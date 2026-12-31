@@ -895,7 +895,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   // קובייה קאנטרי: the cube in its woven linen (wave 1 2026-12-28, Ravid: "the texture should be בד").
   16904: { lamp: { cloth: "linen" } },
   15761: { lamp: { bands: [{ z: 0.02, h: 0.045, colour: "#1C2434" }], glow: true, accentColour: "#E8C49A" } },
-  16915: { lamp: { pleats: true, pleatDepth: 7, glow: true, accentColour: "#D6A848" } },
+  16915: { lamp: { form: "cloth-shade", variant: "barbara", pleats: true, pleatDepth: 7, glow: true, accentColour: "#D6A848" } },
   15685: { profile: [[1, 0], [0.96, 0.55], [0.78, 0.84], [0.38, 1]], lamp: { pleats: true, pleatDepth: 6, trim: "#C9A24A", fringe: { lengthMm: 35, colour: "#C9A24A" }, diffuser: true, glow: true, accentColour: "#F6E8CE" } },
   17636: { lamp: { bands: [{ z: 0.08, h: 0.07, colour: "#8C7A46" }, { z: 0.18, h: 0.03, colour: "#8C7A46" }, { z: 0.78, h: 0.03, colour: "#8C7A46" }, { z: 0.84, h: 0.07, colour: "#8C7A46" }], diffuser: true, glow: true, accentColour: "#FAF3E4" } },
   16923: { lamp: { bands: [{ z: 0.02, h: 0.08, colour: "#6A4E32" }], glow: true, accentColour: "#F6EBD8" } },
@@ -978,13 +978,28 @@ function shadeTaper(src: Source | undefined, look: string): number | undefined {
 const MEASURED = new Map<number, LampForm>(
   (
     [
-      ["maria-theresa", [15598, 15601, 15602, 15605, 15606, 15607, 15609, 15612, 15614, 15722, 15723, 34947, 34952, 46179, 46180, 46216, 46220]],
+      ["maria-theresa", [15598, 15601, 15602, 15605, 15606, 15607, 15609, 15612, 15614, 15722, 34947, 34952, 46179, 46180, 46216]],
       ["iron-gold", [15798]],
       ["crystal-candelabrum", [16712, 16713]],
       ["east-candlestick", [16884, 16885, 16886, 16889, 16890]],
     ] as const
   ).flatMap(([form, ids]) => ids.map((id) => [id, form] as const)),
 );
+
+/** Armed chandeliers drawn each from its own photograph (lib/scene/arm-chandeliers.ts), by variant. */
+const ARMED: Record<number, string> = {
+  15626: "rings-white",
+  17683: "rings-black",
+  15629: "pleated",
+  15723: "white-scroll",
+  46220: "flame-shades",
+  34908: "rococo-gold",
+  42695: "rococo-gold",
+  34944: "baccarat",
+  42722: "baccarat-gold",
+  46357: "black-scroll",
+  16688: "green-ceramic",
+};
 
 function productOf(c0: Classified): ProductDef {
   const ov0 = AUDIT[c0.id];
@@ -1095,8 +1110,9 @@ function productOf(c0: Classified): ProductDef {
       autoLamp.glow = true;
     }
   }
-  const measured = MEASURED.get(c.id);
-  const lampSpec = Object.keys(autoLamp).length || ov?.lamp || measured ? { ...autoLamp, ...(lampSpec2 ?? {}), ...(ov?.lamp ?? {}), ...(measured ? { form: measured } : {}) } : lampSpec2;
+  const form = MEASURED.get(c.id);
+  const measured = form ? { form } : ARMED[c.id] ? { form: "arm-chandelier" as const, variant: ARMED[c.id] } : undefined;
+  const lampSpec = Object.keys(autoLamp).length || ov?.lamp || measured ? { ...autoLamp, ...(lampSpec2 ?? {}), ...(ov?.lamp ?? {}), ...measured } : lampSpec2;
   // Special glass the relief can say (lib/catalog/glass.ts): prismatic / holophane ribs, cut crystal,
   // an iridescent lustre. Tiffany, mosaic and blown glass are not built.
   const glassSpec =

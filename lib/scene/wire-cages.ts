@@ -153,10 +153,10 @@ const ivyGem: ShadeRecipe = (b, { R, H, chainMm }) => {
   for (let i = 0; i < 5; i++) edges.push([top, up[i]], [up[i], up[(i + 1) % 5]], [up[i], low[i]], [up[(i + 1) % 5], low[i]], [low[i], low[(i + 1) % 5]], [low[i], foot]);
   for (const [p, q] of edges) b.parts.push(tagged("globes", rod(p, q, 3.5, m, 6)));
   const rnd = seededBy(34929);
-  const leaves = ["#4a5a26", "#6b6a2c", "#7a4a22", "#35471f"].flatMap((k) => [ivyLeaf(R * 0.26, k), ivyLeaf(R * 0.19, k)]);
+  const leaves = ["#4a5a26", "#6b6a2c", "#7a4a22", "#35471f"].flatMap((k) => [ivyLeaf(R * 0.17, k), ivyLeaf(R * 0.13, k)]);
   edges.forEach(([p, q], i) => {
     if (i % 6 === 5) return;
-    ivyVine(b, [p, vec3((p.x + q.x) / 2 * 1.06, (p.y + q.y) / 2 * 1.06, (p.z + q.z) / 2 + 6), q], leaves, R * 0.17, 100 + i);
+    ivyVine(b, [p, vec3((p.x + q.x) / 2 * 1.06, (p.y + q.y) / 2 * 1.06, (p.z + q.z) / 2 + 6), q], leaves, R * 0.085, 100 + i);
   });
   const white = [0, 1, 2].map((k) => cluster(R * 0.095, R * 0.15, 8, k ? "#f4ecdc" : "#fffaf0", k));
   const tip = cluster(R * 0.07, R * 0.22, 7, "#f0e6d2", 9, true);
