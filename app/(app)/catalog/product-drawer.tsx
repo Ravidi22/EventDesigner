@@ -1412,7 +1412,7 @@ export function ProductDrawer({
                         <button
                           type="button"
                           onClick={() => open3d(draft)}
-                          aria-label="הפריט בתלת־ממד"
+                          aria-label="תלת־ממד של הפריט"
                           className="inline-flex h-8 items-center gap-1.5 rounded-pill border-[1.5px] border-accent-line bg-surface px-3 text-[13px] font-bold text-accent transition-colors hover:bg-accent-tint"
                         >
                           <Box className="h-3.5 w-3.5" strokeWidth={2} />
@@ -1564,7 +1564,7 @@ export function ProductDrawer({
                     </div>
                   );
                 })()}
-                {submitted && missing.dims && !stretch && <p className="text-xs text-alert-ink">יש להשלים את המידות - לפיהן מצויר הפריט.</p>}
+                {submitted && missing.dims && !stretch && <p role="alert" className="text-xs text-alert-ink">יש להשלים את המידות - לפיהן מצויר הפריט.</p>}
                 {!stretch && !(submitted && missing.dims) && (
                   <p className="text-xs leading-relaxed text-muted">אותן מידות כמו בעורך המראה - שינוי באחד מעדכן את השני.</p>
                 )}

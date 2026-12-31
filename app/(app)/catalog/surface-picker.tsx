@@ -134,7 +134,7 @@ export function SurfacePicker({
             e.target.value = "";
           }}
         />
-        {error && <p className="mt-1 text-xs text-alert-ink">{error}</p>}
+        {error && <p role="alert" className="mt-1 text-xs text-alert-ink">{error}</p>}
       </div>
 
       {image && (

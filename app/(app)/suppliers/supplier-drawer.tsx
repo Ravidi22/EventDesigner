@@ -62,6 +62,7 @@ export function SupplierDrawer({
   return (
     <dialog
       ref={ref}
+      aria-label={isEdit ? "עריכת ספק" : "ספק חדש"}
       onClose={onClose}
       className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-dialog"
     >

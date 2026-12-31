@@ -269,7 +269,7 @@ export function SharingSection({
             </div>
           )}
 
-          {error && <p className="mt-2 text-xs text-alert-ink">{error}</p>}
+          {error && <p role="alert" className="mt-2 text-xs text-alert-ink">{error}</p>}
           <p className="mt-3 text-xs leading-relaxed text-muted">{VENUE_ROLE_SUMMARY[role]}</p>
         </div>
       </Panel>

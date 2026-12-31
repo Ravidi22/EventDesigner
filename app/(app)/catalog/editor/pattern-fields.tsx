@@ -358,7 +358,7 @@ export function ImageCard({ value, onChange }: { value: Extract<Pattern, { kind:
           />
         </div>
       </div>
-      {error && <p className="text-xs text-alert-ink">{error}</p>}
+      {error && <p role="alert" className="text-xs text-alert-ink">{error}</p>}
       {value && (
         <>
           <SizeField id="pattern-tile" label="גודל החזרה (ס״מ)" mm={value.tileMm} range={PATTERN_TILE_MM} className="w-[72px]" onChange={(tileMm) => onChange({ ...value, tileMm })} />

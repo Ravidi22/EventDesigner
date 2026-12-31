@@ -34,7 +34,7 @@ export function TermsLine({ checked, onChange, error }: { checked: boolean; onCh
         </span>
       </label>
       {error && (
-        <p id="terms-error" className="inline-flex items-start gap-1.5 ps-[26px] text-caption text-alert-ink">
+        <p id="terms-error" role="alert" className="inline-flex items-start gap-1.5 ps-[26px] text-caption text-alert-ink">
           <CircleAlert aria-hidden className="mt-px h-3.5 w-3.5 shrink-0" strokeWidth={2} />
           {error}
         </p>

@@ -5259,7 +5259,7 @@ function RugPrintFields({ print, onUpload, onPrint }: { print?: RugPrint; onUplo
           <Note>לוגו, מונוגרמה או עיצוב מודפס - תמונה אחת לשטיח (JPG, PNG, WebP, AVIF). קו דק מחצי ס״מ על השטיח עלול להיעלם בתלת־ממד במבט מרחוק.</Note>
         </>
       )}
-      {error && <p className="text-xs text-alert-ink">{error}</p>}
+      {error && <p role="alert" className="text-xs text-alert-ink">{error}</p>}
     </>
   );
 }
