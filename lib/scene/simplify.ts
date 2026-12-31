@@ -26,6 +26,32 @@ export interface Corners {
   color?: ArrayLike<number>;
 }
 
+/** A drawn shape as it is kept: numbers per vertex, and which vertex each corner of a triangle stands on (none:
+ *  the vertices are the corners). What is handed to the worker (components/scene/forms-worker.ts). */
+export interface Shape {
+  index: ArrayLike<number> | null;
+  position: Float32Array;
+  normal?: Float32Array;
+  uv?: Float32Array;
+  color?: Float32Array;
+}
+
+/** Its corners one after another, its height `stretch` times what it is (scene-forms.ts LAID_STRETCH). */
+export function cornersOf({ index, ...shape }: Shape, stretch: number): Corners {
+  const flat = (a: Float32Array | undefined, size: number): Float32Array | undefined => {
+    if (!a || !index) return a;
+    const out = new Float32Array(index.length * size);
+    for (let i = 0; i < index.length; i++) for (let k = 0; k < size; k++) out[i * size + k] = a[index[i] * size + k];
+    return out;
+  };
+  let position = flat(shape.position, 3)!;
+  if (stretch !== 1) {
+    position = position.slice();
+    for (let i = 1; i < position.length; i += 3) position[i] *= stretch;
+  }
+  return { position, normal: flat(shape.normal, 3), uv: flat(shape.uv, 2), color: flat(shape.color, 3) };
+}
+
 /** Corners nearer than this are one point, in the shape's own unit (metres: a hundredth of a millimetre). */
 const WELD = 1e-5;
 /** A fold may turn a face by at most this much (a cosine): past it the surface creases or flips over. */

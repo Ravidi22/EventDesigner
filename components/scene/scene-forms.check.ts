@@ -3,15 +3,17 @@
 // and a laid table stays inside its triangles, close by and from the door.
 import { readFileSync } from "node:fs";
 import { BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, PerspectiveCamera, Vector3 } from "three";
+import { ModuleKind, ScriptTarget, transpileModule } from "typescript";
 import { STANDARD_SETTING, standardProduct } from "@/lib/catalog/standard/items";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { arrangedStructure } from "@/lib/design-document/features";
 import { eventPlan } from "@/lib/events/plan";
 import { buildScene } from "@/lib/scene/build";
 import { FIXTURE_PRODUCTS } from "@/lib/scene/fixture";
+import { cornersOf as flatCorners, simplify } from "@/lib/scene/simplify";
 import { type BodyNode, DEFAULT_SETTINGS } from "@/lib/scene/types";
 import { laidPreset } from "@/lib/studio/setting-edit";
-import { contentKey, DealtMesh, EXPORT_PX, FORMS, FORM_PX, FormDealer, FormMaker, formAt, formOf, hasForms, judgedHeight, pixelsPerMetre, REDEAL_M, SLICE_MS, STILL_MS, stretchOf, trianglesOf } from "./scene-forms";
+import { contentKey, DealtMesh, EXPORT_PX, FORMS, FORM_PX, type FormAnswer, type FormAsk, FormDealer, type FormHelper, FormMaker, formAt, formOf, hasForms, judgedHeight, pixelsPerMetre, REDEAL_M, SLICE_MS, STILL_MS, stretchOf, trianglesOf } from "./scene-forms";
 import { bodyGeometry } from "./scene-geometry";
 
 function assert(ok: boolean, what: string): void {
@@ -250,6 +252,60 @@ maker.dispose();
   assert(contentKey(one) !== contentKey(two) && contentKey(one) === contentKey(one.clone()), "a shape is its corners and which of them its triangles stand on");
 }
 
+// ── …and in a worker, where one starts: the same forms, also while the camera moves ──
+{
+  const [big, small] = [...shapes.values()].map((s) => s.g).sort((a, b) => trianglesOf(b) - trianglesOf(a)).filter((_, i, all) => i === 0 || i === all.length - 1);
+  // The page's side and the worker's own code, a letter at a time: `post()` lets the worker do one form.
+  const answers: FormAnswer[] = [];
+  const turns: (() => void)[] = [];
+  let ended = 0, told = 0;
+  const desk = { onmessage: null as ((e: { data: FormAsk }) => void) | null, postMessage: (a: FormAnswer) => answers.push(a) };
+  const code = readFileSync("components/scene/forms-worker.ts", "utf8").replace(/^import .*$/gm, "");
+  const run = transpileModule(code, { compilerOptions: { target: ScriptTarget.ES2022, module: ModuleKind.ESNext } }).outputText;
+  const helpers: FormHelper[] = [];
+  const start = (): FormHelper => {
+    new Function("self", "setTimeout", "simplify", "cornersOf", run)(desk, (f: () => void) => turns.push(f), simplify, flatCorners);
+    const h: FormHelper = { onmessage: null, onerror: null, terminate: () => void ended++, postMessage: (m: FormAsk) => desk.onmessage!({ data: structuredClone(m) }) };
+    helpers.push(h);
+    return h;
+  };
+  const post = () => {
+    turns.shift()?.();
+    for (const a of answers.splice(0)) helpers.at(-1)!.onmessage!.call(null as never, { data: a } as MessageEvent);
+  };
+  const m = new FormMaker(() => told++, () => 0, start);
+  const light = m.take(small, 1, 1).forms, heavy = m.take(big, 1, 500);
+  m.hold();
+  post();
+  assert(heavy.forms.made[2] !== undefined && light.made.every((x) => x === undefined), "the camera moves, and the worker makes the heaviest shape's third form first");
+  while (turns.length) post();
+  for (const [g, forms] of [[big, heavy.forms], [small, light]] as const)
+    FORMS.forEach((_, i) => {
+      const made = forms.made[i], whole = formOf(g, i + 1);
+      assert(made !== undefined && (!made || (!!whole && Buffer.from(made.getAttribute("position").array.buffer).equals(Buffer.from(whole.getAttribute("position").array.buffer)))), `form ${i + 1} from the worker is the form made here`);
+    });
+  assert(told >= 1 && !m.slice(), "…it is told of, and nothing is made on the page's thread");
+  // Let go of before it was made: not worked on, and an answer on its way is dropped.
+  const other = [...shapes.values()].map((s) => s.g).find((g) => contentKey(g) !== contentKey(big) && contentKey(g) !== contentKey(small))!;
+  m.drop(m.take(other).key);
+  m.sweep();
+  while (turns.length) post();
+  assert(!answers.length, "a shape swept before its turn is not made");
+  // It breaks in the middle: what it owes is made here, once the camera is still.
+  const left = m.take(other).forms;
+  post();
+  const first = left.made.filter((x) => x !== undefined).length;
+  helpers.at(-1)!.onerror!.call(null as never, new Event("error") as ErrorEvent);
+  let clock = 1e6;
+  (m as unknown as { now: () => number }).now = () => clock++;
+  while (m.slice());
+  assert(first === 1 && ended === 1 && left.made.every((x) => x !== undefined), "a worker that breaks: the rest is made on the page's thread");
+  m.dispose();
+  m.take(big);
+  assert(helpers.length === 1, "…and it is not started again");
+  m.dispose();
+}
+
 // ── when they are dealt: on the way, and for whose picture ──
 {
   const dealer = new FormDealer();
@@ -282,7 +338,7 @@ maker.dispose();
     ["sweeps after every scene", /useEffect\(\(\) => \{\s*caches\.geometry\.sweep\([^\n]*\n\s*registry\.maker\.sweep\(\);[^]{0,700}\}, \[bodies, /],
     ["tells of a camera that moved, before the frame", /useFrame\(\(\{ camera \}\) => \{\s*if \(pose\.current\.equals\(camera\.matrixWorld\)\) return;\s*pose\.current\.copy\(camera\.matrixWorld\);\s*registry\.cameraMoved\(camera, lodScale, fullHeight\(get\(\)\), lent\.current\);/],
     ["judges an export's picture by its own height", /lent\.current = camera !== get\(\)\.camera;\s*registry\.evaluate\(camera, scale, areas, judgedHeight\(fullHeight\(get\(\)\), lent\.current\)\);/],
-    ["draws a form that was made", /registry\.onForm\(\(\) => \{\s*if \(lent\.current\) return;[^]{0,200}registry\.evaluate\([^\n]*\) invalidate\(\);/],
+    ["draws a form that was made", /registry\.onForm\(\(\) => \{\s*if \(lent\.current\) return;[^]{0,200}registry\.deal\([^\n]*\) invalidate\(\);/],
     ["lets go of a mesh's forms with the mesh", /forms\.dealt\.delete\(dealt\);\s*dealt\.dispose\(\);/],
   ] as const) assert(line.test(code), `the viewer ${what}`);
 }
