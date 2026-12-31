@@ -17,6 +17,8 @@ import {
   type ResolvedLine,
   type ResolvedSection,
 } from "@/lib/quotes/layout";
+import { itemOf } from "@/lib/quotes/by-category";
+import { QUOTE_INCLUDES_MAX } from "@/lib/catalog/types";
 import { paginate } from "@/lib/outputs/paginate";
 import { monogram, type DocStyle, type DocStyleSetting } from "@/lib/documents/style";
 import { docTheme, type DocTheme } from "@/lib/documents/theme";
@@ -80,8 +82,10 @@ export interface QuoteEdit {
   onTitle: (key: string, title: string) => void;
   onNote: (key: string, note: string) => void;
   onMove: (key: string, dir: -1 | 1) => void;
-  onHide: (lineKey: string) => void;
-  onGift: (lineKey: string, gift: boolean) => void;
+  onHide: (lineKeys: string[]) => void;
+  onGift: (lineKeys: string[], gift: boolean) => void;
+  /** What this quote says the item includes; undefined = back to the catalog's words. */
+  onIncludes: (item: string, text: string | undefined) => void;
 }
 
 export interface QuoteDocumentProps {
@@ -327,7 +331,42 @@ function buildBlocks(p: Parts): Block[] {
     });
   }
 
-  sections.forEach((s, si) => {
+  const byCategory = layout.arrange === "categories";
+  if (byCategory && sections.length > 0) {
+    const n = ++chapterNo;
+    blocks.push({ kind: "flow", key: "categories", keep: true, start: true, render: () => <SectionHeading t={t} n={n} title="פירוט ההצעה" /> });
+    sections.forEach((s, si) => {
+      const photos = p.photosOf(s);
+      blocks.push({
+        kind: "flow",
+        key: `head:${s.key}`,
+        keep: true,
+        render: (live) => (
+          <div className="relative" style={{ paddingTop: `${9 * t.k}mm` }}>
+            {live && edit && <SectionTools section={s} edit={edit} first={si === 0} last={si === sections.length - 1} inside />}
+            <CategoryHead p={p} s={s} photos={photos} itemized={itemized} />
+          </div>
+        ),
+      });
+      s.lines.forEach((l, li) =>
+        blocks.push({
+          kind: "flow",
+          key: `line:${l.key}`,
+          // The total never opens a page alone: it stays with the last item it sums.
+          keep: priced && li === s.lines.length - 1,
+          render: (live) => (
+            <div className="relative">
+              {live && edit && <LineTools line={l} edit={edit} margin={g.m} own={layout.includes[itemOf(l.keys[0])]} />}
+              <CategoryLine t={t} line={l} itemized={itemized} />
+            </div>
+          ),
+        }),
+      );
+      if (priced) blocks.push({ kind: "flow", key: `total:${s.key}`, render: () => <CategoryTotal t={t} section={s} /> });
+    });
+  }
+
+  (byCategory ? [] : sections).forEach((s, si) => {
     const n = ++chapterNo;
     const photos = p.photosOf(s);
     const perTable = !!s.perTable && !itemized;
@@ -349,7 +388,7 @@ function buildBlocks(p: Parts): Block[] {
         key: `line:${l.key}`,
         render: (live) => (
           <div className="relative">
-            {live && edit && <LineTools line={l} edit={edit} margin={g.m} />}
+            {live && edit && <LineTools line={l} edit={edit} margin={g.m} own={layout.includes[itemOf(l.keys[0])]} />}
             {itemized ? <ItemizedLine t={t} line={l} /> : <SpecLine t={t} line={l} perTable={perTable} index={li} />}
           </div>
         ),
@@ -1032,13 +1071,86 @@ function ItemizedLine({ t, line: l }: { t: DocTheme; line: ResolvedLine }) {
 
 // ── The price ──────────────────────────────────────────────────────────────────────────────────
 
+/** A section's sum, or a dash where nothing in it has a price yet: never "₪0". */
+const amountOf = (s: ResolvedSection) => (s.lines.some((l) => l.priced || l.gift) ? formatPrice(s.subtotal) : "—");
+
+// ── By category (lib/quotes/by-category.ts): one running list, each department with its items, what each
+// includes under its name, and its total on a line of its own that says whose total it is. ──
+
+function CategoryHead({ p, s, photos, itemized }: { p: Parts; s: ResolvedSection; photos: DocPhoto[]; itemized: boolean }) {
+  const { t, g } = p;
+  const label: CSSProperties = { fontFamily: t.body, fontSize: 11, color: t.muted };
+  return (
+    <div>
+      <div className="grid items-baseline" style={{ gridTemplateColumns: itemized ? ITEM_COLS : "minmax(0,1fr) 24mm", gap: "2mm", paddingBottom: "1.5mm", borderBottom: `1px solid ${t.rule}` }}>
+        <h3 style={{ fontFamily: t.head, fontWeight: t.dir === "stationery" ? t.wLight : t.wHead, fontSize: t.dir === "lookbook" ? 34 : t.dir === "studio" ? 19 : 25, lineHeight: 1.1, color: t.text }}>{s.title}</h3>
+        <span style={{ ...label, textAlign: itemized ? undefined : "end" }}>כמות</span>
+        {itemized && (
+          <>
+            <span style={label}>מחיר ליחידה</span>
+            <span className="text-end" style={label}>
+              סה״כ
+            </span>
+          </>
+        )}
+      </div>
+      {photos.length > 0 && (
+        <div style={{ marginTop: `${4 * t.k}mm` }}>
+          <PhotoSet t={t} photos={photos} widthMm={g.w} bleedMm={0} />
+        </div>
+      )}
+      {s.note && <p style={{ marginTop: "2.5mm", fontSize: 13, lineHeight: 1.6, color: t.soft, whiteSpace: "pre-line" }}>{s.note}</p>}
+    </div>
+  );
+}
+
+function CategoryLine({ t, line: l, itemized }: { t: DocTheme; line: ResolvedLine; itemized: boolean }) {
+  // What the drawing says already opens with the word ("כולל מדרגות וחצאית").
+  const includes = l.detail?.trim().replace(/^כולל:?\s+/, "");
+  return (
+    <div className="grid items-baseline" style={{ gridTemplateColumns: itemized ? ITEM_COLS : "minmax(0,1fr) 24mm", gap: "2mm", padding: `${2.2 * t.k}mm 0`, fontSize: 13, borderBottom: `0.5px solid ${t.hair}` }}>
+      <span className="min-w-0">
+        <span style={{ fontSize: 14.5, fontWeight: 500 }}>{l.label}</span>
+        {!itemized && l.gift && <GiftMark t={t} />}
+        {includes && (
+          <span className="block" style={{ marginTop: "0.5mm", fontSize: 12.5, lineHeight: 1.45, color: t.soft, overflowWrap: "anywhere" }}>
+            <span style={{ fontWeight: 500, color: t.deep }}>כולל:</span> {includes}
+          </span>
+        )}
+      </span>
+      <span className="nums" style={{ textAlign: itemized ? undefined : "end" }}>
+        {l.priceUnit === "unit" ? l.quantity : formatAmount(l.quantity, l.priceUnit)}
+      </span>
+      {itemized && (
+        <>
+          <span className="nums" style={{ color: t.soft }}>
+            {l.priced ? formatUnitPrice(l.unitPrice, l.priceUnit) : "—"}
+          </span>
+          <span className="nums text-end" style={{ fontWeight: 600 }}>
+            {l.gift ? "מתנה" : l.priced ? formatPrice(l.lineTotal) : "—"}
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+function CategoryTotal({ t, section: s }: { t: DocTheme; section: ResolvedSection }) {
+  return (
+    <div className="flex items-baseline justify-between" style={{ background: t.tint, padding: `${2 * t.k}mm 3mm`, gap: "4mm", fontSize: 13.5, fontWeight: 700, color: t.text }}>
+      <span>סה״כ {s.title}</span>
+      <span className="nums">{amountOf(s)}</span>
+    </div>
+  );
+}
+
 function Summary({ t, layout, sections, figures, settings, issuedAt, n }: Parts & { n: number }) {
   const pct = Math.round(figures.vatRate * 100);
   const gifts = sections.flatMap((s) => s.lines.filter((l) => l.gift).map((l) => l.label));
   const showDiscount = discountShown(layout, figures);
   // Per-area amounts only when the quote shows prices; "total" lists what the price includes.
   const style = layout.priceMode === "total" ? "totals" : t.style.prices;
-  const rows = sections.map((s, i) => ({ key: s.key, n: String(i + 1).padStart(2, "0"), name: s.title, sub: `${s.lines.length} ${s.lines.length === 1 ? "פריט" : "פריטים"}`, items: s.lines.length, amt: formatPrice(s.subtotal) }));
+  const rows = sections.map((s, i) => ({ key: s.key, n: String(i + 1).padStart(2, "0"), name: s.title, sub: `${s.lines.length} ${s.lines.length === 1 ? "פריט" : "פריטים"}`, items: s.lines.length, amt: amountOf(s) }));
   const validDays = settings?.quoteValidityDays ?? 0;
   const validUntil = issuedAt !== null && validDays > 0 ? new Date(issuedAt + validDays * DAY_MS) : null;
   const vatLine = [
@@ -1049,7 +1161,7 @@ function Summary({ t, layout, sections, figures, settings, issuedAt, n }: Parts 
     .join(" · ");
   const breakdown: [string, string][] = [];
   if (showDiscount) {
-    breakdown.push(["לפי מחירון", formatPrice(figures.catalogSum)]);
+    breakdown.push([layout.arrange === "categories" ? "סך הכול לפני הנחה" : "לפי מחירון", formatPrice(figures.catalogSum)]);
     breakdown.push([figures.discount > 0 ? "הנחה" : "תוספת", `${figures.discount > 0 ? "−" : "+"}${formatPrice(Math.abs(figures.discount))}`]);
   }
   if (!figures.vatIncluded && figures.vatRate > 0) {
@@ -1110,7 +1222,7 @@ function Summary({ t, layout, sections, figures, settings, issuedAt, n }: Parts 
       <div className="flex flex-col">
         <div className="grid" style={{ gridTemplateColumns: ".6fr 5fr 2fr 2.4fr", gap: "4mm", padding: "2.2mm 0", fontSize: 8.5, color: t.muted, borderBottom: `0.5px solid ${t.rule}`, ...(t.dir !== "studio" ? { background: t.tint, padding: "2.2mm 3mm" } : {}) }}>
           <span>#</span>
-          <span>אזור</span>
+          <span>{layout.arrange === "categories" ? "קטגוריה" : "אזור"}</span>
           <span>פריטים</span>
           <span className="text-end">סכום</span>
         </div>
@@ -1306,13 +1418,13 @@ function PageTools({ label, children }: { label: string; children: ReactNode }) 
 }
 
 /** A section's tools: a row in the gap ABOVE its title, at the end side — clear of the line menus. */
-function SectionTools({ section: s, edit, first, last }: { section: ResolvedSection; edit: QuoteEdit; first: boolean; last: boolean }) {
+function SectionTools({ section: s, edit, first, last, inside }: { section: ResolvedSection; edit: QuoteEdit; first: boolean; last: boolean; inside?: boolean }) {
   const order: MenuItem[] = [
     ...(first ? [] : [{ label: "הזזה למעלה", icon: ArrowUp, onSelect: () => edit.onMove(s.key, -1) }]),
     ...(last ? [] : [{ label: "הזזה למטה", icon: ArrowDown, onSelect: () => edit.onMove(s.key, 1) }]),
   ];
   return (
-    <div className="no-print absolute end-0 top-0 z-10 flex items-center gap-0.5 rounded-pill bg-inset px-1" style={{ transform: "translateY(-100%)" }} {...toolsProps}>
+    <div className="no-print absolute end-0 top-0 z-10 flex items-center gap-0.5 rounded-pill bg-inset px-1" style={{ transform: inside ? undefined : "translateY(-100%)" }} {...toolsProps}>
       {s.kind !== "extras" && (
         <Popover label={`תמונות - ${s.title}`} icon={ImagePlus} trigger="icon" side="bottom" panelClassName="w-[380px]">
           {edit.photoPanel(s)}
@@ -1341,16 +1453,40 @@ function SectionTools({ section: s, edit, first, last }: { section: ResolvedSect
   );
 }
 
-function LineTools({ line: l, edit, margin }: { line: ResolvedLine; edit: QuoteEdit; margin: number }) {
+/** `own`: what this quote says it includes, when it says otherwise than the catalog. */
+function LineTools({ line: l, edit, margin, own }: { line: ResolvedLine; edit: QuoteEdit; margin: number; own: string | undefined }) {
+  const item = itemOf(l.keys[0]);
   return (
-    <div className="no-print absolute top-0" style={{ insetInlineEnd: `-${margin - 1.5}mm` }} {...toolsProps}>
-      <Menu
-        label={`אפשרויות - ${l.label}`}
-        items={[
-          { label: l.gift ? "ביטול מתנה" : "סימון כמתנה (ללא חיוב)", icon: Gift, onSelect: () => edit.onGift(l.key, !l.gift) },
-          { label: "הסתרה מההצעה", icon: EyeOff, onSelect: () => edit.onHide(l.key) },
-        ]}
-      />
-    </div>
+    <>
+      <div className="no-print absolute top-0" style={{ insetInlineEnd: `-${margin - 1.5}mm` }} {...toolsProps}>
+        <Menu
+          label={`אפשרויות - ${l.label}`}
+          items={[
+            { label: l.gift ? "ביטול מתנה" : "סימון כמתנה (ללא חיוב)", icon: Gift, onSelect: () => edit.onGift(l.keys, !l.gift) },
+            { label: "הסתרה מההצעה", icon: EyeOff, onSelect: () => edit.onHide(l.keys) },
+          ]}
+        />
+      </div>
+      {/* In the other margin, beside the words it changes: the narrow margins hold one button each. */}
+      <div className="no-print absolute top-0" style={{ insetInlineStart: `-${margin - 1.5}mm` }} {...toolsProps}>
+        <Popover label={`מה כולל - ${l.label}`} icon={PencilLine} trigger="icon" side="bottom" panelClassName="w-80">
+          <div className="space-y-3">
+            <TextField
+              label="מה כולל, בהצעה הזאת"
+              multiline
+              rows={3}
+              value={own ?? l.detail ?? ""}
+              onChange={(v) => edit.onIncludes(item, v.slice(0, QUOTE_INCLUDES_MAX))}
+              placeholder="למשל: מסגרת עץ, בד שיפון ופרחים טריים"
+            />
+            {own !== undefined && (
+              <Button variant="outline" size="sm" className="w-full justify-center" onClick={() => edit.onIncludes(item, undefined)}>
+                חזרה לטקסט מהקטלוג
+              </Button>
+            )}
+          </div>
+        </Popover>
+      </div>
+    </>
   );
 }

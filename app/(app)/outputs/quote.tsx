@@ -15,13 +15,17 @@ import { recordExport } from "@/lib/outputs/actions";
 import {
   DEFAULT_CLOSING,
   DEFAULT_LAYOUT,
+  ARRANGES,
   PRICE_MODES,
   extrasSection,
+  includesMoved,
   layoutSignature,
   quoteFigures,
   quoteTitle,
   resolveSections,
+  writtenIncludes,
   type PriceMode,
+  type QuoteArrange,
   type QuoteLayout,
   type ResolvedSection,
 } from "@/lib/quotes/layout";
@@ -292,7 +296,7 @@ export function Quote({
   // ── Issued, changed since, or never sent ─────────────────────────────────────────────────────
   const layoutKey = layoutSignature(layout);
   const drawingChanged = !!issued && currentVersion !== null && currentVersion !== issued.documentVersion;
-  const layoutChanged = !!issued && (!issued.layout || layoutSignature(issued.layout) !== layoutKey || Math.abs(issued.total - figures.total) > 0.005);
+  const layoutChanged = !!issued && (!issued.layout || layoutSignature(issued.layout) !== layoutKey || includesMoved(allRaw, layout, issued.layout) || Math.abs(issued.total - figures.total) > 0.005);
   const needsIssue = !issued || drawingChanged || layoutChanged;
   const reference = event && issued && !needsIssue ? `${event.id.slice(0, 6).toUpperCase()}-${issued.documentVersion}` : null;
 
@@ -316,7 +320,7 @@ export function Quote({
     // The revision this layout was saved or read at, taken NOW: issuing writes the layout as the
     // draft at it, so anything written since refuses the issue instead of being issued over.
     const since = drafts.revisionOf(event.id) ?? "";
-    const result = await drafts.writeAt(event.id, since, (at) => issueQuote(event.id, { layout, total: figures.total, discount: figures.discount }, at));
+    const result = await drafts.writeAt(event.id, since, (at) => issueQuote(event.id, { layout: { ...layout, sentIncludes: writtenIncludes(allRaw, layout) }, total: figures.total, discount: figures.discount }, at));
     if (result.conflict) {
       stopped();
       return false;
@@ -467,7 +471,7 @@ export function Quote({
       );
     },
     onTitle: (key: string, title: string) => {
-      const def = allRaw.find((s) => s.key === key)?.title;
+      const def = sections.find((s) => s.key === key)?.defaultTitle;
       update((l) => ({ titles: setMapEntry(l.titles, key, title.trim() && title !== def ? title : undefined) }));
     },
     onNote: (key: string, note: string) => update((l) => ({ notes: setMapEntry(l.notes, key, note.trim() ? note : undefined) })),
@@ -477,10 +481,12 @@ export function Quote({
       const j = i + dir;
       if (i < 0 || j < 0 || j >= keys.length) return;
       [keys[i], keys[j]] = [keys[j], keys[i]];
-      update({ order: keys });
+      // The other arrangement keeps the order it was given.
+      update((l) => ({ order: [...keys, ...l.order.filter((k) => !keys.includes(k))] }));
     },
-    onHide: (lineKey: string) => update((l) => ({ hidden: [...l.hidden, lineKey] })),
-    onGift: (lineKey: string, gift: boolean) => update((l) => ({ gifts: gift ? [...l.gifts, lineKey] : l.gifts.filter((k) => k !== lineKey) })),
+    onHide: (keys: string[]) => update((l) => ({ hidden: [...l.hidden, ...keys] })),
+    onGift: (keys: string[], gift: boolean) => update((l) => ({ gifts: gift ? [...l.gifts, ...keys] : l.gifts.filter((k) => !keys.includes(k)) })),
+    onIncludes: (item: string, text: string | undefined) => update((l) => ({ includes: setMapEntry(l.includes, item, text) })),
   };
 
   // ── The parts the screen's shell draws (2026-11-11, the "Outputs and 3D Drawers" board): the pages
@@ -528,7 +534,9 @@ export function Quote({
     ...(figures.unpriced > 0 ? [{ text: `${figures.unpriced} פריטים ללא מחיר (או מחיר חלקי)`, href: meeting ? undefined : "/catalog", link: "לקטלוג" }] : []),
     ...(settings && !settings.quoteTerms ? [{ text: "לא הוגדרו תנאי הצעה", href: meeting ? undefined : "/settings#quote", link: "להגדרות ↗" }] : []),
   ];
-  const priceLabel = PRICE_MODES.find((m) => m.id === layout.priceMode)?.label ?? "";
+  const byCategory = layout.arrange === "categories";
+  const priceModes = PRICE_MODES.map((m) => [m.id, m.id === "sections" && byCategory ? "לפי קטגוריה" : m.label] as const);
+  const priceLabel = priceModes.find(([id]) => id === layout.priceMode)?.[1] ?? "";
   const extrasSum = layout.extras.reduce((n, e) => n + (e.price || 0), 0);
   const texts = [layout.concept.trim() && "קונספט", layout.paletteNote.trim() && "פלטה", layout.closing.trim() ? "ברכה אישית" : "ברכת ברירת מחדל"].filter(Boolean).join(" · ");
 
@@ -567,7 +575,15 @@ export function Quote({
       <span className="nums">{`${priceLabel} · ${formatPrice(figures.total)}`}</span>,
       draftControls(
         <div className="flex flex-col gap-3.5">
-          <Segmented<PriceMode> label="הצגת מחירים ללקוח" value={layout.priceMode} options={PRICE_MODES.map((m) => [m.id, m.label] as const)} onChange={(priceMode) => update({ priceMode })} />
+          {/* By category is chosen to show each item with its price, so it opens that way; the price mode
+              stays the designer's to change after. */}
+          <Segmented<QuoteArrange>
+            label="סידור הפריטים"
+            value={layout.arrange}
+            options={ARRANGES.map((a) => [a.id, a.label] as const)}
+            onChange={(arrange) => arrange !== layout.arrange && update(arrange === "categories" ? { arrange, priceMode: "itemized" } : { arrange })}
+          />
+          <Segmented<PriceMode> label="הצגת מחירים ללקוח" value={layout.priceMode} options={priceModes} onChange={(priceMode) => update({ priceMode })} />
           <div>
             <NumberField
               label="מחיר סופי ללקוח"
@@ -737,7 +753,7 @@ export function Quote({
         </span>
       </p>
     ),
-    after: <p className="border-t border-border-soft px-4 py-3 text-xs leading-relaxed text-muted">כותרות, הערות, תמונות וסדר - בכלים שמעל כל אזור בעמוד. מתנה או הסתרה - ב״…״ שליד כל שורה.</p>,
+    after: <p className="border-t border-border-soft px-4 py-3 text-xs leading-relaxed text-muted">כותרות, הערות, תמונות וסדר - בכלים שמעל כל {byCategory ? "קטגוריה" : "אזור"} בעמוד. מתנה או הסתרה - ב״…״ שליד כל שורה, ומה הפריט כולל - בעיפרון שליד השם.</p>,
     groups,
     foot,
     defaultOpen: ["missing", "price"],

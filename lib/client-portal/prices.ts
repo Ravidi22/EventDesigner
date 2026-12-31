@@ -77,7 +77,10 @@ export function quoteAsSent(
 ): { layout: QuoteLayout; sections: ResolvedSection[]; figures: QuoteFigures } {
   const stored = issued.layout ?? DEFAULT_LAYOUT;
   const extras = extrasSection(stored);
-  const sections = resolveSections(extras ? [...raw, extras] : raw, stored);
+  // The words that were sent, never the catalog's of today (QuoteLayout.sentIncludes).
+  const all = extras ? [...raw, extras] : raw;
+  const sent = stored.sentIncludes;
+  const sections = sent ? resolveSections(all.map((s) => ({ ...s, lines: s.lines.map(({ includes: _now, ...l }) => l) })), { ...stored, includes: sent }) : resolveSections(all, stored);
   let figures = quoteFigures(sections, stored, tax);
   let layout = stored;
   if (Math.abs(figures.total - issued.total) > 0.005) {
@@ -91,12 +94,14 @@ export function quoteAsSent(
   const discount = discountShown(layout, figures);
   return {
     // What the designer left out, and the typed price behind the figures, are not the client's to read.
-    layout: { ...layout, finalPrice: null, hidden: [], gifts: [], photos: {}, extras: [], titles: {}, notes: {}, order: [] },
+    layout: { ...layout, finalPrice: null, hidden: [], gifts: [], photos: {}, extras: [], titles: {}, notes: {}, order: [], includes: {}, sentIncludes: null },
     sections: sections.map((s) => ({
       ...s,
       defaultTitle: s.title,
       subtotal: areas ? s.subtotal : 0,
-      lines: s.lines.map((l) => {
+      lines: s.lines.map((given) => {
+        // Which area lines it stands for is the designer's tools' business.
+        const l = { ...given, keys: [] };
         if (lines) return l;
         const { unitPrice: _unit, partial: _partial, ...rest } = l;
         return { ...rest, lineTotal: 0, priced: true };
