@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Clock } from "lucide-react";
 import { controlClassName, fieldLabelClassName } from "./control";
 
@@ -84,6 +84,8 @@ export function TimeField({
 }) {
   const [open, setOpen] = useState(false);
   const [focusAt, setFocusAt] = useState<{ column: Column; index: number }>({ column: "h", index: 0 });
+  const ownId = useId();
+  const errorId = `${ownId}-error`;
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const cellRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -228,7 +230,7 @@ export function TimeField({
   return (
     <div ref={rootRef} className={`relative ${wrapperClassName}`}>
       {label && (
-        <span className={fieldLabelClassName}>
+        <span id={`${ownId}-label`} className={fieldLabelClassName}>
           {label}
           {required && <span className="text-alert-ink"> *</span>}
         </span>
@@ -236,11 +238,14 @@ export function TimeField({
       <button
         ref={triggerRef}
         type="button"
-        id={id}
+        id={id ?? ownId}
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={ariaLabel}
+        // The label and then the chosen time, as DateField names its own button.
+        aria-labelledby={label && !ariaLabel ? `${ownId}-label ${id ?? ownId}` : undefined}
+        aria-describedby={error && errorMessage ? errorId : undefined}
         onClick={() => (open ? setOpen(false) : openPicker())}
         onKeyDown={onTriggerKeyDown}
         className={`${controlClassName} flex w-full items-center gap-2 ps-3 pe-2.5 text-start disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -252,7 +257,7 @@ export function TimeField({
           {selected ? format(selected) : placeholder}
         </span>
       </button>
-      {error && errorMessage && <p className="mt-1 text-xs text-alert-ink">{errorMessage}</p>}
+      {error && errorMessage && <p id={errorId} role="alert" className="mt-1 text-xs text-alert-ink">{errorMessage}</p>}
 
       {open && (
         <div className="absolute start-0 top-[calc(100%+6px)] z-20 rounded-md border border-border bg-surface p-3 shadow-lifted">

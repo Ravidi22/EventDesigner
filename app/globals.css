@@ -218,8 +218,8 @@ html[data-theme="dark"] {
   --color-ink: #f8f1e7;
   --color-ink-hover: #ffffff;
   --color-ink-soft: #e5ded4;
-  --color-muted: #c8c2ba;
-  --color-quiet: #c8c2ba;
+  --color-muted: #cac4bc;
+  --color-quiet: #cac4bc;
   --color-faint: #82a3d1;
   --color-indigo-900: #d3e7ff;
   --color-indigo-700: #d3e7ff;
@@ -790,6 +790,30 @@ input[type="checkbox"]:disabled {
   outline: none;
 }
 .control-group :focus-visible {
+  outline: none;
+}
+
+/* A panel that takes the focus only to hand it on (a menu, a popover, the page's <main> from the skip
+   link) draws no ring round itself; the ROW the keyboard is on does, in a menu and in a Select's list. */
+[role="menu"]:focus-visible,
+[data-popover-panel]:focus-visible,
+main:focus-visible {
+  outline: none;
+}
+[role="menu"]:focus-visible [data-active],
+[role="combobox"]:focus-visible + [role="listbox"] [data-active] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+/* A thing on a plan is drawn in millimetres, and so is its outline: 2px there is a hair no one sees. The
+   ring takes the plan's zoom (--mm-px, set by PlanCanvas) to stay 2px on screen. A handle that carries
+   its own halo keeps that alone. */
+[data-world] [tabindex="0"]:focus-visible {
+  outline-width: calc(var(--mm-px, 1) * 2px);
+  outline-offset: calc(var(--mm-px, 1) * 3px);
+}
+[data-world] [tabindex="0"]:focus-visible:has(.halo) {
   outline: none;
 }
 

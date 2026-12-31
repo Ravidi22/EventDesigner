@@ -2127,6 +2127,7 @@ export function AppearanceModal({
     // away, shape and all.
     <dialog
       ref={ref}
+      aria-label={draft.name.trim() || "פריט חדש"}
       onClose={stopThenClose}
       onCancel={refuseCancel}
       className="modal m-auto h-[min(852px,94vh)] max-h-none w-[min(1392px,96vw)] max-w-none overflow-hidden rounded-[22px] border border-border bg-surface p-0 text-ink shadow-floating"

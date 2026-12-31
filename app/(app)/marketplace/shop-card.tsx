@@ -27,7 +27,7 @@ export function ShopCard({ shop, href, matches }: { shop: MarketShop; href: stri
       <div className="flex flex-1 flex-col px-4 pb-4">
         <ShopAvatar supplier={supplier} className="-mt-8 h-16 w-16" />
         <div className="mt-2 flex items-center gap-2">
-          <h3 className="min-w-0 truncate font-display text-lg leading-tight text-ink">{supplier.name}</h3>
+          <h2 className="min-w-0 truncate font-display text-lg leading-tight text-ink">{supplier.name}</h2>
           {/* Already one of this studio's suppliers (the "Marketplace" board, 3a). */}
           {shop.mine && (
             <span className="inline-flex shrink-0 items-center gap-[3px] rounded-pill bg-success-tint px-2 py-0.5 text-xs font-semibold text-success-ink">
@@ -80,9 +80,9 @@ export function ShopCardSkeleton() {
       <Skeleton className="aspect-[16/9] w-full rounded-none" />
       <div className="flex flex-1 flex-col px-4 pb-4">
         <span className="-mt-8 h-16 w-16 shrink-0 rounded-full border-4 border-surface bg-inset shadow-lifted motion-safe:animate-pulse" />
-        <h3 className="mt-2 font-display text-lg leading-tight">
+        <h2 className="mt-2 font-display text-lg leading-tight">
           <SkeletonText width="50%" />
-        </h3>
+        </h2>
         <p className="mt-0.5 text-sm">
           <SkeletonText width="40%" />
         </p>

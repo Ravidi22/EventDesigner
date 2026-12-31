@@ -622,7 +622,7 @@ export function CompositionEditor({ composition, selfId, internal = true, onSave
   };
 
   return (
-    <dialog ref={dialog} onClose={stopThenClose} onCancel={refuseCancel} className="modal m-auto max-h-none rounded-lg border border-border bg-surface p-0 text-ink shadow-dialog">
+    <dialog ref={dialog} aria-label="סידור הפריט המורכב" onClose={stopThenClose} onCancel={refuseCancel} className="modal m-auto max-h-none rounded-lg border border-border bg-surface p-0 text-ink shadow-dialog">
       <div className="flex h-[86vh] w-[94vw] max-w-7xl flex-col">
         <header className="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3">
           <span className="text-sm font-semibold text-ink">סידור הפריט המורכב</span>

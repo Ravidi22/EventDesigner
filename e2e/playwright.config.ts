@@ -1,4 +1,4 @@
-// The five browser flows (EVE-56): npm run e2e. How to run one and add one: docs/runbooks/browser-tests.md.
+// The browser flows (EVE-56, and accessibility since EVE-10): npm run e2e. How to run one and add one: docs/runbooks/browser-tests.md.
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { appEnv, BASE_URL, PORT } from "./env";

@@ -174,9 +174,9 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
           the work, which is the one thing PRODUCT.md says it must not do. */}
       <header className="no-print flex h-16 shrink-0 items-center gap-4 rounded-lg bg-surface px-4 shadow-card sm:px-5">
         <div className="flex min-w-0 flex-1 flex-col justify-center leading-tight">
-          <span className="truncate font-display text-h2 text-ink">
+          <h1 className="truncate font-display text-h2 text-ink">
             {event ? event.clientName : "אירוע חדש"}
-          </span>
+          </h1>
           {event && (
             <span className="truncate text-xs text-muted">
               {zonesLabelOf(event)} · {formatEventDate(event.date)}
@@ -204,7 +204,7 @@ export function MeetingScreen({ owner = false }: { owner?: boolean }) {
             className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-ink-soft transition-colors hover:bg-accent-tint hover:text-accent-hover"
           >
             <LogOut className="h-4 w-4" strokeWidth={2} />
-            <span className="hidden sm:inline">יציאה</span>
+            <span className="max-sm:sr-only">יציאה</span>
           </Link>
         </div>
       </header>

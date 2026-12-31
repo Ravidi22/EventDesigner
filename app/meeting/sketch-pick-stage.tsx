@@ -332,7 +332,7 @@ export function SketchPickStage({ onDone }: { onDone: () => void }) {
               ))}
             </fieldset>
           )}
-          {error && <p className="text-sm text-alert-ink">{error}</p>}
+          {error && <p role="alert" className="text-sm text-alert-ink">{error}</p>}
           <Button className="w-full" onClick={start} disabled={busy || !event || (!!sketch && !result)}>
             {sketch ? "התחלה מהסקיצה" : hasDrawing ? "המשך עם הנוכחית" : "המשך"}
           </Button>
