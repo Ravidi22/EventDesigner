@@ -54,7 +54,9 @@ export type NotificationKind =
   | "comment.added_client"
   | "comment.resolved_client"
   /** To the event's clients: the studio opened items to them, or turned prices on. Never on a close. */
-  | "client.access_changed";
+  | "client.access_changed"
+  /** EVE-74. To the studio: a client approved the quote in their own area. */
+  | "quote.approved";
 
 /** Whose bell a notification rings in. Every kind is written to exactly ONE side, so a notification's
  *  event id names an event in that side's own world — the studio's event, the hall's booking, the
@@ -86,6 +88,7 @@ export const KIND_SIDE: Record<NotificationKind, NotificationSide> = {
   "comment.added_client": "client",
   "comment.resolved_client": "client",
   "client.access_changed": "client",
+  "quote.approved": "studio",
   "link.accepted": "venue",
   "link.declined": "venue",
   "proposal.resolved": "client",
@@ -216,6 +219,8 @@ export function notificationText(n: Pick<AppNotification, "kind" | "payload">): 
     case "comment.resolved":
     case "comment.resolved_client":
       return { title: p.number ? `תגובה ${p.number} סומנה כפתורה` : "תגובה סומנה כפתורה", detail: p.eventLabel };
+    case "quote.approved":
+      return { title: `${p.actorName || "הלקוח"}: הצעת המחיר אושרה`, detail: p.eventLabel };
     case "client.access_changed":
       return {
         title: p.opened?.includes("items") ? "הסטודיו פתח לכם עוד אפשרויות בסקיצה" : "הסטודיו פתח לכם את המחירים",
@@ -270,6 +275,7 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
       return "/billing";
     // The dashboard opens an event's drawer from `?event=`.
     case "client.joined":
+    case "quote.approved":
     case "link.updated":
     case "link.venue_closed":
     case "client.left":

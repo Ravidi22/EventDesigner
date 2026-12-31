@@ -19,6 +19,7 @@
 import { notClosed } from "@/lib/account/closure";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { revalidateEvents } from "@/lib/db/revalidate";
 import { currentSession, type Session } from "@/lib/auth/session";
 import {
   eventClients,
@@ -43,6 +44,8 @@ import { inCatalog } from "@/lib/mcp/catalog-scope";
 import type { VenueGeometry } from "@/lib/venues/types";
 import { clientPrices, estimatedChange, type PriceEstimate } from "./prices";
 import { guestsOf, savedTables } from "./start-read";
+import { answerOf, writeApproval } from "./approval";
+import type { QuoteAnswer } from "./quote-answer";
 import { issuedQuoteFor, taxOf } from "./quote-read";
 import type { ClientError, ClientEvent, ClientEventDetail, ClientQuote, ClientRole, ClientSketch, ProposalOutcome, ProposalView } from "./types";
 
@@ -290,7 +293,39 @@ export async function fetchClientQuote(eventId: string): Promise<ClientQuote | n
     eventGeometry(event.organizationId, event.venueId),
     db().select({ id: eventZones.zoneId }).from(eventZones).where(eq(eventZones.eventId, event.id)).orderBy(asc(eventZones.position)),
   ]);
-  return issuedQuoteFor(event, geometry, zoneRows.map((z) => z.id));
+  const quote = await issuedQuoteFor(event, geometry, zoneRows.map((z) => z.id));
+  return quote && { ...quote, answer: await answerOf(event, quote.issuedAt, event.detail.role) };
+}
+
+/** What a client is told when the quote is no longer theirs to approve. */
+const NOT_OPEN: Record<Exclude<QuoteAnswer["state"], "open" | "approved">, string> = {
+  studio: "הסטודיו כבר רשם שההצעה אושרה.",
+  expired: "תוקף ההצעה הסתיים. כדאי לפנות לסטודיו.",
+  viewer: "אפשר לצפות בהצעה, אבל לא לאשר אותה. בקשו מהסטודיו הרשאה.",
+  closed: "אי אפשר לאשר את ההצעה כאן. כדאי לפנות לסטודיו.",
+};
+
+/** The client's yes to the quote they were sent (EVE-74): the event is confirmed, as when the studio records
+ *  it, and its people hear. `issuedAt` names the quote on the screen: one sent since is refused as `stale`,
+ *  so nobody approves a price they did not see. */
+export async function approveQuote(eventId: string, issuedAt: number): Promise<{ answer: QuoteAnswer } | ClientError> {
+  const { session, event } = await sharedEvent(eventId);
+  if (typeof issuedAt !== "number" || !Number.isFinite(issuedAt)) throw new Error("issuedAt must be a time");
+  if ((await readAccess(event.organizationId, event.id)).prices === "off") return { error: "הסטודיו סגר את הצעת המחיר לצפייה. כדאי לפנות אליו.", stale: true };
+  const done = await writeApproval(event, { userId: session.userId, role: event.detail.role }, issuedAt);
+  if (done === "moved") return { error: "הסטודיו שלח הצעה מעודכנת. היא מוצגת עכשיו, וכדאי לעבור עליה לפני האישור.", stale: true };
+  const { state } = done.answer;
+  if (state !== "approved") return { error: state === "open" ? "האישור לא נשמר. אפשר לנסות שוב." : NOT_OPEN[state], stale: true };
+  if (done.fresh) {
+    await notify(await studioRecipients(event.organizationId), {
+      kind: "quote.approved",
+      organizationId: event.organizationId,
+      eventId: event.id,
+      payload: { actorName: session.name || session.email, eventLabel: event.clientName },
+    });
+    revalidateEvents();
+  }
+  return { answer: done.answer };
 }
 
 /** The event in 3D, for the client it is shared with (spec §6.3): the designer's live drawing, the

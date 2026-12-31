@@ -240,6 +240,7 @@
     "check:availability": "tsx lib/events/availability.check.ts",
     "check:day-strip": "tsx lib/appointments/day-strip.check.ts",
     "check:client-openable": "tsx lib/client-portal/openable.check.ts",
+    "check:quote-answer": "tsx lib/client-portal/quote-answer.check.ts",
     "check:client-prices": "tsx lib/client-portal/prices.check.ts",
     "check:keep-out": "tsx lib/studio/keep-out.check.ts",
     "check:layout-gen": "tsx lib/studio/table-layout-gen.check.ts",

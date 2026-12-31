@@ -172,6 +172,11 @@ export async function fetchActiveEvent(id: string | null): Promise<EventSummary 
  *  back the selection it is holding, and a selection that got SHORTER cannot be expressed as a
  *  series of adds. Returns the whole list, because every caller re-renders one. */
 export async function saveEvent(sent: EventSummary): Promise<EventSummary[] | { error: string }> {
+  return storeEvent(sent);
+}
+
+/** `keepAnswer`: the client's answer stays as the row has it (writeEvent). */
+async function storeEvent(sent: EventSummary, keepAnswer = false): Promise<EventSummary[] | { error: string }> {
   assertEvent(sent);
   const { organizationId, role } = await currentActor();
   // A crew member was sent the event without its ת.ז numbers and billing details (forRole): what
@@ -181,7 +186,7 @@ export async function saveEvent(sent: EventSummary): Promise<EventSummary[] | { 
   const refusal = await assertPlacement(organizationId, event.venueId, zoneIds, event.id);
   if (refusal) return { error: refusal };
 
-  await writeEvent(organizationId, event);
+  await writeEvent(organizationId, event, undefined, { keepAnswer });
   revalidateEvents();
   return fetchEvents();
 }
@@ -223,7 +228,7 @@ export async function patchEvent(id: string, patch: EventPatch): Promise<EventSu
 
   const next: EventSummary = { ...current, ...patch, id, createdAt: current.createdAt };
   if (patch.zoneIds !== undefined) assertIdList(patch.zoneIds, "patch.zoneIds");
-  return saveEvent(next);
+  return storeEvent(next, !("confirmedAt" in patch) && !("lostAt" in patch));
 }
 
 /**

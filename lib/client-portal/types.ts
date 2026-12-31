@@ -7,6 +7,7 @@ import type { VenueGeometry } from "@/lib/venues/types";
 import type { QuoteFigures, QuoteLayout, ResolvedSection } from "@/lib/quotes/layout";
 import type { BusinessSettings } from "@/lib/settings/types";
 import type { ClientPrices, ClientStart } from "./access";
+import type { QuoteAnswer } from "./quote-answer";
 import type { SavedTables } from "./layouts";
 import type { ClientPrice, PriceEstimate } from "./prices";
 
@@ -115,6 +116,8 @@ export interface ClientQuote {
   title: string;
   issuedAt: number;
   reference: string;
+  /** Whether it was approved, and whether this person may (./quote-answer.ts). */
+  answer: QuoteAnswer;
   /** The studio's drawing moved on after it was issued. */
   moved: boolean;
   clientName: string;

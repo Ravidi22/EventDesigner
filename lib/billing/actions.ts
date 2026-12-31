@@ -22,6 +22,8 @@
 // A series' start is the owner's alone (setCounterStart).
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { lastApproval } from "@/lib/client-portal/approval";
+import { approvalStands } from "@/lib/client-portal/quote-answer";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
 import { revalidateBilling } from "@/lib/db/revalidate";
@@ -358,6 +360,9 @@ export interface EventBilling {
   ledger: EventLedger;
   /** The issued quote, when one went out — what an order is made from. */
   quote: { total: number; issuedAt: number; documentVersion: number; reference: string; extras: { label: string; price: number }[]; eventType?: string } | null;
+  /** The client's own approval, given in their area (EVE-74), while it stands. `current`: of the quote that
+   *  is out now, not of one sent before it. */
+  approval: { by: string | null; at: number; total: number; current: boolean } | null;
   basis: Basis;
   today: string;
 }
@@ -371,8 +376,9 @@ export async function fetchEventBilling(eventId: string): Promise<EventBilling> 
   const actor = await moneyActor();
   assertId(eventId, "eventId");
   const organizationId = actor.organizationId;
-  const [documents, quoteRow, event] = await Promise.all([
+  const [documents, approval, quoteRow, event] = await Promise.all([
     documentsOf(organizationId, eventId),
+    lastApproval(organizationId, eventId),
     db()
       .select({ total: issuedQuotes.total, issuedAt: issuedQuotes.issuedAt, documentVersion: issuedQuotes.documentVersion, layout: issuedQuotes.layout })
       .from(issuedQuotes)
@@ -397,6 +403,7 @@ export async function fetchEventBilling(eventId: string): Promise<EventBilling> 
           eventType: event?.eventType,
         }
       : null,
+    approval: approvalStands(approval, event?.confirmedAt) ? { by: approval.by, at: approval.at, total: approval.total, current: approval.issuedAt === quoteRow?.issuedAt.getTime() } : null,
     basis,
     today: now,
   };

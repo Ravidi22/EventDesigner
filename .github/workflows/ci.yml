@@ -1,5 +1,5 @@
 # CI (EVE-19): typecheck, lint, every self-check, the production build, the cross-tenant isolation
-# test (EVE-23) and the five browser flows (EVE-56), once per pull request (whatever its base — stacked PRs target each other's branches)
+# test (EVE-23) and the six browser flows (EVE-56), once per pull request (whatever its base — stacked PRs target each other's branches)
 # and on every push to master. Master takes changes only through a PR whose jobs are green.
 #
 # A push to a PR's branch used to run everything TWICE: `push` on every branch plus `pull_request`,
@@ -161,7 +161,7 @@ jobs:
       # (EVE-54 — a backstop: the source guard is check:check-files in the checks job).
       - run: npm run bundle:report -- --fail-on-checks
 
-  # The five flows a business lives on, clicked through in a browser against a production build and a
+  # The six flows a business lives on, clicked through in a browser against a production build and a
   # throwaway Postgres of this job's own (EVE-56): docs/runbooks/browser-tests.md. The build is made here
   # and not taken from the job above: its public variables are part of the code, and these are the tests'.
   e2e:

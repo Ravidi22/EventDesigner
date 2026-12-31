@@ -89,6 +89,8 @@ export async function readEvent(organizationId: string, id: string): Promise<Eve
  *  step, the palette and the billing address. Each has its own writer in Eve, and a caller that
  *  read the row before an await must not write back what it read (PR #93 review). */
 const DESIGNER_OWNED = ["step", "quoteSentAt", "confirmedAt", "lostAt", "archived", "billingAddress", "shades"] as const;
+/** The client's yes or no. */
+const ANSWER = ["confirmedAt", "lostAt"] as const;
 
 /** The event row and its zone list, in one transaction — the upsert saveEvent has always done. The
  *  caller has already checked the placement (assertPlacement). `afterWrite` runs inside it.
@@ -98,9 +100,13 @@ const DESIGNER_OWNED = ["step", "quoteSentAt", "confirmedAt", "lostAt", "archive
  *  whole-row write would put back a confirmation, a loss, an archive or a sent quote made in Eve in
  *  between. A new row (the insert) is written whole either way.
  *
+ *  `keepAnswer`: an update leaves the client's answer (confirmed / lost) as it is in the row. The client
+ *  writes it too, from their own area (lib/client-portal/approval.ts), so a patch of another field must
+ *  not put back the answer it read a moment before.
+ *
  *  An id that is another business's writes nothing and THROWS "event not found" before its zone
  *  rows are touched (they are keyed by event id alone), rolling everything back (PR #93 review). */
-export async function writeEvent(organizationId: string, event: EventSummary, afterWrite?: AfterEventWrite, opts: { keepDesignerOwned?: boolean } = {}): Promise<void> {
+export async function writeEvent(organizationId: string, event: EventSummary, afterWrite?: AfterEventWrite, opts: { keepDesignerOwned?: boolean; keepAnswer?: boolean } = {}): Promise<void> {
   const zoneIds = event.zoneIds ?? [];
   const row = toEventRow(event, organizationId);
   await db().transaction(async (tx) => {
@@ -111,7 +117,7 @@ export async function writeEvent(organizationId: string, event: EventSummary, af
         target: events.id,
         setWhere: eq(events.organizationId, organizationId),
         // createdAt is deliberately absent: re-saving an event must not move the day it was opened.
-        set: withoutDesignerOwned(opts.keepDesignerOwned, {
+        set: without(opts.keepDesignerOwned ? DESIGNER_OWNED : opts.keepAnswer ? ANSWER : [], {
           clientName: row.clientName,
           phone: row.phone,
           contactName: row.contactName,
@@ -170,11 +176,10 @@ export async function readEventsOn(organizationId: string, date: string): Promis
   return rows.map((r) => ({ id: r.id, clientName: r.clientName, date: r.date ?? date }));
 }
 
-/** The update's columns, less DESIGNER_OWNED when they are to be kept. */
-function withoutDesignerOwned<T extends Record<string, unknown>>(keep: boolean | undefined, set: T): Partial<T> {
-  if (!keep) return set;
+/** The update's columns, less the ones to be kept as they are. */
+function without<T extends Record<string, unknown>>(kept: readonly string[], set: T): Partial<T> {
   const out: Partial<T> = { ...set };
-  for (const k of DESIGNER_OWNED) delete out[k];
+  for (const k of kept) delete out[k];
   return out;
 }
 

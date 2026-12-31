@@ -652,7 +652,7 @@ function billingSummary(
   if (order) return { text: `הזמנה ${order.number} · ${balance !== undefined && balance > 0.005 ? `יתרה ${formatPrice(balance)}` : "שולם במלואו"}` };
   if (paid > 0) return { text: `התקבלו ${formatPrice(paid)}` };
   if (billing.quote) {
-    const when = confirmedAt ? (billingOpen() ? "אושרה בעל-פה" : "אושרה") : `נשלחה ${formatEventDate(toISODate(new Date(billing.quote.issuedAt)))}`;
+    const when = billing.approval ? "אושרה באזור הלקוח" : confirmedAt ? (billingOpen() ? "אושרה בעל-פה" : "אושרה") : `נשלחה ${formatEventDate(toISODate(new Date(billing.quote.issuedAt)))}`;
     return { text: `הצעה ${formatPrice(billing.quote.total)} · ${when}` };
   }
   return { text: "טרם הונפקה הצעה" };

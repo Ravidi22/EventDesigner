@@ -1450,6 +1450,33 @@ export const issuedQuotes = pgTable(
   ],
 );
 
+/** A client's approval of an issued quote, given in their own area (EVE-74). One row per approval: issuing
+ *  again overwrites `issued_quotes`, so what was agreed to is kept here (the total, the drawing's sealed
+ *  version and the layout as it was sent).
+ *
+ *  ⚠ The event's answer is `events.confirmed_at`, never this table; `approvalStands`
+ *  (lib/client-portal/quote-answer.ts) says whether a row still counts. */
+export const quoteApprovals = pgTable(
+  "quote_approvals",
+  {
+    id: id(),
+    organizationId: orgId(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    /** Null once that person's account is gone. No name is kept beside it. */
+    approvedBy: uuid("approved_by").references(() => users.id, { onDelete: "set null" }),
+    /** Which issue: `issued_quotes.issued_at` as it was. */
+    issuedAt: timestamp("issued_at", { withTimezone: true }).notNull(),
+    documentVersion: integer("document_version").notNull(),
+    total: numeric("total", { precision: 12, scale: 2 }).notNull(),
+    layout: jsonb("layout").$type<QuoteLayout>(),
+    /** When it was approved. */
+    createdAt: created(),
+  },
+  (t) => [index("quote_approvals_event_idx").on(t.eventId, t.createdAt), index("quote_approvals_org_idx").on(t.organizationId)],
+);
+
 /** An event whose automatic messages the studio stopped (EVE-233): the row IS the stop. Apart from `events`,
  *  so that no whole-event save can bring the messages back. */
 export const clientMessageStops = pgTable("client_message_stops", {
