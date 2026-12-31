@@ -68,6 +68,7 @@ import type { CheckpointOffsets } from "@/lib/production/runway";
 import type { QuoteLayout } from "@/lib/quotes/layout";
 import type { EventContact, EventPerson } from "@/lib/events/people";
 import type { SetupDay } from "@/lib/events/setup-day";
+import type { ClientMessageKind, ClientMessageRules } from "@/lib/client-messages/rules";
 import type { SetupRules } from "@/lib/production/setup-rules";
 import type { SavedColour } from "@/lib/colour/saved";
 import type { NotificationKind, NotificationPayload } from "@/lib/notifications/types";
@@ -715,6 +716,10 @@ export const studioSettings = pgTable("studio_settings", {
    *  row, shared by everyone in the business (EVE-142). jsonb for checkpointOffsets' reason: a short
    *  list (≤40) rewritten whole by lib/colour/actions.ts, never queried into. Null = none saved. */
   savedColours: jsonb("saved_colours").$type<SavedColour[]>(),
+  /** The automatic messages to this studio's clients (ClientMessageRules, lib/client-messages/rules.ts):
+   *  which are on, after how many days, and since when. ⚠ Null = never set = ALL OFF, and it stays so until
+   *  the studio's owner turns one on. Written only by setClientMessage. */
+  clientMessages: jsonb("client_messages").$type<ClientMessageRules>(),
   updatedAt: updated(),
 });
 
@@ -1442,6 +1447,43 @@ export const issuedQuotes = pgTable(
   (t) => [
     index("issued_quotes_org_idx").on(t.organizationId),
     index("issued_quotes_document_idx").on(t.designDocumentId),
+  ],
+);
+
+/** An event whose automatic messages the studio stopped (EVE-233): the row IS the stop. Apart from `events`,
+ *  so that no whole-event save can bring the messages back. */
+export const clientMessageStops = pgTable("client_message_stops", {
+  eventId: uuid("event_id")
+    .primaryKey()
+    .references(() => events.id, { onDelete: "cascade" }),
+  organizationId: orgId(),
+  createdAt: created(),
+});
+
+/** The automatic messages that went to clients (EVE-233), one row per event, message and address.
+ *
+ *  ⚠ WRITTEN BEFORE THE SEND, and unique: a timer may call the job twice, and the second finds the row.
+ *  `subject_key` is what the message was about (the day the quote was sent, or the event's date), so a new
+ *  quote or a moved event is followed up again and the same one never is. */
+export const clientMessageLog = pgTable(
+  "client_message_log",
+  {
+    id: id(),
+    organizationId: orgId(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<ClientMessageKind>().notNull(),
+    subjectKey: text("subject_key").notNull(),
+    email: text("email").notNull(),
+    createdAt: created(),
+    /** Null while the send is under way, and for good if the job died in the middle of it: whether that one
+     *  arrived is not known, so it is not sent again. A send that failed takes its row back. */
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("client_message_log_once_key").on(t.eventId, t.kind, t.subjectKey, t.email),
+    index("client_message_log_org_idx").on(t.organizationId),
   ],
 );
 

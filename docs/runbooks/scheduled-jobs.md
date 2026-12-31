@@ -1,6 +1,9 @@
 # Scheduled jobs
 
-One job so far: **the nightly erase** of businesses their owner closed 30 days ago or more (`/api/cron/erase-closed`, EVE-53). It is OFF until production has both `CRON_SECRET` and `CRON_JOBS=erase-closed`.
+Two jobs, each OFF until production has `CRON_SECRET` and its name in `CRON_JOBS`:
+
+- **`erase-closed`** (EVE-53), the nightly erase of businesses their owner closed 30 days ago or more. The sections below are about it.
+- **`client-messages`** (EVE-233), the automatic mails to studios' clients. Its own section is near the end.
 
 `CRON_SECRET` is shared by every job and starts none by itself. `CRON_JOBS` names the jobs that run, separated by commas.
 
@@ -40,6 +43,16 @@ Vercel does not repeat a failed call and mails nobody about one. A missed or fai
 ## Turning it off
 
 Take `erase-closed` out of `CRON_JOBS` and redeploy. The timer goes on calling and gets a 404.
+
+## The automatic client messages
+
+`/api/cron/client-messages` runs once a day at 07:00 UTC (09:00 in Israel, 10:00 in summer time; on Vercel's free plan, any minute of that hour). It mails a studio's clients only where the studio's OWNER turned a message on in הגדרות › הודעות ללקוחות. With the job on and every switch off, it sends nothing.
+
+Before turning it on: migration `0047` is on production, and mail works there (EVE-14). Try it on your own studio first, with an event whose client address is yours.
+
+Turn it on as above, with `client-messages` in `CRON_JOBS` (`erase-closed,client-messages` when both run; naming this one does not start the other). The log line is `[cron] client-messages {"studios":…,"sent":…,"failed":…}`: counts, never an address. A failed mail is tried again the next day, for up to 5 days.
+
+To stop it everywhere, take the name out and redeploy. An owner stops their own studio's with the switches.
 
 ## On another host
 

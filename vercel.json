@@ -7,5 +7,5 @@
       "master": true
     }
   },
-  "crons": [{ "path": "/api/cron/erase-closed", "schedule": "0 1 * * *" }]
+  "crons": [{ "path": "/api/cron/erase-closed", "schedule": "0 1 * * *" }, { "path": "/api/cron/client-messages", "schedule": "0 7 * * *" }]
 }

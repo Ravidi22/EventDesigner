@@ -101,6 +101,8 @@ jobs:
       - run: npm run db:verify:billing
       # A quote mailed to the client (EVE-64), through its route: who may, to whom, and what is recorded.
       - run: npm run db:verify:quote-email
+      # The automatic client messages (EVE-233): off until the owner turns one on, each client once, and the timer's door.
+      - run: npm run db:verify:client-messages
       # Crew and the catalog, with real owner, designer and crew users: crew reads no price or cost
       # (catalog, marketplace, source status, a venue's menu, a supplier's incoming orders), every
       # catalog and supplier write refuses crew, the stock-only save and deleting an event still

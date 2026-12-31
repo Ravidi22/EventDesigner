@@ -443,6 +443,8 @@ export async function seed(): Promise<Fixture> {
   const spareVenueId = id();
   await database.insert(schema.venues).values({ id: spareVenueId, organizationId: orgA, name: `מתחם נוסף ${TAG}`, plan: { mmPerUnit: 1 } } as never);
   await database.insert(schema.venueStructures).values({ venueId: spareVenueId, organizationId: orgA, structure: emptyStructure() } as never);
+  // One automatic mail that went to A's client: what the event card lists (EVE-233).
+  await database.insert(schema.clientMessageLog).values({ organizationId: orgA, eventId, kind: "guests", subjectKey: "2027-01-01", email: `to-${M}@example.test`, sentAt: new Date() });
   const venue = (await fetchVenues()).find((v) => v.id === venueId);
   if (!venue) throw new Error("fixture: A's venue is not on A's list");
   const bareEventId = id();
