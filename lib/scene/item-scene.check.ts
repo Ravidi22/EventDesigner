@@ -15,8 +15,10 @@ const assert = (ok: boolean, what: string) => {
 const far: Viewpoint = { id: "f", name: "f", eye: { x: 0, y: 2000, z: 1750 }, look: { x: 0, y: 0, z: 250 }, fovDeg: 50 };
 const near = closeUp(far, 500);
 const dist = (v: Viewpoint) => Math.hypot(v.eye.x - v.look.x, v.eye.y - v.look.y, v.eye.z - v.look.z);
-assert(Math.abs(dist(near) - 1300) < 1 && near.look === far.look && Math.abs(near.eye.y / (near.eye.z - 250) - 2000 / 1500) < 1e-9, "a 50 cm piece is looked at from 1.3 m, on the same bearing and pitch");
-assert(closeUp(far, 3000) === far && Math.abs(dist(closeUp(far, 100)) - CLOSE_UP.nearestMm) < 1, "a big piece keeps the portrait; the eye never comes nearer than 65 cm");
+assert(Math.abs(dist(near) - 750) < 1 && near.look === far.look && Math.abs(near.eye.y / (near.eye.z - 250) - 2000 / 1500) < 1e-9, "a 50 cm piece is looked at from 75 cm, on the same bearing and pitch");
+assert(closeUp(far, 3000) === far && Math.abs(dist(closeUp(far, 100)) - CLOSE_UP.nearestMm) < 1, "a big piece keeps the portrait; the eye never comes nearer than 42 cm");
+const standing = closeUp(far, 500, 14);
+assert(Math.abs(dist(standing) - 750) < 1 && Math.abs((Math.asin((standing.eye.z - 250) / 750) * 180) / Math.PI - 14) < 0.01 && standing.eye.x === 0, "…and a standing piece from nearly level, on the same bearing");
 const row = (over: Partial<Product>): Product => ({ id: "draft", name: "בר עם גב", category: "other", layer: "floor", dimensions: { widthMm: 3000, depthMm: 600, heightMm: 1100 }, categoryFields: {}, styleTags: [], variants: [], ...over });
 
 // The bar of the spec's first proving item, unsaved: a counter, a back-bar 2 m high, a shelf a

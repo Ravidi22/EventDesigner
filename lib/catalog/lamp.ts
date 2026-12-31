@@ -123,6 +123,8 @@ export type LampForm =
   | "iron-gold"
   | "crystal-candelabrum"
   | "east-candlestick"
+  | "crystal-candle-ball"
+  | "led-tree"
   | "beaded-bell"
   | "prism-cascade"
   | "bamboo-specialty"
@@ -332,7 +334,7 @@ export function lampSpecOf(appearance: Pick<MapAppearance, "lamp"> | undefined):
   if (pl && typeof pl === "object" && (pl.shape === "round" || pl.shape === "square" || pl.shape === "hex" || pl.shape === "claw")) {
     const pc = hex(pl.colour);
     const hm = num(pl.hMm, 5, 200);
-    const wf = num(pl.wFrac, 0.15, 1.2);
+    const wf = num(pl.wFrac, 0.15, 6);
     out.plinth = { shape: pl.shape, ...(pc ? { colour: pc } : {}), ...(hm !== undefined ? { hMm: hm } : {}), ...(wf !== undefined ? { wFrac: wf } : {}) };
   }
   const nk = raw.neck as Record<string, unknown> | undefined;

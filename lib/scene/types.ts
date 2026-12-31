@@ -556,6 +556,9 @@ export interface BodyNode {
   /** Absent = casts a shadow (walls, tables, big things). Flowers, chairs and small items say
    *  false: six hundred shadow casters is what sinks a phone. */
   castShadow?: boolean;
+  /** One small piece of an item that hangs hundreds of times (a bead, a chain, a wire, a lit bud): nothing lies
+   *  on it, so far off it is drawn in a simpler form (components/scene/scene-forms.ts). */
+  fine?: true;
   /** The one-item scene (lib/scene/item-scene.ts) sets this: the viewer then builds every part a
    *  recipe NAMED (`Part.piece`) as a geometry of its own, and never merges the body with another, so
    *  a click can say which part it hit. The room never sets it — it keeps merging by material. */

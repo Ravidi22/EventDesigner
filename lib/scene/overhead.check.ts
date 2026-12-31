@@ -101,11 +101,15 @@ assert(armRods(hoop).length === 3 && tori(hoop).length === 1 && near(tori(hoop)[
 assert(hoop.parts.some((p) => p.shape === "torus" && p.material?.kind === "emissive"), "…the strip lit inside it");
 // The photographs' three (2026-11-08): drum shades are lit drums, top-widest, with a tail; a cascade
 // of rods a faceted crystal bar per rod; a basket three rings and its hundreds of beads.
+const rgbOf = (c: string) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
+const brightOf = (c: string) => rgbOf(c).reduce((n, v) => n + v, 0);
+/** The same hue: each channel's share of the light within 6 points. */
+const toneOf = (c: string, tone: string) => rgbOf(c).every((v, i) => Math.abs(v / brightOf(c) - rgbOf(tone)[i] / brightOf(tone)) < 0.06);
 const drums = overheadKindBody("chandelier", ctxOf(1000, 700, { count: 8, drawStyle: "drums" }));
 const drumBands = drums.parts.filter((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder" && p.material?.kind === "lit");
 assert(drumBands.length === 3 && drumBands[2].rBottom > drumBands[0].rBottom && near(drumBands[2].rBottom, 500) && drumBands[0].at.z < drumBands[2].at.z, `drum shades: three lit drums, the top the full radius (${drumBands.map((p) => p.rBottom).join(",")})`);
 assert(tori(drums).length === 6 && drums.emitters.length === chandelierTiers(chandelierOf("drums", undefined), 8).reduce((n, t) => n + t.count, 0), "…a rim top and bottom of each, its lamps inside");
-assert(drums.parts.some((p) => p.shape === "cylinder" && near(p.at.z, 0) && p.material?.kind === "metal") && drumBands[0].material?.colour === "#c9a24a", "…the rod down to the tail; the cloth in the tone itself, lit from within (MaterialKind lit)");
+assert(drums.parts.some((p) => p.shape === "cylinder" && near(p.at.z, 0) && p.material?.kind === "metal") && toneOf(drumBands[0].material!.colour, "#c9a24a") && toneOf(drumBands[0].material!.hot!.colour, "#c9a24a") && brightOf(drumBands[0].material!.hot!.colour) > brightOf(drumBands[0].material!.colour), "…the rod down to the tail; the cloth in its own tone, lit from within (MaterialKind lit), brightest where the lamp stands");
 const prisms = overheadKindBody("chandelier", ctxOf(1200, 1500, { count: 10, drawStyle: "prisms" }));
 const rodsOf = cylinders(prisms).filter((p) => p.material?.kind === "crystal" && p.segments === 6 && p.rTop === p.rBottom);
 const rodTiers = chandelierTiers(chandelierOf("prisms", undefined), 10);
@@ -161,8 +165,9 @@ assert(!!bar && near(bar.at.z, 420) && !bar.rotDeg && linear.emitters.length ===
 assert(!!overheadKindBody("chandelier", ctxOf(600, 600, { count: 5, drawStyle: "linear" })).parts.find((p) => p.shape === "box" && p.rotDeg === 90) === false, "…a square one lies along x");
 // The supplier audit of 2026-11-25: a rectangle hung with strands; square drums; a totem of globes.
 const strandBox = overheadKindBody("chandelier", { ...ctxOf(1500, 600, { count: 1, drawStyle: "linear" }), footprint: { kind: "rect", widthMm: 1500, depthMm: 500 }, widthMm: 1500, depthMm: 500, chandelier: { crystals: "strands" } });
-const strands = strandBox.parts.filter((p) => p.shape === "cylinder" && p.material === CRYSTAL);
-assert(strands.length >= 60 && strands.every((p) => Math.abs(Math.abs(p.at.x) - 750) < 1 || Math.abs(Math.abs(p.at.y) - 250) < 1), "strands on a linear piece: a curtain all round the rectangle's edge");
+// Each a string of cut beads hung whole (./gems.ts beadString), one shared shape per length.
+const strands = strandBox.instanced.filter((r) => r.parts[0].piece === "crystal" && r.key.includes("string:"));
+assert(strands.length >= 60 && strands.every((p) => Math.abs(Math.abs(p.at.at.x) - 750) < 1 || Math.abs(Math.abs(p.at.at.y) - 250) < 1), "strands on a linear piece: a curtain all round the rectangle's edge");
 const boxes = overheadKindBody("chandelier", { ...ctxOf(1000, 1200, { drawStyle: "drums" }), chandelier: { tiers: 2 }, lamp: { sides: 4 } });
 assert(boxes.parts.filter((p) => p.shape === "lathe" && p.faceted && p.segments === 4).length === 2, "drums with four sides: two boxes of cloth");
 const totem = overheadKindBody("chandelier", { ...ctxOf(400, 1200, { count: 1, drawStyle: "pendants" }), lamp: { stack: 3 } });
@@ -407,13 +412,13 @@ assert(near(Math.abs(edge[0].y), 600 * 0.7) && near(Math.abs(edge[Math.round((ed
   assert(caged.parts.filter((p) => p.shape === "torus").length >= 3 && lathes(caged).length === 1 && lathes(caged)[0].material?.kind === "glass", "a wire cage: ribs and rings, the bulb inside it seen");
   const cloudZ = (cloud: boolean) => {
     const b = overheadKindBody("chandelier", ctxOf(800, 1200, { count: 12, drawStyle: "pendants", chandelier: { equal: true, ...(cloud ? { drops: "cloud" as const } : {}) } }));
-    return new Set(b.parts.filter((p) => p.shape === "lathe" && p.profile.length > 10).map((p) => Math.round(p.at.z)));
+    return new Set(globesOf(b).map((p) => Math.round(p.at.z)));
   };
   assert(cloudZ(true).size > cloudZ(false).size, "a cloud hangs its globes at more drops than the even steps");
   // The hard pass of 2026-11-26: LEVEL drops, shades on the candles, a fringe under every drum, and
   // one tube of glass that fills its row's height.
   const level = overheadKindBody("chandelier", ctxOf(800, 1200, { count: 6, drawStyle: "pendants", chandelier: { equal: true, drops: "level" } }));
-  assert(new Set(lathes(level).filter((p) => p.profile.length > 10).map((p) => Math.round(p.at.z))).size === 1 && Math.min(...lathes(level).map((p) => p.at.z)) === 0, "level: every globe at one drop, the lowest");
+  assert(new Set(globesOf(level).map((p) => Math.round(p.at.z))).size === 1 && Math.min(...lathes(level).map((p) => p.at.z)) === 0, "level: every globe at one drop, the lowest");
   const shaded = overheadKindBody("chandelier", rowCtxOf(1200, 600, { pieces: { shade: { material: "velvet", colour: "#ede3cf" } } }, { count: 8, drawStyle: "arms", chandelier: { armShades: true } }));
   const cones = lathes(shaded).filter((p) => p.profile.length === 2 && p.profile[0].r > p.profile[1].r);
   assert(cones.length === 8 && cones.every((p) => p.material?.kind === "fabric" && p.material.colour === "#ede3cf" && p.material.twoSided), "arm shades: a cream cloth cone over every candle, open");

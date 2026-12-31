@@ -12,7 +12,7 @@ import { SURFACE_BASE } from "@/components/surface-fill";
 import type { Texture } from "@/lib/catalog/textures";
 import type { Product } from "@/lib/catalog/types";
 import type { Resolved } from "@/lib/studio/catalog-resolver";
-import type { GlassKind, MaterialKind, MaterialRef, SceneTexture } from "./types";
+import type { GlassKind, MaterialKind, MaterialRef, Part, SceneTexture } from "./types";
 import { MATERIAL_TONE, type Material } from "@/lib/catalog/material";
 import { drawnPattern, type Finish } from "@/lib/catalog/finish";
 
@@ -108,6 +108,45 @@ export function glassKindOf(material: Material | undefined, role: GlassRole, aro
 /** `ref` tagged with the kind of glass it is (`glassKindOf`), or `ref` itself when no kind is stated. */
 export function withGlassKind(ref: MaterialRef, kind: GlassKind | undefined): MaterialRef {
   return kind ? { ...ref, glass: kind } : ref;
+}
+
+/** A lamp's clear or lightly tinted glass as BLOWN glass, read by the light its outline holds: as an even sheet
+ *  it was a flat grey bell on a dark wall (2026-12-31). Pressed glass (`ribbed`) keeps its lit ribs. Smoked, dark
+ *  and frosted glass, and glass a finish already named, stay as they are. */
+export function lampGlass(ref: MaterialRef, ribbed = false): MaterialRef {
+  if (ref.kind !== "glass" || ref.pattern || ref.image || (ref.opacity ?? 0.35) > 0.45) return ref;
+  if (ref.glass && ref.glass !== "clear-wall" && ref.glass !== "tinted" && ref.glass !== "bulb") return ref;
+  const n = Number.parseInt(ref.colour.replace("#", ""), 16);
+  if (!Number.isFinite(n) || Math.max(n >> 16, (n >> 8) & 255, n & 255) < 150) return ref;
+  const blown: MaterialRef = { ...ref, glass: ref.glass === "bulb" || !ref.glass ? "clear-wall" : ref.glass };
+  return ribbed ? { ...blown, kind: "crystal", opacity: 0.34 } : { ...blown, thin: true };
+}
+
+const channels = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+const towards = (a: string, b: string, t: number) => {
+  const [p, q] = [channels(a), channels(b)];
+  return p.some(Number.isNaN) ? b : `#${p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
+};
+/** A lit shade with its bulb showing: warmest at the middle of its height, falling off to its own colour at the
+ *  rims, where one even glow read as a paper cut-out (2026-12-31). `z0`…`z1` is the shade, in the body's own frame. */
+export function bulbThrough(ref: MaterialRef, z0: number, z1: number): MaterialRef {
+  if (ref.kind !== "lit" || ref.hot || ref.side === "back" || ref.pattern?.kind === "pierced" || z1 - z0 < 60) return ref;
+  const rgb = channels(ref.colour);
+  // A dark cloth keeps its lamp to itself: only its open ends are lit.
+  if (rgb.some(Number.isNaN) || Math.max(...rgb) < 110) return ref;
+  // A pale cloth takes the lamp's own warmth; a dyed one only grows brighter in its own colour.
+  const top = Math.max(...rgb);
+  const pale = 1 - (top - Math.min(...rgb)) / top;
+  return { ...ref, colour: towards(ref.colour, "#5a4028", 0.1 + 0.14 * pale), hot: { colour: towards(ref.colour, "#ffc070", 0.06 + 0.3 * pale), zMm: Math.round(z0 + (z1 - z0) * 0.45), mm: Math.round((z1 - z0) * 0.42) } };
+}
+
+/** A lamp part's surface as it hangs in the room: clear glass blown, a lit shade with its bulb showing. */
+export function lampSurface(p: Part): Part {
+  // A table lamp's foot is thick coloured glass, not a blown shade; a bulb's envelope is a bulb (withGlassKinds).
+  if (p.piece !== "bulb" && p.material?.kind === "glass" && p.piece !== "base" && p.piece !== "stem") return { ...p, material: lampGlass(p.material, p.shape === "lathe" && !!p.relief) };
+  if (p.material?.kind !== "lit" || (p.shape !== "lathe" && p.shape !== "cylinder")) return p;
+  const zs = p.shape === "lathe" ? p.profile.map((q) => q.z) : [0, p.h];
+  return { ...p, material: bulbThrough(p.material, p.at.z + Math.min(...zs), p.at.z + Math.max(...zs)) };
 }
 
 /** What a chosen MATERIAL is built in (lib/catalog/material.ts, bug round 2026-11-21 §4), in

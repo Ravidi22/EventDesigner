@@ -399,15 +399,15 @@
    "lamp": {
     "fringe": {
      "lengthMm": 180,
-     "colour": "#F4EFE2"
+     "colour": "#EBD9AE"
     },
     "trim": "#24407A",
     "form": "boho-shade",
     "variant": "marina",
-    "accentColour": "#1C305C",
+    "accentColour": "#1C2F70",
     "ribs": {
      "count": 10,
-     "colour": "#C9A24A"
+     "colour": "#C2B48E"
     },
     "scallop": {
      "count": 10,

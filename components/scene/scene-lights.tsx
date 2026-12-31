@@ -45,7 +45,7 @@ import { fromWorld, toWorld } from "@/lib/scene/frame";
 import type { EmitterNode, Mood } from "@/lib/scene/types";
 import { bakeRoom, bakeSky } from "./environment";
 import { blendRig, fadeStep, indoorTarget, rigOf, type Rig, type Roof, toLightPlan } from "./light-rig";
-import { LAMP_CLASS, LIGHT_BY_MOOD, intensityOf, lightDistanceM, pickLit } from "./scene-rules";
+import { LAMP_CLASS, LIGHT_BY_MOOD, closeLampShare, intensityOf, lightDistanceM, pickLit } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
 import { type Box3 as FitBox, fitGains, fitLight, fitPlacement, liveSeen, roomBox, sceneTop } from "./shadow-fit";
 
@@ -724,7 +724,7 @@ export function EmitterLights({
         light.intensity = 0;
         continue;
       }
-      const intensity = intensityOf(pick.node.strength) * factor;
+      const intensity = intensityOf(pick.node.strength) * factor * (mood === "studio" ? closeLampShare(pick.radiusM) : 1);
       if (!light.position.equals(pick.position) || light.intensity !== intensity) changed = true;
       light.position.copy(pick.position);
       light.color.set(pick.node.colour);
