@@ -31,12 +31,16 @@ export interface OutgoingEmail {
   /** Where a reply goes, e.g. the designer who sent an invitation. */
   replyTo?: string;
   attachments?: EmailAttachment[];
+  /** The same key with the same message is sent once, however often it is asked for (Resend, 24 hours). */
+  idempotencyKey?: string;
 }
 
 export type SendResult = { ok: true; id: string } | { ok: false; error: string };
 
 const RESEND_URL = "https://api.resend.com/emails";
 const TIMEOUT_MS = 10_000;
+/** A message with a file takes longer to hand over. */
+const ATTACHED_TIMEOUT_MS = 45_000;
 
 /**
  * `"Name" <address>`, with the name made safe to sit in a header.
@@ -70,7 +74,7 @@ export async function sendEmail(message: OutgoingEmail): Promise<SendResult> {
   try {
     const response = await fetch(RESEND_URL, {
       method: "POST",
-      headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json", ...(message.idempotencyKey ? { "Idempotency-Key": message.idempotencyKey } : {}) },
       body: JSON.stringify({
         from: fromHeader(message.fromName, config.fromAddress),
         to: [message.to],
@@ -87,7 +91,7 @@ export async function sendEmail(message: OutgoingEmail): Promise<SendResult> {
             }
           : {}),
       }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(message.attachments?.length ? ATTACHED_TIMEOUT_MS : TIMEOUT_MS),
     });
     const body = (await response.json().catch(() => null)) as { id?: string; message?: string } | null;
     if (!response.ok || !body?.id) {

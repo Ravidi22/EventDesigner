@@ -245,6 +245,7 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/billing/entity-actions.ts#saveLegalEntity": why("person", "Whose name and number the documents carry, set by the owner."),
   "lib/billing/entity-actions.ts#setVenueEntity": why("person", "Whose name and number the documents carry, set by the owner."),
   "lib/quotes/actions.ts#fetchIssuedQuote": tools(["get_quote"]),
+  "lib/quotes/actions.ts#fetchQuoteMail": why("person", "Sends a price to the client: the person emails the quote."),
   "lib/quotes/actions.ts#fetchQuoteDraft": tools(["get_quote"]),
   "lib/quotes/actions.ts#issueQuote": why("person", "Sends a price to the client. update_quote_draft fills the draft and the person sends it."),
   "lib/quotes/actions.ts#saveQuoteDraft": tools(["update_quote_draft"], "writeQuoteDraft"),

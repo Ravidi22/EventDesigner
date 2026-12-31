@@ -1,6 +1,6 @@
 "use client";
 
-// The event details form's people (lib/events/people.ts): the CLIENTS — name · phone · ת.ז, as many
+// The event details form's people (lib/events/people.ts): the CLIENTS — name · phone · ת.ז · email, as many
 // as the event has (the couple, the parents paying) — and the CONTACTS — name · role · phone, anyone
 // else to call (אמא של הכלה, the producer). Rows, a bin on each, a quiet "+" under each list. A ת.ז
 // is optional here; it is asked for when a הזמנה or a קבלה is issued (lib/billing missingFields).
@@ -40,7 +40,7 @@ function RemoveRow({ onClick, label }: { onClick: () => void; label: string }) {
   );
 }
 
-/** The clients: one row each — name · phone, and under them ת.ז · כתובת. The last row is never removed
+/** The clients: one row each — name · phone, and under them ת.ז · כתובת · מייל. The last row is never removed
  *  below one. The second line wears VISIBLE labels: a filled address looks like any other text, and a
  *  placeholder is gone the moment it is typed over (the name and phone are known by their values).
  *
@@ -71,6 +71,7 @@ export function ClientRows({
             <TextField aria-label={`טלפון - לקוח/ה ${i + 1}`} type="tel" dir="ltr" value={p.phone ?? ""} onChange={(phone) => set(p.id, { phone })} placeholder="052-0000000" className="text-end" />
             <TextField label="ת.ז" aria-label={`ת.ז - לקוח/ה ${i + 1}`} dir="ltr" value={p.idNumber ?? ""} onChange={(idNumber) => set(p.id, { idNumber })} placeholder="ת.ז" className="text-end" />
             {i === 0 && address && <TextField label="כתובת לחיוב" aria-label="כתובת לחיוב" value={address.value} onChange={address.onChange} placeholder="כתובת - רחוב, עיר" />}
+            <TextField label="מייל" aria-label={`מייל - לקוח/ה ${i + 1}`} type="email" dir="ltr" value={p.email ?? ""} onChange={(email) => set(p.id, { email })} placeholder="name@example.com" className="text-end" wrapperClassName={i === 0 && address ? "sm:col-span-2" : ""} />
           </div>
           {value.length > 1 && <RemoveRow label={`הסרת לקוח/ה ${i + 1}`} onClick={() => onChange(value.filter((x) => x.id !== p.id))} />}
         </div>

@@ -27,6 +27,7 @@ export function PanelFoot({
   side,
   action,
   extras = [],
+  second,
   below,
 }: {
   info: ReactNode;
@@ -34,6 +35,9 @@ export function PanelFoot({
   side?: ReactNode;
   action?: FootAction;
   extras?: FootAction[];
+  /** A second way out worth its words, on a row of its own (the quote's "שליחה במייל"): a third round icon
+   *  leaves the filled button no room for its own label. */
+  second?: FootAction;
   /** Under the buttons, centred and quiet (the 3D view's scene figures, in development). */
   below?: ReactNode;
 }) {
@@ -76,6 +80,12 @@ export function PanelFoot({
             </button>
           ))}
         </div>
+      )}
+      {second && (
+        <button type="button" onClick={second.onClick} disabled={second.disabled} title={second.title} className={buttonClass("outline", "md", "w-full")}>
+          <second.icon className="h-4 w-4 shrink-0" strokeWidth={2} />
+          {second.label}
+        </button>
       )}
       {below && <span className="nums text-center text-[11px] text-muted">{below}</span>}
     </div>

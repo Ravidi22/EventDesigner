@@ -15,6 +15,7 @@ export type AuditAction =
   | "billing.credited"
   | "billing.original_marked"
   | "billing.entity_changed"
+  | "quote.emailed"
   | "event.deleted"
   | "seating.cleared"
   | "product.deleted"
@@ -59,6 +60,7 @@ export const AUDIT_ACTIONS: readonly AuditAction[] = [
   "billing.credited",
   "billing.original_marked",
   "billing.entity_changed",
+  "quote.emailed",
   "event.deleted",
   "seating.cleared",
   "product.deleted",
@@ -109,6 +111,7 @@ export const AUDIT_GROUP: Record<AuditAction, AuditGroup> = {
   // and bank account the next document prints. Also every series' start (setCounterStart): an
   // entity's, and the business's own against the organisation (EVE-162).
   "billing.entity_changed": "documents",
+  "quote.emailed": "documents",
   "event.deleted": "deletions",
   // EVE-213: a whole guest list, by the studio or by the client. How many, never who.
   "seating.cleared": "deletions",
