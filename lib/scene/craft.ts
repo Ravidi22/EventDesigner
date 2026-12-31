@@ -271,20 +271,20 @@ export function vines(): Vine[] {
     const tall = b < 3 ? 0.62 : 0.36;
     const stem = Array.from({ length: 13 }, (_, i) => {
       const t = i / 12;
-      return [x0 + lean * t * t + 0.035 * Math.sin(t * 7 + b), y0 - tall * t] as [number, number];
+      return [x0 + lean * t * t + 0.06 * Math.sin(t * 6 + b * 1.7), y0 - tall * t] as [number, number];
     });
     const leaves: Vine["leaves"] = [];
     const blossoms: Vine["blossoms"] = [];
-    for (let i = 1; i < 13; i++) {
+    for (let i = 1; i < 13; i += 2) {
       const [x, y] = stem[i];
       const [px, py] = stem[i - 1];
       const dir = Math.atan2(y - py, x - px);
       for (const side of [-1, 1]) {
         if (rnd() < 0.18) continue;
         const turn = dir + side * (0.7 + rnd() * 0.5);
-        const len = (0.055 + rnd() * 0.035) * (1.15 - i / 24);
-        leaves.push({ x, y, len, w: len * 0.36, turn });
-        if (rnd() < 0.45) leaves.push({ x: x + Math.cos(turn) * len * 0.6, y: y + Math.sin(turn) * len * 0.6, len: len * 0.75, w: len * 0.3, turn: turn + side * 0.9 });
+        const len = (0.075 + rnd() * 0.04) * (1.15 - i / 24);
+        leaves.push({ x, y, len, w: len * 0.3, turn });
+        if (rnd() < 0.6) leaves.push({ x: x + Math.cos(turn) * len * 0.6, y: y + Math.sin(turn) * len * 0.6, len: len * 0.75, w: len * 0.3, turn: turn + side * 0.9 });
       }
       if (i % 4 === 3) blossoms.push({ x: x + (i % 8 === 3 ? 0.07 : -0.07), y: y - 0.01, r: 0.028, turn: rnd() * TAU });
     }

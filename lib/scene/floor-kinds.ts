@@ -23,6 +23,7 @@
 // is one with the tables' chairs. A tree's lobes are not: a tree is one thing.
 //
 // Pure: no React, no three. `npm run check:floor-kinds` runs the self-check.
+import { standingPiece } from "./standing-pieces";
 import type { BuiltOutline, Footprint } from "@/lib/studio/footprint";
 import { catalogBox, footprintOutlines, pieceOf } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
@@ -506,6 +507,8 @@ function columnBody(ctx: ItemContext): ItemBuild {
   // A column turned to its OWN profile (ItemContext.profile, the editor's ״צללית העמוד״): plinth, shaft
   // and capital as the one turned piece it was drawn as — in the column's own polished stone, which
   // the flat solid it used to become had lost.
+  const standing = standingPiece(ctx, stone);
+  if (standing) return standing;
   if (ctx.profile && isRound(ctx.footprint)) {
     const turnedColumn = make(stone);
     turnedColumn.parts.push(turnedPart(ctx, ctx.profile, stone));

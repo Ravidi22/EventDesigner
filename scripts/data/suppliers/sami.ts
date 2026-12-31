@@ -343,7 +343,7 @@ const AUDIT: Record<number, AuditEntry> = {
   // A three-tier FRINGE chandelier: every tier a curtain of long cream fringe round a thin ring.
   46342: { lamp: { fringe: { lengthMm: 350, colour: "#DCCFBD" } } },
   // A hoop hung all round with long strings of big wooden beads, down the whole height.
-  46344: { style: "prisms", chandelier: { tiers: 1, strands: 48, fitting: "brass" }, pieces: { crystal: { material: "wood", colour: "#B98C5E" } } },
+  46344: { style: "prisms", chandelier: { tiers: 1, strands: 48, fitting: "brass" }, pieces: { crystal: { material: "wood", colour: "#9A6530" } } },
   // Fields of THIN gold / chrome tubes at different lengths — the glass is the tube, many of them,
   // a cloud of drops; one came out as fat drums, the other as a single chrome bit.
   34904: { arms: 36, profile: "tube", chandelier: { fitting: "brass", equal: true, drops: "cloud" }, pieces: { shade: { material: "metal", colour: "#C9A24A" } } },
@@ -353,13 +353,13 @@ const AUDIT: Record<number, AuditEntry> = {
   // A wide bell-shaped cage of white bamboo canes — it was a bare hoop on cables.
   46184: { style: "pendants", arms: 1, profile: "bell", pieces: { shade: { material: "wood", colour: "#F4F2EE", open: true } } },
   // A RECTANGULAR canopy of champagne chains (like the chrome one, 46186) — it was a round basket.
-  46187: { style: "linear", chandelier: { crystals: "strands", fitting: "brass" }, pieces: { crystal: { material: "metal", colour: "#D8C39A" } } },
+  46187: { style: "linear", chandelier: { crystals: "strands", fitting: "brass" } },
   // Vertical totems of opal balls / drums on ONE cord — they hung as separate tiny bulbs.
   46363: { arms: 1, profile: "globe", lamp: { stack: 3 }, chandelier: { fitting: "brass" } },
   46364: { arms: 1, profile: "cylinder", lamp: { stack: 5 }, chandelier: { fitting: "brass" } },
   // Swags of big opal beads between ceiling points: a hoop with garlands of frosted beads is the
   // nearest build — it was an arms chandelier with candles, from no style at all.
-  46366: { style: "hoop", chandelier: { tiers: 1, crystals: "garlands", fitting: "brass" }, pieces: { crystal: { material: "glass-frosted", colour: "#F4F2EE" } } },
+  46366: { style: "hoop", chandelier: { tiers: 1, crystals: "garlands", fitting: "brass" } },
   // A pleated white acrylic drum, not a plain grey one.
   // White perspex lit from inside reads as a glowing white shade, not grey frosted glass.
   15726: { material: "acrylic", lamp: { pleats: true }, pieces: { shade: { material: "velvet", colour: "#F6F4EE" } } },
@@ -783,8 +783,8 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   34981: { lamp: { form: "boho-shade", variant: "japanika" } },
   16685: { lamp: { form: "boho-shade", variant: "sunny-coolie" } },
   // Velora petals, Pearl empire bells, Prism cascades, Bamboo specialty, Tassels, Macrame, Wood beads, Melted glass, Totems, Glass chimneys, Trio clusters, Wisteria hoop
-  46526: { lamp: { form: "velora-petals" }, pieces: { crystal: { material: "glass-tinted", colour: "#FFDDA0" } } },
-  46355: { lamp: { form: "velora-petals", variant: "tiffany-leaf" }, pieces: { crystal: { material: "glass-tinted", colour: "#FFDDA0" } } },
+  46526: { lamp: { form: "velora-petals" } },
+  46355: { lamp: { form: "velora-petals", variant: "tiffany-leaf" } },
   46205: { lamp: { form: "pearl-empire-bell", variant: "chrome-chain" } },
   46183: { lamp: { form: "pearl-empire-bell", variant: "coffee-chain" } },
   46206: { lamp: { form: "pearl-empire-bell", variant: "black-chain" } },
@@ -840,7 +840,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   46342: { lamp: { form: "macrame-tiers", variant: "calma", fringe: { lengthMm: 450, colour: "#D8C6A2" } } },
   46345: { lamp: { form: "macrame-tiers", variant: "calma", fringe: { lengthMm: 450, colour: "#F2ECE0" } } },
   46344: { lamp: { form: "wood-bead-isla" } },
-  42690: { lamp: { form: "wood-bead-isla", variant: "3tier-dome" } },
+  42690: { lamp: { form: "wood-bead-isla", variant: "3tier-dome" }, pieces: { crystal: { material: "wood", colour: "#6A4430" } } },
   46191: { lamp: { form: "melted-glass" } },
   42701: { lamp: { form: "melted-glass", variant: "gold" } },
   46364: { lamp: { form: "totem-rod", variant: "algero" } },
@@ -1001,6 +1001,23 @@ const ARMED: Record<number, string> = {
   16688: "green-ceramic",
 };
 
+/** Lanterns, candlesticks, stands and table lamps drawn each from its own photograph (lib/scene/standing-pieces.ts). */
+const TRACED: Record<number, string> = {
+  15707: "wood-lantern",
+  16883: "chased-silver",
+  16878: "obelisk",
+  16898: "wax-egg",
+  15712: "chimney",
+  35079: "gilt-stand",
+  15567: "pleated-box",
+  15568: "pleated-cone",
+  15575: "painted-jar",
+  15638: "scroll-floor",
+};
+
+/** Rows whose recipe says what hangs from them (milk glass with its lamps on, champagne chain): no finish over it. */
+const OWN_STONES = new Set([46526, 46355, 46187, 46366]);
+
 function productOf(c0: Classified): ProductDef {
   const ov0 = AUDIT[c0.id];
   const trace = LAMP_TRACES[c0.id];
@@ -1111,7 +1128,7 @@ function productOf(c0: Classified): ProductDef {
     }
   }
   const form = MEASURED.get(c.id);
-  const measured = form ? { form } : ARMED[c.id] ? { form: "arm-chandelier" as const, variant: ARMED[c.id] } : undefined;
+  const measured = form ? { form } : ARMED[c.id] ? { form: "arm-chandelier" as const, variant: ARMED[c.id] } : TRACED[c.id] ? { form: "traced" as const, variant: TRACED[c.id] } : undefined;
   const lampSpec = Object.keys(autoLamp).length || ov?.lamp || measured ? { ...autoLamp, ...(lampSpec2 ?? {}), ...(ov?.lamp ?? {}), ...measured } : lampSpec2;
   // Special glass the relief can say (lib/catalog/glass.ts): prismatic / holophane ribs, cut crystal,
   // an iridescent lustre. Tiffany, mosaic and blown glass are not built.
@@ -1149,7 +1166,7 @@ function productOf(c0: Classified): ProductDef {
     ...(shadeNotGlass ? { shade: { material: c.material! } } : {}),
     ...(lampShadeColour && lampShadeColour !== c.shades[0]?.swatch ? { shade: { colour: lampShadeColour } } : {}),
     ...(caged ? { shade: { material: cageMaterial, open: true } } : {}),
-    ...(crystalPiece ? { crystal: crystalPiece } : tintedCrystal ? { crystal: tintedCrystal } : {}),
+    ...(OWN_STONES.has(c.id) ? {} : crystalPiece ? { crystal: crystalPiece } : tintedCrystal ? { crystal: tintedCrystal } : {}),
     ...(base ? { base } : {}),
     ...(glassArms ? { arms: { material: c.material === "glass-tinted" ? "glass-tinted" : "glass-clear" } } : {}),
     // What the eye said about a row's pieces wins over every rule above (the hard pass of 2026-11-26).

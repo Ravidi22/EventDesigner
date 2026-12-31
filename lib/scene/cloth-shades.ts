@@ -23,10 +23,10 @@ const LINEN: ScenePattern = { kind: "linen", fine: true };
 
 /** Fringe, in hanks: each hank a handful of single threads of slightly different length and lean, laid along a line
  *  of points (closed when its first and last meet). A ribbon of cloth never read as fringe. */
-export function fringe(b: ItemBuild, line: readonly Vec3[], len: number, colour: string, opts: { hankMm?: number; threads?: number; piece?: string; seed?: number } = {}): void {
+export function fringe(b: ItemBuild, line: readonly Vec3[], len: number, colour: string, opts: { hankMm?: number; threads?: number; piece?: string; seed?: number; material?: MaterialRef } = {}): void {
   const hank = opts.hankMm ?? 26;
   const n = opts.threads ?? 9;
-  const m = thread(colour);
+  const m = opts.material ?? thread(colour);
   const hanks = [0, 1, 2].map((k) => {
     const rnd = seededBy((opts.seed ?? 1) * 7 + k);
     const parts: Part[] = Array.from({ length: n }, (_, i) => {
