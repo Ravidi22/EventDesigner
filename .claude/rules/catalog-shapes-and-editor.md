@@ -10,6 +10,7 @@ paths:
   - "lib/catalog/added-parts*"
   - "lib/catalog/start-point*"
   - "lib/catalog/editor-tree.ts"
+  - "lib/catalog/model-groups*"
   - "lib/catalog/stones.ts"
   - "lib/catalog/strand-*"
   - "lib/catalog/cut-*"
@@ -20,7 +21,7 @@ paths:
 
 # Shapes, the element model and the item editor
 
-How an item's footprint and body are defined (`lib/element/`, `lib/studio/footprint.ts`) and edited (the item editor). Reasoning and history: `docs/decisions/catalog-shapes-and-editor.md`, same bold titles — read it before changing that code.
+How an item's footprint and body are defined and edited. Reasoning: `docs/decisions/catalog-shapes-and-editor.md`, same bold titles — read it before changing that code.
 
 - **The element model — one definition under every drawing (2026-11-07).**
   - `lib/element/` is PURE (no React/DB/price): `elementGeometry(def, size)` the one reader, `definitionOf(product)` DERIVED (nothing stored), `composePieces` in footprint.ts; `check:element-parity` green.
@@ -30,11 +31,11 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - The editors' 3D pane (`lib/scene/item-scene.ts`, `check:item-scene`) resolves an UNSAVED draft via `withResolved`, NEVER `primeCatalog`. `useSettled`; hide, never unmount; viewer in a memo.
   - `revolve` (lib/element/revolve.ts, `check:revolve`): `RevolvePoint[]` are FRACTIONS of radius and height; מילוי and גוף exclude each other.
   - A row whose shapes state their own bodies (`hasOwnBody`) COMBINES them with its category's picture in 3D.
-  - Pins and repeats (`ShapePart.pin`/`.repeat`, against the FIRST shape's box) are the FOOTPRINT ENGINE's (`composeShapes`/`sizedShapes`/`repeatCopies`, `check:footprint`); neither = scaled whole, bit for bit.
+  - Pins and repeats (`ShapePart.pin`/`.repeat`, against the FIRST shape's box) are the FOOTPRINT ENGINE's (`composeShapes`, `check:footprint`); neither = scaled whole.
   - `body` = `none` is an OUTLINE ONLY: the plan's reach, nothing in 3D.
 
 - **The shape editor has THREE VIEWS — תוכנית · חזית · צד (2026-11-10, backdrops S1, spec docs/superpowers/specs/2026-11-09-backdrops-front-drawing-and-text-design.md).**
-  - חזית: from the front; צד: plan y seen from the item's −x end.
+  - צד: plan y seen from the item's −x end.
   - Pure half: `lib/element/elevation.ts`, `check:elevation-view` (`check:elevation` is the SCENE's). `rectEdit` writes ONLY what changed; the base stays on the floor, its top edge the item's height.
   - `elevation-canvas.tsx`: a `PlanCanvas`, world (across, −z); the room under it (`ortho-underlay.tsx`) HIDDEN, never unmounted.
   - A chandelier's body is its silhouette, never a solid; an envelope stays as drawn, ⌀ = widest ring (`envelopeEdit`, EVE-121).
@@ -48,7 +49,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
 
 - **Shapes are derived from width × depth (`lib/studio/footprint.ts`, `check:footprint`), and parts ADD, never subtract.**
   - A circle inside a bigger circle cuts no hole. The hollow shapes are their own `MapShape` members: `arc` (≤330°, never closes), `oval-ring`, `horseshoe`, `rounded-u`.
-  - An oval's gap is ≥60cm or exactly 0. Closed, one keyhole outline stroked WITHOUT the seam (`outlineStrokeD`, `OutlinePath`).
+  - An oval's gap is ≥60cm or exactly 0. Closed, one keyhole outline stroked WITHOUT the seam (`outlineStrokeD`).
 
 - **Any solid shape may be drawn HOLLOW (`MapAppearance.hollow` / `ShapePart.hollow`, `HollowSpec`, `buildHollow` in lib/studio/footprint.ts, `check:footprint`; 2026-10-17).**
   - The band (`bandMm`) is cut INSIDE the shape's own outline: the box stays width × depth and a stretched row keeps its band depth.
@@ -57,15 +58,15 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - `canHollow`: every solid shape, never a band. `arc`/`u-shape`/`oval-ring` left `PICKER_SHAPES`, stay in `MapShape` and every resolver.
 
 - **The catalog's item editor (appearance-modal.tsx, the shell in `app/(app)/catalog/editor/`) is ONE WORKSPACE AROUND THE PARTS — direction B (2026-11-30, item editor Plan 2, boards B1 · B2 · B5 · B9). It still has NO main shape (2026-11-01, the user: "main shape cannot be rotated").**
-  - ONE list `{ look, shapes }` in ONE `useHistory`; `lib/catalog/shape-list.ts` (`check:shape-list`) is the only seam to storage (`shapesOf` opens, `lookOf` writes the FIRST shape back as the base, `upright`); every preview draws `lookOf`'s result.
-  - Footer: ביטול, then שמירה at the END.
-  - The 3D view (editor/scene-view.tsx; HIDDEN, never unmounted) builds the SHOWN shade (`shownShadeOf`), the one allowed parity break; the room and `check:item-parity` take the first.
-  - `editorTree`/`defaultView`: lib/catalog/editor-tree.ts (`check:editor-tree`); swatches off the SETTLED build. A part's name in a sentence is `definiteOf`, never "ה" by hand.
+  - ONE list `{ look, shapes }` in ONE `useHistory`; shape-list.ts (`check:shape-list`) is the only seam to storage (`shapesOf` opens, `lookOf` writes the FIRST shape as the base); previews draw `lookOf`.
+  - Footer: ביטול, then שמירה at the END. Enter in a field never submits the drawer's form.
+  - The 3D view (editor/scene-view.tsx; HIDDEN, never unmounted) builds the SHOWN shade (`shownShadeOf`), the one allowed parity break.
+  - `editorTree`/`defaultView`: lib/catalog/editor-tree.ts (`check:editor-tree`). A part's name in a sentence is `definiteOf`, never "ה" by hand.
   - Picking (lib/scene/pieces.ts, `check:picking`): a click, never an orbit drag; an untagged hit selects the root, never throws.
   - A finish is edited ONE LEVEL at a time (finish-edit.ts, `check:finish-edit`): "כל הגוונים" the row, a shade the shade. A picker drag is ONE undo step (`hist.amend`); `plain` stops inheritance.
   - A part is offered only `finishFieldsOf` (part-fields.ts, `check:part-fields`) — never what does nothing.
   - `migrateLegacy` (finish-migrate.ts, `check:finish-migrate(-rows)`) is the history's INITIAL state, never a step; `save()` sends the migrated look; `baseMaterial` never goes into the root's finish.
-  - An appearance's file URLs: owned on save, copied on a marketplace copy (appearance-files.ts, `check:appearance-files`).
+  - An appearance's file URLs: appearance-files.ts (`check:appearance-files`).
   - Escape always `preventDefault`s, never closes the modal. Shape keys: nothing in 3D or in a field; Ctrl+Z/Y by the physical key (`isShortcut`).
   - A drawn side goes WHERE THE POINTER IS (`PlanCanvas.drawAngleFree`). Lengths in CENTIMETRES.
   - A free drawing finished WITHOUT closing is LINES ONLY (`ShapePart.open`/`MapAppearance.open`); all measures read the closed outline; nobody sits at a line (`compositeSides`).
@@ -75,7 +76,7 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - An untyped part is default stock marked "לאישור". No long dash, price, cost or supplier on the sheet.
 
 - **A part has a KIND and may take its own SHAPE (2026-12-08, Plan 1 of part shapes — turned parts).**
-  - Kinds are DERIVED (`formOf`). A shape is a PASS OVER THE BUILD (`withForms`, lib/scene/part-forms.ts); every copy takes it; `Part.stackR` stops a double scale.
+  - Kinds are DERIVED (`formOf`). A shape is a PASS OVER THE BUILD (`withForms`, lib/scene/part-forms.ts); `Part.stackR` stops a double scale.
   - `MapAppearance.forms` per ROW, only via `cleanForms`. ABSENT = THE BUILD ITSELF: `check:item-parity` must not move (`NON_VISUAL_PART_KEYS`).
   - Card and part mode where `reshapeable` (by kind and part). One drag = one Ctrl+Z.
 
@@ -109,3 +110,6 @@ How an item's footprint and body are defined (`lib/element/`, `lib/studio/footpr
   - Lamp (7a): base, stem (גבעול, under בסיס), finial, bulb turned; arm a rod. `seams`: editor's 3D only. An arm's end lists its TIED head (`RodView.ends`; `heads` = a ring).
   - Chair (7b): `legs` read from the TOP; מידות: גובה המושב (`seatDraft`: seat + item height), פישוק (longest leg, ≥0, grows 0).
   - Vase (7c): rim a SECTION (`takesSection`; no משלכם/part mode). Foot height moves item Δ (`footMoved`, ≤ 9×body); ⌀ grows none; no body size. ANY readout < ½ ס״מ: 1 decimal.
+
+- **An AI's design is edited by its own parts (lib/catalog/model-groups.ts, `check:model-groups`, 2026-12-31).**
+  - With `appearance.model` the tree is `modelGroups`, finishes keyed `model:<name>`; Eve's own parts, "+ חלק" and style are not offered.

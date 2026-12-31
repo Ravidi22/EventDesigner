@@ -4,7 +4,7 @@ Written for whoever operates Eve on the day something was deleted or broken. Rea
 
 ## What exists
 
-⚠ **Not yet, as of 2026-12-29.** The five `BACKUP_` secrets are missing, so each nightly run backs nothing up. It still shows green, with the warning "production was NOT backed up" in its log and its summary, and the bucket holds no dump. Until the secrets are set, the copies that exist are the dump taken by hand before a migration (`docs/release.md` §1 step 2) and Neon's own restore. Everything below describes the job once it runs. Once the secrets are in and the repository variable `BACKUP_REQUIRED` is `true`, a run that finds a secret missing fails instead.
+The job stored its first production backup, database and photos, on 2026-12-31. With the repository variable `BACKUP_REQUIRED` set to `true`, a run that finds a secret missing fails; without the variable that run ends green with a warning and backs nothing up.
 
 Who hears about a failed run: GitHub emails a failed *scheduled* run to the user who last changed the workflow's `cron:` line (Ravid, since EVE-13), or who last re-enabled the schedule, and only if that account has Actions email notifications on (GitHub → Settings → Notifications → Actions). A failed "Run workflow" goes to whoever started it. Nobody else is told. While the repository is public, GitHub also turns a schedule off after 60 days with no activity in it; Actions → Backup then offers to turn it back on. Once it is private on GitHub Free, all workflows together have about 2,000 Actions minutes a month: when they run out, GitHub starts no job until the next month, and there is no backup. Settings → Billing shows what is left.
 
@@ -14,7 +14,7 @@ Every night `.github/workflows/backup.yml` does three things:
 2. Restores that dump into a throwaway Postgres and checks it: the same tables came back, the migrations record and the billing-document trigger are there, and there is at least one business and one person. If any check fails, the run fails.
 3. Stores the dump in the private backup bucket as `db/eve-YYYY-MM-DD-HHMM.dump`, with its size and every table's row count beside it (`db/eve-YYYY-MM-DD-HHMM.dump.counts.json`). Then it copies every photo into `media/` in the same bucket, when the three `BACKUP_MEDIA_` secrets are set; otherwise the summary says "Photos: not copied".
 
-Each night's dump is also copied to `monthly/eve-YYYY-MM.dump` (with its `.counts.json`). Every night of a month overwrites it, so what stays is the month's last night. The bucket's lifecycle rules keep `db/` for 35 days, `monthly/` for 400 days and `failed/` for 14 days. There are two tiers because expiry by age goes on deleting when the nightly stops: after 35 days without a run, `db/` is empty, and `monthly/` still holds a year. The photo copy is never pruned: a photo deleted in the app stays in the copy.
+Each night's dump is also copied to `monthly/eve-YYYY-MM.dump` (with its `.counts.json`). Every night of a month overwrites it, so what stays is the month's last night. The bucket's lifecycle rules keep `db/` for 35 days, `monthly/` for 400 days and `failed/` for 14 days. There are two tiers because expiry by age goes on deleting when the nightly stops: after 35 days without a run, `db/` is empty, and `monthly/` still holds a year. A photo deleted in the app moves from `media/` to `deleted/` the next night, and the rule there erases it 400 days later (decided by Alik, 2026-12-31). `media/` itself has no rule and must never get one: an unchanged photo is copied once, so its age says nothing about whether the app still uses it.
 
 To see that last night's run happened: GitHub → Actions → Backup. The run's summary gives the file name and says every check passed. It shows no row counts and no sizes, because everybody who can open the repository can read its Actions logs and summaries. The figures are in the bucket, in the `.counts.json` beside each dump: compare two nights' files to see whether rows went missing. A rehearsal (a pull request) still lists its row counts, which come from an empty database.
 
@@ -66,7 +66,7 @@ Restore beside production as above, then copy only what was lost from `eve_resto
 
 ## Bring back a photo
 
-The app stores a photo's address, and the last part of the address is its key (`<organisation>/<kind>/<file>`). In the backup bucket the same file is at `media/<key>` (a signature, once it is in the private bucket, only if the nightly job was told to copy that bucket too: docs/runbooks/private-files.md, step 7). Copy it back to the photo bucket under the same key and the address works again.
+The app stores a photo's address, and the last part of the address is its key (`<organisation>/<kind>/<file>`). In the backup bucket the same file is at `media/<key>`, or at `deleted/<key>` for 400 days if the app deleted it (without the `deleted/` part when you copy it back; a signature, once it is in the private bucket, only if the nightly job was told to copy that bucket too: docs/runbooks/private-files.md, step 7). Copy it back to the photo bucket under the same key and the address works again.
 
 ## Rehearse it
 
@@ -157,6 +157,7 @@ Not used: one token with two policies, made through Cloudflare's API. On 2026-12
 Set these under R2 → the backup bucket → Settings → Object lifecycle rules:
 - `db/`: delete after **35 days**.
 - `monthly/`: delete after **400 days**.
+- `deleted/`: delete after **400 days**. These are the photos the app no longer has. The privacy policy promises this date, so without the rule the promise is not kept.
 - `failed/`: delete after **14 days**. Those files can quote client rows, and two weeks is enough to read them.
 
 Optional: if the account offers R2 bucket locks, a 30-day lock on `db/` stops a leaked token from deleting the recent dumps. It matters because every collaborator can read the token. Do not lock `monthly/`, because every night overwrites it.

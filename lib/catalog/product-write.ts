@@ -38,6 +38,7 @@ import { cleanArrange } from "./arrange";
 import { cleanAddedParts } from "./part-registry";
 import { cleanForms } from "./part-forms";
 import { cleanModel } from "./item-model";
+import { cleanModelFinishes } from "./model-groups";
 import { cleanSizes } from "./part-sizes";
 import { cleanCustomStones } from "./stones";
 import { SYMBOL_BY_CATEGORY } from "./symbols";
@@ -110,7 +111,8 @@ function ownedAppearance(appearance: Product["appearance"], organizationId: stri
   const model = cleanModel(owned.model);
   if (model) next.model = model;
   else delete next.model;
-  return next;
+  // …and what its parts are finished in (./model-groups.ts): a part it does not have holds none.
+  return cleanModelFinishes(next, category);
 }
 
 /** The keys of the files a product row names: its photo, each shade's, each picture in its look. */

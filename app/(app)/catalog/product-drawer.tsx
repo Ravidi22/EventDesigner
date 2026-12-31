@@ -102,6 +102,7 @@ import { ImageField } from "@/components/image-field";
 import { fieldLabelClassName } from "@/components/control";
 import { Swatch, SwatchField } from "@/components/swatch-field";
 import { Segmented } from "@/components/segmented";
+import { MODEL_CATEGORIES } from "@/lib/catalog/item-model";
 import { AppearancePreview, PlanPreview } from "./appearance-preview";
 import { AppearanceModal } from "./appearance-modal";
 import { CompositeDrawer } from "./composite-drawer";
@@ -1099,6 +1100,7 @@ export function ProductDrawer({
   // (`looked`, above): what the level STATES — a shade that says nothing reads "כמו הפריט", a row that
   // says nothing reads what it is made of then (the first shape's material, resolveFinish under the
   // row's own — R12), so clearing it really clears.
+  const designed = MODEL_CATEGORIES.has(draft.category) && !!draft.appearance?.model;
   const materialAt = (shade: string | null): string => finishAt(looked, ROOT, { shade }).material ?? "";
   const inheritedMaterial = resolveFinish(patchFinish(looked, ROOT, { shade: null }, { material: undefined }), undefined, ROOT).material;
   // AN AISLE (lib/catalog/aisle.ts): the piece that lines it — another row of this catalog, by variant
@@ -1745,7 +1747,8 @@ export function ProductDrawer({
                     and each shade's beside it below: the room builds it in that. Empty = the room's
                     own guess, as before. Never a texture (DECIDE 8). Written as the root's finish
                     (`finishes.item` / `shadeFinishes[v].item`), the row's old fields rewritten first. */}
-                <PanelRow label="חומר" htmlFor="p-material">
+                {/* Not on a design made of parts: each has its own material, in the editor. */}
+                {!designed && <PanelRow label="חומר" htmlFor="p-material">
                   <Select
                     id="p-material"
                     value={materialAt(null)}
@@ -1753,7 +1756,7 @@ export function ProductDrawer({
                     options={rowMaterialOptions(inheritedMaterial)}
                     className="w-44"
                   />
-                </PanelRow>
+                </PanelRow>}
                 {liveVariants.length === 0 ? (
                   <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-xs leading-relaxed text-muted">
                     אין גוונים. הוסיפו את הצבעים שיש לכם - הם אלה שייבחרו על התוכנית ויופרדו ברשימת הציוד.
@@ -1773,13 +1776,13 @@ export function ProductDrawer({
                         className="flex-1"
                       />
                       {/* This shade's own material — one vase in clear glass and in gold (§4). */}
-                      <Select
+                      {!designed && <Select
                         value={materialAt(v.id)}
                         onChange={(m) => setDraft((d) => withMaterial(d, v.id, isMaterial(m) ? m : undefined))}
                         options={[{ value: "", label: "כמו הפריט" }, ...MATERIAL_OPTIONS.slice(1)]}
                         aria-label={`החומר של הגוון ${v.name || ""}`.trim()}
                         className="w-32"
-                      />
+                      />}
                       {/* Empty = the item's price; the placeholder says which number that is. */}
                       {internal && (
                         <NumberField
