@@ -12,7 +12,7 @@ Every night `.github/workflows/backup.yml` does three things:
 
 1. Dumps the production database (the `public` and `drizzle` schemas).
 2. Restores that dump into a throwaway Postgres and checks it: the same tables came back, the migrations record and the billing-document trigger are there, and there is at least one business and one person. If any check fails, the run fails.
-3. Stores the dump in the private backup bucket as `db/eve-YYYY-MM-DD-HHMM.dump`, with its size and every table's row count beside it (`db/eve-YYYY-MM-DD-HHMM.dump.counts.json`). Then it copies every photo into `media/` in the same bucket, when the `BACKUP_MEDIA_BUCKET` secret is set; otherwise the summary says "Photos: not copied".
+3. Stores the dump in the private backup bucket as `db/eve-YYYY-MM-DD-HHMM.dump`, with its size and every table's row count beside it (`db/eve-YYYY-MM-DD-HHMM.dump.counts.json`). Then it copies every photo into `media/` in the same bucket, when the three `BACKUP_MEDIA_` secrets are set; otherwise the summary says "Photos: not copied".
 
 Each night's dump is also copied to `monthly/eve-YYYY-MM.dump` (with its `.counts.json`). Every night of a month overwrites it, so what stays is the month's last night. The bucket's lifecycle rules keep `db/` for 35 days, `monthly/` for 400 days and `failed/` for 14 days. There are two tiers because expiry by age goes on deleting when the nightly stops: after 35 days without a run, `db/` is empty, and `monthly/` still holds a year. The photo copy is never pruned: a photo deleted in the app stays in the copy.
 
@@ -33,7 +33,7 @@ When a run fails, its log names the step that failed and says nothing else. The 
 
 ## Restore the whole database beside production
 
-1. In the Neon console, on the **production** branch, create a new database named `eve_restore`.
+1. In the Neon console, on production's branch (it is named `main`), create a new database named `eve_restore`.
 2. Copy that database's **direct** connection string (the host without `-pooler`).
 3. Look inside the dump before using it. The file name below is an example; use the one you downloaded:
 
@@ -81,7 +81,7 @@ Each of these is set up once, and redone the same way to rotate a credential. Ea
 The order matters:
 
 1. **The `backup.yml` of EVE-181 is on `master` first.** The one before it prints production's row counts in the log.
-2. Make the two credentials and set the bucket's rules, below.
+2. Make the credentials and set the bucket's rules, below.
 3. Add the secrets: GitHub → Settings → Secrets and variables → Actions → **Secrets** → New repository secret. Their names are at the top of `.github/workflows/backup.yml`.
 
 The repository may still be public at step 3 (Ravid, 2026-12-29: it stays public until the move to Cloudflare hosting is finished). A pull request from a fork gets no secrets, and a production run prints only the dump's file name, how many tables and migrations there are, and that the checks passed. The same people have write access either way.
@@ -99,13 +99,13 @@ They are repository secrets. Once the repository is private on GitHub Free there
 
 - **Anyone with write access can read them**, from any branch, without a review: a branch runs its own copy of the workflows, and a workflow can send a secret anywhere. On a repository owned by a personal account, every collaborator has write access. So does any token or app that was given it. The repository has two collaborators.
 - `backup.yml` uses the secrets only in a scheduled or manual run on `master`, and never in a pull request. That prevents accidents. It does not stop a person who writes another workflow.
-- **What a leak would give:** the database address reads all of production, and the R2 token reads every stored dump and photo, and can overwrite or delete the backups. Neither can change production's database or the live photos, if they were made as described below.
+- **What a leak would give:** the database address reads all of production, and the R2 token for the backup bucket reads every stored dump and photo, and can overwrite or delete the backups. The photo token reads the photos. None of them can change production's database or the live photos, if they were made as described below.
 
-So before adding the secrets, decide whether each collaborator may see all of production's data, and remove the ones who may not (Settings → Collaborators). When somebody with write access leaves, or a leak is suspected, rotate both credentials: for the database `ALTER ROLE backup_reader PASSWORD '<new>'`, for R2 "Roll" the token, then update the secrets.
+So before adding the secrets, decide whether each collaborator may see all of production's data, and remove the ones who may not (Settings → Collaborators). When somebody with write access leaves, or a leak is suspected, rotate all of them: for the database `ALTER ROLE backup_reader PASSWORD '<new>'`, for R2 "Roll" both tokens, then update the secrets.
 
 ### The database: a role that may only read
 
-The job reads production; it never writes. So `BACKUP_DATABASE_URL` is not the owner role's address. It is the address of a role made in SQL: a role made in Neon's console joins `neon_superuser`. In Neon's SQL Editor, on the production branch, run this as the role that runs the migrations (the owner). Neon wants a password of at least 12 characters mixing lower case, upper case, digits and symbols; use a long random one.
+The job reads production; it never writes. So `BACKUP_DATABASE_URL` is not the owner role's address. It is the address of a role made in SQL: a role made in Neon's console joins `neon_superuser`. In Neon's SQL Editor, on production's branch (`main`), run this as the role that runs the migrations (the owner). Run `CREATE ROLE` by itself first, then the rest: the editor does not take them together. Neon wants a password of at least 12 characters mixing lower case, upper case, digits and symbols; use a long random one.
 
 ```sql
 CREATE ROLE backup_reader LOGIN PASSWORD '<a long random password>';
@@ -133,36 +133,24 @@ Both recipes were tried on PostgreSQL 18.7 on 2026-12-25, with the job's own Dum
 
 Every pull request's rehearsal also dumps as a role with the second recipe's grants.
 
-### R2: one token, two policies, made through Cloudflare's API
+### R2: two tokens, made on R2's own page
 
-The job writes the backup bucket and only reads the photo bucket. A token made on R2's dashboard page cannot say that: it gives one permission to every bucket it lists. A dashboard token that writes the backup and reads the photos could also overwrite or delete the live photos. Cloudflare's API can give one token two policies:
+The job writes the backup bucket and only reads the photo bucket. A token made on R2's page gives one permission to every bucket it lists, so it takes two tokens. One that writes the backup and also reads the photos could overwrite or delete the live photos.
 
-1. Cloudflare dashboard → My Profile → API Tokens → Create Token → the **Create Additional Tokens** template, with an expiry an hour away. It can only make tokens. Delete it at step 4.
-2. In PowerShell, find the two permission groups' ids:
-   ```powershell
-   $h = @{ Authorization = "Bearer <the token from step 1>" }
-   (Invoke-RestMethod https://api.cloudflare.com/client/v4/user/tokens/permission_groups -Headers $h).result |
-     Where-Object name -like "Workers R2 Storage Bucket Item*" | Select-Object id, name
-   ```
-3. Make the token. `$jur` is `default`, or `eu` when the buckets are under the EU jurisdiction.
-   ```powershell
-   $account = "<account id>"; $jur = "default"
-   $body = @{ name = "eve-backup"; policies = @(
-     @{ effect = "allow"; resources = @{ "com.cloudflare.edge.r2.bucket.${account}_${jur}_<backup bucket>" = "*" }; permission_groups = @(@{ id = "<the Item Write id>" }) },
-     @{ effect = "allow"; resources = @{ "com.cloudflare.edge.r2.bucket.${account}_${jur}_<photo bucket>" = "*" }; permission_groups = @(@{ id = "<the Item Read id>" }) }
-   ) } | ConvertTo-Json -Depth 6
-   $t = (Invoke-RestMethod -Method Post https://api.cloudflare.com/client/v4/user/tokens -Headers $h -ContentType "application/json" -Body $body).result
-   $t.id
-   -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($t.value)) | ForEach-Object { $_.ToString("x2") })
-   ```
-   The first value printed is `BACKUP_R2_ACCESS_KEY_ID`. The second, the SHA-256 of the token's value, is `BACKUP_R2_SECRET_ACCESS_KEY`. The raw value does not work as the secret.
-4. Delete the token from step 1. To rotate later, "Roll" the `eve-backup` token. The key id stays the same, and the new secret is the SHA-256 of the new value.
+Both are made under Cloudflare → R2 → **Manage API tokens** → **Create User API token**, with no expiry (a token that expires stops the backup on that day):
 
-If you would rather not use the API, you have two choices, and both have a cost:
-- **A dashboard token with Object Read & Write on both buckets.** This works, but it can also overwrite or delete the live photos. Choose it only if you accept that.
-- **A dashboard token on the backup bucket alone, with `BACKUP_MEDIA_BUCKET` unset.** The photos are then not backed up, and every night's summary says so.
+| Token | Permission | Only this bucket | Its two values go into |
+| --- | --- | --- | --- |
+| `eve-backup` | Object Read & Write | the backup bucket | `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` |
+| `eve-photos-read` | Object Read only | the photo bucket | `BACKUP_MEDIA_ACCESS_KEY_ID`, `BACKUP_MEDIA_SECRET_ACCESS_KEY` |
 
-Two tokens, one per bucket, are not supported. The photo copy is a copy inside R2, which needs one credential that reads the source and writes the destination. With two tokens, the job would have to download the whole photo bucket through the runner every night.
+Copy the **Access Key ID** and the **Secret Access Key** that the page shows once. The "Token value" beside them is not used here.
+
+The photos need all three of `BACKUP_MEDIA_BUCKET` and the second token's two values. With none of them, the database is backed up, the photos are not, and every night's summary says so. With only some of them, the database is still backed up and the run fails, saying which names to check.
+
+No one token can copy inside R2 this way, so the photos pass through GitHub's runner. Only the ones the backup lacks do, 200 at a time.
+
+Not used: one token with two policies, made through Cloudflare's API. On 2026-12-31 Cloudflare refused a "Create Additional Tokens" token there (error 9109), and its new token page offers R2 for a whole account only.
 
 ### The bucket's lifecycle rules
 
