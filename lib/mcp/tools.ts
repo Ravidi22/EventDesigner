@@ -7,6 +7,8 @@
 // the person who approved the connection.
 import { FLOWER_AREAS_OPEN } from "@/lib/design-document/flower-area";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { siteOrigin } from "@/lib/seo/site";
+import { MCP_ICON_DATA_URI, MCP_ICON_SIZE } from "./icon";
 import { CATALOG_TOOLS } from "./tools-catalog";
 import { EVENT_READ_TOOLS } from "./tools-events";
 import { EVENT_WRITE_TOOLS } from "./tools-event-write";
@@ -188,10 +190,26 @@ export function toolsFor(scopes: readonly string[], organizationKind: string | n
   );
 }
 
+/** Who Eve says it is in the `initialize` answer. One inline icon, FIRST: Claude fetches no address,
+ *  and drops the whole object past about 16,000 characters. The address after it is for other apps. */
+export function serverInfo() {
+  const origin = siteOrigin();
+  return {
+    name: "eve",
+    title: "Eve",
+    version: "2.0.0",
+    websiteUrl: origin,
+    icons: [
+      { src: MCP_ICON_DATA_URI, mimeType: "image/png", sizes: [MCP_ICON_SIZE] },
+      { src: `${origin}/icons/icon-192.png`, mimeType: "image/png", sizes: ["192x192"] },
+    ],
+  };
+}
+
 /** A server for one request, with the tools the token's scopes allow — nothing else is listed. */
 export function buildMcpServer(scopes: readonly string[], organizationKind: string | null = null): McpServer {
   const tools = toolsFor(scopes, organizationKind);
-  const server = new McpServer({ name: "eve", version: "2.0.0" }, { instructions: serverInstructions(tools) });
+  const server = new McpServer(serverInfo(), { instructions: serverInstructions(tools) });
   for (const name of tools) REGISTER[name](server);
   return server;
 }

@@ -7,7 +7,7 @@ import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import type { Product } from "@/lib/catalog/types";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { categoriesFor, cm, detail, examplesOf, findDuplicates, searchProducts, summarize } from "./catalog-view";
-import { CHANGE_FIELDS, PRODUCT_FIELDS, REGISTERED_TOOLS, STUDIO_ONLY, SUPPLIER_FIELDS, TOOL_SCOPES, serverInstructions, toolsFor, type ToolName } from "./tools";
+import { CHANGE_FIELDS, PRODUCT_FIELDS, REGISTERED_TOOLS, STUDIO_ONLY, SUPPLIER_FIELDS, TOOL_SCOPES, serverInfo, serverInstructions, toolsFor, type ToolName } from "./tools";
 import { supplierNameTaken } from "./names";
 import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
@@ -48,6 +48,15 @@ const assert = (ok: boolean, what: string) => {
   }
   console.log(`  ok   ${what}`);
 };
+
+// ── who Eve says it is ──
+const info = serverInfo();
+const inlineIcons = info.icons.filter((i) => i.src.startsWith("data:"));
+const mark = Buffer.from(info.icons[0].src.replace(/^data:image\/png;base64,/, ""), "base64");
+assert(inlineIcons.length === 1 && info.icons[0] === inlineIcons[0] && mark.subarray(1, 4).toString() === "PNG", "Eve's icon goes out once inline, first, as a PNG");
+assert(mark.length < 10_000 && mark.readUInt32BE(16) === 96 && mark.readUInt32BE(20) === 96, "…96 px and under 10 KB, which is what Claude takes");
+assert(JSON.stringify(info).length < 16_000, "…and the whole of serverInfo is under the size Claude drops it at");
+assert(info.icons.slice(1).every((i) => i.src.startsWith("http") && statSync(join(process.cwd(), "public", new URL(i.src).pathname)).isFile()), "every icon given by its address is a file Eve serves");
 
 // ── the registry ──
 assert(Object.values(TOOL_SCOPES).every((s) => (AI_SCOPES as readonly string[]).includes(s)), "every tool needs a scope a connection can hold");
