@@ -1,5 +1,6 @@
 // UI-facing catalog types. This is the seam: today it feeds a seed array, later the
 // same shapes come from mapping Drizzle rows (lib/db/schema.ts) — swap happens here only.
+import type { ItemModel } from "./item-model";
 import type { DesignGroup, DesignTable, Layer, Placement, PlaceSetting, Point } from "../design-document/types";
 import type { EdgeCurve } from "../studio/hall";
 import type { Texture, TextureImage } from "./textures";
@@ -637,6 +638,10 @@ export interface MapAppearance {
    *  shades, a cushion) is stored by its switch, never here. Absent = the style's own parts, to the
    *  digit. Per row. Cleaned on save and on read (cleanAddedParts). */
   addedParts?: string[];
+  /** A DESIGN MADE OF PARTS (lib/catalog/item-model.ts): the item's whole 3D body, written by an AI app
+   *  (design_product). It stands in place of the category's picture in the room; the plan keeps the
+   *  picture. Cleaned on save and on read (cleanModel). Absent = the picture. */
+  model?: ItemModel;
   /** A chandelier's tiers and crystal — see ChandelierSpec. Read for the `chandeliers` picture only. */
   chandelier?: ChandelierSpec;
   /** A chuppah's posts, roof and flowers — see ChuppahSpec. Read for the `chuppahs` picture only. */

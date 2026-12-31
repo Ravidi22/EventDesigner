@@ -16,6 +16,8 @@ export const MCP_LIMITS = {
   calls: { windowSeconds: 60, max: 60 },
   /** create_products, up to 100 rows a call (lib/mcp/tools.ts). */
   create_products: { windowSeconds: 60, max: 10 },
+  /** design_product: a product's whole 3D body, a few KB a call (lib/mcp/tools-models.ts). */
+  design_product: { windowSeconds: 60, max: 15 },
   /** create_event — a new event and its drawing (lib/mcp/tools-event-write.ts). */
   create_event: { windowSeconds: 60, max: 10 },
   /** Every change to a drawing (stage 4: place, dress, move, remove, undo) — each seals a version. */

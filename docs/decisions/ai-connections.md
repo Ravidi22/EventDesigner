@@ -312,3 +312,19 @@ Ravid: Gemini worked, ChatGPT hit a snag, and "the MCP has too little informatio
 **An app connected before keeps what it had, and gets these by connecting again.** An app's registration (`oauth_clients.scopes`) holds the scopes that existed when it registered, and the provider refuses an authorization that asks for more (`invalid_scope`). Our own 401 tells every app to ask for all of today's, so with each new scope an app that keeps its client id was locked out the next time it connected: after a disconnection, or 30 days unused. The registration is now brought up to date when its app comes to `/oauth2/authorize` (`lib/auth/oauth-clients.ts`, one statement in front of the plugin), so there is no data to migrate and the next scope does not do it again.
 
 Being allowed to ask gives nothing: what an app may do is on its tokens, from a person's consent, and the approval page is skipped only when that consent already covers every scope asked. A no leaves the old consent and the old tokens; a refresh keeps the scopes its token was given. `verify.ts` 7d walks it for an app of round 1 and of round 2. A failed update never stops the request, and logs the database's code alone. On the approval page the lines this person had not approved for this app before are marked "חדש" (`newLinesFor`), so a reconnection that adds the guests does not look like the approval they already gave; a first approval marks nothing.
+
+## **An AI builds a product's 3D from parts, never from a file (lib/mcp/tools-models.ts `design_product`, 2026-12-31).**
+
+**What was missing.** Alik asked a connected Claude to add a table lamp from its photo, "exact by the measures", with a 3D in Eve like the picture. The row was created; the design came back as a `.glb` beside the chat. No tool took a look, and Eve reads no 3D file. Of the ways offered, Alik chose that the AI builds it in Eve.
+
+**Why parts and not a `.glb`.** A file from outside is megabytes a placement (the lamp's was 3.7 MB and 54,000 triangles), a parser over untrusted bytes, textures Eve's moods cannot relight, and a second renderer for exports. Parts are JSON an AI writes well, small in the row, and each becomes one of `lib/scene`'s own primitives: instancing, far forms, moods, video and client links work with no code of their own. Eve's lamp FIELDS were tried first and could not say a square stepped foot or a printed band.
+
+**The shape (lib/catalog/item-model.ts, `MapAppearance.model`).** `{ sizeCm, parts }` in cm, x right, y to the front, z up from the item's base. A part is `turned` (a profile; flutes; or `sides` for a square body), `box`, `ball`, `ring`, `rod` or `plate`, with a colour, a material, `glows`, and up to two `repeat`s (a step, or around the middle). It is a JSON column: no migration.
+
+**What is refused, in Hebrew, by part number.** More than 150 parts, 800 solids with their copies, or 30,000 triangles; a design whose size is not the product's (within 0.5 cm or 2%, whichever is more), because an exact measure is the point; a row whose look is made elsewhere (tables, chairs, cloths, stages, flowers: `MODEL_CATEGORIES`), and every row `update_product` refuses. `parts: null` takes the design off.
+
+**Nothing stored is trusted.** `ownedAppearance` cleans `model` on every save, whoever sends it, and `storedModel` cleans it again before the room builds it (once a stored object).
+
+**What it does not change.** The plan and the paper outputs keep the category's symbol. A resized product scales its design. In the drawer's look editor a note says where the 3D came from, with one button back to Eve's own drawing. A photo pasted into a chat is still added in Eve's drawer.
+
+**Checks.** `check:item-model` builds the lamp of the photo (item-model.sample.ts) and holds each limit and each solid's bounds; `db:verify:ai-connections` 13b sends it through `/api/mcp`.

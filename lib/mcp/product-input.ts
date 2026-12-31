@@ -3,8 +3,8 @@
 // and the business's own suppliers; check:mcp-tools runs it.
 //
 // The AI speaks the person's units — CENTIMETRES, shekels, a supplier by its name — and never names
-// what the plan or the 3D room derive (the look, the plane, a composite's parts, a flower spec), an
-// id (minted here, DECIDE-11) or who may see the row (always private, DECIDE-5). A refusal is a
+// what the plan or the 3D room derive (the look, the plane, a composite's parts, a flower spec; a 3D
+// design is ./tools-models.ts's), an id (minted here, DECIDE-11) or who may see the row (always private, DECIDE-5). A refusal is a
 // Hebrew sentence the person can act on (DECIDE-10): the AI reads it back to them.
 //
 // Edits never remove: a shade the AI does not name stays as it was (DECIDE-4 — create and edit, never

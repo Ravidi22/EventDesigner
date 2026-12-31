@@ -1,0 +1,113 @@
+// THE BODY OF A DESIGN MADE OF PARTS (lib/catalog/item-model.ts `MapAppearance.model`): each of its
+// solids as one of the room's own primitives, its copies laid out, at the item's size. It stands in
+// place of the category's picture; the plan keeps the picture. A hung item keeps its chain.
+//
+// Pure. Run: npm run check:item-model
+import { cleanModel, copyPlaces, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
+import type { MapAppearance } from "@/lib/catalog/types";
+import { frontFace } from "@/lib/studio/footprint";
+import type { ItemBuild } from "./collect";
+import { make } from "./item-primitives";
+import type { ItemContext } from "./item-context";
+import { ENVELOPE, materialRefOf, metalMaterial } from "./materials";
+import { type MaterialRef, type Part, type Vec3, vec3 } from "./types";
+
+/** Cleaned once a stored model, not once a placement. */
+const cleaned = new WeakMap<object, ItemModel | null>();
+export function storedModel(appearance: MapAppearance | undefined): ItemModel | null {
+  const raw = appearance?.model;
+  if (!raw || typeof raw !== "object") return null;
+  let m = cleaned.get(raw);
+  if (m === undefined) cleaned.set(raw, (m = cleanModel(raw) ?? null));
+  return m;
+}
+
+/** What a part is made of: its material in its colour, else a plain matt surface; the item's shade
+ *  where it names no colour. A turned body or a plate is seen from both faces (a shade is open). */
+function surfaceOf(p: ModelPart, tone: string): MaterialRef {
+  const colour = p.colour ?? tone;
+  const ref: MaterialRef = p.glows ? { colour, kind: "lit" } : p.material ? materialRefOf(p.material, p.colour ?? (p.material === "metal" ? undefined : tone)) : { colour, kind: "matte" };
+  return p.shape === "turned" ? { ...ref, twoSided: true } : ref;
+}
+
+export function modelBody(ctx: ItemContext, model: ItemModel): ItemBuild {
+  const b = make({ colour: ctx.tone, kind: "matte" });
+  const { sizeCm } = model;
+  // The item as it stands now over the item it was designed as: one scale on the plan (a round body
+  // stays round), its own up. ×10 is cm → mm.
+  const k = 10 * Math.min(ctx.widthMm / (sizeCm.width * 10), ctx.depthMm / (sizeCm.depth * 10));
+  const kz = 10 * (ctx.heightMm > 0 ? ctx.heightMm / (sizeCm.height * 10) : 1);
+  const kr = Math.min(k, kz);
+  const mm = ([x, y, z]: P3): Vec3 => vec3(x * k, y * k, z * kz);
+  for (const p of model.parts) {
+    const material = surfaceOf(p, ctx.tone);
+    for (const c of copyPlaces(p)) {
+      const at = mm(placed(p.at ?? [0, 0, 0], c));
+      const turn = (p.turn ?? 0) + c.turn;
+      b.parts.push(solid(p, at, turn, material, { k, kz, kr }));
+    }
+    if (p.glows) {
+      // One light a glowing part, however many copies: a room has few real lights to give.
+      const box = modelBox([p]);
+      b.emitters.push({
+        at: mm([(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, box.min[2] + (box.max[2] - box.min[2]) * 0.4]),
+        radiusMm: Math.max(10, ((box.max[0] - box.min[0]) / 2) * k * 0.3),
+        colour: ENVELOPE.bulb,
+        strength: 1,
+      });
+    }
+  }
+  if (ctx.chainMm && ctx.chainMm > 0) b.parts.push({ shape: "cylinder", rTop: 4, rBottom: 4, h: ctx.chainMm, at: vec3(0, 0, ctx.heightMm), segments: 8, material: metalMaterial("#8a8a8a") });
+  return b;
+}
+
+function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, { k, kz, kr }: { k: number; kz: number; kr: number }): Part {
+  const rot = turn ? { rotDeg: turn } : {};
+  switch (p.shape) {
+    case "turned": {
+      // Bottom to top, whichever way it was written: the outside is then the outside.
+      const up = p.profile[0][1] <= p.profile[p.profile.length - 1][1] ? p.profile : [...p.profile].reverse();
+      // `r` of a sided body is to the middle of a side; the lathe's is to its corner.
+      const corner = p.sides ? 1 / Math.cos(Math.PI / p.sides) : 1;
+      const profile = up.map(([r, z]) => ({ r: r * k * corner, z: z * kz }));
+      if (p.sides) return { shape: "lathe", profile, at, segments: p.sides, phiStartDeg: 180 / p.sides - turn, faceted: true, material };
+      if (p.flutes) return { shape: "lathe", profile, at, relief: { kind: "fluted", count: p.flutes.count, depthMm: p.flutes.depth * k }, material };
+      return { shape: "lathe", profile, at, segments: roundSteps(Math.max(...up.map(([r]) => r))), material };
+    }
+    case "box":
+      return { shape: "box", w: p.size[0] * k, d: p.size[1] * k, h: p.size[2] * kz, at, ...rot, ...(p.rounded ? { bevelMm: p.rounded * kr } : {}), material };
+    case "ball":
+      return { shape: "sphere", r: p.radius * kr, at, segments: roundSteps(p.radius), material };
+    case "ring":
+      // The room's torus is placed by its underside; a design's ring by its middle, as a ball is.
+      return { shape: "torus", r: p.radius * k, tube: (p.thickness / 2) * kr, at: vec3(at.x, at.y, at.z - (p.thickness / 2) * kr), segments: ringSteps(p.radius), material };
+    case "rod": {
+      const r = (p.thickness / 2) * kr;
+      const end = ((p.endThickness ?? p.thickness) / 2) * kr;
+      const last = p.points.length - 1;
+      return {
+        shape: "tube",
+        points: p.points.map(([x, y, z]) => vec3(x * k, y * k, z * kz)),
+        r,
+        ...(end !== r ? { radii: p.points.map((_, i) => r + ((end - r) * i) / last) } : {}),
+        radialSegments: rodSteps(Math.max(p.thickness, p.endThickness ?? 0)),
+        tubularSegments: p.points.length * 3,
+        ...(p.closed ? { closed: true } : {}),
+        ...(p.straight ? { smooth: false } : {}),
+        at,
+        ...rot,
+        material,
+      };
+    }
+    case "plate": {
+      if (!p.upright) return { shape: "extrude", outline: { outline: p.outline.map(([x, y]) => ({ x: x * k, y: y * k })) }, h: p.thickness * kz, at, ...rot, material };
+      // A front panel: its face about its own middle, y down (lib/element/front.ts).
+      const face = frontFace("custom", { outline: p.outline.map(([x, z]) => ({ x: x * k, y: -z * kz })) });
+      const xs = p.outline.map(([x]) => x * k);
+      const zs = p.outline.map(([, z]) => z * kz);
+      const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+      const a = (turn * Math.PI) / 180;
+      return { shape: "panel", face: face.pieces, widthMm: face.w, faceHeightMm: face.h, thicknessMm: p.thickness * k, bendDeg: 0, at: vec3(at.x + mid * Math.cos(a), at.y + mid * Math.sin(a), at.z + Math.min(...zs)), ...rot, material };
+    }
+  }
+}
