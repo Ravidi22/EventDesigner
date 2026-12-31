@@ -1,7 +1,7 @@
 // npm run accounts:erase-due [-- --yes] [--now <iso>] [--prod-ok]
 //
-// The account sweep (EVE-22, lib/account/erase.ts) until a timer runs it (EVE-53, parked with the
-// environment): erases every closed business whose 30 days are over, lets go of retained documents
+// The account sweep (EVE-22, lib/account/erase.ts) by hand: the nightly job (app/api/cron/erase-closed,
+// EVE-53) runs the same one once it is turned on. It erases every closed business whose 30 days are over, lets go of retained documents
 // whose years are over, removes kept venues no event stands in, and finishes any files left behind.
 //
 // A DRY RUN unless --yes: prints, per due business, the rows it would delete and keep.
@@ -58,7 +58,7 @@ async function main() {
   } else {
     console.log(JSON.stringify(report, null, 2));
   }
-  process.exit(0);
+  process.exit(report.failed.length ? 1 : 0);
 }
 
 main().catch((e) => {

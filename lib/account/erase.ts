@@ -1,7 +1,7 @@
 // The erase (EVE-22, spec §5.4–5.5): what happens to a closed business after its grace period, and to
 // its retained records when their years are over. A PLAIN module, never "use server" — it takes
-// organisation ids and trusts them; it runs from `npm run accounts:erase-due` until a timer exists
-// (EVE-53, parked with the environment), never from a request.
+// organisation ids and trusts them; it runs from the nightly job (app/api/cron/erase-closed, EVE-53),
+// which only the timer's secret opens, and by hand from `npm run accounts:erase-due`.
 //
 // One sweep, in order:
 //   1. every DUE business is erased — one transaction each: what is retained is found and kept, the
@@ -12,7 +12,8 @@
 //   3. a kept venue no event stands in any more goes;
 //   4. the files: everything under the business's prefix but what is kept;
 //   5. a business with nothing left is gone — its closure and organisation rows too.
-// Every step is idempotent: a sweep that dies half-way is finished by the next one.
+// Every step is idempotent: a sweep that dies half-way is finished by the next one. And one business (or
+// venue) that cannot be erased never stops the others: it is named in `failed` and tried again next time.
 import { and, eq, inArray, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
@@ -47,6 +48,8 @@ export interface SweepReport {
   venuesGone: string[];
   filesPending: string[];
   gone: string[];
+  /** Businesses and venues whose step threw: rolled back, logged, and left for the next run. */
+  failed: string[];
   /** A dry run: per business, the rows the erase would delete and keep, by table. */
   plan?: Record<string, { delete: Record<string, number>; keep: Record<string, number> }>;
 }
@@ -56,7 +59,18 @@ class DryRun extends Error {}
 export async function sweepAccounts(input: { now: Date; dryRun: boolean; files?: Files }): Promise<SweepReport> {
   const { now, dryRun } = input;
   const files = input.files ?? fileDriver();
-  const report: SweepReport = { erased: [], retentionOver: [], venuesGone: [], filesPending: [], gone: [] };
+  const report: SweepReport = { erased: [], retentionOver: [], venuesGone: [], filesPending: [], gone: [], failed: [] };
+
+  /** Run one business's step; null, and its id in `failed`, when it threw. */
+  const attempt = async <T>(id: string, step: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await step();
+    } catch (e) {
+      console.error("the sweep could not finish", id, e);
+      if (!report.failed.includes(id)) report.failed.push(id);
+      return null;
+    }
+  };
 
   // 1. Due businesses.
   const due = await db()
@@ -68,7 +82,7 @@ export async function sweepAccounts(input: { now: Date; dryRun: boolean; files?:
       (report.plan ??= {})[id] = await planOf(id, now);
       continue;
     }
-    if (await eraseBusiness(id, now)) report.erased.push(id);
+    if (await attempt(id, () => eraseBusiness(id, now))) report.erased.push(id);
   }
   if (dryRun) return report;
 
@@ -79,12 +93,12 @@ export async function sweepAccounts(input: { now: Date; dryRun: boolean; files?:
     .where(and(isNotNull(organizationClosures.erasedAt), isNotNull(organizationClosures.retainUntil)));
   for (const r of retained) {
     if (!retentionOver(r.until, now)) continue;
-    await expireRetention(r.id, files);
-    report.retentionOver.push(r.id);
+    const over = await attempt(r.id, async () => (await expireRetention(r.id, files), true));
+    if (over) report.retentionOver.push(r.id);
   }
 
   // 3. Kept venues no event stands in any more.
-  report.venuesGone.push(...(await sweepVenues(files)));
+  report.venuesGone.push(...(await sweepVenues(files, attempt)));
 
   // 4. Files.
   const pending = await db()
@@ -107,11 +121,7 @@ export async function sweepAccounts(input: { now: Date; dryRun: boolean; files?:
     .from(organizationClosures)
     .where(and(isNotNull(organizationClosures.erasedAt), isNotNull(organizationClosures.filesErasedAt)));
   for (const { id } of erased) {
-    const gone = await goneIfNothingLeft(id, files).catch((e) => {
-      console.error("could not finish", id, e);
-      return false;
-    });
-    if (gone) report.gone.push(id);
+    if (await attempt(id, () => goneIfNothingLeft(id, files))) report.gone.push(id);
   }
 
   return report;
@@ -289,9 +299,10 @@ export async function eraseBusiness(organizationId: string, now: Date, planOnly 
   // After the commit, best effort: the erased business's Google tokens are revoked.
   if (done) await revokeRefreshTokens(tokens).catch((e) => console.error("google revoke on erase failed", e));
 
-  // After the commit: the designers whose linked venue went.
+  // After the commit: the designers whose linked venue went. Best effort too: the business is erased, and
+  // a bell that fails must not report it as not.
   for (const b of bells) {
-    await notify(b.recipients, { kind: "link.venue_closed", organizationId: b.studioOrg, eventId: b.studioEvent, payload: { actorName: b.venueName, eventLabel: b.label } });
+    await notify(b.recipients, { kind: "link.venue_closed", organizationId: b.studioOrg, eventId: b.studioEvent, payload: { actorName: b.venueName, eventLabel: b.label } }).catch((e) => console.error("closed-venue bell failed", e));
   }
   return done;
 }
@@ -353,18 +364,23 @@ async function venueFiles(venueIds: readonly string[], organizationId: string): 
   return keysIn([vs, ss, zs], organizationId);
 }
 
-async function sweepVenues(files: Files): Promise<string[]> {
+async function sweepVenues(files: Files, attempt: <T>(id: string, step: () => Promise<T>) => Promise<T | null>): Promise<string[]> {
   const rows = (await db().execute(sql`
     select v.id, v.organization_id from venues v
     join organization_closures c on c.organization_id = v.organization_id and c.erased_at is not null
     where not exists (select 1 from events e where e.venue_id = v.id)
       and not exists (select 1 from event_zones ez join zones z on z.id = ez.zone_id where z.venue_id = v.id)`)) as unknown as { id: string; organization_id: string }[];
+  const gone: string[] = [];
   for (const v of rows) {
-    const keys = await venueFiles([v.id], v.organization_id);
-    await db().delete(venues).where(eq(venues.id, v.id));
-    for (const key of keys) await files.remove(key).catch((e) => console.error("venue file", key, e));
+    const done = await attempt(v.id, async () => {
+      const keys = await venueFiles([v.id], v.organization_id);
+      await db().delete(venues).where(eq(venues.id, v.id));
+      for (const key of keys) await files.remove(key).catch((e) => console.error("venue file", key, e));
+      return true;
+    });
+    if (done) gone.push(v.id);
   }
-  return rows.map((r) => r.id);
+  return gone;
 }
 
 // ── 4. Files ─────────────────────────────────────────────────────────────────────────────────────

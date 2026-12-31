@@ -52,6 +52,8 @@ const PUBLIC = [
   "/v",
   "/api/csp-report",
   "/api/health",
+  // The scheduled jobs: a timer has no session, and each route checks the timer's secret itself.
+  "/api/cron",
   // OAuth discovery for AI connections (EVE-117): an AI app reads it before anybody signs in.
   "/.well-known",
   // …and the MCP endpoint itself, which an AI app calls with a bearer token, never a cookie.
