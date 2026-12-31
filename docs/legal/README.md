@@ -39,14 +39,15 @@ not on the pages themselves: open each link before relying on it.
 | Neon, part of Databricks (the database) | Frankfurt, `aws-eu-central-1` (EVE-91). A project's region cannot change | [Part of the terms](https://neon.com/faqs/neon-dpa-gdpr-compliance), accepted by using the service. The pages do not say whether the free plan differs |
 | Cloudflare (R2 files, Turnstile, inbound mail) | Files: the EU jurisdiction (production's upload address is `….eu.r2.cloudflarestorage.com`). Turnstile and mail forwarding: its global network | [DPA](https://www.cloudflare.com/cloudflare-customer-dpa/), part of the self-serve agreement |
 | Resend (outbound mail) | United States, [whatever sending region is chosen](https://www.resend.com/docs/dashboard/domains/regions). Mail and logs are kept 30 days | [DPA](https://resend.com/legal/dpa), in force for every account on any plan |
+| GitHub (runs the nightly backup) | A temporary server that carries the dump and new photos; the files are stored at Cloudflare. GitHub publishes no region for these servers | **Open:** whether its data agreement covers a personal account was not settled |
 
 Google and a connected AI app are listed apart: data goes there only when a person connects them.
 
 Still open:
 
 - **Vercel's plan.** Move to Pro (EVE-89), or get Vercel's written answer that the agreement covers the free plan.
-- **GitHub.** Once the nightly backup runs (EVE-13), its job carries a dump of the database through GitHub's
-  servers: add GitHub to the list. The backup files themselves are at Cloudflare.
+- **GitHub.** The nightly backup runs since 2026-12-31, so GitHub is on the list. Its data agreement is written for
+  its Customer Agreement; check whether that covers the personal account the repository is in.
 - **The mailbox behind `support@`.** Cloudflare only forwards; whoever hosts the inbox it forwards to holds
   those messages. Ravid says which provider that is.
 - **A move of the app to Cloudflare (EVE-101) or an error monitor (EVE-12)** changes the list.

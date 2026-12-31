@@ -66,12 +66,12 @@
 # What the bucket holds: db/eve-<UTC time>.dump, and beside it db/eve-<UTC time>.dump.counts.json
 # (its size and every table's row count, which the summary leaves out, so a night that backed
 # up a mass deletion still shows as one); monthly/eve-<UTC month>.dump (+ .counts.json), the last
-# night of each month; media/<key> for every photo; failed/<time>-run<id>/ with a failed run's
-# messages. Retention is the bucket's own lifecycle rules, not this file's: db/ 35 days, monthly/ 400
-# days, failed/ 14 days (its files can quote client rows). Two tiers, because age-based expiry goes on
+# night of each month; media/<key> for every photo, and deleted/<key> for one the app no longer has; failed/<time>-run<id>/ with a failed run's
+# messages. Retention is the bucket's own lifecycle rules, not this file's: db/ 35 days, monthly/ and
+# deleted/ 400 days, failed/ 14 days (its files can quote client rows). Two tiers, because age-based expiry goes on
 # deleting when the nightly stops: 35 days of nothing would leave db/ empty, and monthly/ still holds
-# a year. The photo copy is never pruned — a photo deleted from the app stays in the copy, which is
-# the point.
+# a year. media/ has no rule: a photo deleted from the app moves to deleted/ the next night, and is
+# erased from there 400 days later.
 #
 # Restoring: docs/runbooks/restore.md.
 name: Backup
@@ -414,7 +414,7 @@ jobs:
             echo "Photos: not copied (no media bucket set)." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # A copy, never a mirror: nothing is deleted, so a photo removed from the app stays here.
+      # A copy, not a mirror: a photo removed from the app stays here for 400 more days, under deleted/.
       # Two tokens (EVE-13): one only reads the photo bucket, the other only knows the backup bucket. No
       # one token can do a copy inside R2 then, so the photos pass through the runner: only the ones the
       # backup lacks, 200 at a time, so neither the time nor the disk grows with the bucket.
@@ -471,6 +471,7 @@ jobs:
             # Read back: every photo listed at the start, unless the app deleted it meanwhile, is in the
             # backup with its size. The counts stay out of the log and the summary.
             photos s3api list-objects-v2 --bucket "$FROM" --output json | list > "$WORK/source-now"
+            cat "$WORK/source-now" >> "$WORK/in-app"
             in_backup > "$WORK/kept"
             LC_ALL=C comm -12 "$WORK/source" "$WORK/source-now" | LC_ALL=C comm -23 - "$WORK/kept" > "$WORK/missing"
             if [ -s "$WORK/missing" ]; then
@@ -478,7 +479,23 @@ jobs:
               exit 1
             fi
           }
+          : > "$WORK/in-app"
           copy_bucket "$MEDIA_BUCKET"
+          # A photo the app no longer has moves from media/ to deleted/, where the bucket's own rule
+          # erases it 400 days later, like the last dump that names it (Alik, 2026-12-31: a request to
+          # erase someone's data has an end date). The move restarts its age, so the 400 days count from
+          # the deletion. A listing that came back short costs nothing: the photo waits in deleted/, and
+          # the next night copies it to media/ again. After every bucket is copied, never between two.
+          cut -d' ' -f2- "$WORK/in-app" | LC_ALL=C sort -u > "$WORK/in-app-keys"
+          cut -d' ' -f2- "$WORK/kept" | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$WORK/in-app-keys" > "$WORK/gone"
+          # R2 has no object tags, and aws asks for them when it copies a file in parts (from 8 MB; a photo
+          # may be 25), hence one request a file. COPY keeps its type.
+          printf '[default]\ns3 =\n  multipart_threshold = 4GB\n' > "$WORK/one-request"
+          while mapfile -t -n 200 KEYS && [ "${#KEYS[@]}" -gt 0 ]; do
+            ONLY=(--exclude '*')
+            for KEY in "${KEYS[@]}"; do ONLY+=(--include "$KEY"); done
+            AWS_CONFIG_FILE="$WORK/one-request" backup s3 mv "s3://${R2_BUCKET}/media" "s3://${R2_BUCKET}/deleted" --recursive "${ONLY[@]}" --metadata-directive COPY --only-show-errors >>"$LOG"
+          done < "$WORK/gone"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "The photo copy is up to date." >> "$GITHUB_STEP_SUMMARY"
 
