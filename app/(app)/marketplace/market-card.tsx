@@ -63,7 +63,7 @@ export const MarketCard = memo(function MarketCard({
         {onView3D && hasItemScene(product, "market") && <View3DChip product={product} onOpen={() => onView3D(item)} />}
       </div>
 
-      <h3 className="font-display text-base leading-tight text-ink">{product.name}</h3>
+      <h2 className="font-display text-base leading-tight text-ink">{product.name}</h2>
       <p className="nums mt-1 mb-3 text-sm text-muted">
         {formatDimensions(product.dimensions)} · {category?.label}
       </p>
@@ -102,9 +102,9 @@ export function MarketCardSkeleton() {
   return (
     <div className={MARKET_CARD_FRAME} aria-hidden data-card-skeleton>
       <Skeleton className="mb-2 aspect-[4/3] w-full rounded-md" />
-      <h3 className="font-display text-base leading-tight">
+      <h2 className="font-display text-base leading-tight">
         <SkeletonText width="70%" />
-      </h3>
+      </h2>
       <p className="mt-1 mb-3 text-sm">
         <SkeletonText width="55%" />
       </p>

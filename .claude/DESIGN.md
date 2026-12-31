@@ -8,7 +8,7 @@ name: Eve
 description: Cream page, baby-blue light, chocolate ink — and at night a clean deep-blue room where baby blue is the button.
 colors:
   light: { bg: "#f8f1e7", surface: "#fffdf9", inset: "#fcf7f0", tray: "#e5ded4", border: "#d1cac0", ink: "#3b2418", ink-soft: "#56433a", muted: "#725e55", accent: "#6b412b", accent-wash: "#ecd9c5", cta: "#3b2418", on-cta: "#fbf3e8", hero: "#a4d0ff", on-hero: "#2e1b11" }
-  dark: { bg: "#1a2f4c", surface: "#26426a", inset: "#20395b", tray: "#3a5780", border: "#415e88", ink: "#f8f1e7", ink-soft: "#e5ded4", muted: "#c8c2ba", accent: "#d3e7ff", accent-wash: "#34609a", cta: "#8ec5ff", on-cta: "#3b2418", hero: "#24446d", on-hero: "#fbf3e8" }
+  dark: { bg: "#1a2f4c", surface: "#26426a", inset: "#20395b", tray: "#3a5780", border: "#415e88", ink: "#f8f1e7", ink-soft: "#e5ded4", muted: "#cac4bc", accent: "#d3e7ff", accent-wash: "#34609a", cta: "#8ec5ff", on-cta: "#3b2418", hero: "#24446d", on-hero: "#fbf3e8" }
 typography:
   ui: "Assistant — every Hebrew word; headlines 800, UI and body 400–700"
   figures: "Space Grotesk — numbers, measurements, Latin FIG captions; never running text"
@@ -47,7 +47,7 @@ Night is the same names under `html[data-theme="dark"]` (app/globals.css).
 | Hover, a segmented rail | `tray` | `#E5DED4` | `#3A5780` |
 | A division inside a card | `border`, `border-soft` | `#D1CAC0` | `#415E88` |
 | Headlines, body | `ink`, `ink-soft` | `#3B2418`, `#56433A` | `#F8F1E7`, `#E5DED4` |
-| Captions, meta | `muted`, `quiet` | `#725E55` | `#C8C2BA` |
+| Captions, meta | `muted`, `quiet` | `#725E55` | `#CAC4BC` |
 | Drawing only, never text | `faint` | `#908980` | `#82A3D1` |
 | **The primary action, where you are, today** | `cta` / `on-cta` | `#3B2418`, `#FBF3E8` | `#8EC5FF`, `#3B2418` |
 | **The one lit surface** | `.hero-card` / `on-hero` | `#A4D0FF`, `#2E1B11` | `#24446D`, `#FBF3E8` |

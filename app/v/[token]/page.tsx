@@ -19,13 +19,13 @@ export default async function SharedScenePage({ params }: { params: Promise<{ to
 
   if (!scene) {
     return (
-      <div dir="rtl" className="flex min-h-dvh items-center justify-center page-ground p-4">
+      <main dir="rtl" className="flex min-h-dvh items-center justify-center page-ground p-4">
         <div className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-surface p-6 text-center shadow-card">
           <Wordmark tone="mono" className="text-[26px]" />
-          <p className="text-sm text-ink">הקישור אינו פעיל.</p>
+          <h1 className="text-sm text-ink">הקישור אינו פעיל.</h1>
           <p className="text-[13px] text-muted">אם קיבלתם אותו מהסטודיו, בקשו קישור חדש.</p>
         </div>
-      </div>
+      </main>
     );
   }
 

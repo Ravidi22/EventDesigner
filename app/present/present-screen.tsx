@@ -112,12 +112,12 @@ export function PresentScreen({ presentationId, meeting }: { presentationId: str
 
   if (!presentation || total === 0) {
     return (
-      <div dir="rtl" className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-bg">
-        <p className="text-sm text-muted">אין תצוגה להצגה.</p>
+      <main dir="rtl" className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-bg">
+        <h1 className="text-sm text-muted">אין תצוגה להצגה.</h1>
         <button type="button" onClick={close} className="text-sm font-medium text-accent hover:text-accent-hover">
           חזרה
         </button>
-      </div>
+      </main>
     );
   }
 

@@ -171,7 +171,7 @@ export function TeamSection({
                 </IconButton>
               </div>
             </div>
-            {error && <p className="mt-2 text-xs text-alert-ink">{error}</p>}
+            {error && <p role="alert" className="mt-2 text-xs text-alert-ink">{error}</p>}
             <p className="mt-3 text-xs leading-relaxed text-muted">{ROLE_SUMMARY[role]}</p>
           </div>
         )}
@@ -404,7 +404,7 @@ function InviteLink({ invite, emailEnabled, onDone }: { invite: Invite; emailEna
           </Button>
         )}
       </div>
-      {mail.state === "failed" && <p className="mt-2 text-xs font-medium text-alert-ink">{mail.error}</p>}
+      {mail.state === "failed" && <p role="alert" className="mt-2 text-xs font-medium text-alert-ink">{mail.error}</p>}
     </div>
   );
 }

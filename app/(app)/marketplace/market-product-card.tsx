@@ -37,7 +37,7 @@ export const MarketProductCard = memo(function MarketProductCard({
         <ProductImage product={product} />
       </div>
       <div className="flex flex-1 flex-col px-1 pb-0.5 pt-2">
-        <h3 className="text-sm font-bold leading-tight text-ink">{product.name}</h3>
+        <h2 className="text-sm font-bold leading-tight text-ink">{product.name}</h2>
         <p className="mt-[3px] flex items-center gap-[5px] text-xs text-muted">
           <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-accent-tint text-[10px] font-bold text-accent">{supplier.name.slice(0, 1)}</span>
           <span className="truncate">{supplier.name}</span>

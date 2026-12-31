@@ -251,6 +251,18 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
 
   const shell = (
     <div dir="rtl" className={`flex ${band ? "min-h-0 flex-1" : "h-dvh"} w-full gap-3 overflow-hidden page-ground pe-[max(0.75rem,env(safe-area-inset-left))] ps-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] ${band ? "pt-3" : "pt-[max(0.75rem,env(safe-area-inset-top))]"} print:block print:h-auto print:overflow-visible print:p-0`}>
+      {/* The keyboard's way past the navigation: seen only while it has the focus. A button's press, not a
+          jump to #main: the address must not change under a screen that reads its own. */}
+      <a
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          mainEl?.focus();
+        }}
+        className="no-print sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-pill focus:bg-cta focus:px-5 focus:py-2.5 focus:text-sm focus:font-bold focus:text-on-cta"
+      >
+        דילוג לתוכן
+      </a>
       {/* Sidebar — a floating card on the bg plane: subtle rounded corners, a soft lift, ink
           text, one muted accent. Internal panels (nav, profile, venue switcher) use a smaller
           radius than this outer card so the nesting reads as proportional, not arbitrary.
@@ -269,7 +281,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
       >
         <Link
           href={ORG_HOME[user.orgKind]}
-          aria-label={user.orgKind === "supplier" ? "Eve - הזמנות" : "Eve - לוח בקרה"}
+          aria-label={`Eve.${collapsed ? "" : " אולפן עיצוב אירועים"} - ${user.orgKind === "supplier" ? "הזמנות" : "לוח בקרה"}`}
           className={
             "mb-[26px] flex flex-col items-center overflow-hidden " + (collapsed ? "px-1 py-3" : "px-2 py-5")
           }
@@ -283,7 +295,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
 
         {venueSwitcher({ collapsed })}
 
-        <nav className="flex flex-col gap-[3px]">
+        <nav aria-label="ניווט ראשי" className="flex flex-col gap-[3px]">
           {nav.map((item) => (
             <NavRow key={item.href} item={item} active={active(item)} collapsed={collapsed} />
           ))}
@@ -407,7 +419,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
           )}
         </header>
 
-        <main ref={setMainEl} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8") + (drawing ? " not-print:max-md:-mx-3 not-print:max-md:-my-3" : "")}>
+        <main ref={setMainEl} id="main" tabIndex={-1} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8") + (drawing ? " not-print:max-md:-mx-3 not-print:max-md:-my-3" : "")}>
           <OrgKindProvider value={user.orgKind}>
             <HeaderSlotProvider value={surface ? { bar: slot, tabs: tabsSlot } : NO_SLOTS}>
               <MainScrollProvider value={mainEl}>

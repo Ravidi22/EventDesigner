@@ -174,7 +174,7 @@ export const ProductCard = memo(function ProductCard({
 
         <div className="pointer-events-none relative min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="font-display truncate text-sm text-ink">{product.name}</h3>
+            <h2 className="font-display truncate text-sm text-ink">{product.name}</h2>
             {product.variants.length > 0 && (
               <span className="nums inline-flex shrink-0 items-center gap-1 text-xs text-muted">
                 <Palette className="h-3 w-3" strokeWidth={2} />
@@ -266,7 +266,7 @@ export const ProductCard = memo(function ProductCard({
             are already spoken for by the גוונים and ציבורי badges, and a menu button that lands on
             top of a badge is a menu button that lands on top of a badge. */}
         <div className="flex items-start justify-between gap-1">
-          <h3 className="font-display text-base leading-tight text-ink">{product.name}</h3>
+          <h2 className="font-display text-base leading-tight text-ink">{product.name}</h2>
           {menu}
         </div>
 
@@ -339,9 +339,9 @@ export function ProductCardSkeleton({ layout = "grid" }: { layout?: "grid" | "li
     <div className={PRODUCT_CARD_FRAME} aria-hidden data-card-skeleton>
       <Skeleton className="mb-2 aspect-[4/3] w-full rounded-md" />
       <div className="flex items-start justify-between gap-1">
-        <h3 className="font-display min-w-0 flex-1 text-base leading-tight">
+        <h2 className="font-display min-w-0 flex-1 text-base leading-tight">
           <SkeletonText width="70%" />
-        </h3>
+        </h2>
         <MenuSpace />
       </div>
       <p className="mt-1 text-sm">

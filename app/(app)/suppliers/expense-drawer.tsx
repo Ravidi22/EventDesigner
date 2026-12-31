@@ -121,6 +121,7 @@ export function ExpenseDrawer({
   return (
     <dialog
       ref={ref}
+      aria-label={isEdit ? "עריכת הוצאה" : "הוצאה חדשה"}
       onClose={onClose}
       className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-dialog"
     >
@@ -149,7 +150,7 @@ export function ExpenseDrawer({
               options={supplierOptions}
               className="w-full"
             />
-            {supplierError && <p className="mt-1 text-xs text-alert-ink">יש לבחור ספק.</p>}
+            {supplierError && <p role="alert" className="mt-1 text-xs text-alert-ink">יש לבחור ספק.</p>}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
