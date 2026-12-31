@@ -57,9 +57,11 @@ const onRing = (r: number, a: number, z: number): Vec3 => vec3(round2(r * Math.c
 /** What a wire's key begins with, so a frame's finish finds it (./overhead.ts). */
 export const WIRE_KEY = "wire:";
 
-/** One wire down an outline, `count` times round it: one shape turned about the axis, never `count` of them. */
-function wires(b: ItemBuild, line: readonly Point2[], at: Vec3, how: { count: number; mm: number; material: MaterialRef; piece: PartKey; turn?: number }): void {
-  const points = line.map((p) => vec3(round2(p.r), 0, round2(p.z)));
+/** One wire down an outline, `count` times round it: one shape turned about the axis, never `count` of them. `swirlDeg`
+ *  carries it that far round on its way (a basket's leaning strips, a rope cage). */
+export function wires(b: ItemBuild, line: readonly Point2[], at: Vec3, how: { count: number; mm: number; material: MaterialRef; piece: PartKey; turn?: number; swirlDeg?: number }): void {
+  const swirl = ((how.swirlDeg ?? 0) * Math.PI) / 180;
+  const points = line.map((p, i) => onRing(p.r, (swirl * i) / Math.max(1, line.length - 1), p.z));
   const part = tagged(how.piece, { shape: "tube", points, r: how.mm, at: vec3(0, 0, 0), radialSegments: 4, smooth: false, material: how.material } as Part);
   const key = `${WIRE_KEY}${hashOf(JSON.stringify([points, how.mm, how.material, how.piece]))}`;
   for (let i = 0; i < how.count; i++)
@@ -67,7 +69,7 @@ function wires(b: ItemBuild, line: readonly Point2[], at: Vec3, how: { count: nu
 }
 
 /** A wire hoop: four sides, not a torus's dozen. A basket has some fifty of them, a millimetre and a half thick. */
-const hoop = (r: number, mm: number, at: Vec3, material: MaterialRef): Part =>
+export const hoop = (r: number, mm: number, at: Vec3, material: MaterialRef): Part =>
   tagged("frame", { shape: "tube", points: Array.from({ length: 32 }, (_, i) => onRing(r, (i / 32) * 2 * Math.PI, 0)), r: mm, at, closed: true, smooth: false, radialSegments: 4, material } as Part);
 
 export interface Studding {

@@ -1,0 +1,392 @@
+// THE PAINTER of a crafted surface (lib/catalog/finish.ts CraftPattern; its shapes are arithmetic in
+// lib/scene/craft.ts): a weave's strands, the motif cut through a sheet, a leaded lamp's panes, a vase's painted
+// branches, a cloth's knife pleats. Each is drawn twice in the same strokes — in its colour, and as a height map in
+// grey — so a strand that goes over another also stands over it in the light.
+// Long form: docs/decisions/scene-3d.md "A surface has a craft".
+import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
+import type { CraftPattern } from "@/lib/catalog/finish";
+import { craftRepeat, isOpenWeave, openworkHoles, seededBy, vines, vitragePanes, type Hole } from "@/lib/scene/craft";
+import { patternColour, tint } from "@/lib/scene/pattern";
+
+const MM_PER_M = 1000;
+
+/** What a crafted surface is drawn with. */
+export interface CraftTextures {
+  map: CanvasTexture;
+  /** Grey, read linear: how far each stroke stands out. */
+  height?: CanvasTexture;
+  bump: number;
+  /** What shines by itself: the light in a sheet's holes, a leaded lamp's glass. */
+  glow?: CanvasTexture;
+  /** Its clear texels are openings. */
+  cut: boolean;
+}
+
+/** Canvas side, px: a motif the size of a hand needs more than a weave of a few strands. */
+const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, pleats: 512 };
+
+interface Pen {
+  c: CanvasRenderingContext2D;
+  h: CanvasRenderingContext2D;
+  /** The repeat, mm. */
+  w: number;
+  d: number;
+}
+
+const grey = (v: number) => `rgb(${Math.round(v * 255)},${Math.round(v * 255)},${Math.round(v * 255)})`;
+
+/** One round strand lying from one point to another: lit along its crown, dark at its edges, dipping at both ends
+ *  when it goes under (`dive`, a share of its length). */
+function strand(pen: Pen, x0: number, y0: number, x1: number, y1: number, wide: number, tone: string, high: number, dive = 0): void {
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  const turn = Math.atan2(y1 - y0, x1 - x0);
+  for (const [ctx, ends] of [[pen.c, [tint(tone, "#1c0c02", 0.45), tone, tint(tone, "#ffffff", 0.2), tone, tint(tone, "#1c0c02", 0.5)]], [pen.h, [0.15, 0.75, 1, 0.75, 0.15].map((v) => grey(v * high))]] as const) {
+    ctx.save();
+    ctx.translate(x0, y0);
+    ctx.rotate(turn);
+    const across = ctx.createLinearGradient(0, -wide / 2, 0, wide / 2);
+    ends.forEach((col, i) => across.addColorStop([0, 0.22, 0.42, 0.72, 1][i], col));
+    ctx.fillStyle = across;
+    ctx.beginPath();
+    ctx.roundRect(0, -wide / 2, len, wide, dive ? Math.min(wide * 0.45, len * 0.4) : 0);
+    ctx.fill();
+    if (dive) {
+      const down = ctx.createLinearGradient(0, 0, len, 0);
+      const k = ctx === pen.c ? 0.5 : 0.75;
+      down.addColorStop(0, `rgba(0,0,0,${k})`);
+      down.addColorStop(dive, "rgba(0,0,0,0)");
+      down.addColorStop(1 - dive, "rgba(0,0,0,0)");
+      down.addColorStop(1, `rgba(0,0,0,${k})`);
+      ctx.fillStyle = down;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+/** Drawn again a repeat to each side, so a stroke that leaves by one seam comes in by the other. */
+function tiled(pen: Pen, draw: () => void): void {
+  for (const dx of [-pen.w, 0, pen.w])
+    for (const dy of [-pen.d, 0, pen.d]) {
+      for (const ctx of [pen.c, pen.h]) {
+        ctx.save();
+        ctx.translate(dx, dy);
+      }
+      draw();
+      for (const ctx of [pen.c, pen.h]) ctx.restore();
+    }
+}
+
+function drawWeave(pen: Pen, p: Extract<CraftPattern, { kind: "weave" }>, base: string): void {
+  const s = p.sizeMm;
+  const { w, d } = pen;
+  const second = p.colour ? patternColour(p.colour, base) : tint(base, "#2a1204", 0.3);
+  const rnd = seededBy(7);
+  const tone = (from = base) => {
+    const t = (rnd() - 0.5) * 0.28;
+    return t > 0 ? tint(from, "#ffffff", t * 0.8) : tint(from, "#000000", -t);
+  };
+  const cell = (n: number, m: number) => Array.from({ length: n * m }, () => tone());
+  if (!isOpenWeave(p.style)) {
+    pen.c.fillStyle = tint(second, "#1c0c02", p.style === "rope" || p.style === "braid" ? 0.3 : 0.5);
+    pen.c.fillRect(0, 0, w, d);
+  }
+  switch (p.style) {
+    case "wicker": {
+      // Thin reeds laid row on row, each over one stake and under the next: lozenges in courses.
+      const stakes = 4;
+      const pitch = w / stakes;
+      const rows = Math.round(d / s);
+      const tones = cell(rows, stakes);
+      tiled(pen, () => {
+        for (let i = 0; i < stakes; i++) strand(pen, (i + 0.5) * pitch, 0, (i + 0.5) * pitch, d, s * 1.1, second, 0.55);
+        for (let r = 0; r < rows; r++) {
+          const y = (r + 0.5) * s;
+          for (let i = 0; i < stakes; i++) if ((i + r) % 2 === 0) strand(pen, (i - 0.32) * pitch, y, (i + 1.32) * pitch, y, s * 1.02, tones[r * stakes + i], 1, 0.3);
+        }
+      });
+      return;
+    }
+    case "open": {
+      const tones = cell(2, 4);
+      tiled(pen, () => {
+        for (let i = 0; i < 2; i++) strand(pen, (i + 0.5) * s * 2, 0, (i + 0.5) * s * 2, d, s * 0.52, tones[i], 0.7);
+        for (let r = 0; r < 2; r++)
+          for (let i = 0; i < 2; i++) {
+            const y = (r + 0.5) * s * 2;
+            if ((i + r) % 2) strand(pen, i * s * 2, y, (i + 1) * s * 2, y, s * 0.42, tint(tones[4 + r], "#000000", 0.25), 0.4);
+            else strand(pen, (i - 0.1) * s * 2, y, (i + 1.1) * s * 2, y, s * 0.42, tones[4 + r], 1);
+          }
+        for (let r = 0; r < 2; r++) for (let i = 0; i < 2; i++) if ((i + r) % 2) strand(pen, (i + 0.5) * s * 2, (r + 0.2) * s * 2, (i + 0.5) * s * 2, (r + 0.8) * s * 2, s * 0.52, tones[i], 1);
+      });
+      return;
+    }
+    case "hex": {
+      // Three ways of flat strips, a six-sided window between them (kagome).
+      const row = s * Math.sqrt(3);
+      const wide = s * 0.3;
+      const tones = cell(2, 3);
+      tiled(pen, () => {
+        for (let k = 0; k < 2; k++) {
+          strand(pen, k * 2 * s - s, -row, k * 2 * s + s, row, wide, tones[k], 0.6);
+          strand(pen, k * 2 * s + s, -row, k * 2 * s - s, row, wide, tones[2 + k], 0.8);
+          strand(pen, k * 2 * s, 0, k * 2 * s + 2 * s, 2 * row, wide, tones[k], 0.6);
+        }
+        strand(pen, s * 1, 0, -s, 2 * row, wide, tones[3], 0.8);
+        for (let r = 0; r < 2; r++) {
+          strand(pen, 0, r * row, w, r * row, wide, tones[4 + r], 1);
+        }
+      });
+      return;
+    }
+    case "herringbone": {
+      const col = s * 6;
+      const steps = Math.round(d / s);
+      const tones = cell(steps, 2);
+      const rise = col * 0.62;
+      for (let k = 0; k < 2; k++) {
+        for (const ctx of [pen.c, pen.h]) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(k * col, 0, col, d);
+          ctx.clip();
+        }
+        for (let i = -8; i < steps + 8; i++) {
+          const y = i * s;
+          const t = tones[(((i % steps) + steps) % steps) * 2 + k];
+          strand(pen, k * col - s * 0.3, k ? y + rise : y, (k + 1) * col + s * 0.3, k ? y : y + rise, s * 0.82, k ? tint(t, "#000000", 0.12) : t, 1, 0.14);
+        }
+        for (const ctx of [pen.c, pen.h]) ctx.restore();
+      }
+      return;
+    }
+    case "brick": {
+      // Short thick twigs in courses, a lit slit where two of them meet.
+      const rows = 6;
+      const tones = cell(rows, 3);
+      tiled(pen, () => {
+        for (let r = 0; r < rows; r++) {
+          const y = (r + 0.5) * s;
+          for (let i = 0; i < 3; i++) {
+            const x = (i + (r % 2) * 0.5) * s * 4;
+            strand(pen, x + s * 0.24, y, x + s * 3.76, y, s * 1.04, tones[r * 3 + i], 1, 0.12);
+          }
+        }
+      });
+      return;
+    }
+    case "rope":
+    case "braid": {
+      // Cords laid in rows, each twisted; a braid's rows twist against each other.
+      const rows = 6;
+      const tones = cell(rows, 8);
+      tiled(pen, () => {
+        for (let r = 0; r < rows; r++) {
+          const against = p.style === "braid" && r % 2 === 1;
+          for (let i = 0; i < 8; i++) {
+            const [a, b] = against ? [i * s + s * 1.1, i * s - s * 0.1] : [i * s - s * 0.1, i * s + s * 1.1];
+            strand(pen, a, r * s + s * 0.06, b, r * s + s * 0.94, s * 0.6, tones[r * 8 + i], 1, 0.3);
+          }
+        }
+      });
+    }
+  }
+}
+
+/** A hole's outline, its middle at the pen's origin. */
+function holePath(ctx: CanvasRenderingContext2D, h: Hole): void {
+  ctx.beginPath();
+  switch (h.kind) {
+    case "leaf":
+      ctx.moveTo(-h.rx, 0);
+      ctx.quadraticCurveTo(-h.rx * 0.1, -h.ry * 2, h.rx, 0);
+      ctx.quadraticCurveTo(-h.rx * 0.1, h.ry * 2, -h.rx, 0);
+      break;
+    case "star":
+      for (let i = 0; i < 10; i++) {
+        const [a, r] = [(i / 10) * Math.PI * 2, i % 2 ? h.rx * 0.42 : h.rx];
+        ctx.lineTo(r * Math.cos(a), r * Math.sin(a));
+      }
+      break;
+    case "moon":
+      ctx.arc(0, 0, h.rx, 0.75, Math.PI * 2 - 0.75);
+      ctx.arc(h.rx * 0.42, 0, h.rx * 0.76, Math.PI * 2 - 1.15, 1.15, true);
+      break;
+    default:
+      ctx.ellipse(0, 0, h.rx, h.ry, 0, 0, Math.PI * 2);
+  }
+  ctx.closePath();
+}
+
+/** Every hole of a motif, drawn round its seams too. `grow` widens it (its bright edge). */
+function eachHole(ctx: CanvasRenderingContext2D, holes: readonly Hole[], side: number, paint: () => void, grow = 1): void {
+  for (const h of holes)
+    for (const dx of [-1, 0, 1])
+      for (const dy of [-1, 0, 1]) {
+        const [x, y] = [h.x + dx, h.y + dy];
+        const m = Math.max(h.rx, h.ry) * 2;
+        if (x < -m || x > 1 + m || y < -m || y > 1 + m) continue;
+        ctx.save();
+        ctx.scale(side, side);
+        ctx.translate(x, y);
+        ctx.rotate(h.turn);
+        ctx.scale(grow, grow);
+        holePath(ctx, h);
+        ctx.restore();
+        paint();
+      }
+}
+
+function drawVines(pen: Pen, p: Extract<CraftPattern, { kind: "vines" }>, base: string): void {
+  const colour = patternColour(p.colour, base);
+  const s = pen.w;
+  pen.c.fillStyle = base;
+  pen.c.fillRect(0, 0, s, s);
+  tiled(pen, () => {
+    const c = pen.c;
+    c.strokeStyle = colour;
+    c.fillStyle = colour;
+    c.lineCap = "round";
+    for (const v of vines()) {
+      for (let i = 1; i < v.stem.length; i++) {
+        c.lineWidth = s * (0.014 - 0.009 * (i / v.stem.length));
+        c.beginPath();
+        c.moveTo(v.stem[i - 1][0] * s, v.stem[i - 1][1] * s);
+        c.lineTo(v.stem[i][0] * s, v.stem[i][1] * s);
+        c.stroke();
+      }
+      for (const l of v.leaves) {
+        c.save();
+        c.translate(l.x * s, l.y * s);
+        c.rotate(l.turn);
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.quadraticCurveTo(l.len * 0.35 * s, -l.w * 1.5 * s, l.len * s, -l.w * 0.2 * s);
+        c.quadraticCurveTo(l.len * 0.55 * s, l.w * 1.3 * s, 0, 0);
+        c.fill();
+        c.restore();
+      }
+      for (const b of v.blossoms)
+        for (let k = 0; k < 5; k++) {
+          const a = b.turn + (k / 5) * Math.PI * 2;
+          c.beginPath();
+          c.ellipse((b.x + Math.cos(a) * b.r * 0.8) * s, (b.y + Math.sin(a) * b.r * 0.8) * s, b.r * 0.62 * s, b.r * 0.4 * s, a, 0, Math.PI * 2);
+          c.fill();
+        }
+    }
+  });
+}
+
+function drawPleats(pen: Pen, base: string): void {
+  // Knife pleats: each rises slowly to its fold and drops at once into the next one's shade.
+  const n = 8;
+  const w = pen.w / n;
+  const rnd = seededBy(11);
+  for (let i = 0; i < n; i++) {
+    const t = (rnd() - 0.5) * 0.1;
+    for (const [ctx, stops] of [
+      [pen.c, [[0, tint(base, "#000000", 0.42)], [0.16, tint(base, "#000000", 0.16)], [0.55, tint(base, t > 0 ? "#ffffff" : "#000000", Math.abs(t))], [0.9, tint(base, "#ffffff", 0.2)], [1, tint(base, "#000000", 0.12)]]],
+      [pen.h, [[0, grey(0.1)], [0.9, grey(1)], [1, grey(0.7)]]],
+    ] as const) {
+      const g = ctx.createLinearGradient(i * w, 0, (i + 1) * w, 0);
+      for (const [at, col] of stops) g.addColorStop(at, col);
+      ctx.fillStyle = g;
+      ctx.fillRect(i * w, 0, w + 0.05, pen.d);
+    }
+  }
+}
+
+function drawVitrage(pen: Pen, glow: CanvasRenderingContext2D, p: Extract<CraftPattern, { kind: "vitrage" }>): void {
+  const { w, d } = pen;
+  const rnd = seededBy(15631);
+  const panes = vitragePanes(p.tiles);
+  const tones = panes.map((pane) => {
+    const t = (rnd() - 0.5) * 0.3;
+    return tint(p.colours[pane.colour] ?? "#ffffff", t > 0 ? "#ffffff" : "#7a4a10", Math.abs(t));
+  });
+  for (const ctx of [pen.c, glow])
+    for (const dx of [-w, 0, w])
+      panes.forEach((pane, i) => {
+        ctx.save();
+        ctx.translate(dx, 0);
+        ctx.beginPath();
+        for (const [x, y] of pane.points) ctx.lineTo(x * w, y * d);
+        ctx.closePath();
+        // Under the room's own light the glass is deep; what is bright in it is the bulb's.
+        ctx.fillStyle = ctx === glow ? tones[i] : tint(tones[i], "#5a3208", 0.34);
+        ctx.fill();
+        ctx.lineWidth = w * (p.tiles ? 0.026 : 0.017);
+        ctx.strokeStyle = ctx === glow ? "#000000" : "#2a2420";
+        ctx.stroke();
+        ctx.restore();
+      });
+}
+
+/** The textures a crafted surface wears; null with no canvas to draw on. */
+export function craftTextures(p: CraftPattern, base: string, anisotropy: number): CraftTextures | null {
+  if (typeof document === "undefined") return null;
+  const { wMm: w, hMm: d } = craftRepeat(p);
+  if (!(w > 0 && d > 0)) return null;
+  const side = SIDE[p.kind];
+  const pxH = Math.max(64, Math.min(1024, 2 ** Math.round(Math.log2((side * d) / w))));
+  const sheet = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = side;
+    canvas.height = pxH;
+    const ctx = canvas.getContext("2d");
+    ctx?.setTransform(side / w, 0, 0, pxH / d, 0, 0);
+    return ctx;
+  };
+  const [c, h] = [sheet(), sheet()];
+  if (!c || !h) return null;
+  h.fillStyle = "#000000";
+  h.fillRect(0, 0, w, d);
+  const pen: Pen = { c, h, w, d };
+  const finish = (ctx: CanvasRenderingContext2D, colour: boolean) => {
+    const t = new CanvasTexture(ctx.canvas);
+    if (colour) t.colorSpace = SRGBColorSpace;
+    t.wrapS = RepeatWrapping;
+    t.wrapT = RepeatWrapping;
+    t.repeat.set(MM_PER_M / w, MM_PER_M / d);
+    t.anisotropy = anisotropy;
+    return t;
+  };
+  switch (p.kind) {
+    case "weave":
+      drawWeave(pen, p, base);
+      return { map: finish(c, true), height: finish(h, false), bump: 1.4, cut: isOpenWeave(p.style) };
+    case "openwork": {
+      const holes = openworkHoles(p.motif);
+      c.fillStyle = base;
+      c.fillRect(0, 0, w, d);
+      // The burr round each hole catches the light, then the hole itself is cleared.
+      eachHole(c, holes, w, () => {
+        c.fillStyle = tint(base, "#ffffff", 0.3);
+        c.fill();
+      }, 1.22);
+      c.globalCompositeOperation = "destination-out";
+      eachHole(c, holes, w, () => c.fill());
+      c.globalCompositeOperation = "source-over";
+      if (!p.glow) return { map: finish(c, true), bump: 0, cut: true };
+      const g = sheet();
+      if (!g) return null;
+      g.fillStyle = "#000000";
+      g.fillRect(0, 0, w, d);
+      g.fillStyle = p.glow;
+      eachHole(g, holes, w, () => g.fill(), 1.3);
+      return { map: finish(c, true), bump: 0, cut: true, glow: finish(g, true) };
+    }
+    case "vitrage": {
+      const g = sheet();
+      if (!g) return null;
+      drawVitrage(pen, g, p);
+      return { map: finish(c, true), bump: 0, cut: false, glow: finish(g, true) };
+    }
+    case "vines":
+      drawVines(pen, p, base);
+      return { map: finish(c, true), bump: 0, cut: false };
+    case "pleats":
+      drawPleats(pen, base);
+      return { map: finish(c, true), height: finish(h, false), bump: 2.2, cut: false };
+  }
+}

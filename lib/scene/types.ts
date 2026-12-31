@@ -377,8 +377,9 @@ export type PartShape =
    *  first, not repeated), so the grid is the skin of a solid — a fork's handle, a folded napkin
    *  (./table-pieces.ts) — drawn once, from outside, with no seam.
    *  `facing: "front"` lays a closed skin's weave or pattern on its face as seen from the front (an
-   *  upholstered back), not from above. */
-  | { shape: "sheet"; rows: Vec3[][]; closed?: true; facing?: "front"; at: Vec3; material?: MaterialRef }
+   *  upholstered back), not from above; `"own"` (an open sheet) measures it along the sheet itself, across a
+   *  row and up from row to row — a woven petal that hangs. */
+  | { shape: "sheet"; rows: Vec3[][]; closed?: true; facing?: "front" | "own"; at: Vec3; material?: MaterialRef }
   /** A FRONT shape (lib/element/front.ts): its FACE — `face` outlines in the face's own frame, x
    *  across about its middle, y = −up about its middle, `widthMm` × `faceHeightMm` the face's box —
    *  pushed back `thicknessMm` (the face toward plan +y), bent `bendDeg` along an arc on the plan

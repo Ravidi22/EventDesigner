@@ -37,6 +37,8 @@ import { LONG_SIDE } from "@/lib/files/shrink-rules";
 import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
+import { isCraft, type CraftPattern } from "@/lib/catalog/finish";
+import { craftTextures, type CraftTextures } from "./craft-patterns";
 import { FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, ClothWash, MaterialRef, Mood, SceneTexture } from "@/lib/scene/types";
 import { BOUNCE_BY_MOOD, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail, WASH_BY_MOOD } from "./scene-rules";
@@ -109,6 +111,8 @@ function piercedGlowTexture(p: Extract<PatternIn, { kind: "pierced" }>, glow: st
  *  light: at 1.6 (Sami 34988, W1c) a lantern seen across the room glowed flat cream all over and hid
  *  its metal and motifs. At 0.8 over holes a fifth of the sheet, it is a warm sheen over the dark bronze. */
 const PIERCED_GLOW = 0.8;
+/** …and a leaded lamp's glass, its bulb on. */
+const VITRAGE_GLOW = 0.42;
 
 /** A surface SEEN THROUGH — woven in CANE or PIERCED metal (MaterialRef.pattern kind "cane",
  *  "pierced"): drawn with clear holes and cut out. */
@@ -446,7 +450,7 @@ function detailTexture(kind: SurfaceDetail, anisotropy: number): CanvasTexture |
  * (MaterialCache.photoPattern).
  */
 function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
-  if (p.kind === "image" || p.kind === "fringe" || typeof document === "undefined") return null;
+  if (p.kind === "image" || p.kind === "fringe" || isCraft(p) || typeof document === "undefined") return null;
   const { wMm: w, hMm: h } = patternRepeat(p);
   if (!(w > 0 && h > 0)) return null;
   const px = CLOTH_CANVAS[p.kind] ?? { w: SIZE, h: SIZE };
@@ -2118,6 +2122,7 @@ export class MaterialCache {
       // (photoPattern), so it has no map yet.
       if (ref.pattern.kind === "image") return null;
       if (ref.pattern.kind === "fringe") return this.fringe(ref.pattern, ref.colour)?.map ?? null;
+      if (isCraft(ref.pattern)) return this.craft(ref.pattern, ref.colour)?.map ?? null;
       const key = `pat:${JSON.stringify(ref.pattern)}:${ref.colour}`;
       const hit = this.textures.get(key);
       if (hit) return hit;
@@ -2258,6 +2263,20 @@ export class MaterialCache {
         mat.alphaTest = 0;
       }
     }
+    // A crafted surface: its strands stand up, its openings are clear, what is lit in it shines.
+    const craft = map && isCraft(ref.pattern) ? this.craft(ref.pattern, ref.colour) : null;
+    if (craft) {
+      if (craft.height) {
+        mat.bumpMap = craft.height;
+        mat.bumpScale = craft.bump;
+      }
+      if (craft.cut) cutOut(mat);
+      if (craft.glow) {
+        mat.emissive.set("#ffffff");
+        mat.emissiveMap = craft.glow;
+        mat.emissiveIntensity = ref.pattern?.kind === "vitrage" ? VITRAGE_GLOW : PIERCED_GLOW;
+      }
+    }
     // Pierced metal's holes glow in the light behind them (PiercedPattern.glow).
     if (map && ref.pattern?.kind === "pierced" && ref.pattern.glow) {
       const key = `pierced-glow:${JSON.stringify(ref.pattern)}`;
@@ -2278,7 +2297,7 @@ export class MaterialCache {
       // and 210's crinkle: under a flat glow they vanished), and so does a glowing fringe's every strand.
       // The map is already tinted, so the glow is the map times the bulb's warmth. Only these prints:
       // every other lit shade keeps its flat glow.
-      if (map && (ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe")) {
+      if (map && (ref.pattern?.kind === "pleats" || ref.pattern?.kind === "weave" || ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe")) {
         mat.emissiveMap = map;
         mat.emissive = LIT_WARMTH.clone();
       }
@@ -2319,6 +2338,17 @@ export class MaterialCache {
     if (hit) return hit;
     const t = twillTexture(p, "#000000", true, this.anisotropy);
     if (t) this.textures.set(key, t);
+    return t;
+  }
+
+  /** A crafted surface's textures (./craft-patterns.ts), one set per (pattern, colour). */
+  private readonly crafts = new Map<string, CraftTextures | null>();
+  private craft(p: Extract<PatternIn, { kind: CraftPattern["kind"] }>, colour: string): CraftTextures | null {
+    const key = `${JSON.stringify(p)}:${colour}`;
+    const hit = this.crafts.get(key);
+    if (hit !== undefined) return hit;
+    const t = craftTextures(p as CraftPattern, colour, this.anisotropy);
+    this.crafts.set(key, t);
     return t;
   }
 
@@ -2541,6 +2571,8 @@ export class MaterialCache {
       f?.alpha.dispose();
     }
     this.fringes.clear();
+    for (const c of this.crafts.values()) for (const t of [c?.map, c?.height, c?.glow]) t?.dispose();
+    this.crafts.clear();
     this.halo?.dispose();
     this.halo = undefined;
   }

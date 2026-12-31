@@ -12,7 +12,8 @@
 // the surface's own colour — and PATTERN_DARKER — a darker cut of it, today's weave's second colour
 // when the row named none. They are resolved HERE, against the surface's base colour, so a texture
 // never receives a word (controller ruling R13).
-import { PATTERN_DARKER, PATTERN_TONE, type PatternColour } from "@/lib/catalog/finish";
+import { isCraft, PATTERN_DARKER, PATTERN_TONE, type CraftPattern, type PatternColour } from "@/lib/catalog/finish";
+import { craftRepeat } from "./craft";
 import type { MaterialRef, Part, ScenePattern } from "./types";
 
 /** A pattern as a reader takes it: any of the scene's patterns, its lists read-only (so a constant
@@ -120,6 +121,12 @@ export function patternRepeat(p: PatternIn): { wMm: number; hMm: number } {
       return { wMm: FRINGE_REPEAT_MM, hMm: p.lengthMm > 0 ? p.lengthMm : 100 };
     case "image":
       return { wMm: p.tileMm, hMm: p.tileMm };
+    case "weave":
+    case "openwork":
+    case "vitrage":
+    case "vines":
+    case "pleats":
+      return craftRepeat(p as CraftPattern);
   }
 }
 
@@ -172,15 +179,16 @@ export function patternAngle(p: PatternIn): number {
  */
 export function fitAround<P extends PatternIn>(p: P, circumferenceMm: number): P {
   if (!(circumferenceMm > 0) || !Number.isFinite(circumferenceMm)) return p;
-  if (p.kind !== "stripes" && p.kind !== "chevron") return p;
-  if (p.direction !== "along") return p;
+  const craft = isCraft(p);
+  if (!craft && p.kind !== "stripes" && p.kind !== "chevron") return p;
+  if (!craft && (p as { direction: unknown }).direction !== "along") return p;
   const repeat = patternRepeat(p).wMm;
   if (!(repeat > 0)) return p;
   const n = Math.max(1, Math.round(circumferenceMm / repeat));
   const k = circumferenceMm / (n * repeat);
   if (k === 1) return p;
   if (p.kind === "stripes") return { ...p, widthsMm: p.widthsMm.map((w) => w * k) } as P;
-  return { ...p, sizeMm: p.sizeMm * k } as P;
+  return { ...p, sizeMm: (p as { sizeMm: number }).sizeMm * k } as P;
 }
 
 /**

@@ -71,7 +71,38 @@ export type DrawnPattern =
   | { kind: "chevron"; colours: [PatternColour, PatternColour]; sizeMm: number; direction: Direction }
   | { kind: "dots"; colours: [PatternColour, PatternColour]; dotMm: number; gapMm: number }
   | { kind: "cane" | "boucle"; colour?: PatternColour }
-  | { kind: "image"; url: string; tileMm: number; rotationDeg: number };
+  | { kind: "image"; url: string; tileMm: number; rotationDeg: number }
+  | CraftPattern;
+
+/** A CRAFTED surface (2026-12-31, the suppliers' items): how it is made, not only what is printed on it. The shapes
+ *  are arithmetic in lib/scene/craft.ts and the viewer gives each its relief, its openings and its light.
+ *  - `weave` (קליעה): strands of rattan, bamboo or rope; `sizeMm` is strand to strand, `colour` the strands behind;
+ *  - `openwork` (חיתוך במתכת): a motif cut clean through a sheet, so what is lit behind it shows;
+ *  - `vitrage` (ויטראז'): coloured panes in lead — ground, petal, scroll, bud, leaf — or plain `tiles`;
+ *  - `vines` (ענפים מצוירים): branches painted over the surface, in `colour`;
+ *  - `pleats` (קפלים): knife pleats `sizeMm` wide, up a turned part. */
+export type CraftPattern =
+  | { kind: "weave"; style: WeaveStyle; sizeMm: number; colour?: PatternColour }
+  | { kind: "openwork"; motif: OpenworkMotif; sizeMm: number; glow?: string }
+  | { kind: "vitrage"; sizeMm: number; colours: string[]; tiles?: true }
+  | { kind: "vines"; sizeMm: number; colour: PatternColour }
+  | { kind: "pleats"; sizeMm: number };
+export const WEAVE_STYLES = ["wicker", "open", "hex", "herringbone", "brick", "rope", "braid"] as const;
+export type WeaveStyle = (typeof WEAVE_STYLES)[number];
+export const OPENWORK_MOTIFS = ["paisley", "ogee", "leaves", "stars", "fret", "dots"] as const;
+export type OpenworkMotif = (typeof OPENWORK_MOTIFS)[number];
+/** A leaded lamp's glass, in order: ground, petal, scroll, bud, leaf. */
+export const VITRAGE_COLOURS = ["#f3dfae", "#fdf6e6", "#d9952f", "#b3202c", "#6f8a4a"];
+/** What each crafted surface measures when the row doesn't say, and the least and most it may, mm. */
+export const CRAFT_MM: Record<CraftPattern["kind"], { min: number; max: number; usual: number }> = {
+  weave: { min: 3, max: 200, usual: 10 },
+  openwork: { min: 30, max: 1000, usual: 160 },
+  vitrage: { min: 60, max: 1500, usual: 300 },
+  vines: { min: 60, max: 1500, usual: 320 },
+  pleats: { min: 4, max: 120, usual: 16 },
+};
+const CRAFTS = Object.keys(CRAFT_MM) as CraftPattern["kind"][];
+export const isCraft = (p: { kind: string } | undefined): p is CraftPattern => !!p && (CRAFTS as string[]).includes(p.kind);
 
 /** The pattern a surface is drawn in: `p` — or nothing, for plain (and for none). */
 export const drawnPattern = (p: Pattern | undefined): DrawnPattern | undefined => (p && p.kind !== "plain" ? p : undefined);
@@ -180,6 +211,28 @@ export function cleanPattern(raw: unknown): Pattern | undefined {
       const url = typeof r.url === "string" ? r.url.trim() : "";
       if (!url || url.length > 2048 || !URL_OK.test(url)) return undefined;
       return { kind: "image", url, tileMm: num(r.tileMm, PATTERN_TILE_MM.min, PATTERN_TILE_MM.max, 300), rotationDeg: typeof r.rotationDeg === "number" && Number.isFinite(r.rotationDeg) ? turnOf(r.rotationDeg) : 0 };
+    }
+    case "weave":
+    case "openwork":
+    case "vitrage":
+    case "vines":
+    case "pleats": {
+      const { min, max, usual } = CRAFT_MM[r.kind];
+      const sizeMm = num(r.sizeMm, min, max, usual);
+      if (r.kind === "weave") {
+        const colour = patternColourOf(r.colour);
+        return { kind: "weave", style: WEAVE_STYLES.find((w) => w === r.style) ?? "wicker", sizeMm, ...(colour ? { colour } : {}) };
+      }
+      if (r.kind === "openwork") {
+        const glow = hexOf(r.glow);
+        return { kind: "openwork", motif: OPENWORK_MOTIFS.find((m) => m === r.motif) ?? "paisley", sizeMm, ...(glow ? { glow } : {}) };
+      }
+      if (r.kind === "vitrage") {
+        const given = Array.isArray(r.colours) ? r.colours : [];
+        return { kind: "vitrage", sizeMm, colours: VITRAGE_COLOURS.map((c, i) => hexOf(given[i]) ?? c), ...(r.tiles === true ? { tiles: true as const } : {}) };
+      }
+      if (r.kind === "vines") return { kind: "vines", sizeMm, colour: patternColourOf(r.colour) ?? "#f3ede0" };
+      return { kind: "pleats", sizeMm };
     }
     default:
       return undefined;
@@ -318,6 +371,7 @@ export function withTone(p: Pattern, colour: `#${string}`): Pattern {
     const [a, b] = p.colours.map((c) => (c === PATTERN_TONE ? colour : c));
     return { ...p, colours: [a, b] } as Pattern;
   }
+  if ((p.kind === "weave" || p.kind === "vines") && p.colour === PATTERN_TONE) return { ...p, colour };
   return p;
 }
 

@@ -8,7 +8,25 @@
 // cleaner's own ranges, so what a field shows is what is stored.
 import { useRef, useState } from "react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
-import { PATTERN_DARKER, PATTERN_TILE_MM, PATTERN_TONE, STRIPE_COLOURS, STRIPE_MM, type Direction, type Pattern, type PatternColour } from "@/lib/catalog/finish";
+import {
+  cleanPattern,
+  CRAFT_MM,
+  isCraft,
+  OPENWORK_MOTIFS,
+  PATTERN_DARKER,
+  PATTERN_TILE_MM,
+  PATTERN_TONE,
+  STRIPE_COLOURS,
+  STRIPE_MM,
+  VITRAGE_COLOURS,
+  WEAVE_STYLES,
+  type CraftPattern,
+  type Direction,
+  type OpenworkMotif,
+  type Pattern,
+  type PatternColour,
+  type WeaveStyle,
+} from "@/lib/catalog/finish";
 import { patternRepeatMm } from "@/lib/catalog/finish-edit";
 import { patternColour } from "@/lib/scene/pattern";
 import { fileProblem, uploadFile } from "@/lib/files/upload";
@@ -31,9 +49,18 @@ export const PATTERN_NAME: Record<PatternKind, string> = {
   dots: "נקודות",
   cane: "קש",
   boucle: "בוקלה",
+  weave: "קליעה",
+  openwork: "חיתוך במתכת",
+  vitrage: "ויטראז׳",
+  vines: "ענפים מצוירים",
+  pleats: "קפלים",
   image: "תמונת בד",
 };
-const KINDS: PatternKind[] = ["plain", "stripes", "checks", "chevron", "dots", "cane", "boucle", "image"];
+const KINDS: PatternKind[] = ["plain", "stripes", "checks", "chevron", "dots", "cane", "boucle", "weave", "openwork", "vitrage", "vines", "pleats", "image"];
+const WEAVE_NAME: Record<WeaveStyle, string> = { wicker: "נצרים", open: "סבכה פתוחה", hex: "משושים", herringbone: "אידרה", brick: "לבנים", rope: "חבל", braid: "צמה" };
+const MOTIF_NAME: Record<OpenworkMotif, string> = { paisley: "פייזלי", ogee: "עיגולים שזורים", leaves: "עלים", stars: "ירח וכוכב", fret: "תחרה", dots: "נקודות" };
+const VITRAGE_NAME = ["רקע", "עלי כותרת", "סלסול", "ניצן", "עלה"];
+const CRAFT_SIZE_LABEL: Record<CraftPattern["kind"], string> = { weave: "עובי הקליעה (ס״מ)", openwork: "גודל הדוגמה (ס״מ)", vitrage: "גודל הדוגמה (ס״מ)", vines: "גודל הדוגמה (ס״מ)", pleats: "רוחב קפל (ס״מ)" };
 
 /** The ranges a field keeps — the cleaner's own (lib/catalog/finish.ts cleanPattern), in mm. */
 const SIZE_MM = { min: 2, max: 1000 };
@@ -71,6 +98,12 @@ function newPattern(kind: PatternKind, from: Pattern | undefined): Pattern | nul
     case "cane":
     case "boucle":
       return { kind };
+    case "weave":
+    case "openwork":
+    case "vitrage":
+    case "vines":
+    case "pleats":
+      return cleanPattern({ kind }) ?? null;
     case "image":
       return null;
   }
@@ -286,6 +319,7 @@ function KindCard({ pattern: p, tone, onChange }: { pattern: Exclude<Pattern, { 
       </div>
     );
   }
+  if (isCraft(p)) return <CraftCard pattern={p} tone={tone} onChange={onChange} />;
   // Cane and bouclé: the weave's own colour, optional — absent = a darker cut of the part's.
   return (
     <div className={frame}>
@@ -300,6 +334,36 @@ function KindCard({ pattern: p, tone, onChange }: { pattern: Exclude<Pattern, { 
         onCommit={() => onChange(p, "commit")}
         onClear={() => onChange({ kind: p.kind })}
       />
+    </div>
+  );
+}
+
+/** A crafted surface: which weave or motif, how big, and its second colours. */
+function CraftCard({ pattern: p, tone, onChange }: { pattern: CraftPattern; tone?: string; onChange: Change }) {
+  return (
+    <div className="space-y-3 rounded-md bg-inset p-3">
+      <span className="text-xs font-bold text-ink">{PATTERN_NAME[p.kind]}</span>
+      {p.kind === "weave" && <Select aria-label="סוג הקליעה" value={p.style} onChange={(v) => onChange({ ...p, style: v as WeaveStyle })} options={WEAVE_STYLES.map((w) => ({ value: w, label: WEAVE_NAME[w] }))} />}
+      {p.kind === "openwork" && <Select aria-label="הדוגמה בחיתוך" value={p.motif} onChange={(v) => onChange({ ...p, motif: v as OpenworkMotif })} options={OPENWORK_MOTIFS.map((m) => ({ value: m, label: MOTIF_NAME[m] }))} />}
+      <SizeField id="pattern-craft-size" label={CRAFT_SIZE_LABEL[p.kind]} mm={p.sizeMm} range={CRAFT_MM[p.kind]} onChange={(sizeMm) => onChange({ ...p, sizeMm })} />
+      {(p.kind === "weave" || p.kind === "vines") && (
+        <ColourSwatchField label={p.kind === "weave" ? "צבע הקליעה מאחור" : "צבע הענפים"} value={p.colour ?? PATTERN_DARKER} tone={tone} clearTo={PATTERN_DARKER} onPick={(colour, g) => onChange({ ...p, colour }, g)} />
+      )}
+      {p.kind === "vitrage" && (
+        <Segmented<"flowers" | "tiles">
+          label="הציור"
+          value={p.tiles ? "tiles" : "flowers"}
+          options={[
+            ["flowers", "פרחים"],
+            ["tiles", "ריבועים"],
+          ]}
+          onChange={(v) => onChange({ kind: "vitrage", sizeMm: p.sizeMm, colours: p.colours, ...(v === "tiles" ? { tiles: true as const } : {}) })}
+        />
+      )}
+      {p.kind === "vitrage" &&
+        p.colours.map((c, i) => (
+          <ColourSwatchField key={i} label={VITRAGE_NAME[i]} value={c as PatternColour} tone={tone} clearTo={VITRAGE_COLOURS[i] as PatternColour} onPick={(v, g) => onChange({ ...p, colours: p.colours.map((x, j) => (j === i ? v : x)) }, g)} />
+        ))}
     </div>
   );
 }
