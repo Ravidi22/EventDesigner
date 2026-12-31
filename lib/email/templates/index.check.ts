@@ -12,6 +12,7 @@ import { helpMessageEmail } from "./help-message";
 import { notificationEmail } from "./notification";
 import { venueInvitationEmail } from "./venue-invitation";
 import { signInCodeEmail } from "./sign-in-code";
+import { quoteEmail } from "./quote";
 import { EMAIL_GROUP } from "@/lib/notifications/email-groups";
 import type { NotificationKind } from "@/lib/notifications/types";
 import type { RenderedEmail } from "./layout";
@@ -39,6 +40,8 @@ const rendered: [string, RenderedEmail][] = [
   ["help message, from a client with no name", helpMessageEmail({ personName: "", personEmail: "ronit.levi@gmail.com", businessName: "", kind: "client", message: "איך רואים את השולחנות?" })],
   ["venue invitation", venueInvitationEmail({ venueName: "אולמי הגן", clientName: "מיכל ודניאל", url: URL_, hasAccount: false })],
   ["venue invitation, has an account", venueInvitationEmail({ venueName: "", clientName: null, url: URL_, hasAccount: true })],
+  ["quote", quoteEmail({ studioName: "סטודיו לילך", title: "הצעת מחיר לעיצוב חתונה", clientName: "מיכל ודניאל", note: "היה כיף לפגוש אתכם.\nמחכה לשמוע." })],
+  ["quote, no note and no names", quoteEmail({ studioName: "", title: "הצעת מחיר", clientName: "", note: "" })],
   // Every kind that is mailed (EMAIL_GROUP), with a full payload and with an empty one.
   ...(Object.keys(EMAIL_GROUP) as NotificationKind[]).flatMap((kind): [string, RenderedEmail][] => [
     [
@@ -79,6 +82,11 @@ for (const [name, m] of rendered) {
     assert(!/undefined|null|NaN|\[object Object\]/.test(body), `${name}: no undefined/null in the ${part}`);
   }
   assert(m.html.includes('dir="rtl"') && m.html.includes('lang="he"'), `${name}: the html is Hebrew, right to left`);
+  // A quote carries no link either: the document is the attachment, and it says so.
+  if (name.startsWith("quote")) {
+    assert(!/https?:|href=/.test(m.html + m.text) && m.text.includes("מצורף"), `${name}: no link, and the attachment is named`);
+    continue;
+  }
   // Everything links into the app but the help message, whose one thing to do is answer its writer, and a
   // code, which carries no link at all.
   const isCode = name.startsWith("sign-in code");

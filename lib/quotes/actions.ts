@@ -29,6 +29,8 @@ import { moneyActor } from "@/lib/team/role-guard";
 import { issuedQuotes } from "@/lib/db/schema";
 import { assertEventOwned } from "@/lib/events/ownership";
 import { sealDocument } from "@/lib/studio/actions";
+import { mailingsOf, type QuoteMailing, type QuoteMailOptions } from "./email";
+import { quoteMailOptions } from "./email-write";
 import { normalizeLayout, type QuoteLayout } from "./layout";
 import { DRAFT_REVISION, readQuoteDraft, writeQuoteDraft, type DraftWrite, type QuoteDraft } from "./draft-write";
 
@@ -46,6 +48,8 @@ export interface IssuedQuote {
   /** What the client was shown (lib/quotes/layout.ts). Null on a quote issued before layouts. */
   layout: QuoteLayout | null;
   total: number;
+  /** Whom this issue was emailed to, the newest last (EVE-64). */
+  emailed: QuoteMailing[];
 }
 
 /** What the caller decides. The version is NOT among them — it is whatever the drawing is when the
@@ -90,7 +94,16 @@ export async function fetchIssuedQuote(eventId: string): Promise<IssuedQuote | n
     documentVersion: row.documentVersion,
     layout: row.layout ? normalizeLayout(row.layout) : null,
     total: toNumber(row.total),
+    emailed: mailingsOf(row.layout),
   };
+}
+
+/** What "שליחה במייל" opens with: whether mail is on, the clients' addresses, and who a reply reaches. */
+export async function fetchQuoteMail(eventId: string): Promise<QuoteMailOptions> {
+  const { organizationId } = await moneyActor();
+  assertId(eventId, "eventId");
+  await assertEventOwned(organizationId, eventId);
+  return quoteMailOptions(organizationId, eventId);
 }
 
 /** The quote being worked on — the designer's choices so far — and its revision (EVE-154), which

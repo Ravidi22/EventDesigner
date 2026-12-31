@@ -12,7 +12,7 @@ export interface DocParts {
   lead?: ReactNode;
   /** After the groups (a quiet note on where the rest of the controls are). */
   after?: ReactNode;
-  foot: { info: ReactNode; warn?: boolean; side?: ReactNode; action?: FootAction; extras?: FootAction[] };
+  foot: { info: ReactNode; warn?: boolean; side?: ReactNode; action?: FootAction; extras?: FootAction[]; second?: FootAction };
   /** Which groups open the first time this document is opened on a device. */
   defaultOpen?: readonly string[];
 }

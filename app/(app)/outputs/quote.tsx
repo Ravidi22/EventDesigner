@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Banknote, Building2, Check, Download, Eye, EyeOff, ListPlus, PencilRuler, Printer, Share2, TriangleAlert, Type } from "lucide-react";
+import { Banknote, Building2, Check, Download, Eye, EyeOff, ListPlus, Mail, PencilRuler, Printer, Share2, TriangleAlert, Type } from "lucide-react";
 import { BackToStudio } from "./back-to-studio";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
@@ -29,7 +29,8 @@ import {
   type QuoteLayout,
   type ResolvedSection,
 } from "@/lib/quotes/layout";
-import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft, type IssuedQuote } from "@/lib/quotes/actions";
+import { fetchIssuedQuote, fetchQuoteDraft, fetchQuoteMail, issueQuote, saveQuoteDraft, type IssuedQuote } from "@/lib/quotes/actions";
+import type { QuoteMailOptions } from "@/lib/quotes/email";
 import { eventPhotosOf, pagePhotoOf, photoPoolOf, quotePalette, relatedPhotos, sectionPhotos, type PickablePhoto } from "@/lib/quotes/pictures";
 import { fetchClientAccess } from "@/lib/client-portal/access-actions";
 import { DraftQueue } from "@/lib/quotes/draft-queue";
@@ -57,6 +58,8 @@ import { VenueAccessNotice } from "@/components/venue-access-notice";
 import { QuoteDocument, type QuotePalette, type QuotePhoto } from "./quote-document";
 import { QuotePhotoPicker } from "./quote-photo-picker";
 import { QuoteExtras } from "./quote-extras";
+import { QuoteEmailDialog } from "./quote-email-dialog";
+import { mailQuote, type MailMemory } from "./quote-email-send";
 import { QuoteStudioDetails, missingDetails } from "./quote-studio-details";
 import { quoteSketches } from "./quote-sketches";
 import { saveFile } from "@/lib/ui/save-file";
@@ -78,7 +81,8 @@ import { useViewOnly } from "@/components/view-only";
 //
 // ONE ACTION SENDS IT: "שיתוף PDF" issues the quote when it has not been issued or has changed since
 // (sealing the drawing it was made from), builds the PDF in the browser (./quote-pdf.ts) and opens
-// the device's share sheet. A draft never leaves the studio, because nothing else sends anything.
+// the device's share sheet. "שליחה במייל" beside it does the same and mails the file to the client
+// (./quote-email-dialog.tsx, EVE-64). A draft never leaves the studio: every way out issues first.
 
 const SAVE_DELAY_MS = 700;
 /** Said when the draft changed elsewhere (an AI app, another device) and the screen took it (EVE-154). */
@@ -130,6 +134,8 @@ export function Quote({
   const [issuer, setIssuer] = useState<IssuerLetterhead>();
   const printed = useMemo(() => (settings ? withIssuer(settings, issuer?.entityId ? issuer : undefined) : null), [settings, issuer]);
   const [issued, setIssued] = useState<IssuedQuote | null>(null);
+  // The same, for a press that issues and goes on: its own render still holds the one before.
+  const issuedNow = useRef<IssuedQuote | null>(null);
   const [layout, setLayout] = useState<QuoteLayout>(DEFAULT_LAYOUT);
   const [images, setImages] = useState<GalleryImage[]>([]);
   const [liked, setLiked] = useState<string[]>([]);
@@ -163,6 +169,9 @@ export function Quote({
   const loadedFor = useRef<string | null>(null);
   // Whether the client reads the issued quote in their portal (EVE-212): sending one shows it there too.
   const [inPortal, setInPortal] = useState(false);
+  // Mailing it from here (EVE-64): null until read, and where mail is off the button is not drawn.
+  const [mail, setMail] = useState<QuoteMailOptions | null>(null);
+  const [mailing, setMailing] = useState(false);
   const viewOnly = useViewOnly();
   // The same, for drawing (PR #104 QA): until the draft is on screen the panel is locked, the page
   // margins have no tools and share / download / print wait, because what they would act on is
@@ -182,16 +191,19 @@ export function Quote({
     void (async () => {
       // The draft is read in line behind every save already asked for (PR #104 review), so it is
       // never older than this screen's own last write, nor read at a revision that write moves on.
-      const [q, draft, folder, by, portal] = await Promise.all([
+      const [q, draft, folder, by, portal, post] = await Promise.all([
         fetchIssuedQuote(eventId),
         drafts.read(eventId, () => fetchQuoteDraft(eventId)),
         fetchFolder(eventId).catch(() => []),
         // An unreadable issuer still quotes — under the studio's own letterhead, as before.
         fetchEventIssuer(eventId).catch(() => undefined),
         fetchClientAccess(eventId).then((v) => v.access.prices !== "off").catch(() => false),
+        fetchQuoteMail(eventId).catch(() => null),
       ]);
       if (!live) return;
       setIssued(q);
+      issuedNow.current = q;
+      setMail(post);
       setInPortal(portal);
       setIssuer(by);
       setLiked(folder);
@@ -327,6 +339,7 @@ export function Quote({
     }
     const record = result.issued;
     setIssued(record);
+    issuedNow.current = record;
     // Issuing SEALED the drawing at this version, so the two agree by definition — until the next
     // edit in the studio opens the next version.
     setCurrentVersion(record.documentVersion);
@@ -337,7 +350,7 @@ export function Quote({
 
   // ── The file ───────────────────────────────────────────────────────────────────────────────────
   const pagesRef = useRef<HTMLDivElement>(null);
-  const [busy, setBusy] = useState<null | "issue" | "pdf" | "print">(null);
+  const [busy, setBusy] = useState<null | "issue" | "pdf" | "mail" | "print">(null);
   const [ready, setReady] = useState<{ doc: DesignDocumentContent; key: string; file: File } | null>(null);
   const readyFile = ready && ready.doc === doc && ready.key === layoutKey && !needsIssue ? ready.file : null;
   // `reloaded`: a word about a draft that changed elsewhere, cleared by the next save that lands.
@@ -370,6 +383,12 @@ export function Quote({
     await frame();
   };
 
+  const photograph = async (photo?: { pixelRatio: number; quality: number }): Promise<File> => {
+    await settle();
+    const pages = [...(pagesRef.current?.querySelectorAll<HTMLElement>("[data-quote-page]") ?? [])];
+    return buildQuotePdf(pages, quoteFileName(event?.clientName, event?.date), { title: quoteTitle(event?.eventType), author: printed?.businessName, photo });
+  };
+
   /** The PDF, or null when issuing stopped on a reloaded draft (its notice says so). */
   const makeFile = async (): Promise<File | null> => {
     if (needsIssue) {
@@ -377,12 +396,7 @@ export function Quote({
       if (!(await issue())) return null;
     }
     setBusy("pdf");
-    await settle();
-    const pages = [...(pagesRef.current?.querySelectorAll<HTMLElement>("[data-quote-page]") ?? [])];
-    const file = await buildQuotePdf(pages, quoteFileName(event?.clientName, event?.date), {
-      title: quoteTitle(event?.eventType),
-      author: printed?.businessName,
-    });
+    const file = await photograph();
     setReady({ doc, key: layoutKey, file });
     if (event) void recordExport(event.id, "quote").catch(() => {});
     return file;
@@ -418,6 +432,34 @@ export function Quote({
       if (outcome === "saved") setNotice({ tone: "ok", text: "ה-PDF הורד" });
       else if (outcome === "blocked") setNotice({ tone: "warn", text: "ה-PDF מוכן - לחצו שוב על הורדה" });
     });
+  /** The same file by email. Answers what went wrong, for the window that asked; null closes it (sent, or
+   *  stopped on a reloaded draft, which the foot says). */
+  const mailMemory = useRef<MailMemory>({ attempt: null, light: null });
+  const sendMail = async (to: string, note: string): Promise<string | null> => {
+    if (busy || !event) return "עוד רגע - נסו שוב";
+    setNotice(null);
+    const file =
+      readyFile ??
+      (await makeFile().catch((e) => {
+        console.error("quote PDF failed", e);
+        return undefined;
+      }));
+    const made = issuedNow.current;
+    if (file === undefined) {
+      setBusy(null);
+      return "הפקת ה-PDF נכשלה - נסו שוב";
+    }
+    if (!file || !made) {
+      setBusy(null);
+      return null;
+    }
+    const result = await mailQuote({ file, eventId: event.id, to, note, issuedAt: made.issuedAt }, mailMemory.current, photograph, setBusy);
+    setBusy(null);
+    if ("error" in result) return result.error;
+    setIssued((now) => (now && now.issuedAt === made.issuedAt ? { ...now, emailed: result.emailed } : now));
+    setNotice({ tone: "ok", text: `ההצעה נשלחה אל ${to}` });
+    return null;
+  };
   const print = async () => {
     if (busy || !event) return;
     // As run() does: a press starts clean, so a stop notice from the last one does not outlive it.
@@ -493,7 +535,7 @@ export function Quote({
   // on the light table, the controls as end-panel groups, share / download / print at the foot ──
   const issuedOn = issued ? new Date(issued.issuedAt).toLocaleDateString("he-IL") : "";
   const status = statusOf(!!issued, drawingChanged, layoutChanged, issuedOn);
-  const working = busy === "issue" ? "מפיק את ההצעה…" : busy === "pdf" ? "מכין PDF…" : busy === "print" ? "מכין להדפסה…" : null;
+  const working = busy === "issue" ? "מפיק את ההצעה…" : busy === "pdf" ? "מכין PDF…" : busy === "mail" ? "שולח את המייל…" : busy === "print" ? "מכין להדפסה…" : null;
   const empty = raw.length === 0;
   const off = !event || !!busy || empty || !loaded;
   const foot: DocParts["foot"] = {
@@ -505,6 +547,7 @@ export function Quote({
       { label: "הורדת PDF", icon: Download, onClick: download, disabled: off },
       { label: "הדפסה", icon: Printer, onClick: print, disabled: off },
     ],
+    second: mail?.enabled ? { label: "שליחה במייל", icon: Mail, onClick: () => setMailing(true), disabled: off, title: "מפיק את ההצעה ושולח אותה ללקוח כקובץ PDF" } : undefined,
   };
 
   // The rail's line under "הצעת מחיר" — kept by the screen while another document is open.
@@ -716,6 +759,7 @@ export function Quote({
       : []),
   ];
 
+  const lastMail = issued?.emailed.at(-1);
   // eslint-disable-next-line react-hooks/refs -- as above: handlers, not reads
   return children({
     pages: (
@@ -742,6 +786,7 @@ export function Quote({
           issuedAt={reference ? (issued?.issuedAt ?? null) : null}
           edit={editing && loaded ? edit : undefined}
         />
+        {mailing && mail && <QuoteEmailDialog addresses={mail.addresses} replyTo={mail.replyTo} studioName={settings?.businessName ?? ""} busy={working} onSend={sendMail} onClose={() => setMailing(false)} />}
       </>
     ),
     lead: (
@@ -749,6 +794,11 @@ export function Quote({
         {status.warn ? <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={2} /> : issued ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" strokeWidth={2.5} /> : null}
         <span>
           {status.long}
+          {lastMail && (
+            <span className="block break-words text-muted">
+              נשלחה במייל אל <bdi dir="ltr">{lastMail.to}</bdi> · <span className="nums">{new Date(lastMail.at).toLocaleDateString("he-IL")}</span>
+            </span>
+          )}
           {inPortal && <span className="block text-muted">הלקוחות רואים בפורטל את ההצעה האחרונה שנשלחה.</span>}
         </span>
       </p>

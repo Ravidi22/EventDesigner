@@ -12,5 +12,6 @@ export { helpMessageEmail } from "./help-message";
 export { notificationEmail } from "./notification";
 export { venueInvitationEmail } from "./venue-invitation";
 export { signInCodeEmail } from "./sign-in-code";
+export { quoteEmail } from "./quote";
 export type { RenderedEmail } from "./layout";
 

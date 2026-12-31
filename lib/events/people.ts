@@ -26,6 +26,8 @@ export interface EventPerson {
   id: string;
   name: string;
   phone?: string;
+  /** Where the quote is mailed (EVE-64). */
+  email?: string;
   /** ת.ז, or a company's ח.פ. Digits and dashes. Required only when a הזמנה or a קבלה is issued. */
   idNumber?: string;
 }
@@ -106,9 +108,10 @@ export function cleanPeople(value: unknown): EventPeople {
     .map((r, i): EventPerson => {
       const idNumber = typeof r.idNumber === "string" ? r.idNumber.replace(/[^\d-]/g, "").slice(0, 20) : "";
       const phone = text(r.phone, 40);
-      return { id: idOf(r.id, i, "c"), name: text(r.name, 120) ?? "", ...(phone ? { phone } : {}), ...(idNumber ? { idNumber } : {}) };
+      const email = text(r.email, 254);
+      return { id: idOf(r.id, i, "c"), name: text(r.name, 120) ?? "", ...(phone ? { phone } : {}), ...(email ? { email } : {}), ...(idNumber ? { idNumber } : {}) };
     })
-    .filter((r) => r.name || r.phone)
+    .filter((r) => r.name || r.phone || r.email)
     .slice(0, MAX_ROWS);
   const contacts = rows(v.contacts)
     .map((r, i): EventContact => {
