@@ -67,40 +67,52 @@ export function SiteHeader({
   );
 }
 
-/** The foot of a public page. The contact address is SUPPORT_EMAIL's (lib/help/support.ts), read when the
- *  page is built; unset, there is no contact line: an address is never made up here. */
-export function SiteFooter({ links }: { links: readonly { href: string; label: string }[] }) {
+const footLink = "py-1.5 transition-colors hover:text-ink";
+
+/** The foot of a public page: who this is and how to reach them, then the ways on. `inset` is the line the page
+ *  itself stands on (the home page's column; elsewhere the gutter). The contact address is SUPPORT_EMAIL's
+ *  (lib/help/support.ts), read when the page is built; unset, there is no contact line: an address is never
+ *  made up here. */
+export function SiteFooter({ links, inset = "w-full px-(--gutter)" }: { links: readonly { href: string; label: string }[]; inset?: string }) {
   const { email } = supportFrom(process.env);
   return (
-    <footer>
-      <div className="flex w-full flex-wrap items-center justify-between gap-x-10 gap-y-5 px-(--gutter) py-8 text-[clamp(0.875rem,0.75vw,1.0625rem)] text-ink-soft">
+    <footer className={`${inset} pt-8 pb-10 text-[clamp(0.875rem,0.75vw,1.0625rem)] text-ink-soft`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-3">
         <span className="flex items-center gap-3">
-          <Wordmark tone="mono" className="text-[18px]" />
+          <Wordmark tone="mono" className="text-[22px]" />
           עיצוב אירועים, ממקור אמת אחד
         </span>
-        <nav aria-label="תחתית הדף" className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {email && (
+          <a href={`mailto:${email}`} className={footLink}>
+            יצירת קשר:{" "}
+            <span dir="ltr" className="font-bold text-ink">
+              {email}
+            </span>
+          </a>
+        )}
+      </div>
+      <div className="mt-4 flex flex-wrap justify-between gap-x-10 gap-y-1 border-t border-border pt-4">
+        <nav aria-label="תחתית הדף" className="flex flex-wrap items-center gap-x-5">
           {links.map((l) => (
-            <Link key={l.href} href={l.href} className="transition-colors hover:text-ink">
+            <Link key={l.href} href={l.href} className={footLink}>
               {l.label}
             </Link>
           ))}
-          {/* The legal documents (EVE-8/9/10) — linked from here only once a lawyer has approved
-              them; until then they are drafts nothing points at (lib/legal/status.ts). */}
-          {legalPublished() &&
-            LEGAL_DOCS.map((d) => (
-              <Link key={d.slug} href={d.path} className="transition-colors hover:text-ink">
+          <Link href="/login" className={footLink}>
+            כניסה
+          </Link>
+        </nav>
+        {/* The legal documents (EVE-8/9/10) — linked from here only once a lawyer has approved
+            them; until then they are drafts nothing points at (lib/legal/status.ts). */}
+        {legalPublished() && (
+          <nav aria-label="מסמכים משפטיים" className="flex flex-wrap items-center gap-x-5">
+            {LEGAL_DOCS.map((d) => (
+              <Link key={d.slug} href={d.path} className={footLink}>
                 {d.title}
               </Link>
             ))}
-          <Link href="/login" className="transition-colors hover:text-ink">
-            כניסה
-          </Link>
-          {email && (
-            <a href={`mailto:${email}`} className="transition-colors hover:text-ink">
-              יצירת קשר: <span dir="ltr">{email}</span>
-            </a>
-          )}
-        </nav>
+          </nav>
+        )}
       </div>
     </footer>
   );

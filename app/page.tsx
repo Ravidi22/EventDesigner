@@ -220,7 +220,7 @@ export default function Home() {
             {JOIN}
           </Link>
         </section>
-        <SiteFooter links={[...PAGE_LINKS, ...LINKS.filter((l) => l.href === "#pricing" || l.href === "#faq")]} />
+        <SiteFooter links={[...PAGE_LINKS, ...LINKS.filter((l) => l.href === "#pricing" || l.href === "#faq")]} inset={COLUMN} />
       </div>
     </main>
   );

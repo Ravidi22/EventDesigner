@@ -2,8 +2,9 @@
 // provides it; the texts name them as {{key}} and the page draws a missing one as a placeholder, so the
 // lawyer and Ravid can see at a glance what is still owed. Filling a value here fills it everywhere.
 //
-// ⚠ The hosting facts (`subprocessors`, `dataRegion`) wait on the environment choice (Vercel, Neon,
-// R2…), which is still open — see docs/legal/README.md.
+// The hosting facts (`subprocessors`, `dataRegion`) are not Ravid's to type: they are read from the list of
+// vendors in ./subprocessors.ts, so a vendor added there is in every text that names them.
+import { DATA_REGION, vendorNames } from "./subprocessors";
 
 export const FACT_LABELS = {
   legalName: "שם החברה",
@@ -36,8 +37,8 @@ export const LEGAL_FACTS: Record<FactKey, string | null> = {
   contactEmail: null,
   privacyEmail: null,
   effectiveDate: null,
-  subprocessors: null,
-  dataRegion: null,
+  subprocessors: vendorNames(),
+  dataRegion: DATA_REGION,
   retentionAfterClose: null,
   taxRecordsYears: null,
   pricingNoticeDays: null,
