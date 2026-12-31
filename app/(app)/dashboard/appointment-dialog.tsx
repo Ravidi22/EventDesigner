@@ -274,6 +274,7 @@ export function AppointmentDialog({
     <>
       <dialog
         ref={ref}
+        aria-label={title}
         onClose={onClose}
         onCancel={onClose}
         // ⚠ NEVER PUT A `display` UTILITY ON THE <dialog> ITSELF — no `flex`, no `grid`, no `block`.

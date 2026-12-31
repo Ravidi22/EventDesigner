@@ -132,6 +132,7 @@ function Modal({
   return (
     <dialog
       ref={ref}
+      aria-label={title}
       onClose={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

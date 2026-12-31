@@ -43,9 +43,9 @@ const WEIGHTS: Record<DocFont, [number, number]> = {
 
 /** Each direction's paper and inks — the colour of the stock it is printed on. */
 const PAPERS: Record<DocDirection, { paper: string; ink: string; soft: string; muted: string; rule: string; hair: string }> = {
-  stationery: { paper: "#fbf8f3", ink: "#2d2823", soft: "#5e554c", muted: "#948a7e", rule: "#c7b89f", hair: "#e6dccd" },
-  lookbook: { paper: "#ffffff", ink: "#111111", soft: "#333333", muted: "#777777", rule: "#111111", hair: "#e4e4e4" },
-  studio: { paper: "#f5f3ef", ink: "#1a1a1a", soft: "#4a4845", muted: "#8b8782", rule: "#c9c4bc", hair: "#dcd7cf" },
+  stationery: { paper: "#fbf8f3", ink: "#2d2823", soft: "#5e554c", muted: "#776e63", rule: "#c7b89f", hair: "#e6dccd" },
+  lookbook: { paper: "#ffffff", ink: "#111111", soft: "#333333", muted: "#737373", rule: "#111111", hair: "#e4e4e4" },
+  studio: { paper: "#f5f3ef", ink: "#1a1a1a", soft: "#4a4845", muted: "#706c67", rule: "#c9c4bc", hair: "#dcd7cf" },
 };
 
 export interface DocTheme {

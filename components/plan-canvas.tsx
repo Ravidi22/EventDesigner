@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Crosshair, Ellipsis, Maximize, Minus, Plus, Redo2, Ruler, RulerDimensionLine, Undo2, X, type LucideIcon } from "lucide-react";
 import type { Point, EdgeCurve, Entrance, Fixture, Column } from "@/lib/studio/hall";
 import { WindowGlazing } from "@/components/window-glazing";
@@ -2008,7 +2008,9 @@ export function PlanCanvas({
               // default regardless.
               : "cursor-default")
       }
-      role="img"
+      // A group, not an image (EVE-10): its tables and pieces are buttons of their own, and an image hides
+      // whatever is inside it from a screen reader.
+      role="group"
       aria-label={ariaLabel}
       onClick={handleCanvasClick}
       // The hand (and Space, and the middle button) take the press in the CAPTURE phase, before any
@@ -2216,7 +2218,8 @@ export function PlanCanvas({
           is the camera (see `live`). Rendered from the SETTLED view: a re-render mid-gesture sees the
           same prop as the last one and leaves the DOM — where applyView has the live value — alone,
           and a commit renders exactly what applyView already wrote. */}
-      <g ref={worldRef} transform={worldTransform({ cx: center.x, cy: center.y, mmPerPx }, rect.w, rect.h)}>
+      {/* `--mm-px`: a focus ring in here is drawn in millimetres, so it takes the zoom (app/globals.css). */}
+      <g ref={worldRef} data-world style={{ "--mm-px": mmPerPx } as CSSProperties} transform={worldTransform({ cx: center.x, cy: center.y, mmPerPx }, rect.w, rect.h)}>
 
       {/* Host-supplied world-space layers (the venue plan's zone tints and fixed features), under
           everything the canvas draws itself. */}

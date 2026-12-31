@@ -1,6 +1,6 @@
 # The browser tests
 
-Five flows a business lives on, clicked through in a real browser against a production build and a throwaway Postgres (EVE-56). CI runs them on every pull request as the job `e2e`; a broken flow fails it.
+Five flows a business lives on, and a sixth over the main screens for accessibility, clicked through in a real browser against a production build and a throwaway Postgres (EVE-56). CI runs them on every pull request as the job `e2e`; a broken flow fails it.
 
 | File in `e2e/flows/` | What it walks | Seeded for it |
 | --- | --- | --- |
@@ -9,6 +9,7 @@ Five flows a business lives on, clicked through in a real browser against a prod
 | `3-supplier-order` | the studio sends an order, the supplier confirms with a note, the studio reads both | a supplier and a studio with a confirmed event |
 | `4-venue-booking` | the venue books an evening and invites a designer, who links it to their own event | a venue with a hall, a studio with an event |
 | `5-invoice-to-receipt` | the order and the invoice are issued, a payment gets its receipt, the event is paid in full | a studio with an event and an issued quote |
+| `6-accessibility` | axe (WCAG 2.2 AA) on the main screens, then the skip link, a menu and a table on the sketch by keyboard alone (EVE-10) | a studio with an event and an issued quote |
 
 ## Run them on your machine
 
@@ -22,7 +23,7 @@ You need nothing of `.env.local`: `e2e/env.ts` blanks every variable the app kno
    npm run db:local
    npm run db:migrate
    npm run e2e:build        # again after every change to the app
-   npm run e2e              # all five
+   npm run e2e              # all of them
    npm run e2e -- flows/3-  # one of them
    npm run db:local -- --stop
    ```

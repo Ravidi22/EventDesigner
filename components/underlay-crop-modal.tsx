@@ -154,6 +154,7 @@ export function UnderlayCropModal({
   return (
     <dialog
       ref={dialogRef}
+      aria-label="חיתוך התוכנית"
       onClose={onCancel}
       onCancel={onCancel}
       onKeyDown={(e) => {

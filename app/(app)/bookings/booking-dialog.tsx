@@ -45,6 +45,7 @@ export function BookingDialog({
   return (
     <dialog
       ref={ref}
+      aria-label={booking ? booking.event.clientName || "פרטי האירוע" : "אירוע חדש באולם"}
       onClose={onClose}
       onCancel={onClose}
       // No display utility on the <dialog> itself — see components/event-dialog.tsx.
@@ -116,7 +117,7 @@ function BookingDialogForm({
           height as the steps change. */}
       <div className="min-h-[24rem] flex-1 overflow-y-auto px-5 py-5">
         <BookingStep step={step} draft={draft} dishes={dishes} packages={packages} frame="dialog" autoFocus={!booking} />
-        {error && <p className="mt-4 rounded-md bg-alert-tint px-3 py-2 text-sm text-alert-ink">{error}</p>}
+        {error && <p role="alert" className="mt-4 rounded-md bg-alert-tint px-3 py-2 text-sm text-alert-ink">{error}</p>}
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-5 py-4">
