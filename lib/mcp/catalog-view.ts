@@ -7,6 +7,7 @@
 // today every role that can connect does, but the rule lives here, not in that coincidence.
 import { isTableSet } from "@/lib/catalog/composition";
 import type { ModelPart } from "@/lib/catalog/item-model";
+import { modelAsShown } from "@/lib/catalog/model-groups";
 import { isAreaMix } from "@/lib/catalog/area-mix";
 import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, type CategoryDef } from "@/lib/catalog/categories";
 import { aiCreatable, settableFields } from "./product-input";
@@ -173,10 +174,11 @@ function countFields(p: Product): { fields?: Record<string, number> } {
 export function detail(p: Product, ctx: SummaryContext): ProductDetail {
   const s = summarize(p, ctx);
   const images = new Map(p.variants.map((v) => [v.id, v.imageUrl]));
+  const design3d = modelAsShown(p.appearance, p.category);
   return {
     ...s,
     ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
-    ...(p.appearance?.model ? { design3d: p.appearance.model.parts } : {}),
+    ...(design3d ? { design3d } : {}),
     shades: s.shades.map((sh) => (images.get(sh.id) ? { ...sh, imageUrl: images.get(sh.id) } : sh)),
   };
 }

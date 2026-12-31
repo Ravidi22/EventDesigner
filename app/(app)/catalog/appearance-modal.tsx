@@ -55,11 +55,13 @@ import { ShadeSwitcher } from "./editor/shade-switcher";
 import { ViewTabs } from "./editor/view-tabs";
 import { type BuiltParts, ItemSceneView } from "./editor/scene-view";
 import { PartHeader, PartsTree } from "./editor/parts-tree";
-import { breadcrumb, defaultView, type EditorSelection, type EditorView, editorTree, SHAPES_ROW, type TreeRow } from "@/lib/catalog/editor-tree";
+import { breadcrumb, defaultView, type EditorSelection, type EditorView, editorTree, modelTree, SHAPES_ROW, type TreeRow } from "@/lib/catalog/editor-tree";
 import { diffCount, differsInShade, finishAt, finishWords, type Level, patchFinish, patchShapeFinish, shadesThatDiffer, shapeFinishAt, shownShadeOf } from "@/lib/catalog/finish-edit";
 import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf, type FinishField } from "@/lib/catalog/part-fields";
+import { MODEL_CATEGORIES, storedModel } from "@/lib/catalog/item-model";
+import { cleanModelFinishes, designFinish, modelFields, modelGroups } from "@/lib/catalog/model-groups";
 import { definiteOf, formOf, fromTopOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { addPart, KIND_NOUN, removable, removePart, removesPart, type AddablePart } from "@/lib/catalog/added-parts";
 import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
@@ -378,8 +380,13 @@ export function AppearanceModal({
   const treeShade = shownShadeOf(shadeId, liveShades);
   const treeInput = { product: draft, symbol: treeKind, style: treeStyle, shapes, shade: treeShade, built: pieces?.built ?? null, looks: pieces?.looks ?? null };
   // Every row, folds open — what a pick and the header are judged against — and the rows as shown.
-  const allRows = editorTree({ ...treeInput, open: ALL_OPEN });
-  const treeRows = editorTree({ ...treeInput, open: treeOpen });
+  // A DESIGN made of parts by an AI app IS the 3D: its own parts are the tree (lib/catalog/model-groups.ts),
+  // and what shapes Eve's picture — its parts, its style, "+ חלק", drawn shapes — is not offered.
+  const model = MODEL_CATEGORIES.has(draft.category) ? storedModel(draft.appearance) : null;
+  const designed = model ? modelGroups(model, draft.category) : null;
+  const rowsOpen = (open: ReadonlySet<string>) => (designed ? modelTree({ product: draft, groups: designed, shade: treeShade, open }) : editorTree({ ...treeInput, open }));
+  const allRows = rowsOpen(ALL_OPEN);
+  const treeRows = rowsOpen(treeOpen);
   const isPartRow = (r: TreeRow, key: PartKey) => (r.kind === "part" || r.kind === "slot") && r.key === key;
   // A part the tree no longer lists (another style, a shade rebuilt without it) gives way to the root.
   const shownPart = partKey !== ROOT && allRows.some((r) => isPartRow(r, partKey)) ? partKey : ROOT;
@@ -456,6 +463,7 @@ export function AppearanceModal({
   const inheritLabelOf = (key: PartKey): string => {
     if (treeShade !== null && Object.keys(finishAt(draft.appearance, key, { shade: null })).length) return "כמו כל הגוונים";
     if (key === ROOT) return "לפי הקטגוריה";
+    if (designed) return "כמו בעיצוב";
     const parent = parentOf(kindU, key, treeStyle);
     const row = parent && parent !== ROOT ? allRows.find((r) => isPartRow(r, parent)) : undefined;
     return row ? `כמו ${row.definite ?? definiteOf(row)}` : "כמו הפריט";
@@ -482,12 +490,22 @@ export function AppearanceModal({
     savedFinishes.map((i) => ({ id: i.id, name: i.name, finish: finishForPart(i.finish, fields) })).filter((s) => Object.keys(s.finish).length > 0);
   const saveFinish = (name: string, finish: Finish) => library.save(name, { kind: "finish", finish });
   const manageFinishes = () => setManaging({ kind: "finish" });
+  /** Part `key` of the AI's design as it is shown, and what is left of it without the level edited. */
+  const designedAt = (key: PartKey) => {
+    const g = designed?.find((x) => x.key === key);
+    if (!g) return null;
+    const row = treeShade !== null ? finishAt(draft.appearance, key, { shade: null }) : {};
+    const inherited: Finish = { ...designFinish(g), ...row };
+    const shown: Finish = { ...inherited, ...finishAt(draft.appearance, key, { shade: sceneShade }), ...finishAt(draft.appearance, key, level) };
+    return { inherited, shown, fields: modelFields(g, shown) };
+  };
   /** The finish card of part `key` (the root included) at the level edited. */
   const partCard = (key: PartKey) => {
     const value = finishAt(draft.appearance, key, level);
     // What the part is without this level: the level cleared, the rest resolved.
-    const inherited = resolveFinish(patchFinish(draft.appearance, key, level, null), kindU, key, treeShade ?? undefined, treeStyle);
-    const fields = finishFieldsOf(kindU, treeStyle, key, draft.category);
+    const own = designedAt(key);
+    const inherited = own?.inherited ?? resolveFinish(patchFinish(draft.appearance, key, level, null), kindU, key, treeShade ?? undefined, treeStyle);
+    const fields = own?.fields ?? finishFieldsOf(kindU, treeStyle, key, draft.category);
     // The root never takes a colour of its own: its colour is the swatch at this level (rootColourTo),
     // so a saved finish's colour goes there — where this level has one swatch to write.
     const rootColour = key === ROOT ? rootColourTo : null;
@@ -1046,6 +1064,12 @@ export function AppearanceModal({
   // ── "+ חלק" (plan 2026-12-16 part shapes 6b, L12, board S5b) ──
   /** The appearance of draft `d` as an edit reads it. */
   const appearanceIn = (d: Draft): MapAppearance => ({ shape: shapeOf(d.look), content: contentOf(d.look), ...d.look.appearance });
+  /** "חזרה לציור של Eve": the AI's design off the row, and what its parts were finished in with it. */
+  const dropDesign = () =>
+    hist.set((d) => {
+      const { model: _design, ...eve } = appearanceIn(d);
+      return { ...d, look: { ...d.look, appearance: cleanModelFinishes(eve, d.look.category) } };
+    });
   /** Part `key` added — its switch written, or it joins `addedParts` (lib/catalog/added-parts.ts) — ONE
    *  step, and selected in the tree at once. */
   const addPartFromMenu = (key: PartKey) => {
@@ -1560,7 +1584,7 @@ export function AppearanceModal({
   const g = (k: GroupKey) => group(groups, k);
   const itemGroups = (
     <>
-      {categoryHasSymbol(draft.category) && (
+      {!designed && categoryHasSymbol(draft.category) && (
         <FoldRow {...g("picture")} icon={Sparkles} title="ציור" summary={draft.appearance?.symbol === false ? "ללא" : (pictureLabel(preview, previewSymbol) ?? "לפי הקטגוריה")}>
           <PictureFields
             product={draft}
@@ -1584,7 +1608,7 @@ export function AppearanceModal({
           />
         </FoldRow>
       )}
-      {partCard(ROOT)}
+      {!designed && partCard(ROOT)}
       {!previewSymbol && !stretch && (
         <FoldRow {...g("content")} icon={Type} title="תוכן" summary={CONTENT_OPTIONS.find(([v]) => v === content)?.[1] ?? ""}>
           <div className="space-y-3">
@@ -1655,6 +1679,8 @@ export function AppearanceModal({
       {/* The PLAN look: fill and line on the plan and the card. What the item is built in — its
           colour (the shade's swatch), material, shine, pattern — is the "גימור" card above. */}
       <FoldRow {...g("look")} icon={Paintbrush} title="מראה על התוכנית" summary={<PaintSummary style={draft.appearance?.style} empty="ברירת מחדל" />}>
+        {/* A designed item's shade colours the plan alone: its parts have colours of their own. */}
+        {designed && liveShades.length > 0 && <div className="mb-3">{rootColourField}</div>}
         <StyleFields
           style={draft.appearance?.style}
           onChange={(style) => setAppearance({ style })}
@@ -1676,7 +1702,7 @@ export function AppearanceModal({
         </FoldRow>
       )}
       {/* A lamp's construction (lib/catalog/lamp.ts): sides, fringe, trim, pleats, heads, wall, totem. */}
-      {(previewSymbol === "lamp" || (previewSymbol === "chandelier" && (drawStyleOf(preview) === "pendants" || drawStyleOf(preview) === "drums"))) && draft.appearance?.symbol !== false && (
+      {!designed && (previewSymbol === "lamp" || (previewSymbol === "chandelier" && (drawStyleOf(preview) === "pendants" || drawStyleOf(preview) === "drums"))) && draft.appearance?.symbol !== false && (
         <FoldRow {...g("lamp")} icon={Sparkles} title={previewSymbol === "lamp" ? "מנורה" : "האהיל"} summary={lampSummary(draft.appearance)}>
           <LampFields appearance={draft.appearance} onChange={setAppearance} pendant={previewSymbol !== "lamp"} sidesOnly={previewSymbol === "chandelier" && drawStyleOf(preview) === "drums"} />
         </FoldRow>
@@ -1692,7 +1718,7 @@ export function AppearanceModal({
   ) : (
     <>
       <PartsTree rows={treeRows} selection={selection} open={treeOpen} onToggle={toggleFold} onSelect={onTreeSelect} />
-      {shapes.length <= 1 && <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">הוסיפו חלקים כדי לבנות פריט מכמה צורות - עמודים, מדף, במה.</p>}
+      {!designed && shapes.length <= 1 && <p className="mx-1 mt-2 text-xs leading-relaxed text-muted">הוסיפו חלקים כדי לבנות פריט מכמה צורות - עמודים, מדף, במה.</p>}
     </>
   );
 
@@ -1700,12 +1726,12 @@ export function AppearanceModal({
   const panel = (
     <>
       {drawingPart ? <PanelGroupsHeader title="ציור צורה" /> : <PartHeader title={crumb.title} sub={crumb.sub} />}
-      {/* A design made of parts by an AI app (lib/catalog/item-model.ts) IS the 3D: nothing here changes
-          it but the shade and the size, so that is said, with the way back to Eve's own picture. */}
-      {!drawingPart && draft.appearance?.model && (
+      {/* A design made of parts by an AI app: what is changed here, and what only the AI changes, with
+          the way back to Eve's own picture. */}
+      {!drawingPart && designed && !one && shownPart === ROOT && (
         <div className="mx-4 mb-4 rounded-[12px] bg-canvas p-3 text-xs leading-relaxed text-ink-soft">
-          <p>התלת־ממד של הפריט נבנה דרך חיבור ה־AI. החלקים שכאן לא משנים אותו; כדי לתקן, בקשו מאפליקציית ה־AI.</p>
-          <button type="button" onClick={() => setAppearance({ model: undefined })} className="mt-2 font-semibold text-accent-deep underline underline-offset-2">
+          <p>התלת־ממד של הפריט נבנה דרך חיבור ה־AI. בחרו חלק ברשימה או בדגם כדי לשנות את הצבע, החומר, הברק והדוגמה שלו. צורה ומידה של חלק משנים דרך אפליקציית ה־AI.</p>
+          <button type="button" onClick={dropDesign} className="mt-2 font-semibold text-accent-deep underline underline-offset-2">
             חזרה לציור של Eve
           </button>
         </div>
@@ -1732,7 +1758,7 @@ export function AppearanceModal({
           onCommit={hist.commit}
           groups={groups}
           onOpenElevation={() => showView("front")}
-          finish={shapeCard(one)}
+          finish={designed ? undefined : shapeCard(one)}
           onSaveToLibrary={saveShape(one)}
           bodyTiles={(() => {
             if (shapes[0]?.id !== one.id) return undefined;
@@ -1748,7 +1774,7 @@ export function AppearanceModal({
           // or back bar (floor-kinds shapedBar): an added round shape's body was dropped too (SH-2).
           outlineOnlyRead={!previewSymbol || ((previewSymbol === "flowers" || previewSymbol === "centerpiece") && !!footprint && followsShape(footprint))}
           bodyOff={(() => {
-            if (previewSymbol === "bar") return true;
+            if (designed || previewSymbol === "bar") return true;
             if (shapes[0]?.id !== one.id || !previewSymbol) return false;
             if (BODY_UNREAD.has(previewSymbol)) return true;
             if (previewSymbol === "chuppah") return drawStyleOf(preview) === "rotunda";
@@ -1764,7 +1790,9 @@ export function AppearanceModal({
       ) : (
         <>
           {shadeCard(treeShade !== null && differsInShade(draft.appearance, shownPart, treeShade), withPartFinish(shownPart, level, null))}
-          {shownPart !== ROOT ? (
+          {shownPart !== ROOT && designed ? (
+            partCard(shownPart)
+          ) : shownPart !== ROOT ? (
             <>
               {allRows.find((r) => isPartRow(r, shownPart))?.absent && <p className="px-4 pb-3 text-xs leading-relaxed text-muted">החלק לא נבנה בעיצוב הזה</p>}
               {isStemsKey(shownPart) ? (
@@ -2015,7 +2043,7 @@ export function AppearanceModal({
           ) : drawingPart ? (
             <DrawingBar ed={partEd} isNew={drawingPart.isNew} onCancel={cancelDrawing} onFinish={finishDrawing} join={drawingPart.plane !== "front" ? ed.drawJoin : null} />
           ) : view === "3d" && selection.kind === "part" ? (
-            <SceneQuickBar label={allRows.find((r) => r.key === selection.key && r.kind !== "shapes" && r.kind !== "shape")?.label ?? crumb.title} words={finishWords(resolveFinish(draft.appearance, treeKind ?? undefined, selection.key, sceneShade ?? undefined, treeStyle))} />
+            <SceneQuickBar label={allRows.find((r) => r.key === selection.key && r.kind !== "shapes" && r.kind !== "shape")?.label ?? crumb.title} words={finishWords(designedAt(selection.key)?.shown ?? resolveFinish(draft.appearance, treeKind ?? undefined, selection.key, sceneShade ?? undefined, treeStyle))} />
           ) : one && side ? (
             <ElevationQuickBar
               part={one}
@@ -2130,6 +2158,11 @@ export function AppearanceModal({
       aria-label={draft.name.trim() || "פריט חדש"}
       onClose={stopThenClose}
       onCancel={refuseCancel}
+      // The drawer under it is a <form>: Enter in a field here (a colour's code) would submit THAT — the
+      // drawer saved and shut, with everything done in this editor thrown away.
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
+      }}
       className="modal m-auto h-[min(852px,94vh)] max-h-none w-[min(1392px,96vw)] max-w-none overflow-hidden rounded-[22px] border border-border bg-surface p-0 text-ink shadow-floating"
     >
       <EditorShell
@@ -2140,7 +2173,7 @@ export function AppearanceModal({
         onClose={requestClose}
         tree={tree}
         addPart={
-          stretch
+          stretch || designed
             ? undefined
             : (close) => (
                 <AddPartMenu

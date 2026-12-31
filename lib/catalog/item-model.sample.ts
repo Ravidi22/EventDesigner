@@ -26,3 +26,50 @@ export const FLUTED_LAMP: readonly unknown[] = [
   { shape: "rod", thickness: 0.14, points: [[17.5, 0, 49.7], [17.5, 0, 50.9]], turn: 4.5, colour: LINE, repeat: [{ count: 40, around: true }] },
   { shape: "ball", radius: 0.16, at: [17.44, 1.37, 55.3], colour: LINE, repeat: [{ count: 40, around: true }] },
 ];
+
+const C = "#e9dcc0";
+const DARK = "#a88c62";
+const WHITE = "#f0ece6";
+const PRINT = "#ebcdb2";
+const four = [{ count: 4, around: true }];
+const forty = [{ count: 40, around: true }];
+const oval = (s: 1 | -1, z: number): number[][] => [[-1.39, 0], [-1.39, 1.12], [-1.2, 1.65], [-0.69, 2.05], [0, 2.19], [0.69, 2.05], [1.2, 1.65], [1.39, 1.12], [1.39, 0], [1.26, 0], [1.26, 1.12], [1.09, 1.58], [0.63, 1.93], [0, 2.05], [-0.63, 1.93], [-1.09, 1.58], [-1.26, 1.12], [-1.26, 0]].map(([x, y]) => [x, z + s * y]);
+
+/** The same lamp as Claude sent it on 2026-12-31, before a design's parts had names: what the item
+ *  editor has to list by itself (model-groups.ts). */
+export const UNNAMED_LAMP: readonly unknown[] = [
+  { shape: "box", size: [2.9, 1.3, 0.9], at: [5.9, 6.7, 0], colour: C, repeat: four },
+  { shape: "box", size: [1.3, 1.6, 0.9], at: [6.7, 5.25, 0], colour: C, repeat: four },
+  { shape: "box", size: [0.32, 1.3, 0.35], at: [4.29, 6.7, 0.55], colour: C, repeat: four },
+  { shape: "box", size: [1.3, 0.32, 0.35], at: [6.7, 4.29, 0.55], colour: C, repeat: four },
+  { shape: "turned", sides: 4, colour: C, profile: [[0, 0.9], [7.35, 0.9], [7.35, 2.45], [7.23, 2.6], [6.35, 2.86], [5.98, 2.95]] },
+  { shape: "turned", sides: 4, colour: C, profile: [[5.98, 2.9], [5.98, 3.3], [5.8, 3.42], [5.62, 3.55]] },
+  { shape: "turned", sides: 4, colour: "#d6c5a2", profile: [[5.62, 3.55], [5.35, 4.1], [4.95, 4.75], [4.78, 5.12], [4.78, 5.3]] },
+  { shape: "rod", straight: true, colour: C, points: [[-4.4, 5.52, 3.68], [-4.4, 5.22, 4.28], [-4.4, 4.92, 4.86]], thickness: 0.74, endThickness: 0.55, repeat: [{ step: [0.88, 0, 0], count: 11 }, ...four] },
+  { shape: "turned", sides: 6, colour: C, at: [-5.75, 6, 2.93], profile: [[0, 0], [0.19, 0.1], [0.19, 0.28], [0, 0.38]], repeat: [{ step: [0.5, 0, 0], count: 24 }, ...four] },
+  { shape: "turned", sides: 4, colour: C, profile: [[4.55, 5.2], [4.95, 5.42], [4.95, 5.85], [4.85, 6], [3.75, 6.4], [2.95, 6.95], [2.4, 7.6], [2.05, 8.3], [1.4, 9.1]] },
+  { shape: "turned", colour: C, profile: [[2.3, 7.5], [2.12, 8.3], [2, 9.3], [2.1, 9.9], [2.42, 10.15], [2.52, 10.45], [2.4, 10.77], [2.06, 11.2], [2.3, 12.05], [2.9, 12.2], [3.12, 12.6], [2.85, 13.05], [2.4, 13.25]] },
+  { shape: "turned", colour: DARK, profile: [[2.28, 13.15], [2.67, 15.5], [3.44, 18.4], [4.04, 21.6], [4.44, 27], [4.44, 28.9]] },
+  { shape: "rod", straight: true, colour: C, points: [[0, 2.2, 13.15], [0, 2.85, 16.1], [0, 3.6, 19.2], [0, 4, 21.6], [0, 4.25, 24.6], [0, 4.34, 28.9]], thickness: 0.5, endThickness: 0.76, repeat: forty },
+  { shape: "turned", colour: C, profile: [[4.5, 28.7], [4.95, 28.8], [5.14, 29.15], [4.95, 29.5], [4.73, 29.62], [4.73, 31.05], [4.98, 31.14], [5.16, 31.5], [4.98, 31.86], [4.4, 31.98]] },
+  { shape: "turned", colour: DARK, profile: [[4.36, 31.95], [4.2, 32.7], [3.34, 33.55], [2.6, 34.5], [2.14, 35.7]] },
+  { shape: "rod", straight: true, colour: C, points: [[0, 4.28, 31.95], [0, 4.18, 32.7], [0, 3.32, 33.5], [0, 2.57, 34.5], [0, 2.13, 35.7]], thickness: 0.76, endThickness: 0.38, repeat: forty },
+  { shape: "turned", colour: C, profile: [[2.1, 35.6], [2.4, 35.85], [2.4, 36.15], [2.13, 36.35], [2.13, 37.42], [2.4, 37.6], [2.36, 37.9], [1.7, 38.2], [1.38, 38.85], [0, 38.9]] },
+  { shape: "rod", straight: true, colour: C, points: [[7.3, -0.75, 1.75], [7.75, -0.75, 1.75]], thickness: 0.5 },
+  { shape: "rod", straight: true, colour: C, points: [[7.3, 0.75, 1.75], [7.75, 0.75, 1.75]], thickness: 0.5 },
+  { shape: "turned", colour: WHITE, profile: [[1.08, 38.8], [1.08, 55]] },
+  { shape: "turned", colour: WHITE, profile: [[0, 54.9], [1.75, 55], [1.75, 59.3], [0, 59.6]] },
+  { shape: "rod", straight: true, colour: WHITE, points: [[0, 1.5, 55.3], [0, 17.25, 55.3]], thickness: 0.28, repeat: [{ count: 3, around: true }] },
+  { shape: "turned", colour: "#fff6e4", material: "glass-frosted", profile: [[1.25, 59.5], [1.5, 60.6], [2.9, 63.7], [2.6, 66.5], [1.2, 67.75], [0, 67.95]] },
+  { shape: "turned", colour: "#f6f2ea", profile: [[17.42, 49], [17.25, 49.02], [17.25, 72.98], [17.42, 73]] },
+  { shape: "turned", colour: "#f4f0e9", material: "linen", profile: [[17.42, 49], [17.42, 49.55]] },
+  { shape: "turned", colour: "#8f3a22", profile: [[17.36, 49.55], [17.36, 56.05]] },
+  { shape: "turned", colour: "#f4f0e9", material: "linen", profile: [[17.42, 56.05], [17.42, 73]] },
+  { shape: "turned", colour: PRINT, profile: [[17.45, 49.74], [17.5, 49.82], [17.45, 49.9]] },
+  { shape: "turned", colour: PRINT, profile: [[17.45, 55.7], [17.5, 55.78], [17.45, 55.86]] },
+  { shape: "box", size: [0.14, 0.08, 5.1], at: [0, 17.42, 50.25], colour: PRINT, repeat: forty },
+  { shape: "plate", upright: true, thickness: 0.06, outline: oval(1, 0), at: [0, 17.42, 52.8], colour: PRINT, repeat: forty },
+  { shape: "plate", upright: true, thickness: 0.06, outline: oval(-1, 2.19), at: [0, 17.42, 50.61], colour: PRINT, repeat: forty },
+  { shape: "plate", upright: true, thickness: 0.1, outline: [[0.21, 0.21], [0.15, 0.36], [0, 0.42], [-0.15, 0.36], [-0.21, 0.21], [-0.15, 0.06], [0, 0], [0.15, 0.06]], at: [0, 17.42, 50.06], colour: PRINT, repeat: forty },
+  { shape: "plate", upright: true, thickness: 0.1, outline: [[0.21, 0.21], [0.15, 0.36], [0, 0.42], [-0.15, 0.36], [-0.21, 0.21], [-0.15, 0.06], [0, 0], [0.15, 0.06]], at: [0, 17.42, 55.12], colour: PRINT, repeat: forty },
+];

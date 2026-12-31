@@ -1,33 +1,26 @@
 // THE BODY OF A DESIGN MADE OF PARTS (lib/catalog/item-model.ts `MapAppearance.model`): each of its
 // solids as one of the room's own primitives, its copies laid out, at the item's size. It stands in
-// place of the category's picture; the plan keeps the picture. A hung item keeps its chain.
+// place of the category's picture; the plan keeps the picture. A hung item keeps its chain. Each solid
+// wears its group's finish (lib/catalog/model-groups.ts) and names the group, so a click picks it.
 //
 // Pure. Run: npm run check:item-model
-import { cleanModel, copyPlaces, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
-import type { MapAppearance } from "@/lib/catalog/types";
+import { copyPlaces, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
+import { drawnPattern, statedFinish, type Pattern } from "@/lib/catalog/finish";
+import { finishedPart, modelGroups } from "@/lib/catalog/model-groups";
 import { frontFace } from "@/lib/studio/footprint";
 import type { ItemBuild } from "./collect";
 import { make } from "./item-primitives";
 import type { ItemContext } from "./item-context";
-import { ENVELOPE, materialRefOf, metalMaterial } from "./materials";
+import { dressedIn, ENVELOPE, materialRefOf, metalMaterial } from "./materials";
 import { type MaterialRef, type Part, type Vec3, vec3 } from "./types";
-
-/** Cleaned once a stored model, not once a placement. */
-const cleaned = new WeakMap<object, ItemModel | null>();
-export function storedModel(appearance: MapAppearance | undefined): ItemModel | null {
-  const raw = appearance?.model;
-  if (!raw || typeof raw !== "object") return null;
-  let m = cleaned.get(raw);
-  if (m === undefined) cleaned.set(raw, (m = cleanModel(raw) ?? null));
-  return m;
-}
 
 /** What a part is made of: its material in its colour, else a plain matt surface; the item's shade
  *  where it names no colour. A turned body or a plate is seen from both faces (a shade is open). */
-function surfaceOf(p: ModelPart, tone: string): MaterialRef {
+function surfaceOf(p: ModelPart, tone: string, pattern: Pattern | undefined): MaterialRef {
   const colour = p.colour ?? tone;
   const ref: MaterialRef = p.glows ? { colour, kind: "lit" } : p.material ? materialRefOf(p.material, p.colour ?? (p.material === "metal" ? undefined : tone)) : { colour, kind: "matte" };
-  return p.shape === "turned" ? { ...ref, twoSided: true } : ref;
+  const dressed = dressedIn(ref, { ...(pattern && drawnPattern(pattern) ? { pattern } : {}), ...(p.shine && !p.glows ? { shine: p.shine } : {}) });
+  return p.shape === "turned" ? { ...dressed, twoSided: true } : dressed;
 }
 
 export function modelBody(ctx: ItemContext, model: ItemModel): ItemBuild {
@@ -39,12 +32,17 @@ export function modelBody(ctx: ItemContext, model: ItemModel): ItemBuild {
   const kz = 10 * (ctx.heightMm > 0 ? ctx.heightMm / (sizeCm.height * 10) : 1);
   const kr = Math.min(k, kz);
   const mm = ([x, y, z]: P3): Vec3 => vec3(x * k, y * k, z * kz);
-  for (const p of model.parts) {
-    const material = surfaceOf(p, ctx.tone);
+  const groups = modelGroups(model, ctx.product?.category ?? "");
+  const worn = groups.map((g) => statedFinish(ctx.product?.appearance, g.key, ctx.resolved?.variant?.id));
+  for (const [i, own] of model.parts.entries()) {
+    const at = groups.findIndex((g) => g.parts.includes(i));
+    const p = finishedPart(own, groups[at], worn[at]);
+    const material = surfaceOf(p, ctx.tone, worn[at].pattern);
+    const piece = groups[at].key;
     for (const c of copyPlaces(p)) {
-      const at = mm(placed(p.at ?? [0, 0, 0], c));
+      const place = mm(placed(p.at ?? [0, 0, 0], c));
       const turn = (p.turn ?? 0) + c.turn;
-      b.parts.push(solid(p, at, turn, material, { k, kz, kr }));
+      b.parts.push({ ...solid(p, place, turn, material, { k, kz, kr }), piece });
     }
     if (p.glows) {
       // One light a glowing part, however many copies: a room has few real lights to give.
