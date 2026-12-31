@@ -1,6 +1,8 @@
 # Scheduled jobs
 
-One job so far: **the nightly erase** of businesses their owner closed 30 days ago or more (`/api/cron/erase-closed`, EVE-53). It is OFF until `CRON_SECRET` is set on production.
+One job so far: **the nightly erase** of businesses their owner closed 30 days ago or more (`/api/cron/erase-closed`, EVE-53). It is OFF until production has both `CRON_SECRET` and `CRON_JOBS=erase-closed`.
+
+`CRON_SECRET` is shared by every job and starts none by itself. `CRON_JOBS` names the jobs that run, separated by commas.
 
 ## What turning it on does
 
@@ -29,7 +31,7 @@ So a business goes on the first night after its 30 days: up to a day more than 3
 ## Turning it on
 
 1. Make a secret: `openssl rand -hex 32`. It must have 32 characters or more. Keep it out of chat, files and the repo.
-2. Vercel → project `eve` → Settings → Environment Variables → `CRON_SECRET`, **Production only**, Sensitive.
+2. Vercel → project `eve` → Settings → Environment Variables, **Production only**: `CRON_SECRET` (Sensitive; keep it if it is already there), and `CRON_JOBS` with `erase-closed` in it.
 3. Redeploy production: a variable reaches only new deployments.
 4. The next morning, open the job's log in Vercel (Settings → Cron Jobs). `[cron] erase-closed {"erased":[],…}` means it ran and nothing was due.
 
@@ -37,10 +39,10 @@ Vercel does not repeat a failed call and mails nobody about one. A missed or fai
 
 ## Turning it off
 
-Delete `CRON_SECRET` and redeploy. The timer goes on calling and gets a 404.
+Take `erase-closed` out of `CRON_JOBS` and redeploy. The timer goes on calling and gets a 404.
 
 ## On another host
 
 The job is a GET with `Authorization: Bearer <CRON_SECRET>`. Any timer that can send that will do, once a day.
 
-On Cloudflare Workers (cloudflare-trial.md), if the app moves: add `"triggers": { "crons": ["0 1 * * *"] }` to `wrangler.jsonc`, and to `cloudflare/worker.ts` a `scheduled` handler that passes such a request to its own `fetch`. Set the secret with `wrangler secret put CRON_SECRET`, and take `crons` out of `vercel.json` in the same change. ⚠ Not tried. Never set `CRON_SECRET` on the trial: its database is a copy of develop.
+On Cloudflare Workers (cloudflare-trial.md), if the app moves: add `"triggers": { "crons": ["0 1 * * *"] }` to `wrangler.jsonc`, and to `cloudflare/worker.ts` a `scheduled` handler that passes such a request to its own `fetch`. Set both variables with `wrangler secret put`, and take `crons` out of `vercel.json` in the same change. ⚠ Not tried. Never set either on the trial: its database is a copy of develop.

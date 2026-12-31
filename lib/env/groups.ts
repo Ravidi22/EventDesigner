@@ -10,7 +10,7 @@ import { reachable, supportFrom } from "@/lib/help/support";
 import { parseBases } from "@/lib/files/keys";
 import { operatorEmails, waitlistArmed } from "@/lib/access/rules";
 import { isTestSecret } from "@/lib/bot-check/rules";
-import { CRON_SECRET_MIN } from "@/lib/cron/door";
+import { CRON_JOBS_KNOWN, CRON_SECRET_MIN, cronJobsOn } from "@/lib/cron/door";
 import { cleanEnv, hasStrayEdge } from "./clean";
 
 export type EnvMap = Record<string, string | undefined>;
@@ -69,6 +69,7 @@ export const KNOWN_VARIABLES = [
   "AI_CONNECTIONS_BETA",
   "NEXT_PUBLIC_BILLING_OPEN",
   "CRON_SECRET",
+  "CRON_JOBS",
 ];
 
 const BUSINESS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -193,13 +194,18 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   else say("billing", production ? "warn" : "ok", "billing is OPEN - studios issue numbered tax documents (EVE-16 must be done)");
 
   // ── The scheduled jobs (lib/cron/door.ts, EVE-53) ─────────────────────────────────────────────
-  // Unset is OFF, by design. The one job there is deletes businesses for good, so its secret has no place
-  // on a laptop or on develop.
+  // Unset is OFF, by design, and the secret alone starts nothing: CRON_JOBS names the jobs. One of them
+  // deletes businesses for good, so none of this has a place on a laptop or on develop.
   const cron = cleanEnv(env.CRON_SECRET);
-  if (!cron) say("cron", production ? "ok" : "off", "the nightly jobs are off (CRON_SECRET) - a business closed for 30 days is erased only by hand (npm run accounts:erase-due)");
+  const jobs = cronJobsOn(env.CRON_JOBS);
+  const strange = jobs.filter((j) => !(CRON_JOBS_KNOWN as readonly string[]).includes(j));
+  if (!cron && !jobs.length) say("cron", production ? "ok" : "off", "the nightly jobs are off (CRON_SECRET, CRON_JOBS) - a business closed for 30 days is erased only by hand (npm run accounts:erase-due)");
+  else if (!production) say("cron", "error", "CRON_SECRET or CRON_JOBS is set outside production - they turn on the job that erases closed businesses");
+  else if (!cron) say("cron", "error", "CRON_JOBS is set but CRON_SECRET is not - the nightly jobs stay off");
   else if (cron.length < CRON_SECRET_MIN) say("cron", "error", `CRON_SECRET is shorter than ${CRON_SECRET_MIN} characters - the nightly jobs stay off`);
-  else if (!production) say("cron", "error", "CRON_SECRET is set outside production - it turns on the job that erases closed businesses");
-  else say("cron", "ok", "the nightly jobs are ON - a business closed for 30 days is erased for good (docs/runbooks/scheduled-jobs.md)");
+  else if (strange.length) say("cron", "error", `CRON_JOBS holds ${strange.length} name(s) that are no job - the jobs are: ${CRON_JOBS_KNOWN.join(", ")}`);
+  else if (!jobs.length) say("cron", "ok", "CRON_SECRET is set and CRON_JOBS names no job - the nightly jobs are off");
+  else say("cron", "ok", `the nightly jobs that are ON: ${jobs.join(", ")} (docs/runbooks/scheduled-jobs.md)`);
 
   // ── What a paste left round a value ───────────────────────────────────────────────────────────
   // Said for every variable, cleaned by its reader or not: a secret with a line break after it

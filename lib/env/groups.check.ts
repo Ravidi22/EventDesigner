@@ -58,12 +58,17 @@ assert(envPasses(prod({ ACCESS_WAITLIST: "" })), "…and still passes (opening E
 assert(level(prod({ OPERATOR_EMAILS: "" }), "access") === "error", "the waitlist on with no operator is an error");
 assert(level(judgeEnv({ ...good, ACCESS_WAITLIST: undefined }, { production: false }), "access") === "off", "a laptop without the waitlist is simply off");
 
-// The scheduled jobs (lib/cron/): off is a decision; a weak secret, or one outside production, is a fault.
-assert(level(prod({ CRON_SECRET: undefined }), "cron") === "ok" && text(prod({})).includes("the nightly jobs are off"), "production without the jobs' secret says they are off, and passes");
-assert(level(prod({ CRON_SECRET: SECRET }), "cron") === "ok" && text(prod({ CRON_SECRET: SECRET })).includes("the nightly jobs are ON"), "…and with it says they are on");
-assert(level(prod({ CRON_SECRET: "tooshort" }), "cron") === "error", "a short one is an error");
+// The scheduled jobs (lib/cron/): off is a decision; a half-set pair, a weak secret, a name that is no job, or
+// any of it outside production is a fault.
+const cronSaid = (patch: EnvMap) => prod(patch).find((f) => f.group === "cron");
+assert(level(prod({}), "cron") === "ok" && !!cronSaid({})?.text.includes("jobs are off"), "production without the jobs' variables says they are off, and passes");
+assert(cronSaid({ CRON_SECRET: SECRET })?.level === "ok" && !!cronSaid({ CRON_SECRET: SECRET })?.text.includes("jobs are off"), "…the secret alone turns nothing on, and says so");
+assert(!!cronSaid({ CRON_SECRET: SECRET, CRON_JOBS: "erase-closed" })?.text.includes("ON: erase-closed"), "…and with a job named says which is on");
+assert(level(prod({ CRON_JOBS: "erase-closed" }), "cron") === "error", "a job without the secret is an error");
+assert(level(prod({ CRON_SECRET: "tooshort", CRON_JOBS: "erase-closed" }), "cron") === "error", "a short secret is an error");
+assert(level(prod({ CRON_SECRET: SECRET, CRON_JOBS: "erase" }), "cron") === "error", "a name that is no job is an error");
 assert(level(judgeEnv({ ...good, CRON_SECRET: SECRET }, { production: false }), "cron") === "error", "outside production it is an error");
-assert(!text(prod({ CRON_SECRET: SECRET })).includes(SECRET), "…and is never printed");
+assert(!text(prod({ CRON_SECRET: SECRET, CRON_JOBS: "erase-closed" })).includes(SECRET), "…and the secret is never printed");
 
 // Help's contact (lib/help/): a way to write is not required, and a value that is none is an error.
 assert(level(prod({ SUPPORT_EMAIL: undefined }), "help") === "warn" && envPasses(prod({ SUPPORT_EMAIL: "" })), "no support address is said, and passes");

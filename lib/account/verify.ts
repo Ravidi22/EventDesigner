@@ -764,11 +764,15 @@ step("the nightly job: off without its secret, refused without the right one, an
   await as(f.supplierUserS, async () => closeBusiness({ confirmName: await nameOf(f.orgS) }));
   // A's 30 days are over; S closed just now.
   await db().update(schema.organizationClosures).set({ closedAt: later(-31), eraseAfter: later(-1) }).where(eq(schema.organizationClosures.organizationId, f.orgA));
-  const had = process.env.CRON_SECRET;
+  const had = { CRON_SECRET: process.env.CRON_SECRET, CRON_JOBS: process.env.CRON_JOBS };
   try {
     delete process.env.CRON_SECRET;
+    process.env.CRON_JOBS = "erase-closed";
     assert((await call(`Bearer ${secret}`)).status === 404, "off without the secret");
     process.env.CRON_SECRET = secret;
+    delete process.env.CRON_JOBS;
+    assert((await call(`Bearer ${secret}`)).status === 404, "off with the shared secret alone");
+    process.env.CRON_JOBS = "erase-closed";
     assert((await call()).status === 401 && (await call("Bearer no")).status === 401, "a stranger is refused");
     assert((await closure(f.orgA)).erasedAt === null, "and none of those calls erased anything");
 
@@ -781,8 +785,10 @@ step("the nightly job: off without its secret, refused without the right one, an
     assert((await closure(f.orgA)).erasedAt !== null, "A is erased");
     assert((await closure(f.orgS)).erasedAt === null && (await countOf("products", f.orgS)) > 0, "S, still inside its 30 days, is untouched");
   } finally {
-    if (had === undefined) delete process.env.CRON_SECRET;
-    else process.env.CRON_SECRET = had;
+    for (const [name, value] of Object.entries(had)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
   }
 });
 

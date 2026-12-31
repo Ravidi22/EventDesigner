@@ -1,6 +1,6 @@
 // GET /api/cron/erase-closed: the nightly erase of businesses closed for 30 days (EVE-53, EVE-22).
 //
-// OFF until CRON_SECRET is set (lib/cron/door.ts). The work is `sweepAccounts` (lib/account/erase.ts),
+// OFF until CRON_SECRET is set AND CRON_JOBS names it (lib/cron/door.ts). The work is `sweepAccounts` (lib/account/erase.ts),
 // the same sweep `npm run accounts:erase-due` runs by hand. A timer may miss a night, call twice, or be
 // cut off half-way: the sweep looks at what is due, never at what day it is, locks each business, and
 // finishes next time what it left.
@@ -19,7 +19,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 export const maxDuration = 300;
 
 export async function GET(request: Request): Promise<Response> {
-  const door = cronDoor(request.headers.get("authorization"), process.env.CRON_SECRET);
+  const door = cronDoor(request.headers.get("authorization"), process.env, "erase-closed");
   if (door === "off") return Response.json({ error: "off" }, { status: 404, headers: NO_STORE });
   if (door === "refused") return Response.json({ error: "unauthorized" }, { status: 401, headers: NO_STORE });
 
