@@ -11,6 +11,8 @@
 // Whatever is stored is read only through `cleanModel` — on save (product-write.ts) and on read.
 // Pure. Run: npm run check:item-model
 import { MATERIALS, type Material } from "./material";
+import { SHINES, type Shine } from "./finish";
+import type { MapAppearance } from "./types";
 
 export type P2 = [number, number];
 export type P3 = [number, number, number];
@@ -19,9 +21,12 @@ export type P3 = [number, number, number];
 export type ModelRepeat = { count: number; step: P3 } | { count: number; around: true };
 
 interface ModelPartBase {
+  /** What the designer calls it ("אהיל"): solids of one name are one part in the item editor (model-groups.ts). */
+  name?: string;
   /** #rrggbb. Absent = the shade the item is shown in. */
   colour?: string;
   material?: Material;
+  shine?: Shine;
   /** Lit from inside: a lamp's shade, a bulb. */
   glows?: true;
   /** Where its middle stands, z its bottom (a ball's and a ring's: its centre). Absent = 0,0,0. */
@@ -50,6 +55,7 @@ export const MODEL_PARTS_MAX = 150;
 export const MODEL_SOLIDS_MAX = 800;
 export const MODEL_TRIANGLES_MAX = 30_000;
 export const MODEL_POINTS_MAX = 60;
+export const MODEL_NAME_MAX = 40;
 const REACH_CM = 3000;
 
 /** The categories whose 3D is one body standing (or hanging) by itself. Not a table, a chair, a cloth
@@ -89,6 +95,9 @@ export function cleanPart(raw: unknown): ModelPart | null {
   const p = obj(raw);
   if (!p) return null;
   const base: ModelPartBase = {};
+  // A name is a key too (model-groups.ts): one line, and no dot, which a part's key reads as a slot's.
+  const name = typeof p.name === "string" ? p.name.replace(/[.\p{C}\s]+/gu, " ").trim().slice(0, MODEL_NAME_MAX).trim() : "";
+  if (name) base.name = name;
   if (typeof p.colour === "string") {
     if (!HEX.test(p.colour)) return null;
     base.colour = p.colour.toLowerCase();
@@ -97,6 +106,11 @@ export function cleanPart(raw: unknown): ModelPart | null {
     const m = MATERIALS.find((x) => x === p.material);
     if (!m) return null;
     base.material = m;
+  }
+  if (p.shine !== undefined) {
+    const shine = SHINES.find((x) => x === p.shine);
+    if (!shine) return null;
+    base.shine = shine;
   }
   if (p.glows === true) base.glows = true;
   if (p.at !== undefined) {
@@ -204,6 +218,16 @@ export function cleanModel(raw: unknown): ItemModel | undefined {
   const parts = m.parts.map(cleanPart).filter((p): p is ModelPart => !!p);
   if (!parts.length || total(parts, copiesOf) > MODEL_SOLIDS_MAX || total(parts, trianglesOf) > MODEL_TRIANGLES_MAX) return undefined;
   return { sizeCm: { width, depth, height }, parts };
+}
+
+/** Cleaned once a stored model, not once a placement. */
+const cleaned = new WeakMap<object, ItemModel | null>();
+export function storedModel(appearance: MapAppearance | undefined): ItemModel | null {
+  const raw = appearance?.model;
+  if (!raw || typeof raw !== "object") return null;
+  let m = cleaned.get(raw);
+  if (m === undefined) cleaned.set(raw, (m = cleanModel(raw) ?? null));
+  return m;
 }
 
 // ── its copies, and what it measures ──
