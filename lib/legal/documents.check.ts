@@ -6,6 +6,7 @@ import { FACT_LABELS, LEGAL_FACTS, factHref, missingFacts, type FactKey } from "
 import { hashTarget } from "./hash";
 import { parseInline } from "./inline";
 import { LEGAL_STATUS, LEGAL_VERSION } from "./status";
+import { SUBPROCESSORS, vendorLines, vendorNames } from "./subprocessors";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -112,6 +113,13 @@ assert(
 );
 assert(blockTexts({ note: "n" }).length === 0 && blockTexts({ note: "n" }, { notes: true })[0] === "n", "notes are read only when asked");
 for (const key of factsUsed()) assert(key in LEGAL_FACTS, `${key} is a known fact`);
+
+// ── The vendors (EVE-97): one list, and the policy shows every line of it. ───────────────────────
+const sharing = docBySlug("privacy").sections.find((s) => s.id === "sharing")!.blocks.flatMap((b) => blockTexts(b));
+for (const line of vendorLines()) assert(sharing.includes(line), `the policy lists: ${line}`);
+for (const v of SUBPROCESSORS) assert(!!LEGAL_FACTS.subprocessors?.includes(v.name), `${v.name} is in the subprocessors fact`);
+const [one, two, three] = SUBPROCESSORS;
+assert(vendorNames([one]) === one.name && vendorNames([one, two, three]) === `${one.name}, ${two.name} ו־${three.name}`, "the names read as a sentence");
 
 // ── The switch: publishing is refused while anything is still owed. ────────────────────────────
 const draftBlockers = publishBlockers(LEGAL_FACTS);
