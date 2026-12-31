@@ -40,7 +40,7 @@ const saveEvent = async (...a: Parameters<typeof saveEventAction>) => {
   if (!Array.isArray(r)) throw new Error(r.error);
   return r;
 };
-import { fetchIssuedQuote, fetchQuoteDraft, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
+import { fetchIssuedQuote, fetchQuoteDraft, fetchQuoteMail, issueQuote, saveQuoteDraft } from "@/lib/quotes/actions";
 import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 import { fetchEventMargin, fetchExpenses, fetchProcurement, fetchSuppliers, removeExpense, saveExpense, saveSupplier } from "@/lib/suppliers/actions";
 import type { Expense, SupplierSummary } from "@/lib/suppliers/types";
@@ -654,6 +654,7 @@ async function main() {
       ["fetchCounters", () => fetchCounters(), (o) => isList(o) && o.length > 0],
       ["fetchIssuedQuote", () => fetchIssuedQuote(eventId), (o) => typeof (o as { total?: unknown }).total === "number"],
       ["fetchQuoteDraft", () => fetchQuoteDraft(eventId), (o) => typeof (o as { revision?: unknown }).revision === "string"],
+      ["fetchQuoteMail", () => fetchQuoteMail(eventId), (o) => typeof (o as { enabled?: unknown }).enabled === "boolean"],
       [
         "saveQuoteDraft",
         async (who) => {

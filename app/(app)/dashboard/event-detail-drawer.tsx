@@ -256,8 +256,8 @@ export function EventDetailDrawer({
   // Never the ת.ז: this drawer is for reaching people, and the number lives in the details form.
   const people = peopleOf(event);
   const contacts = [
-    ...people.clients.map((c) => ({ key: c.id, name: c.name || event.clientName, role: undefined as string | undefined, phone: c.phone ?? "" })),
-    ...people.contacts.map((c) => ({ key: c.id, name: c.name || "איש קשר", role: c.role, phone: c.phone ?? "" })),
+    ...people.clients.map((c) => ({ key: c.id, name: c.name || event.clientName, role: undefined as string | undefined, phone: c.phone ?? "", email: c.email ?? "" })),
+    ...people.contacts.map((c) => ({ key: c.id, name: c.name || "איש קשר", role: c.role, phone: c.phone ?? "", email: "" })),
   ].filter((c) => c.name || c.phone);
 
   // "N · הבאה היום 14:00" — the same next sitting "ממתין לכם" names (nextMeeting), so the two agree.
@@ -401,6 +401,11 @@ export function EventDetailDrawer({
                 <span className="min-w-0 flex-1 truncate">
                   <span className="font-semibold text-ink">{c.name}</span>
                   {c.role && <span className="text-[13px] text-muted"> · {c.role}</span>}
+                  {c.email && (
+                    <a href={`mailto:${c.email}`} className="block truncate text-[13px] text-muted hover:text-ink">
+                      <bdi dir="ltr">{c.email}</bdi>
+                    </a>
+                  )}
                 </span>
                 {c.phone && (
                   <>
