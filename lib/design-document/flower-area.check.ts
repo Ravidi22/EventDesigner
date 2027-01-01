@@ -169,7 +169,7 @@ const RATE = 10;
 const orderedStems = (docs: DesignDocumentContent[], id: string, spares: Spares = {}, rate = 0) => {
   const itemOf = (v: string) => index.get(v) && { ...index.get(v)!, spareRate: rate };
   const typed = Object.entries(spares).map(([variantId, quantity]) => ({ variantId, quantity }));
-  const demands = docs.map((doc, i) => ({ eventId: `e${i}`, label: `e${i}`, date: `2027-01-${10 + i}`, committed: true, drawn: true, measured: true, rows: demandRows(doc, undefined, typed, { byVariant, derivedOf: derived, itemOf }) }));
+  const demands = docs.map((doc, i) => ({ eventId: `e${i}`, label: `e${i}`, date: `2027-01-${10 + i}`, part: "evening" as const, committed: true, drawn: true, measured: true, rows: demandRows(doc, undefined, typed, { byVariant, derivedOf: derived, itemOf }) }));
   const lines = procurementReport(demands, itemOf, { from: "2027-01-01", to: "2027-01-31" }).order.flatMap((g) => g.lines);
   return derived.get(id)!.map((key) => lines.find((l) => l.variantId === key)!);
 };

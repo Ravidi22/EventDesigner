@@ -13,7 +13,7 @@
 //
 //   consumable → SUM over the window. It is used up, so the total is the order.
 //   owned      → PEAK CONCURRENT demand, against how many are owned. The question is never "how
-//                many this month", it is "does the busiest single day exceed what I have".
+//                many this month", it is "does the busiest morning or evening exceed what I have".
 //   rented     → NEITHER. A rental is brought in for one event and returned, so it is a list of
 //                order lines — one per event, per date, per supplier — and summing across events
 //                would describe a single enormous delivery that never happens.
@@ -30,6 +30,7 @@
 // month is worse than no forecast, because it looks complete.
 import { PRICE_UNIT_LABEL, type StockKind } from "@/lib/catalog/types";
 import type { MeasureUnit } from "@/lib/design-document/measure";
+import type { DayPart } from "@/lib/events/day-part";
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -71,6 +72,8 @@ export interface EventDemand {
   /** ISO `yyyy-mm-dd`. Lexicographic order is chronological order, which is why the dates stay
    *  strings all the way through this file rather than becoming Dates and picking up a timezone. */
   date: string;
+  /** Which half of that day. What a morning used is free for the evening (lib/events/day-part.ts). */
+  part: DayPart;
   /** Has an issued quote. Only these feed the order. */
   committed: boolean;
   /** Has a design document. A false here is what `coverage.undrawn` counts. */
@@ -138,10 +141,11 @@ export interface SupplierGroup<L extends OrderLine = OrderLine> {
 export interface StockLine {
   variantId: string;
   label: string;
-  /** The largest demand on any single day in the window, in PLACED units. */
+  /** The largest demand in any single morning or evening in the window, in PLACED units. */
   peak: number;
   peakDate: string;
-  /** How many events share that peak day — what makes the number make sense at a glance. */
+  peakPart: DayPart;
+  /** How many events share that peak — what makes the number make sense at a glance. */
   peakEvents: number;
   unitLabel: string;
   stockQty?: number;
@@ -248,14 +252,15 @@ export function procurementReport(
   const consumedBy = new Map<string, Map<string, { date: string; placed: number }>>(); // variantId → eventId → placed
   // ── rentals: one line per (event, variant) ───────────────────────────────────────────────────
   const rentalEntries: { item: ProcurementItem; line: RentalLine }[] = [];
-  // ── owned: demand per variant per DATE, so the peak is a max over days ───────────────────────
-  const perDay = new Map<string, Map<string, number>>(); // variantId → date → quantity
-  const eventsOnDay = new Map<string, Set<string>>(); // date → eventIds
+  // ── owned: demand per variant per DATE AND HALF, so the peak is a max over them ────────────
+  const perSlot = new Map<string, Map<string, number>>(); // variantId → "date|part" → quantity
+  const eventsInSlot = new Map<string, Set<string>>(); // "date|part" → eventIds
 
   for (const d of committed) {
-    const day = eventsOnDay.get(d.date) ?? new Set<string>();
-    day.add(d.eventId);
-    eventsOnDay.set(d.date, day);
+    const slot = `${d.date}|${d.part}`;
+    const there = eventsInSlot.get(slot) ?? new Set<string>();
+    there.add(d.eventId);
+    eventsInSlot.set(slot, there);
 
     for (const row of d.rows) {
       const item = lookup(row.variantId);
@@ -282,9 +287,9 @@ export function procurementReport(
           },
         });
       } else {
-        const byDate = perDay.get(row.variantId) ?? new Map<string, number>();
-        byDate.set(d.date, round2((byDate.get(d.date) ?? 0) + row.quantity));
-        perDay.set(row.variantId, byDate);
+        const bySlot = perSlot.get(row.variantId) ?? new Map<string, number>();
+        bySlot.set(slot, round2((bySlot.get(slot) ?? 0) + row.quantity));
+        perSlot.set(row.variantId, bySlot);
       }
     }
   }
@@ -318,19 +323,20 @@ export function procurementReport(
     });
   }
 
-  // The peak is taken over CALENDAR DAYS, and turnaround is deliberately not modelled: whether a
-  // carpet is back from Thursday's event in time for Friday's depends on load-out times this app
-  // does not hold, and inventing them would make the shortfall a guess wearing a number's clothes.
-  // Same-day overlap is the part that is certainly true.
+  // The peak is taken over the MORNINGS AND EVENINGS of calendar days (Ravid, 2026-12-31: what went out
+  // in the morning can go out again that evening), and turnaround is otherwise deliberately not
+  // modelled: whether a carpet is back from Thursday's event in time for Friday's depends on load-out
+  // times this app does not hold, and inventing them would make the shortfall a guess wearing a
+  // number's clothes. Two events at once is the part that is certainly true.
   const stock: StockLine[] = [];
-  for (const [variantId, byDate] of perDay) {
+  for (const [variantId, bySlot] of perSlot) {
     const item = lookup(variantId)!;
     let peak = 0;
-    let peakDate = "";
-    for (const [date, quantity] of byDate) {
+    let peakSlot = "";
+    for (const [slot, quantity] of bySlot) {
       if (quantity > peak) {
         peak = quantity;
-        peakDate = date;
+        peakSlot = slot;
       }
     }
     const shortfall =
@@ -339,8 +345,9 @@ export function procurementReport(
       variantId,
       label: item.label,
       peak,
-      peakDate,
-      peakEvents: eventsOnDay.get(peakDate)?.size ?? 0,
+      peakDate: peakSlot.split("|")[0],
+      peakPart: peakSlot.endsWith("|morning") ? "morning" : "evening",
+      peakEvents: eventsInSlot.get(peakSlot)?.size ?? 0,
       unitLabel: unitLabelOf(item),
       stockQty: item.stockQty,
       shortfall,

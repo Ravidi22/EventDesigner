@@ -16,6 +16,8 @@ import { ToolGlyph, hasToolGlyph } from "./tool-glyph";
 import { SURFACE_BASE } from "@/components/surface-fill";
 import { formatDimensions } from "@/lib/catalog/format";
 import { ZONE_KIND_LABEL, detachedNote, type Zone, type ZoneKind } from "@/lib/venues/zone";
+import type { ZoneColour } from "@/lib/venues/zone-colour";
+import { ZoneColourPicker } from "@/components/zone-colour";
 import { MAX_ZONE_MARGIN_MM } from "@/lib/venues/feature-zones";
 import { SurfaceTiles } from "@/components/surface-tiles";
 import { styleWrites, zoneStyleWrite, type PlanWrites } from "@/lib/venues/colour-writes";
@@ -42,6 +44,7 @@ export function ZoneDialog({
   areaM2,
   detached,
   dotColor,
+  calendarColour,
   addTools,
   writes,
   onDelete,
@@ -60,6 +63,8 @@ export function ZoneDialog({
   detached: boolean;
   /** The kind's dot, the same one its row in the list wears. */
   dotColor: string;
+  /** The colour it wears in the calendar, its own or the automatic one. Absent on a service area. */
+  calendarColour?: ZoneColour;
   /** What may be added inside the zone — the same list the canvas's own flyout offers. */
   addTools: AddTool[];
   /** The zone's edits, built by `zoneWrites` (lib/venues/colour-writes.ts) and passed through: every
@@ -180,7 +185,7 @@ export function ZoneDialog({
               </div>
 
               {/* How it is drawn on the plan. */}
-              <div className="min-w-0">
+              <div className="flex min-w-0 flex-col gap-4">
                 <StyleFields
                   style={zone.style}
                   {...styleWrites(writes, zoneStyleWrite)}
@@ -188,6 +193,8 @@ export function ZoneDialog({
                   fillLabel="גוון"
                   strokeLabel="מסגרת"
                 />
+                {/* Its colour in the CALENDAR, not on the plan (lib/venues/zone-colour.ts). */}
+                {calendarColour && <ZoneColourPicker chosen={zone.calendarColour} worn={calendarColour} onChange={(c) => onChange({ calendarColour: c })} />}
               </div>
 
               {/* Where its shape is edited — on the plan, and differently for each kind of zone,

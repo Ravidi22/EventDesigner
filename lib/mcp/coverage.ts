@@ -445,6 +445,7 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/production/actions.ts#fetchEventProduction": tools(["get_production"]),
   "lib/production/actions.ts#fetchLoadIn": tools(["get_production"]),
   "lib/production/actions.ts#fetchRunway": tools(["get_production"]),
+  "lib/production/actions.ts#fetchStockElsewhere": why("screen", "Feeds the sketch's live warning. get_production answers what is missing for an event."),
   "lib/production/actions.ts#setEventCrew": tools(["set_event_crew"]),
   "lib/outputs/actions.ts#fetchExports": why("screen", "The history of sheets a person printed or sent."),
   "lib/outputs/actions.ts#fetchNextExportNumber": why("screen", "The number the next printed sheet carries."),

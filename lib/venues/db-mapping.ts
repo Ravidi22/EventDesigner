@@ -5,6 +5,7 @@
 // and a zone's source are all held as JSONB exactly as the app shapes them (ADR-4's habit, applied
 // to geometry). Only three things actually need translating — the epoch-millisecond timestamps the
 // app uses, and the two directions of null/undefined.
+import { isZoneColour } from "./zone-colour";
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { venues, zones, venueStructures, venueGrants } from "@/lib/db/schema";
 import type { GrantKind, VenueGrant, VenueRole } from "./access";
@@ -53,6 +54,7 @@ export function toZone(row: ZoneRow): Zone {
     style: orUndefined(row.style) as ElementStyle | undefined,
     // A value this build does not know (a material removed since) reads as no surface at all.
     surface: row.surface && SURFACE_MATERIALS.includes(row.surface as SurfaceMaterial) ? (row.surface as SurfaceMaterial) : undefined,
+    calendarColour: isZoneColour(row.colour) ? row.colour : undefined,
     // The app carries createdAt as epoch milliseconds (it sorts and compares, never formats a
     // timezone), while the column is timestamptz so the database can reason about it too.
     createdAt: row.createdAt.getTime(),
@@ -71,6 +73,7 @@ export function toZoneRow(z: Zone, organizationId: string): ZoneInsert {
     capacity: z.capacity ?? null,
     style: z.style ?? null,
     surface: z.surface ?? null,
+    colour: isZoneColour(z.calendarColour) ? z.calendarColour : null,
     createdAt: new Date(z.createdAt),
   };
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Check, Plus, Trash2, UtensilsCrossed } from "lucide-react";
-import { saveBooking, type Booking } from "@/lib/hosting/actions";
+import { fetchBookings, saveBooking, type Booking } from "@/lib/hosting/actions";
 import {
   DAY_SLOTS,
   DEFAULT_RUN,
@@ -11,6 +11,7 @@ import {
   SLOT_LABEL,
   SPECIAL_MEALS,
   SPECIAL_MEAL_LABEL,
+  bookingStatus,
   emptyHosting,
   linesTotal,
   packageLines,
@@ -28,12 +29,16 @@ import {
   type MenuPackage,
 } from "@/lib/menus/types";
 import { EVENT_TYPES, formatEventDate, type EventSummary } from "@/lib/events/types";
+import { availabilityLine } from "@/lib/events/availability";
+import { slotPart } from "@/lib/events/day-part";
+import { toISODate } from "../dashboard/dashboard-view-utils";
 import { fetchVenuePlan } from "@/lib/venues/actions";
 import { useVenues } from "@/lib/venues/use-venues";
 import type { Zone } from "@/lib/venues/zone";
 import { formatPrice } from "@/lib/catalog/format";
 import { useRoleCan } from "@/components/studio-role-context";
 import { fieldLabelClassName } from "@/components/control";
+import { AvailabilityHint } from "@/components/availability-hint";
 import { DateField } from "@/components/date-field";
 import { MultiSelect } from "@/components/multi-select";
 import { NumberField } from "@/components/number-field";
@@ -194,7 +199,7 @@ export function BookingStep({
   frame: BookingFrame;
   autoFocus?: boolean;
 }) {
-  if (step === "details") return <DetailsFields draft={draft} autoFocus={autoFocus} />;
+  if (step === "details") return <DetailsFields draft={draft} autoFocus={autoFocus} availability={frame === "dialog"} />;
   if (step === "menu") return <MenuFields draft={draft} dishes={dishes} packages={packages} frame={frame} />;
   if (step === "evening") return <EveningFields draft={draft} />;
   if (step === "notes") return <NotesFields draft={draft} />;
@@ -215,7 +220,42 @@ const ROW = "grid grid-cols-1 gap-4 sm:grid-cols-2";
 
 // Who · how to reach them · when · on hold · where · how many. Pairs, like the designer's six rows,
 // and the popover fields (date, the selects) stay high where the form's height opens beneath them.
-function DetailsFields({ draft, autoFocus }: { draft: BookingDraft; autoFocus?: boolean }) {
+/** What else the property holds that morning or evening. In the office's dialog alone: it names other
+ *  clients, and the meeting is read by the couple too. */
+function BookingAvailability({ draft }: { draft: BookingDraft }) {
+  const { event, hosting, zones, roomsReady } = draft;
+  const [bookings, setBookings] = useState<Booking[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchBookings()
+      .then((list) => live && setBookings(list))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!bookings || !roomsReady || event.zoneIds.length === 0) return null;
+  const today = toISODate(new Date());
+  const slots = new Map(bookings.map((b) => [b.event.id, b.hosting?.slot ?? "evening"] as const));
+  return (
+    <AvailabilityHint
+      value={availabilityLine({
+        date: event.date,
+        venueId: event.venueId ?? "",
+        zoneIds: event.zoneIds,
+        selfId: event.id,
+        part: slotPart(hosting.slot),
+        partOf: (e) => slotPart(slots.get(e.id) ?? "evening"),
+        // A lapsed option no longer holds its date.
+        events: bookings.filter((b) => bookingStatus(b.event, b.hosting, today) !== "hold_expired").map((b) => b.event),
+        zones,
+        place: event.zoneIds.flatMap((id) => zones.find((z) => z.id === id)?.name ?? []).join(" · "),
+      })}
+    />
+  );
+}
+
+function DetailsFields({ draft, autoFocus, availability }: { draft: BookingDraft; autoFocus?: boolean; availability?: boolean }) {
   const { event, hosting, set, host, zones, roomsReady, ownVenues } = draft;
   return (
     <div className="flex flex-col gap-4">
@@ -264,6 +304,7 @@ function DetailsFields({ draft, autoFocus }: { draft: BookingDraft; autoFocus?: 
           />
         </Labelled>
       </div>
+      {availability && <BookingAvailability draft={draft} />}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <NumberField label="מוזמנים" value={event.guests} onChange={(n) => set({ guests: n })} min={0} hideZero placeholder="300" />
         <NumberField label="מתוכם ילדים" value={hosting.children} onChange={(n) => host({ children: n })} min={0} hideZero />

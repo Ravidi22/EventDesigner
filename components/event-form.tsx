@@ -7,6 +7,8 @@ import { fetchEvents, patchEvent } from "@/lib/events/actions";
 import { beginEvent } from "@/lib/events/begin";
 import { cleanPeople, displayName, peopleOf, primaryPhone, type EventContact, type EventPerson } from "@/lib/events/people";
 import { availabilityLine } from "@/lib/events/availability";
+import { dayPartOf } from "@/lib/events/day-part";
+import { fetchSetupRules } from "@/lib/settings/actions";
 import { zoneSelection } from "@/lib/events/zone-selection";
 import { useMeetingFlow } from "@/lib/meeting/use-flow";
 import { stepAt } from "@/lib/meeting/steps";
@@ -20,6 +22,8 @@ import { Select } from "./select";
 import { TextField } from "./text-field";
 import { NumberField } from "./number-field";
 import { DateField } from "./date-field";
+import { TimeField } from "./time-field";
+import { AvailabilityHint } from "./availability-hint";
 import { fieldLabelClassName } from "./control";
 import { ModalFooter, ModalHeader, ModalStatus } from "./modal-frame";
 import { ClientRows, ContactRows, blankClient } from "./event-people-fields";
@@ -90,6 +94,9 @@ export function EventForm({
   const [nameTyped, setNameTyped] = useState(() => !!event && event.clientName !== displayName(peopleOf(event).clients.map((c) => c.name)));
   const shownName = nameTyped ? clientName : displayName(clients.map((c) => c.name));
   const [date, setDate] = useState(event ? event.date : (defaultDate ?? ""));
+  // When it starts. "" is not said, and counts as an evening (lib/events/day-part.ts).
+  const [time, setTime] = useState(event?.time ?? "");
+  const [eveningFrom, setEveningFrom] = useState<string | undefined>(undefined);
   // Load-in day. "" means the truck comes on the day itself, which is the common case and therefore
   // the one that costs nothing to say — see the field below.
   const [setupDate, setSetupDate] = useState(event?.setupDate ?? "");
@@ -165,6 +172,9 @@ export function EventForm({
     fetchEvents()
       .then((list) => live && setOthers(list))
       .catch(() => {});
+    fetchSetupRules()
+      .then((rules) => live && setEveningFrom(rules.eveningFrom))
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -184,6 +194,7 @@ export function EventForm({
       setClientName(event.clientName);
       setNameTyped(event.clientName !== displayName(people.clients.map((c) => c.name)));
       setDate(event.date);
+      setTime(event.time ?? "");
       setSetupDate(event.setupDate ?? "");
       // Its own venue, or none — never this device's (SK-11, as above).
       setVenueId(event.venueId ?? "");
@@ -233,7 +244,10 @@ export function EventForm({
       venueId,
       zoneIds,
       selfId: event?.id,
+      part: dayPartOf(time, eveningFrom),
+      partOf: (e) => dayPartOf(e.time, eveningFrom),
       events: others,
+      zones: loadedZones,
       place: picked.zonesLabel || venue?.name || "",
     });
 
@@ -276,6 +290,7 @@ export function EventForm({
       contacts: people.contacts,
       billingAddress: address.trim(),
       date,
+      time: time || undefined,
       // undefined, not "": a cleared field has to reach the row as NULL rather than as an empty
       // string Postgres will not accept as a date. Spreading an explicit `undefined` over the
       // current event is what CLEARS it in patchEvent, which is the behaviour wanted here — a
@@ -397,8 +412,10 @@ export function EventForm({
         <Group label="מתי" className="gap-2">
           {/* One column until there is room for two — below `sm` a two-up row puts a date picker in
               ~120px and wraps a Hebrew label onto three lines. */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_112px_minmax(0,1fr)]">
             <DateField label="תאריך האירוע" required value={date} onChange={setDate} />
+            {/* The hour says which half of the day the zone is taken for. */}
+            <TimeField label="שעת התחלה" value={time} onChange={setTime} />
             {/* An event is a WINDOW, not a day. The truck is at the hall the afternoon before, so two
                 events whose dates are two days apart can still want the same chuppah, the same carpet
                 and the same pair of hands at the same hour — and מסלול ההפקה can only say so if it
@@ -418,23 +435,7 @@ export function EventForm({
               align="end"
             />
           </div>
-          {/* Is the room free that day, and who was in it the evening before (lib/events/
-              availability.ts). A hint — it never stops the save. */}
-          {availability && (
-            <p
-              className={`flex items-start gap-1.5 text-xs leading-relaxed ${
-                availability.tone === "free" ? "text-success-ink" : availability.tone === "busy" ? "text-warn-ink" : "text-muted"
-              }`}
-            >
-              <span
-                aria-hidden
-                className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-pill ${
-                  availability.tone === "free" ? "bg-success" : availability.tone === "busy" ? "bg-warn" : "bg-quiet"
-                }`}
-              />
-              {availability.text}
-            </p>
-          )}
+          <AvailabilityHint value={availability} />
         </Group>
 
         <Group label="איפה וכמה">

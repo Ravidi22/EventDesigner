@@ -74,6 +74,25 @@
   --color-alert-ink: #a52a13;
   --color-alert-tint: #ffe5dc;
 
+  /* --- A zone's colour in the calendar (lib/venues/zone-colour.ts): the tint is the block, the full hue
+     its dot and stripe. Out of the brand's own family, baby blue first; deep at night. --- */
+  --color-zone-sky: #3f8fdc;
+  --color-zone-sky-tint: #b9dcff;
+  --color-zone-blush: #c9637c;
+  --color-zone-blush-tint: #f9ced3;
+  --color-zone-mocha: #8a5636;
+  --color-zone-mocha-tint: #dcc0a5;
+  --color-zone-lilac: #8068d8;
+  --color-zone-lilac-tint: #d6cbf8;
+  --color-zone-sage: #7d8c3f;
+  --color-zone-sage-tint: #d6dfb0;
+  --color-zone-peach: #dd7a3c;
+  --color-zone-peach-tint: #ffd0a8;
+  --color-zone-mist: #2a918f;
+  --color-zone-mist-tint: #b5e3df;
+  --color-zone-dusk: #44599c;
+  --color-zone-dusk-tint: #bcc6e6;
+
   /* --- on-ink: type on the always-dark chocolate (.mesh, a dark photo), the same in both themes.
      hero / on-hero: the day's card, baby blue by day and deep blue at night. */
   --color-on-ink: #fbf3e8;
@@ -189,6 +208,22 @@
   --color-alert: #cf3219;
   --color-alert-ink: #a52a13;
   --color-alert-tint: #ffe5dc;
+  --color-zone-sky: #3f8fdc;
+  --color-zone-sky-tint: #b9dcff;
+  --color-zone-blush: #c9637c;
+  --color-zone-blush-tint: #f9ced3;
+  --color-zone-mocha: #8a5636;
+  --color-zone-mocha-tint: #dcc0a5;
+  --color-zone-lilac: #8068d8;
+  --color-zone-lilac-tint: #d6cbf8;
+  --color-zone-sage: #7d8c3f;
+  --color-zone-sage-tint: #d6dfb0;
+  --color-zone-peach: #dd7a3c;
+  --color-zone-peach-tint: #ffd0a8;
+  --color-zone-mist: #2a918f;
+  --color-zone-mist-tint: #b5e3df;
+  --color-zone-dusk: #44599c;
+  --color-zone-dusk-tint: #bcc6e6;
   --color-hero: #a4d0ff;
   --color-on-hero: #2e1b11;
   --elev-card: 0 1px 2px rgb(59 36 24 / 0.05), 0 14px 30px -20px rgb(59 36 24 / 0.28);
@@ -253,6 +288,22 @@ html[data-theme="dark"] {
   --color-alert: #ff8a78;
   --color-alert-ink: #ffc2b5;
   --color-alert-tint: #57395c;
+  --color-zone-sky: #8ec5ff;
+  --color-zone-sky-tint: #24609c;
+  --color-zone-blush: #ffa3b8;
+  --color-zone-blush-tint: #874763;
+  --color-zone-mocha: #e0a983;
+  --color-zone-mocha-tint: #7d5147;
+  --color-zone-lilac: #b3a0ff;
+  --color-zone-lilac-tint: #6350b4;
+  --color-zone-sage: #c3d27a;
+  --color-zone-sage-tint: #4b6739;
+  --color-zone-peach: #ffb27d;
+  --color-zone-peach-tint: #8c4b2a;
+  --color-zone-mist: #74d6d0;
+  --color-zone-mist-tint: #1a6b6d;
+  --color-zone-dusk: #a6b6f0;
+  --color-zone-dusk-tint: #3d4a94;
   --color-hero: #24446d;
   --color-on-hero: #fbf3e8;
   --elev-card: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 14px 28px -20px rgb(6 14 28 / 0.6);

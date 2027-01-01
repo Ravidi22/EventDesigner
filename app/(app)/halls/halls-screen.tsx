@@ -148,6 +148,7 @@ import { EndPanel, PanelGroups, PanelList, PanelListFolded, PanelListRow } from 
 import { UnderlayGroupBody, underlaySummary } from "./underlay-group";
 import { ZONE_KIND_LABEL } from "@/lib/venues/zone";
 import { IconButton } from "@/components/icon-button";
+import { withColours } from "@/lib/venues/zone-colour";
 import { ZoneDialog } from "./zone-dialog";
 import { HallsSelection, type HallsSelectionProps, type ZoneQuick } from "./halls-selection";
 import { addEdgeItemAt, changeEdgeItem, fillFeatureEdges, removeEdgeItem, setEdgeItems, wallDistanceOf, type EdgeRefusal, type VenueEdgeKind } from "@/lib/venues/stage-edges";
@@ -293,6 +294,7 @@ function featureBox(f: StructureFeature): SnapBox {
   return { x: f.x, y: f.y, widthMm: f.widthMm * c + f.depthMm * sn, depthMm: f.widthMm * sn + f.depthMm * c };
 }
 
+/** The dot of a zone no event is held in, which has no colour in the calendar. */
 const ZONE_DOT_COLOR: Record<ZoneKind, string> = {
   hall: "var(--color-accent)",
   canopy: "#5b9bd5",
@@ -649,6 +651,12 @@ export function HallsScreen() {
   const faces = useMemo(() => detectFaces(structure), [structure]);
   // A zone made of features follows them the same way (lib/venues/feature-zones.ts).
   const resolved = useMemo(() => resolveZones(zones, faces, structure.features), [zones, faces, structure.features]);
+  // Each zone's colour in the calendar (lib/venues/zone-colour.ts): its dot in the list wears it too.
+  const zoneColours = useMemo(() => new Map(withColours(zones.map((z) => ({ ...z, chosen: z.calendarColour ?? null }))).map((z) => [z.id, z.colour])), [zones]);
+  const zoneDot = (z: Pick<Zone, "id" | "kind">) => {
+    const colour = zoneColours.get(z.id);
+    return colour ? `var(--color-zone-${colour})` : ZONE_DOT_COLOR[z.kind];
+  };
   /** The selection's boxes, for the canvas to keep out from under a phone's details sheet. */
   const keepInView = useMemo(() => {
     const at = (x: number, y: number, w = 0, h = 0) => ({ minX: x - w / 2, minY: y - h / 2, maxX: x + w / 2, maxY: y + h / 2 });
@@ -2830,7 +2838,7 @@ export function HallsScreen() {
               {resolved.map((r) => (
                 <div key={r.zone.id}>
                   <PanelListRow
-                    glyph={<span aria-hidden className="h-3 w-3 rounded-full" style={{ backgroundColor: ZONE_DOT_COLOR[r.zone.kind] }} />}
+                    glyph={<span aria-hidden className="h-3 w-3 rounded-full" style={{ backgroundColor: zoneDot(r.zone) }} />}
                     label={r.zone.name || "ללא שם"}
                     meta={`${ZONE_KIND_LABEL[r.zone.kind]} · ${Math.round(zoneAreaM2(r))} מ״ר`}
                     selected={selectedZoneIds.includes(r.zone.id)}
@@ -2977,7 +2985,8 @@ export function HallsScreen() {
         zone={editingZone?.zone ?? null}
         areaM2={editingZone ? zoneAreaM2(editingZone) : 0}
         detached={!!editingZone?.detached}
-        dotColor={editingZone ? ZONE_DOT_COLOR[editingZone.zone.kind] : "transparent"}
+        dotColor={editingZone ? zoneDot(editingZone.zone) : "transparent"}
+        calendarColour={editingZone ? zoneColours.get(editingZone.zone.id) : undefined}
         addTools={tools}
         // Its every edit, and a colour dragged in its picker as ONE undo step (EVE-167). Closed, it
         // has no zone and makes no edit.
