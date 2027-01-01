@@ -114,7 +114,7 @@ const PIERCED_GLOW = 0.8;
 /** …and a leaded lamp's glass, its bulb on. */
 const VITRAGE_GLOW = 0.42;
 /** …and the lamp in the ribbons of mirrored glass. */
-const MARBLED_GLOW = 1.9;
+const MARBLED_GLOW = 2.3;
 
 /** A surface SEEN THROUGH — woven in CANE or PIERCED metal (MaterialRef.pattern kind "cane",
  *  "pierced"): drawn with clear holes and cut out. */

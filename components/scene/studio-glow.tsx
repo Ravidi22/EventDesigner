@@ -10,12 +10,13 @@ import { CustomBlending, HalfFloatType, OneFactor, OneMinusDstColorFactor, Shade
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
-export const STUDIO_BLOOM = { strength: 0.4, radius: 0.5, threshold: 1.05, share: 0.5 } as const;
+export const STUDIO_BLOOM = { strength: 0.3, radius: 0.5, threshold: 1.05, share: 0.5 } as const;
 
 const VERTEX = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
-/** Light added to light, in the screen's own curve: soft at the top, so a bright cloth never burns out. */
+/** Light added to light, in the screen's own curve: soft at the top, so a bright cloth never burns out. The
+ *  faint end is pressed down: spread thin over the whole picture it was a veil that took the dark out of crystal. */
 const FRAGMENT = `uniform sampler2D tGlow; varying vec2 vUv;
-void main() { vec3 g = texture2D( tGlow, vUv ).rgb; gl_FragColor = vec4( pow( 1.0 - exp( - g * vec3( 0.5, 0.34, 0.19 ) ), vec3( 0.8 ) ), 1.0 ); }`;
+void main() { vec3 g = texture2D( tGlow, vUv ).rgb; float l = max( g.r, max( g.g, g.b ) ); g *= l / ( l + 0.7 ); gl_FragColor = vec4( pow( 1.0 - exp( - g * vec3( 0.5, 0.34, 0.19 ) ), vec3( 0.8 ) ), 1.0 ); }`;
 
 /** No one glint outshines the lamps: a lamp mirrored in a facet is hundreds of times the white of the frame, and its
  *  blur alone covered a third of a chandelier. */
