@@ -143,6 +143,7 @@ export function SceneBar({ viewpoints, activeId, onActive, playing, onPlay, canP
           <>
             <div
               ref={strip}
+              data-guide="viewpoints"
               onWheel={onStripWheel}
               className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >

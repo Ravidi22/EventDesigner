@@ -24,6 +24,7 @@ export default function AppError({
     <ErrorPanel
       error={error}
       retry={unstable_retry}
+      guide
       body="המסך הזה נכשל בטעינה. שאר הסטודיו עובד - אפשר לנסות שוב, או לעבור למסך אחר מהתפריט. שום דבר שנשמר לא אבד."
     />
   );

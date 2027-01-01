@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { BadgeCheck, ExternalLink, FilePlus2, FileSignature, HandCoins, Landmark, ReceiptText, TriangleAlert } from "lucide-react";
+import { announceApproved } from "@/lib/guide/bus";
 import { confirmEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
 import { formatEventDate } from "@/lib/events/types";
@@ -82,6 +83,7 @@ export function EventBillingSection({
       if (outcome.error) setError(outcome.error);
       else {
         setConfirmedAt(outcome.event.confirmedAt);
+        announceApproved();
         onChanged();
       }
     } catch {

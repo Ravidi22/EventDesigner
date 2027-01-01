@@ -3,6 +3,7 @@
 // component (Next 16: `ssr: false` is refused inside a server component), so three.js is its own
 // chunk, fetched when the scene first renders and never part of /studio's first paint.
 import dynamic from "next/dynamic";
+import { GuideWait } from "@/components/guide/guide-wait";
 import type { OrthoUnderlayProps } from "./ortho-underlay";
 import type { SceneViewerProps } from "./scene-viewer";
 
@@ -10,8 +11,10 @@ import type { SceneViewerProps } from "./scene-viewer";
  *  the caller, so it fills whatever box it is given. */
 export function SceneSkeleton({ className = "h-full w-full" }: { className?: string }) {
   return (
-    <div dir="rtl" className={"flex items-center justify-center rounded-md bg-inset " + className} aria-busy>
-      <span className="text-caption text-muted">טוען תלת-ממד…</span>
+    <div dir="rtl" className={"relative flex items-center justify-center rounded-md bg-inset " + className} aria-busy>
+      <GuideWait>
+        <span className="text-caption text-muted">טוען תלת-ממד…</span>
+      </GuideWait>
     </div>
   );
 }

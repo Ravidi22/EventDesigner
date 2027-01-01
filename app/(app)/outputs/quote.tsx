@@ -545,7 +545,7 @@ export function Quote({
     info: working ?? (loaded ? null : "טוען את ההצעה…") ?? notice?.text ?? status.short,
     warn: !working && loaded && (notice ? notice.tone === "warn" : status.warn),
     side: currentVersion !== null ? `גרסה ${currentVersion}` : undefined,
-    action: { label: working ?? "שיתוף PDF", say: working ?? (notice?.kept && !readyFile ? undefined : notice?.button), icon: Share2, onClick: share, disabled: off, title: "מפיק את ההצעה, חותם את גרסת העיצוב ופותח את חלון השיתוף" },
+    action: { guide: "share-quote", label: working ?? "שיתוף PDF", say: working ?? (notice?.kept && !readyFile ? undefined : notice?.button), icon: Share2, onClick: share, disabled: off, title: "מפיק את ההצעה, חותם את גרסת העיצוב ופותח את חלון השיתוף" },
     extras: [
       { label: "הורדת PDF", icon: Download, onClick: download, disabled: off },
       { label: "הדפסה", icon: Printer, onClick: print, disabled: off },

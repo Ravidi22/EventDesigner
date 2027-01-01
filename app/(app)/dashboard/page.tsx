@@ -11,6 +11,7 @@ import { VenueDashboard, type VenueDashboardData } from "./venue-dashboard";
 import { TwoStepNudge } from "@/components/two-step-nudge";
 import { hasPasswordLogin } from "@/lib/auth/logins";
 import { FirstStepsCard } from "@/components/first-steps";
+import { TourWelcome } from "@/components/guide/tour-start";
 import { readFirstSteps } from "@/lib/onboarding/reads";
 import { nudgeWaits } from "@/lib/onboarding/steps";
 
@@ -63,6 +64,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {firstSteps && (
           <div className={"contents" + (waits ? "" : " max-md:order-2 max-md:mt-6 max-md:block")}>
             <FirstStepsCard steps={firstSteps} dismissible />
+            {firstSteps.kind === "studio" && !Object.values(firstSteps.done).some(Boolean) && <TourWelcome />}
           </div>
         )}
         {nudge && (

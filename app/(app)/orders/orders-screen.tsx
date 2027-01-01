@@ -97,6 +97,7 @@ function OrdersBody({ initial, notice }: { initial: IncomingOrder[]; notice?: Re
         {notice}
         <EmptyState
           icon={Inbox}
+          guide="call"
           title="עדיין אין הזמנות"
           body="כשמעצב מוסיף פריט שלכם לקטלוג שלו ומזמין אותו ממסך הרכש, ההזמנה מגיעה לכאן. ודאו שהפריטים שלכם מפורסמים בקטלוג."
         />

@@ -57,6 +57,7 @@ export function PanelFoot({
           {action && (
             <button
               type="button"
+              data-guide={action.guide}
               onClick={action.onClick}
               disabled={action.disabled}
               title={action.title}
@@ -101,6 +102,8 @@ export interface FootAction {
   onClick?: () => void;
   disabled?: boolean;
   title?: string;
+  /** Its name to the guided tour (lib/guide/tour.ts). */
+  guide?: string;
 }
 
 /** The foot's action in the put-away column: one round filled button. */
@@ -134,6 +137,7 @@ export function DockAction({ action, wide }: { action: FootAction; wide: boolean
     <>
       <button
         type="button"
+        data-guide={action.guide}
         onClick={action.onClick}
         disabled={action.disabled}
         aria-label={say || action.label}

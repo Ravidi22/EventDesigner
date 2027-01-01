@@ -203,6 +203,7 @@ function GalleryBody({
       {presentations.length === 0 ? (
         <EmptyState
           icon={GalleryVerticalEnd}
+          guide="paint"
           title="אין עדיין מצגות"
           body={
             isVenue

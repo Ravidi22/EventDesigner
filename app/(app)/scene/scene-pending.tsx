@@ -1,5 +1,6 @@
 "use client";
 
+import { GuideWait, GuideWaits } from "@/components/guide/guide-wait";
 import { Moon, Rotate3d, SlidersHorizontal, Sun, Sunset } from "lucide-react";
 import { MOODS, MOOD_LABEL, type Mood } from "@/lib/scene/types";
 import { PendingSurface } from "@/components/event-surface";
@@ -60,7 +61,11 @@ export function CameraLabel({ client }: { client: boolean }) {
 
 /** The viewer before the room is built: a quiet plane, no bars on it (spec §6, "Canvas screens"). */
 export function ViewerPlane() {
-  return <div className="h-full w-full bg-inset" aria-hidden />;
+  return (
+    <div className="relative h-full w-full bg-inset">
+      <GuideWait />
+    </div>
+  );
 }
 
 const noop = () => {};
@@ -73,7 +78,9 @@ export function ScenePending() {
         sheets={SCENE_SHEETS}
         endPanel={<PendingEndPanel screen="scene" title="תצוגת תלת-ממד" sub="מה שהלקוח יראה" foot={<PanelFoot info="טוען…" />} collapsedTools={<MoodColumn />} />}
       >
-        <ViewerPlane />
+        <GuideWaits>
+          <ViewerPlane />
+        </GuideWaits>
         <FloatStrip>
           <CameraLabel client={false} />
           <StripDivider />

@@ -22,6 +22,7 @@
 // (`Picker`); the part the host names (`highlight`) is outlined in the page's accent, its programs
 // compiled before the first click (`OutlineWarmup`). A host that passes neither mounts nothing for
 // either — the /scene tab and the sketch's card are as they were.
+import { GuideWait } from "@/components/guide/guide-wait";
 import { Component, type MutableRefObject, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, addAfterEffect, useFrame, useThree } from "@react-three/fiber";
 import { type Camera, type Object3D, NeutralToneMapping, Quaternion, Raycaster, SRGBColorSpace, Vector2, Vector3 } from "three";
@@ -744,9 +745,11 @@ export default function SceneViewer({
       {mode === "author" && !compact && <CameraHint />}
       {!warm && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span dir="rtl" className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">
-            מכין את החלל…
-          </span>
+          <GuideWait>
+            <span dir="rtl" className="rounded-pill bg-surface/90 px-3 py-1 text-xs text-muted shadow-lifted">
+              מכין את החלל…
+            </span>
+          </GuideWait>
         </div>
       )}
       {perf && (

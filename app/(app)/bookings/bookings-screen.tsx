@@ -200,6 +200,7 @@ function BookingsBody({
       {bookings.length === 0 ? (
         <EmptyState
           icon={CalendarHeart}
+          guide="wave"
           title="עוד אין אירועים באולם"
           body="כל ערב שנקבע (פנייה, אופציה או הזמנה) נרשם כאן, עם התפריט, הלו״ז וכמות האורחים."
           action={

@@ -222,6 +222,7 @@ function BuildTab({
           <div className="flex flex-col gap-1.5 pb-3">
             <button
               type="button"
+              data-guide="draw-walls"
               onClick={onDrawWalls}
               aria-pressed={drawingWalls}
               title="שרטוט קירות - לחיצה לכל פינה, Backspace מוחק פינה, לחיצה כפולה לסיום · W"

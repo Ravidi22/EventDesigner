@@ -12,6 +12,8 @@ paths:
   - "app/client/help/**"
   - "app/(app)/halls/first-venue.tsx"
   - "components/event-film/**"
+  - "components/guide/**"
+  - "lib/guide/**"
   - "lib/event-film/**"
   - "components/auth-shell.tsx"
   - "components/landing-film.tsx"
@@ -76,4 +78,10 @@ What a business meets on its first days (EVE-37, EVE-38). Long form: docs/decisi
   - /designers, /venues, /equipment-suppliers (/suppliers is the studio's screen). Address, phrase and description: `PAGES` (lib/marketing/pages.ts); the frame is `AudiencePage`, the composition each page's own. Never a section the landing page has.
   - Their titles are Hebrew ("<phrase> | Eve"), the only ones. A new one needs `AUDIENCE_PATHS`, proxy.ts, llms.txt and `check:seo`.
   - Structured data goes through `jsonLd` (it escapes `<`); no offer, rating or review while there is none.
-- Checks: `check:seo`, `check:event-film`, `check:theme` (`.film-card`), `check:onboarding`, `check:help`, `db:verify:onboarding`.
+- **The guide (2027-01-01).** The guided tour, and Eve's character on the waiting, failing and empty screens. Off unless `NEXT_PUBLIC_GUIDE_OPEN=1`; off, every screen is as it was.
+  - The character is FILES: public/guide/`<moment>.webp` and `<moment>-moving.webp` (`GuideMoment`, lib/guide/guide.ts). No code or copy names the animal. Its pictures are not in the repository yet: they come with the character Alik chooses.
+  - A stop's `anchor` is a `data-guide` in the app's markup: keep it when that markup moves (`check:guide`). What cannot be seen costs only the light.
+  - The tour walks the SAMPLE, and puts back the event and venue this device had open. It opens by itself once per device, for a studio that has done nothing yet; again from the settings' help.
+  - `GuideFigure` always gets what stood there before as its `fallback`. Never on a client's page (`guideAllowed`), nor on app/error.tsx, which /present can reach.
+  - A wait shows it after 900 ms and only inside `GuideWaits` (/scene). The no-connection card stands at the bottom left (Alik).
+- Checks: `check:guide`, `check:seo`, `check:event-film`, `check:theme` (`.film-card`), `check:onboarding`, `check:help`, `db:verify:onboarding`.

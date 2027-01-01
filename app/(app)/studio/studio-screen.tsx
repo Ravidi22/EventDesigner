@@ -867,6 +867,12 @@ export function StudioScreen({
   }, [saves]);
 
   const retrySave = useCallback(() => saves.retry(), [saves]);
+  // A save that failed for want of a connection is sent again when it is back: nobody has to press.
+  useEffect(() => {
+    if (saveState !== "error") return;
+    window.addEventListener("online", retrySave);
+    return () => window.removeEventListener("online", retrySave);
+  }, [saveState, retrySave]);
 
   useEffect(() => {
     onSaveState?.(saveState);

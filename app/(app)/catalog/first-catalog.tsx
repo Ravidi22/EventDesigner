@@ -21,6 +21,7 @@ export function FirstCatalog({
   return (
     <EmptyState
       icon={PackagePlus}
+      guide="paint"
       title="הקטלוג עדיין ריק"
       body={
         supplier

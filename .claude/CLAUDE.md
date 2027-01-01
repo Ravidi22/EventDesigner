@@ -35,7 +35,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `ai-connections` | an AI app (Claude, ChatGPT, Gemini) connecting through OAuth and acting at `/api/mcp` |
   | `catalog-library` | the library of saved shapes, finishes, stones and free shapes |
   | `place-settings` | a table's place setting: pieces at every seat, 3D, packing, quote line, crew card |
-  | `first-run` | the first steps and the sample event, the event films behind the account screens, help (/settings#help, /client/help), writing to Eve |
+  | `first-run` | first steps, the sample event, the tour, the event films behind the account screens, help (/settings#help, /client/help), writing to Eve |
   | `platform` | nightly backups, file URL bases, environment variables |
   | `admin-console` | /admin (Eve's operator desk), disabling a person, last seen, view-as and its read-only pool |
 

@@ -44,7 +44,7 @@ const text = (findings: ReturnType<typeof judgeEnv>) => findings.map((f) => f.te
 
 const all = prod({});
 assert(envPasses(all) && all.every((f) => f.level === "ok"), "a complete production environment passes with nothing to say");
-assert(new Set(all.map((f) => f.group)).size === 13, "…and every one of the thirteen groups is judged");
+assert(new Set(all.map((f) => f.group)).size === 14, "…and every one of the fourteen groups is judged");
 
 // AI connections' beta (EVE-117): unset is nobody — said, never a fault; a value that is no id is.
 assert(level(prod({ AI_CONNECTIONS_BETA: undefined }), "ai-beta") === "off" && envPasses(prod({ AI_CONNECTIONS_BETA: "" })), "no beta list: AI connections are off, and that passes");
@@ -140,6 +140,7 @@ assert(!text(prod({ NEXT_PUBLIC_TURNSTILE_SITE_KEY: undefined })).includes(TURNS
 assert(/TURNSTILE_SECRET_KEY/.test(text(prod({ TURNSTILE_SECRET_KEY: TURNSTILE_SECRET + "\n" }))), "a line break after the secret is said by name");
 
 // Billing (EVE-16): closed unless it is exactly 1, and open in production is said.
+assert(level(prod({ NEXT_PUBLIC_GUIDE_OPEN: undefined }), "guide") === "ok" && level(prod({ NEXT_PUBLIC_GUIDE_OPEN: "1" }), "guide") === "ok" && level(prod({ NEXT_PUBLIC_GUIDE_OPEN: "yes" }), "guide") === "error", "the guide is off, on with 1, and a mistake with anything else");
 assert(level(prod({ NEXT_PUBLIC_BILLING_OPEN: undefined }), "billing") === "ok", "billing unset is closed, which is how production is meant to be");
 assert(level(prod({ NEXT_PUBLIC_BILLING_OPEN: "true" }), "billing") === "error", "a word that does not open billing is an error");
 assert(level(prod({ NEXT_PUBLIC_BILLING_OPEN: "1" }), "billing") === "warn" && envPasses(prod({ NEXT_PUBLIC_BILLING_OPEN: "1" })), "billing open in production is said, and passes");

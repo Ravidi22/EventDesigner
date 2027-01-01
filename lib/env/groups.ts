@@ -68,6 +68,7 @@ export const KNOWN_VARIABLES = [
   "SUPPORT_EMAIL",
   "AI_CONNECTIONS_BETA",
   "NEXT_PUBLIC_BILLING_OPEN",
+  "NEXT_PUBLIC_GUIDE_OPEN",
   "CRON_SECRET",
   "CRON_JOBS",
 ];
@@ -192,6 +193,12 @@ export function judgeEnv(env: EnvMap, opts: { production: boolean }): Finding[] 
   if (!billing) say("billing", "ok", "billing is closed (NEXT_PUBLIC_BILLING_OPEN) - no order, invoice or receipt can be issued");
   else if (billing !== "1") say("billing", "error", "NEXT_PUBLIC_BILLING_OPEN opens billing only when it is exactly 1 - it is closed");
   else say("billing", production ? "warn" : "ok", "billing is OPEN - studios issue numbered tax documents (EVE-16 must be done)");
+
+  // ── The guide (lib/guide/guide.ts) ────────────────────────────────────────────────────────────
+  const guide = cleanEnv(env.NEXT_PUBLIC_GUIDE_OPEN);
+  if (!guide) say("guide", "ok", "the guided tour and its character are off (NEXT_PUBLIC_GUIDE_OPEN)");
+  else if (guide !== "1") say("guide", "error", "NEXT_PUBLIC_GUIDE_OPEN turns the guide on only when it is exactly 1 - it is off");
+  else say("guide", "ok", "the guide is on - its pictures must be in public/guide");
 
   // ── The scheduled jobs (lib/cron/door.ts, EVE-53) ─────────────────────────────────────────────
   // Unset is OFF, by design, and the secret alone starts nothing: CRON_JOBS names the jobs. One of them

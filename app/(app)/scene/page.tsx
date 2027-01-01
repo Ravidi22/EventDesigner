@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { requireDesigner } from "@/lib/auth/guard";
 import { fetchProducts } from "@/lib/catalog/actions";
 import { EventSurface } from "@/components/event-surface";
+import { GuideWaits } from "@/components/guide/guide-wait";
 import { SceneScreen } from "./scene-screen";
 
 export const metadata: Metadata = { title: "3D View" };
@@ -15,7 +16,9 @@ export default async function ScenePage() {
     <EventSurface active="scene">
       {/* Crew may look but not curate: saveSceneSettings refuses them, and the export's choices are
           scene settings — so they get no export doors. */}
-      <SceneScreen initialProducts={await fetchProducts()} crew={session.role === "crew"} />
+      <GuideWaits>
+        <SceneScreen initialProducts={await fetchProducts()} crew={session.role === "crew"} />
+      </GuideWaits>
     </EventSurface>
   );
 }

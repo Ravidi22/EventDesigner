@@ -250,7 +250,7 @@ export function CollectScreen({ data }: { data: Collections | Promise<Collection
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             {rows.length === 0 ? (
-              <EmptyState icon={Wallet} title="אין כרגע מה לגבות" body="כל אירוע שהלקוח אישר מופיע כאן עד שהוא משולם במלואו: ההזמנה, דרישות התשלום והקבלות שלו, ומה הצעד הבא." />
+              <EmptyState icon={Wallet} guide="list" title="אין כרגע מה לגבות" body="כל אירוע שהלקוח אישר מופיע כאן עד שהוא משולם במלואו: ההזמנה, דרישות התשלום והקבלות שלו, ומה הצעד הבא." />
             ) : shown.length === 0 ? (
               <NoResults
                 title="אין כאן כלום בסינון הזה"

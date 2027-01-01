@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Compass } from "lucide-react";
 import { buttonClass } from "@/components/button";
+import { GuideFigure } from "@/components/guide/guide-figure";
 import { Wordmark } from "@/components/wordmark";
 
 // The root not-found catches two things: an explicit notFound() from any segment, and — because
@@ -21,15 +22,24 @@ export default function NotFound() {
       </Link>
 
       <div className="w-full max-w-md rounded-lg bg-surface px-8 py-11 text-center shadow-card">
-        <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-lg border border-border bg-canvas">
-          <Compass className="h-7 w-7 text-accent" strokeWidth={1.5} />
-        </div>
+        <GuideFigure
+          moment="idea"
+          height={190}
+          className="mx-auto"
+          fallback={
+            <>
+              <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-lg border border-border bg-canvas">
+                <Compass className="h-7 w-7 text-accent" strokeWidth={1.5} />
+              </div>
 
-        {/* Latin digits, so dir="ltr" — in an RTL paragraph "404" is fine, but on its own line it
-            is a Latin string and gets the same treatment as the wordmark. */}
-        <p dir="ltr" className="nums font-display text-display leading-none text-accent-wash">
-          404
-        </p>
+              {/* Latin digits, so dir="ltr" — in an RTL paragraph "404" is fine, but on its own line it
+                  is a Latin string and gets the same treatment as the wordmark. */}
+              <p dir="ltr" className="nums font-display text-display leading-none text-accent-wash">
+                404
+              </p>
+            </>
+          }
+        />
 
         <h1 className="mt-5 font-display text-h2 text-ink">הדף הזה לא קיים</h1>
         <p className="mt-2 text-sm leading-relaxed text-ink-soft">

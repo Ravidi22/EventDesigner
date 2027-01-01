@@ -287,7 +287,7 @@ export function CatalogRail({
             </button>
           )}
         </div>
-        <div className="flex items-center gap-1.5">
+        <div data-guide="catalog-search" className="flex items-center gap-1.5">
           <SearchInput
             value={filters.search}
             onChange={(v) => set({ search: v })}
@@ -374,7 +374,7 @@ export function CatalogRail({
                   <ToolCard icon={Grid2x2Plus} title="מילוי במות" line="סימון אזור על התוכנית" tip={stageFillActive ? "סגירת מילוי הבמות · Esc" : "מילוי אזור בבמות - סימון האזור על התוכנית"} active={stageFillActive} onClick={onStageFill} />
                 )}
                 {areaCard && (
-                  <ToolCard icon={Flower2} title="אזור פרחים" line="גינה על הרצפה או תקרת פרחים" tip={flowerAreaActive ? "סגירת הכלי · Esc" : "ציור אזור על התוכנית, מלא בפרחים"} active={flowerAreaActive} onClick={onFlowerArea} />
+                  <ToolCard guide="flower-area" icon={Flower2} title="אזור פרחים" line="גינה על הרצפה או תקרת פרחים" tip={flowerAreaActive ? "סגירת הכלי · Esc" : "ציור אזור על התוכנית, מלא בפרחים"} active={flowerAreaActive} onClick={onFlowerArea} />
                 )}
                 {rowsChair && <RowsCard chair={rowsChair} mmPerPx={mmPerPx} armed={armedId === rowsToolId(rowsChair.id)} onArm={onArm} />}
               </ul>
@@ -583,9 +583,9 @@ function RowsCard({
 
 /** A drawing tool as a card (the stage fill, the flower area): a tool, not a product. It arms nothing, it
  *  opens the pen on the plan (and a second click closes it). Pressed while the tool is open. */
-function ToolCard({ icon: Icon, title, line, tip, active, onClick }: { icon: LucideIcon; title: string; line: string; tip: string; active: boolean; onClick?: () => void }) {
+function ToolCard({ guide, icon: Icon, title, line, tip, active, onClick }: { guide?: string; icon: LucideIcon; title: string; line: string; tip: string; active: boolean; onClick?: () => void }) {
   return (
-    <li>
+    <li data-guide={guide}>
       <div
         role="button"
         tabIndex={0}
