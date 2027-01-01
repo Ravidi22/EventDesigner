@@ -158,11 +158,11 @@ function SaveForm({
         )}
       </div>
       <div className="flex gap-2">
-        <Button size="sm" variant="primary" className="flex-1" disabled={busy} onClick={() => void submit()}>
-          שמירה
-        </Button>
         <Button size="sm" variant="outline" onClick={onCancel}>
           ביטול
+        </Button>
+        <Button size="sm" variant="primary" className="flex-1" disabled={busy} onClick={() => void submit()}>
+          שמירה
         </Button>
       </div>
     </div>

@@ -97,11 +97,11 @@ export function PrintDialog({ list, plan, units, seated, title, date, day, onClo
       footer={
         apple ? (
           <>
+            {said && <ModalStatus tone={said.failed ? "alert" : undefined}>{said.text}</ModalStatus>}
+            {said?.failed && print}
             <Button size="sm" disabled={making} onClick={() => void share()} icon={<Share2 className="h-4 w-4" strokeWidth={1.75} />}>
               {making ? "מכין PDF…" : "שיתוף PDF"}
             </Button>
-            {said?.failed && print}
-            {said && <ModalStatus tone={said.failed ? "alert" : undefined}>{said.text}</ModalStatus>}
           </>
         ) : (
           print

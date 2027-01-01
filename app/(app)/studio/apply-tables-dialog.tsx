@@ -426,11 +426,11 @@ export function ApplyTablesDialog({
 
         {/* The actions at the far end, the primary outermost (Ravid, EVE-148 answer 6a — as the item
             editor and the 3D export). */}
-        <ModalFooter actions="end">
+        <ModalFooter>
           {/* What the targets keep or lose (EVE-183): a warning when "מחליפים" leaves tops bare, a
               quiet line when it takes sets off. ONE status, always mounted, polite: its text changes
               and is read once; the alert is the colour, never a role flipped on (PR #125 review). */}
-          <ModalStatus at="start" live tone={notice?.alert ? "alert" : "default"}>
+          <ModalStatus live tone={notice?.alert ? "alert" : "default"}>
             {status}
           </ModalStatus>
           <Button variant="outline" onClick={close}>

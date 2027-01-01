@@ -175,11 +175,11 @@ function RulesDrawer({ eventId, view, onSaved, onClose }: { eventId: string; vie
           </p>
         )}
         <div className="flex gap-2">
-          <Button onClick={() => void save()} disabled={busy} className="flex-1">
-            {busy ? "שומר…" : "שמירה"}
-          </Button>
           <Button variant="outline" onClick={onClose}>
             ביטול
+          </Button>
+          <Button onClick={() => void save()} disabled={busy} className="flex-1">
+            {busy ? "שומר…" : "שמירה"}
           </Button>
         </div>
       </footer>

@@ -505,13 +505,13 @@ export function StoneDialog({
           </div>
         </div>
         <ModalFooter>
-          <Button size="sm" variant="primary" onClick={() => void save()} disabled={!!saveRefusal || kept}>
-            שמירת האבן
-          </Button>
+          <ModalStatus tone={error || saveRefusal ? "alert" : "default"}>{error ?? saveRefusal ?? (toLibrary && alsoLibrary ? "יופיע בפריט הזה ובספרייה" : "האבן תישמר בפריט הזה ותופיע בבחירת האבן שלו")}</ModalStatus>
           <Button size="sm" variant="outline" onClick={requestClose}>
             ביטול
           </Button>
-          <ModalStatus tone={error || saveRefusal ? "alert" : "default"}>{error ?? saveRefusal ?? (toLibrary && alsoLibrary ? "יופיע בפריט הזה ובספרייה" : "האבן תישמר בפריט הזה ותופיע בבחירת האבן שלו")}</ModalStatus>
+          <Button size="sm" variant="primary" onClick={() => void save()} disabled={!!saveRefusal || kept}>
+            שמירת האבן
+          </Button>
         </ModalFooter>
       </div>
       <ConfirmDialog

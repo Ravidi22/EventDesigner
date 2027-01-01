@@ -101,8 +101,8 @@ export function ConfirmDialog({
             first — a dialog that appears under someone's hands must not be able to destroy anything
             with one Enter. The SAFE answer is the prominent one: ביטול is the dialog's one filled
             CTA, so the eye and the Enter key both land on it. The destructive choice is borderless
-            text at the far end — readable, deliberate to reach, never the thing that looks like
-            "continue". With `confirmFilled` (a question whose answers destroy nothing — the starting
+            text, outermost at the left like every window's verb (2027-01-01) — readable, never the
+            thing that looks like "continue". With `confirmFilled` (a question whose answers destroy nothing — the starting
             point's) ביטול KEEPS first focus but loses its fill: the confirm is the filled CTA there.
             Don't "fix" that back. A second answer (`secondaryLabel`) is outlined, so it is offered
             ONLY beside a filled confirm — beside a borderless destructive one it would outshine it. */}
@@ -117,12 +117,12 @@ export function ConfirmDialog({
             </Button>
           )}
           {second && (
-            <Button size="sm" variant="outline" className="ms-auto" onClick={onSecondary}>
+            <Button size="sm" variant="outline" onClick={onSecondary}>
               {secondaryLabel}
             </Button>
           )}
           {!hideConfirm && confirmFilled && (
-            <Button size="sm" variant="primary" className={second ? "" : "ms-auto"} onClick={onConfirm}>
+            <Button size="sm" variant="primary" onClick={onConfirm}>
               {ConfirmIcon && <ConfirmIcon className="h-[15px] w-[15px]" strokeWidth={2} />}
               {confirmLabel}
             </Button>
@@ -131,7 +131,7 @@ export function ConfirmDialog({
             <button
               type="button"
               onClick={onConfirm}
-              className={`${second ? "" : "ms-auto "}inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold transition-colors ${
+              className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold transition-colors ${
                 danger ? "text-alert-ink hover:bg-alert-tint" : "text-accent hover:bg-accent-tint"
               }`}
             >

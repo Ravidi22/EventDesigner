@@ -89,11 +89,11 @@ export function SupplierSelect({
           autoFocus
           className={`${controlClassName} min-w-0 flex-1 px-2.5 placeholder:text-quiet`}
         />
-        <Button size="sm" onClick={() => void create()} disabled={busy || !name.trim()} icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.5} />}>
-          הוספה
-        </Button>
         <Button size="sm" variant="outline" onClick={() => setNaming(false)}>
           ביטול
+        </Button>
+        <Button size="sm" onClick={() => void create()} disabled={busy || !name.trim()} icon={<Plus className="h-3.5 w-3.5" strokeWidth={2.5} />}>
+          הוספה
         </Button>
       </div>
     );

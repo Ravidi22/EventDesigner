@@ -393,12 +393,6 @@ export function AppointmentDialog({
           </div>
 
           <ModalFooter>
-            <Button type="submit" size="sm" disabled={saving || !date}>
-              {primary}
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={saving}>
-              ביטול
-            </Button>
             {error ? (
               <ModalStatus tone="alert">{error}</ModalStatus>
             ) : appointment ? (
@@ -406,7 +400,7 @@ export function AppointmentDialog({
                 type="button"
                 onClick={() => setConfirmDelete(true)}
                 disabled={saving}
-                className="ms-auto inline-flex h-9 items-center gap-1.5 rounded-pill px-3 text-[13px] font-bold text-alert-ink transition-colors hover:bg-alert-tint disabled:opacity-50"
+                className="me-auto inline-flex h-9 items-center gap-1.5 rounded-pill px-3 text-[13px] font-bold text-alert-ink transition-colors hover:bg-alert-tint disabled:opacity-50"
               >
                 <Trash2 className="h-[15px] w-[15px]" strokeWidth={2} />
                 מחיקה
@@ -419,6 +413,12 @@ export function AppointmentDialog({
                 </ModalStatus>
               )
             )}
+            <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={saving}>
+              ביטול
+            </Button>
+            <Button type="submit" size="sm" disabled={saving || !date}>
+              {primary}
+            </Button>
           </ModalFooter>
         </form>
       </dialog>

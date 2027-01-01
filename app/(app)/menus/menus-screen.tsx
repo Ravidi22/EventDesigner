@@ -323,12 +323,12 @@ function DrawerForm({ onSubmit, onClose, saving, disabled, children }: { onSubmi
       }}
     >
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">{children}</div>
-      <footer className="flex items-center gap-2 border-t border-border bg-surface px-5 py-3.5">
-        <Button type="submit" disabled={saving || disabled}>
-          {saving ? "שומר…" : "שמירה"}
-        </Button>
+      <footer className="flex items-center justify-end gap-2 border-t border-border bg-surface px-5 py-3.5">
         <Button variant="ghost" onClick={onClose} disabled={saving}>
           ביטול
+        </Button>
+        <Button type="submit" disabled={saving || disabled}>
+          {saving ? "שומר…" : "שמירה"}
         </Button>
       </footer>
     </form>

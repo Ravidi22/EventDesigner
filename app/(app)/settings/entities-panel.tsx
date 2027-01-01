@@ -223,13 +223,13 @@ function EntityDialog({ entity, onClose, onSaved }: { entity: LegalEntity | null
           <p className="self-end text-[12px] leading-relaxed text-muted">פרטי הבנק אינם נלקחים מהעסק: דרישת תשלום של ישות מפנה רק לחשבון שלה.</p>
         </div>
         <ModalFooter>
-          <Button type="submit" size="sm" disabled={busy}>
-            {busy ? "שומרים…" : "שמירה"}
-          </Button>
+          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
           <Button size="sm" variant="ghost" onClick={onClose} disabled={busy}>
             ביטול
           </Button>
-          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
+          <Button type="submit" size="sm" disabled={busy}>
+            {busy ? "שומרים…" : "שמירה"}
+          </Button>
         </ModalFooter>
       </form>
     </dialog>

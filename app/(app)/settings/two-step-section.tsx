@@ -353,15 +353,15 @@ function MailDialog({ email, mailed, onClose, onOn }: { email: string; mailed: M
           )}
         </div>
         <ModalFooter>
-          <Button type="submit" size="sm" disabled={busy}>
-            {codes ? "שמרתי את הקודים" : busy ? "בודקים…" : "הפעלה"}
-          </Button>
+          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
           {!codes && (
             <Button size="sm" variant="ghost" onClick={onClose} disabled={busy}>
               ביטול
             </Button>
           )}
-          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
+          <Button type="submit" size="sm" disabled={busy}>
+            {codes ? "שמרתי את הקודים" : busy ? "בודקים…" : "הפעלה"}
+          </Button>
         </ModalFooter>
       </form>
     </dialog>
@@ -497,15 +497,15 @@ function SetupDialog({ onClose, onOn }: { onClose: () => void; onOn: () => void 
           {step === 3 && othersLeft && <OthersLeft />}
         </div>
         <ModalFooter>
-          <Button type="submit" size="sm" disabled={busy}>
-            {step === 1 ? (busy ? "בודקים…" : "המשך") : step === 2 ? (busy ? "בודקים…" : "אישור הקוד") : "שמרתי את הקודים"}
-          </Button>
+          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
           {step !== 3 && (
             <Button size="sm" variant="ghost" onClick={onClose} disabled={busy}>
               ביטול
             </Button>
           )}
-          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
+          <Button type="submit" size="sm" disabled={busy}>
+            {step === 1 ? (busy ? "בודקים…" : "המשך") : step === 2 ? (busy ? "בודקים…" : "אישור הקוד") : "שמרתי את הקודים"}
+          </Button>
         </ModalFooter>
       </form>
     </dialog>
@@ -572,15 +572,15 @@ function NewCodesDialog({ byMail, onClose, onCodes }: { byMail: boolean; onClose
           )}
         </div>
         <ModalFooter>
-          <Button type="submit" size="sm" disabled={busy}>
-            {codes ? "שמרתי את הקודים" : busy ? "יוצרים…" : "יצירת קודים חדשים"}
-          </Button>
+          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
           {!codes && (
             <Button size="sm" variant="ghost" onClick={onClose} disabled={busy}>
               ביטול
             </Button>
           )}
-          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
+          <Button type="submit" size="sm" disabled={busy}>
+            {codes ? "שמרתי את הקודים" : busy ? "יוצרים…" : "יצירת קודים חדשים"}
+          </Button>
         </ModalFooter>
       </form>
     </dialog>
@@ -655,6 +655,7 @@ function OffDialog({
           )}
         </div>
         <ModalFooter>
+          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
           <Button size="sm" variant="primary" onClick={onClose} disabled={busy}>
             ביטול
           </Button>
@@ -665,7 +666,6 @@ function OffDialog({
           >
             {busy ? "מכבים…" : "כיבוי"}
           </button>
-          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
         </ModalFooter>
       </form>
     </dialog>

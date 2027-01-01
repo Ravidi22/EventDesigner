@@ -217,7 +217,7 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
             <span>הדפדפן הזה לא יודע לייצא וידאו. אפשר לייצא בכרום או ב־Edge במחשב. תמונות אפשר לייצא גם מכאן.</span>
           </div>
         </div>
-        <ModalFooter actions="end">
+        <ModalFooter>
           <Button size="sm" variant="ghost" onClick={onClose}>
             ביטול
           </Button>
@@ -275,15 +275,15 @@ export function ExportDialog({ open, onClose, handle, ctx: ctxAtOpen, setup, onS
             <p className="nums text-xs leading-4 text-muted">{factsLine}</p>
           </div>
         </div>
-        <ModalFooter actions="end">
+        <ModalFooter>
           {overCap ? (
-            <ModalStatus at="start" tone="alert">{TOO_LONG}</ModalStatus>
+            <ModalStatus tone="alert">{TOO_LONG}</ModalStatus>
           ) : run.kind === "failed" ? (
-            <ModalStatus at="start" tone="alert">{run.message}</ModalStatus>
+            <ModalStatus tone="alert">{run.message}</ModalStatus>
           ) : rendererFailed ? (
-            <ModalStatus at="start" tone="alert">לא ניתן להכין את התלת־ממד לייצוא בדפדפן הזה</ModalStatus>
+            <ModalStatus tone="alert">לא ניתן להכין את התלת־ממד לייצוא בדפדפן הזה</ModalStatus>
           ) : (
-            <ModalStatus at="start">{STATUS}</ModalStatus>
+            <ModalStatus>{STATUS}</ModalStatus>
           )}
           <Button size="sm" variant="ghost" onClick={onClose}>
             ביטול
@@ -477,8 +477,8 @@ function Running({
           <span className="text-xs text-muted">אפשר לבטל בכל רגע - שום דבר לא נשמר עד הסוף.</span>
         </div>
       </div>
-      <ModalFooter actions="end">
-        <ModalStatus at="start">התלת־ממד בחדר ממשיך לעבוד כרגיל</ModalStatus>
+      <ModalFooter>
+        <ModalStatus>התלת־ממד בחדר ממשיך לעבוד כרגיל</ModalStatus>
         <Button size="sm" variant="outline" onClick={onCancel}>
           ביטול הייצוא
         </Button>
@@ -526,7 +526,7 @@ function Done({ run, video, header, onAgain }: { run: Extract<ExportRun, { kind:
         </Thumb>
         <p className={"min-w-0 flex-1 text-[13px] leading-5 " + (tooBig ? "text-warn-ink" : "text-ink-soft")}>{note}</p>
       </div>
-      <ModalFooter actions="end">
+      <ModalFooter>
         <Button size="sm" variant="ghost" onClick={onAgain}>
           ייצוא נוסף
         </Button>
