@@ -85,10 +85,10 @@ export function ImportDialog({
         onClose={onClose}
         footer={
           <>
+            {why && <ModalStatus tone="alert">{why}</ModalStatus>}
             <Button size="sm" disabled={!text.trim()} onClick={() => setRead(readPaste(text))}>
               לבדיקת הרשימה
             </Button>
-            {why && <ModalStatus tone="alert">{why}</ModalStatus>}
           </>
         }
       >
@@ -107,13 +107,13 @@ export function ImportDialog({
       onClose={onClose}
       footer={
         <>
-          <Button size="sm" disabled={busy || taken.length === 0 || nameless} onClick={() => void submit()}>
-            {busy ? "מייבאים…" : `ייבוא ${partiesText(taken.length)} (${guestsText(total)})`}
-          </Button>
+          {(error || nameless) && <ModalStatus tone="alert">{error ?? "לרשומה אחת לפחות חסר שם"}</ModalStatus>}
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRead(null)} icon={<ArrowRight className="h-4 w-4" strokeWidth={1.75} />}>
             חזרה לטקסט
           </Button>
-          {(error || nameless) && <ModalStatus tone="alert">{error ?? "לרשומה אחת לפחות חסר שם"}</ModalStatus>}
+          <Button size="sm" disabled={busy || taken.length === 0 || nameless} onClick={() => void submit()}>
+            {busy ? "מייבאים…" : `ייבוא ${partiesText(taken.length)} (${guestsText(total)})`}
+          </Button>
         </>
       }
     >

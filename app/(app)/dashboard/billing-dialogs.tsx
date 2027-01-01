@@ -88,8 +88,8 @@ import { SwitchRow } from "@/components/toggle";
 // the previews here read, so what the dialog shows is what the row will say.
 //
 // All five wear the one modal frame (components/modal-frame.tsx; the "Modals & popups" board, 4d):
-// a tile per kind, the event's money in the header's facts, the primary first in the footer, then
-// ביטול, then what is final about this document at the far end — where a failure takes its place.
+// a tile per kind, the event's money in the header's facts, the primary outermost in the footer with
+// ביטול beside it, and across from them what is final about this document — where a failure takes its place.
 
 type Done = (doc: BillingDocument) => void;
 
@@ -113,7 +113,7 @@ function Modal({
   title: string;
   tile: LucideIcon;
   facts?: ReactNode;
-  /** What is final about this document, at the footer's far end. */
+  /** What is final about this document, at the footer's start. */
   status?: ReactNode;
   onClose: () => void;
   children: ReactNode;
@@ -155,19 +155,19 @@ function Modal({
   );
 }
 
-/** The footer: the press that issues, ביטול, and at the far end the error — or, while there is
+/** The footer: ביטול and the press that issues, and across from them the error — or, while there is
  *  none, the window's status. */
 function Issue({ label, onClick, disabled, error }: { label: string; onClick: () => void; disabled?: boolean; error: string | null }) {
   const { status, onClose } = useContext(FrameOf);
   return (
     <>
-      <Button size="sm" onClick={onClick} disabled={disabled}>
-        {label}
-      </Button>
+      {error ? <ModalStatus tone="alert">{error}</ModalStatus> : status ? <ModalStatus>{status}</ModalStatus> : null}
       <Button size="sm" variant="ghost" onClick={onClose}>
         ביטול
       </Button>
-      {error ? <ModalStatus tone="alert">{error}</ModalStatus> : status ? <ModalStatus>{status}</ModalStatus> : null}
+      <Button size="sm" onClick={onClick} disabled={disabled}>
+        {label}
+      </Button>
     </>
   );
 }

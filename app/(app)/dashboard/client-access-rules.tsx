@@ -32,7 +32,7 @@ const isOpen = (row: AccessRow, a: ClientAccess) => (a.openCategories.includes(r
 function summaryOf({ access, rows }: AccessView): string {
   const open = rows.filter((r) => isOpen(r, access)).length;
   const parts = [open === 0 ? "רק השולחנות" : open === 1 ? "השולחנות ופריט אחד" : `השולחנות ו־${open} פריטים`];
-  if (access.prices !== "off") parts.push(access.prices === "quote" ? "הצעת המחיר מוצגת" : "מחירים מוצגים");
+  parts.push(access.prices === "off" ? "הצעת המחיר לא מוצגת" : access.prices === "quote" ? "הצעת המחיר מוצגת" : "מחירים מוצגים");
   if (access.start) parts.push(access.start.templates ? (access.start.emptyHall ? "אולם ריק או תבנית" : "אפשר להתחיל מתבנית") : "אפשר להתחיל מאולם ריק");
   return parts.join(" · ");
 }
@@ -175,11 +175,11 @@ function RulesDrawer({ eventId, view, onSaved, onClose }: { eventId: string; vie
           </p>
         )}
         <div className="flex gap-2">
-          <Button onClick={() => void save()} disabled={busy} className="flex-1">
-            {busy ? "שומר…" : "שמירה"}
-          </Button>
           <Button variant="outline" onClick={onClose}>
             ביטול
+          </Button>
+          <Button onClick={() => void save()} disabled={busy} className="flex-1">
+            {busy ? "שומר…" : "שמירה"}
           </Button>
         </div>
       </footer>

@@ -121,9 +121,6 @@ function BookingDialogForm({
       </div>
 
       <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-5 py-4">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
-          ביטול
-        </Button>
         {/* The same steps, full-screen in front of the couple: the menu as photographs, a summary
             to close on (app/meeting/hall-meeting-screen.tsx). Saves first — the meeting opens a
             booking that exists. */}
@@ -131,7 +128,10 @@ function BookingDialogForm({
           <Presentation className="h-4 w-4" strokeWidth={1.75} />
           מצב פגישה
         </Button>
-        <div className="ms-auto flex items-center gap-2">
+        <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
+            ביטול
+          </Button>
           {at > 0 && (
             <Button type="button" variant="outline" size="sm" onClick={() => setAt(at - 1)} disabled={saving}>
               <ChevronRight className="h-4 w-4" strokeWidth={2} />

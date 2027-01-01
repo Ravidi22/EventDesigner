@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import type { Supplier } from "@/lib/suppliers/types";
 import { Button } from "@/components/button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { TextField } from "@/components/text-field";
 import { CloseButton } from "@/components/close-button";
 
@@ -25,6 +26,7 @@ export function SupplierDrawer({
   const ref = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<Supplier>(blankSupplier);
   const [submitted, setSubmitted] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [seeded, setSeeded] = useState<Supplier | null>(null);
 
   // Seeding the draft from the prop is React's "adjusting state when a prop changes" — done during
@@ -60,102 +62,115 @@ export function SupplierDrawer({
   };
 
   return (
-    <dialog
-      ref={ref}
-      aria-label={isEdit ? "עריכת ספק" : "ספק חדש"}
-      onClose={onClose}
-      className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-dialog"
-    >
-      <form
-        method="dialog"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-        className="flex h-full flex-col"
+    <>
+      <dialog
+        ref={ref}
+        aria-label={isEdit ? "עריכת ספק" : "ספק חדש"}
+        onClose={onClose}
+        className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-dialog"
       >
-        <header className="flex items-center justify-between border-b border-border bg-surface px-5 py-3.5">
-          <h2 className="font-display text-base">{isEdit ? "עריכת ספק" : "ספק חדש"}</h2>
-          <CloseButton label="סגור" onClick={onClose} />
-        </header>
+        <form
+          method="dialog"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+          className="flex h-full flex-col"
+        >
+          <header className="flex items-center justify-between border-b border-border bg-surface px-5 py-3.5">
+            <h2 className="font-display text-base">{isEdit ? "עריכת ספק" : "ספק חדש"}</h2>
+            <CloseButton label="סגור" onClick={onClose} />
+          </header>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <TextField
-            id="s-name"
-            label="שם הספק"
-            value={draft.name}
-            onChange={(v) => patch({ name: v })}
-            placeholder="לדוגמה: פרחי השרון"
-            error={nameError}
-            errorMessage="יש להזין שם ספק."
-            autoFocus
-          />
+          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+            <TextField
+              id="s-name"
+              label="שם הספק"
+              value={draft.name}
+              onChange={(v) => patch({ name: v })}
+              placeholder="לדוגמה: פרחי השרון"
+              error={nameError}
+              errorMessage="יש להזין שם ספק."
+              autoFocus
+            />
 
-          <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <TextField
+                id="s-contact"
+                label="איש קשר"
+                value={draft.contactName ?? ""}
+                onChange={(v) => patch({ contactName: v || undefined })}
+                placeholder="השם שמדברים איתו"
+              />
+              <TextField
+                id="s-phone"
+                label="טלפון"
+                type="tel"
+                dir="ltr"
+                value={draft.phone ?? ""}
+                onChange={(v) => patch({ phone: v || undefined })}
+                placeholder="050-0000000"
+              />
+            </div>
+
             <TextField
-              id="s-contact"
-              label="איש קשר"
-              value={draft.contactName ?? ""}
-              onChange={(v) => patch({ contactName: v || undefined })}
-              placeholder="השם שמדברים איתו"
+              id="s-supplies"
+              label="מה הוא מספק"
+              multiline
+              rows={2}
+              value={draft.supplies ?? ""}
+              onChange={(v) => patch({ supplies: v || undefined })}
+              placeholder="פרחים, ירק, אגרטלים…"
             />
+
             <TextField
-              id="s-phone"
-              label="טלפון"
-              type="tel"
-              dir="ltr"
-              value={draft.phone ?? ""}
-              onChange={(v) => patch({ phone: v || undefined })}
-              placeholder="050-0000000"
+              id="s-note"
+              label="הערה"
+              multiline
+              rows={2}
+              value={draft.note ?? ""}
+              onChange={(v) => patch({ note: v || undefined })}
+              placeholder="תנאי תשלום, זמן אספקה, כל דבר שכדאי לזכור לפני שמתקשרים"
             />
+
+            <p className="rounded-md border border-inset-border bg-inset px-3 py-2 text-xs leading-relaxed text-ink-soft">
+              הקישור בין ספק למוצר נעשה בכרטיס המוצר בקטלוג - שם גם נרשמת העלות שלך. כאן נשמר רק מי
+              הספק ומה קונים ממנו.
+            </p>
           </div>
 
-          <TextField
-            id="s-supplies"
-            label="מה הוא מספק"
-            multiline
-            rows={2}
-            value={draft.supplies ?? ""}
-            onChange={(v) => patch({ supplies: v || undefined })}
-            placeholder="פרחים, ירק, אגרטלים…"
-          />
-
-          <TextField
-            id="s-note"
-            label="הערה"
-            multiline
-            rows={2}
-            value={draft.note ?? ""}
-            onChange={(v) => patch({ note: v || undefined })}
-            placeholder="תנאי תשלום, זמן אספקה, כל דבר שכדאי לזכור לפני שמתקשרים"
-          />
-
-          <p className="rounded-md border border-inset-border bg-inset px-3 py-2 text-xs leading-relaxed text-ink-soft">
-            הקישור בין ספק למוצר נעשה בכרטיס המוצר בקטלוג - שם גם נרשמת העלות שלך. כאן נשמר רק מי
-            הספק ומה קונים ממנו.
-          </p>
-        </div>
-
-        <footer className="flex items-center gap-2 border-t border-border bg-surface px-5 py-3.5">
-          <Button type="submit">שמירה</Button>
-          <Button variant="ghost" onClick={onClose}>
-            ביטול
-          </Button>
-          {isEdit && (
-            <Button
-              variant="danger"
-              className="ms-auto"
-              onClick={() => {
-                onDelete(draft.id);
-                onClose();
-              }}
-            >
-              <Trash2 className="h-4 w-4" strokeWidth={2} />
-              מחיקה
+          <footer className="flex items-center justify-end gap-2 border-t border-border bg-surface px-5 py-3.5">
+            {isEdit && (
+              <Button
+                variant="danger"
+                className="me-auto"
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Trash2 className="h-4 w-4" strokeWidth={2} />
+                מחיקה
+              </Button>
+            )}
+            <Button variant="ghost" onClick={onClose}>
+              ביטול
             </Button>
-          )}
-        </footer>
-      </form>
-    </dialog>
+            <Button type="submit">שמירה</Button>
+          </footer>
+        </form>
+      </dialog>
+      {/* A sibling, not a child: a dialog's close inside another one reaches it through React. */}
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`למחוק את ${draft.name || "הספק"}?`}
+        body="ספק שיש לו הוצאות או מוצרים משויכים עובר לארכיון, וההיסטוריה נשמרת."
+        confirmLabel="מחיקה"
+        confirmIcon={Trash2}
+        onConfirm={() => {
+          setConfirmDelete(false);
+          onDelete(draft.id);
+          onClose();
+        }}
+        onClose={() => setConfirmDelete(false)}
+      />
+    </>
   );
 }

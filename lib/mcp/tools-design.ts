@@ -338,6 +338,29 @@ function planClear(scope: EventScope, zoneName: string | undefined, areas: NonNu
   };
 }
 
+/** New tables of this drawing, each as one dropped in the studio: its row's size and seats, and the
+ *  studio's default set when the drawing lays its new tables. */
+export function tableMaker(scope: EventScope): (product: Product, t: { variantId: string; number: number; position: Point; rotation?: number; seats?: number }) => DesignTable {
+  const setFor = laysNewTables(scope.doc) ? defaultSetFor(scope.products, () => crypto.randomUUID(), defaultVariantId) : undefined;
+  return (product, t) => {
+    const d = product.dimensions;
+    const seats = t.seats ?? (Number(product.categoryFields?.seats) > 0 ? Number(product.categoryFields?.seats) : undefined);
+    const table: DesignTable = {
+      id: crypto.randomUUID(),
+      number: t.number,
+      position: t.position,
+      rotation: t.rotation ?? 0,
+      type: product.name,
+      variantId: t.variantId,
+      ...(d.diameterMm ? { diameterMm: d.diameterMm } : { widthMm: d.widthMm || 600, depthMm: d.depthMm || 600 }),
+      ...(seats ? { seats } : {}),
+    };
+    const setting = setFor?.(table);
+    if (setting) table.setting = setting;
+    return table;
+  };
+}
+
 function planItems(scope: EventScope, input: PlaceInput): Planned {
   const product = liveProduct(scope, input.productId);
   if (!product) return { error: "אין מוצר פעיל עם המזהה הזה - חפשו אותו ב־search_catalog." };
@@ -379,27 +402,10 @@ function planItems(scope: EventScope, input: PlaceInput): Planned {
   const actions: Action[] = [];
   if (isTable) {
     const numbers = nextNumbers(scope.doc, laid.points.length);
-    const seats = input.seats ?? (Number(product.categoryFields?.seats) > 0 ? Number(product.categoryFields?.seats) : undefined);
-    const ids: string[] = [];
-    // A new drawing's tables come laid with the studio's default set, as one dropped in the studio does.
-    const setFor = laysNewTables(scope.doc) ? defaultSetFor(scope.products, () => crypto.randomUUID(), defaultVariantId) : undefined;
-    laid.points.forEach((p, i) => {
-      const id = crypto.randomUUID();
-      ids.push(id);
-      const table: DesignTable = {
-        id,
-        number: numbers[i],
-        position: toDoc(p),
-        rotation: 0,
-        type: product.name,
-        variantId: variant,
-        ...(d.diameterMm ? { diameterMm: d.diameterMm } : { widthMm, depthMm }),
-        ...(seats ? { seats } : {}),
-      };
-      const setting = setFor?.(table);
-      if (setting) table.setting = setting;
-      actions.push({ type: "addTable", table });
-    });
+    const make = tableMaker(scope);
+    const made = laid.points.map((p, i) => make(product, { variantId: variant, number: numbers[i], position: toDoc(p), ...(input.seats !== undefined ? { seats: input.seats } : {}) }));
+    const ids = made.map((t) => t.id);
+    actions.push(...made.map((table) => ({ type: "addTable" as const, table })));
     if (input.chair) {
       const chair = liveProduct(scope, input.chair);
       if (!chair || chair.category !== "chairs") return { error: "הכיסא צריך להיות מוצר פעיל בקטגוריית כיסאות." };

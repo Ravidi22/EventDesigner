@@ -300,21 +300,21 @@ export function ZoneDialog({
             </div>
 
             <ModalFooter>
-              <Button type="button" size="sm" onClick={onClose}>
-                סיום
-              </Button>
               <button
                 type="button"
                 onClick={() => setConfirming(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-pill px-3 text-[13px] font-bold text-alert-ink transition-colors hover:bg-alert-tint"
+                className="me-auto inline-flex h-9 items-center gap-1.5 rounded-pill px-3 text-[13px] font-bold text-alert-ink transition-colors hover:bg-alert-tint"
               >
                 <Trash2 className="h-4 w-4" strokeWidth={2} />
                 מחיקת האזור
               </button>
-              <span className="ms-auto inline-flex items-center gap-1.5 text-xs text-muted">
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted">
                 <Check className="h-3.5 w-3.5 text-success-ink" strokeWidth={2.5} />
                 נשמר תוך כדי עריכה
               </span>
+              <Button type="button" size="sm" onClick={onClose}>
+                סיום
+              </Button>
             </ModalFooter>
           </div>
         )}

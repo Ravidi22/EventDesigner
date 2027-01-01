@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { redirect } from "next/navigation";
 import { requireClient } from "@/lib/auth/guard";
 import { fetchMyEvents } from "@/lib/client-portal/actions";
 import { hasPasswordLogin } from "@/lib/auth/logins";
@@ -8,15 +9,13 @@ import { NO_INDEX } from "@/lib/seo/site";
 // A token page: whoever holds the link reads it, and no search engine lists it (EVE-48).
 export const metadata: Metadata = { title: "My Event", robots: NO_INDEX };
 
-// The client's side of the product. Outside the (app) group and with no sidebar: there is nothing
-// to navigate between yet, and a client is not managing a business.
-//
-// It renders on the SERVER, unlike most of the studio, because there is no canvas here and nothing
-// to hold in local state — the page is a read of two or three facts about one event. The studio's
-// pattern (fetch in an effect, hydrate) exists to keep a drawing responsive; borrowing it here
-// would add a loading flash to a page that does not need one.
+export const viewport: Viewport = { viewportFit: "cover" };
+
+// The client's way in. With one event there is nothing to choose, so it opens; with none or several, this
+// is the list. Read on the SERVER: two or three facts about each event, and no canvas.
 export default async function ClientPage() {
   const session = await requireClient();
   const [eventList, needsPassword] = await Promise.all([fetchMyEvents(), hasPasswordLogin(session.userId)]);
-  return <ClientHome name={session.name} email={session.email} events={eventList} needsPassword={needsPassword} />;
+  if (eventList.length === 1 && !eventList[0].studioClosed) redirect(`/client/events/${eventList[0].id}`);
+  return <ClientHome person={{ name: session.name, email: session.email, needsPassword }} events={eventList} />;
 }

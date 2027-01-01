@@ -13,7 +13,7 @@ import { eventStatus, STATUS_LABEL } from "@/lib/events/types";
 import { peopleOf } from "@/lib/events/people";
 import type { EventPlan } from "@/lib/events/plan";
 import type { ResolvedZone } from "@/lib/venues/zone";
-import { featureMovable, type StructureFeature } from "@/lib/venues/structure";
+import { featureMovable, isWindow, nodeMap, wallPoints, type StructureFeature } from "@/lib/venues/structure";
 import { arrangedFeature, isFeatureMoved, isFeatureRemoved } from "@/lib/design-document/features";
 import type { PackGroup } from "@/lib/outputs/aggregate";
 import { pointInPolygon } from "@/lib/venues/faces";
@@ -356,6 +356,28 @@ export function fixtureViews(doc: DesignDocumentContent, plan: Pick<EventPlan, "
     });
 }
 
+const MAX_OUTLINE = 60;
+/** A point of the plan (mm) in its zone's frame: cm from the zone's top-left corner. */
+const inZone = (p: Point, z: ZoneBox) => ({ x: Math.round((p.x - z.minX) / 10), y: Math.round((p.y - z.minY) / 10) });
+
+/** The doors and windows, each in the zone it opens from: what tells which way round a sketch of the
+ *  hall lies. A wall between two zones names both. */
+function openingsView(plan: Pick<EventPlan, "structure" | "mmPerUnit">, boxes: readonly ZoneBox[]) {
+  const nodes = nodeMap(plan.structure);
+  return plan.structure.entrances.slice(0, MAX_FEATURES).flatMap((e) => {
+    const wall = plan.structure.walls.find((w) => w.id === e.wallId);
+    const ends = wall && wallPoints(plan.structure, wall, nodes);
+    if (!ends) return [];
+    const a = { x: ends.a.x * plan.mmPerUnit, y: ends.a.y * plan.mmPerUnit };
+    const b = { x: ends.b.x * plan.mmPerUnit, y: ends.b.y * plan.mmPerUnit };
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    const mid = { x: a.x + u.x * e.distanceMm, y: a.y + u.y * e.distanceMm };
+    const sides = [300, -300].flatMap((d) => zoneAt({ x: mid.x - u.y * d, y: mid.y + u.x * d }, boxes, []) ?? []);
+    return [...new Set(sides)].map((z) => ({ kind: isWindow(e) ? "window" : "door", widthCm: cm(e.widthMm), zone: z.name, atCm: inZone(mid, z) }));
+  });
+}
+
 export function venueView(venue: { id: string; name: string; owned?: boolean; ownerName?: string }, plan: Pick<EventPlan, "all" | "structure" | "mmPerUnit">) {
   const boxes = zoneBoxes(plan.all, plan.mmPerUnit);
   const zones = plan.all.map((z) => {
@@ -364,7 +386,7 @@ export function venueView(venue: { id: string; name: string; owned?: boolean; ow
       id: z.zone.id,
       name: z.zone.name,
       kind: z.zone.kind,
-      ...(box ? { widthM: m2(box.widthMm), depthM: m2(box.depthMm), areaM2: Math.round(polygonAreaMm2(box.polygon) / 1e6) } : {}),
+      ...(box ? { widthM: m2(box.widthMm), depthM: m2(box.depthMm), areaM2: Math.round(polygonAreaMm2(box.polygon) / 1e6), outlineCm: box.polygon.slice(0, MAX_OUTLINE).map((p) => inZone(p, box)) } : {}),
       ceilingHeightCm: z.zone.ceilingHeightMm ? cm(z.zone.ceilingHeightMm) : null,
       ...(z.zone.capacity ? { capacity: z.zone.capacity } : {}),
       ...(z.detached ? { detached: true } : {}),
@@ -383,9 +405,10 @@ export function venueView(venue: { id: string; name: string; owned?: boolean; ow
         kind: FEATURE_WORD[f.kind] ?? f.kind,
         ...(f.label ? { label: f.label } : {}),
         sizeCm: { width: cm(f.widthMm), depth: cm(f.depthMm), ...(f.heightMm ? { height: cm(f.heightMm) } : {}) },
-        ...(z ? { zone: z.name } : {}),
+        ...(z ? { zone: z.name, atCm: inZone({ x: f.x * plan.mmPerUnit, y: f.y * plan.mmPerUnit }, z) } : {}),
       };
     }),
+    openings: openingsView(plan, boxes),
     ...(features.length > MAX_FEATURES ? { moreFeatures: features.length - MAX_FEATURES } : {}),
     ...(tables ? { defaultTables: tables } : {}),
   };

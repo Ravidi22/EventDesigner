@@ -19,7 +19,7 @@ paths:
 The event and its people, the dashboard and its dialogs, the meeting flow vs the diary, Google Calendar, and /settings. This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/events-dashboard-settings.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
 - **THE DASHBOARD REDESIGN (2026-11-10, the user's claude.ai/design project "Dashboard structure design": boards Modals, Dashboard, Event Drawer; plans docs/superpowers/plans/2026-11-10-dashboard-modals.md and …-dashboard-notifications-drawer.md).**
-  - EVERY dashboard window wears `components/modal-frame.tsx`: the alert tile tint for a destructive question ONLY; the footer is PRIMARY first, then ביטול, then `ModalStatus`.
+  - EVERY dashboard window wears `components/modal-frame.tsx`: the alert tile tint for a destructive question ONLY; its footer is ui-design-system's ("Dialog footers").
   - Issuing a numbered billing document is final, not destructive (`ConfirmDialog` `tone` neutral).
   - The event delete question (`event-delete-dialog.tsx`) refuses an event with billing documents and offers `markEventLost`.
   - Never an absolute panel inside a scrolling dialog body. A `<dialog>` that renders a ConfirmDialog as a child must ignore the child's close (`e.target === e.currentTarget`).

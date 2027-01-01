@@ -509,20 +509,20 @@ export function EventForm({
       {/* Primary first, then ביטול, then what is still missing — or why the save failed — at the far
           end (components/modal-frame.tsx). */}
       <ModalFooter>
-        <Button type="submit" size="sm" disabled={saving || missing}>
-          {saving ? "שומר…" : (submitLabel ?? (event ? "שמירה והמשך" : "פתיחת האירוע"))}
-          {!saving && !submitLabel && <ArrowLeft className="h-4 w-4" strokeWidth={2.2} />}
-        </Button>
-        {onCancel && (
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
-            ביטול
-          </Button>
-        )}
         {error ? (
           <ModalStatus tone="alert">{error}</ModalStatus>
         ) : (
           missing && <ModalStatus>חובה: שם ותאריך</ModalStatus>
         )}
+        {onCancel && (
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
+            ביטול
+          </Button>
+        )}
+        <Button type="submit" size="sm" disabled={saving || missing}>
+          {saving ? "שומר…" : (submitLabel ?? (event ? "שמירה והמשך" : "פתיחת האירוע"))}
+          {!saving && !submitLabel && <ArrowLeft className="h-4 w-4" strokeWidth={2.2} />}
+        </Button>
       </ModalFooter>
     </form>
   );

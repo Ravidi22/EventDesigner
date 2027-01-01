@@ -338,12 +338,12 @@ function SetupForm({ value, onSave, onCancel }: { value?: SetupDay; onSave: (v: 
           {error}
         </p>
       )}
-      <div className="flex gap-2">
-        <Button size="sm" type="submit" disabled={busy}>
-          {busy ? "שומרים…" : "שמירה"}
-        </Button>
+      <div className="flex justify-end gap-2">
         <Button size="sm" variant="outline" onClick={onCancel}>
           ביטול
+        </Button>
+        <Button size="sm" type="submit" disabled={busy}>
+          {busy ? "שומרים…" : "שמירה"}
         </Button>
       </div>
     </form>

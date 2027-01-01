@@ -116,15 +116,15 @@ export function StockDialog({
             )}
           </div>
           <ModalFooter>
+            {error && <ModalStatus tone="alert">{error}</ModalStatus>}
+            <Button type="button" size="sm" variant={counts ? "outline" : "primary"} onClick={onClose}>
+              {counts ? "ביטול" : "סגירה"}
+            </Button>
             {counts && (
               <Button type="submit" size="sm" variant="primary" disabled={!changed || busy}>
                 {busy ? "שומר…" : "שמירה"}
               </Button>
             )}
-            <Button type="button" size="sm" variant={counts ? "outline" : "primary"} onClick={onClose}>
-              {counts ? "ביטול" : "סגירה"}
-            </Button>
-            {error && <ModalStatus tone="alert">{error}</ModalStatus>}
           </ModalFooter>
         </form>
       )}
