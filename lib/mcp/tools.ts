@@ -18,6 +18,7 @@ import { DESIGN_TOOLS } from "./tools-design";
 import { DRESSING_TOOLS } from "./tools-dressing";
 import { FIXTURE_TOOLS } from "./tools-fixtures";
 import { ITEM_TOOLS } from "./tools-items";
+import { SKETCH_TOOLS } from "./tools-sketch";
 import { TABLE_TOOLS } from "./tools-tables";
 import { QUOTE_TOOLS } from "./tools-quote";
 import { SEATING_TOOLS } from "./tools-seating";
@@ -72,6 +73,7 @@ export const TOOL_SCOPES = {
   get_procurement: "events:read",
   list_orders: "events:read",
   place_items: "events:write",
+  place_sketch_tables: "events:write",
   dress_tables: "events:write",
   move_items: "events:write",
   remove_items: "events:write",
@@ -116,7 +118,7 @@ export const AREA_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName>(["create
 // No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead
 // of `REGISTER[name] is not a function` on every /api/mcp call of that scope. check:mcp-tools also
 // holds the other direction, a registration with no scope.
-const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...TABLE_TOOLS, ...ITEM_TOOLS, ...DRESSING_TOOLS, ...FIXTURE_TOOLS, ...AREA_TOOLS, ...QUOTE_TOOLS, ...CLIENT_TOOLS, ...SEATING_TOOLS, ...WORK_TOOLS, ...SUPPLY_TOOLS, ...MODEL_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
+const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...SKETCH_TOOLS, ...TABLE_TOOLS, ...ITEM_TOOLS, ...DRESSING_TOOLS, ...FIXTURE_TOOLS, ...AREA_TOOLS, ...QUOTE_TOOLS, ...CLIENT_TOOLS, ...SEATING_TOOLS, ...WORK_TOOLS, ...SUPPLY_TOOLS, ...MODEL_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
 /** Every tool that has a registration, for check:mcp-tools. */
 export const REGISTERED_TOOLS: readonly string[] = Object.keys(REGISTER);
 
@@ -145,6 +147,7 @@ const EVENT_WRITE_LINES = [
   "You never confirm, archive or delete an event, send a quote, or see or write ID numbers and billing details: the person does those in Eve.",
   "The drawing: read it first (get_event_design, get_venue). place_items puts items in a zone by layout (grid, row, center) or at points in the zone's frame; dress_tables dresses tables (cloth, centrepiece, chair, place setting, a chandelier over each; many of one small thing per table in a line, in groups or scattered - give it a quantity and a layout); move_items and remove_items by table number or item id; set_item_measures gives a placed item its own height or width x depth (whole cm), as its measures panel in Eve does. Every change keeps the drawing as it was a version back; undo_last_change puts back your last one.",
   "What stands there is edited in place, never removed and placed again: edit_tables (another table in its place, size, height, seats), number_tables (numbers, reserve, out of the numbering), group_items (tables joined into one, or taken apart), turn_items (facing, mirrored), edit_items (shade, another product, hang height, over which table, the vase, chair rows, front or back).",
+  "A picture of a hall's layout (a venue's sketch, a scan, a photo of a page): read its tables yourself and put them down with place_sketch_tables, in the picture's own units, with check: true first.",
   "One table at a time: dress it, place things with arrange_table, then apply_table_design gives its whole design to other tables or to a rhythm in the room (zigzag, every other). arrange_venue_fixtures moves the venue's own movable fixtures for this event alone.",
   "Stages, rugs, dance floors, curtains, drapes and aisles are drawn by the person in Eve. If the drawing changed meanwhile your change is refused: read it again.",
   "set_client_access opens or closes products, prices and starting layouts to the client; add_sketch_comment and resolve_sketch_comment write to the client as the person, who sees the words first.",

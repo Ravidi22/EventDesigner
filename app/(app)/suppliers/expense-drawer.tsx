@@ -7,6 +7,7 @@ import type { SupplierSummary } from "@/lib/suppliers/types";
 import type { Product } from "@/lib/catalog/types";
 import type { EventSummary } from "@/lib/events/types";
 import { Button } from "@/components/button";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Select } from "@/components/select";
 import { SwitchRow } from "@/components/toggle";
 import { TextField } from "@/components/text-field";
@@ -48,6 +49,7 @@ export function ExpenseDrawer({
   const ref = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<Expense>(blankExpense);
   const [submitted, setSubmitted] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [seeded, setSeeded] = useState<Expense | null>(null);
 
   // Seeded during render, not in an effect — see the note in supplier-drawer.tsx.
@@ -119,126 +121,139 @@ export function ExpenseDrawer({
   ];
 
   return (
-    <dialog
-      ref={ref}
-      aria-label={isEdit ? "עריכת הוצאה" : "הוצאה חדשה"}
-      onClose={onClose}
-      className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-dialog"
-    >
-      <form
-        method="dialog"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-        className="flex h-full flex-col"
+    <>
+      <dialog
+        ref={ref}
+        aria-label={isEdit ? "עריכת הוצאה" : "הוצאה חדשה"}
+        onClose={onClose}
+        className="drawer fixed inset-y-0 inset-inline-end-0 m-0 h-dvh w-full max-w-md bg-bg text-ink shadow-dialog"
       >
-        <header className="flex items-center justify-between border-b border-border bg-surface px-5 py-3.5">
-          <h2 className="font-display text-base">{isEdit ? "עריכת הוצאה" : "הוצאה חדשה"}</h2>
-          <CloseButton label="סגור" onClick={onClose} />
-        </header>
+        <form
+          method="dialog"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+          className="flex h-full flex-col"
+        >
+          <header className="flex items-center justify-between border-b border-border bg-surface px-5 py-3.5">
+            <h2 className="font-display text-base">{isEdit ? "עריכת הוצאה" : "הוצאה חדשה"}</h2>
+            <CloseButton label="סגור" onClick={onClose} />
+          </header>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <div>
-            <label htmlFor="e-supplier" className={fieldLabelClassName}>
-              ספק <span className="text-alert-ink">*</span>
-            </label>
-            <Select
-              id="e-supplier"
-              value={draft.supplierId}
-              onChange={(v) => patch({ supplierId: v })}
-              options={supplierOptions}
-              className="w-full"
+          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+            <div>
+              <label htmlFor="e-supplier" className={fieldLabelClassName}>
+                ספק <span className="text-alert-ink">*</span>
+              </label>
+              <Select
+                id="e-supplier"
+                value={draft.supplierId}
+                onChange={(v) => patch({ supplierId: v })}
+                options={supplierOptions}
+                className="w-full"
+              />
+              {supplierError && <p role="alert" className="mt-1 text-xs text-alert-ink">יש לבחור ספק.</p>}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField
+                id="e-amount"
+                label="סכום (₪)"
+                required
+                hideZero
+                min={0}
+                value={draft.amount}
+                onChange={(v) => patch({ amount: v })}
+                error={amountError}
+                errorMessage="יש להזין סכום."
+              />
+              <DateField
+                id="e-date"
+                label="תאריך ההוצאה"
+                required
+                value={draft.spentAt}
+                onChange={(v) => patch({ spentAt: v })}
+              />
+            </div>
+
+            <TextField
+              id="e-desc"
+              label="על מה"
+              value={draft.description}
+              onChange={(v) => patch({ description: v })}
+              placeholder="לדוגמה: 300 גבעולי ורד לבן"
             />
-            {supplierError && <p role="alert" className="mt-1 text-xs text-alert-ink">יש לבחור ספק.</p>}
+
+            <div>
+              <label htmlFor="e-event" className={fieldLabelClassName}>
+                אירוע
+              </label>
+              <Select
+                id="e-event"
+                value={draft.eventId ?? ""}
+                onChange={(v) => patch({ eventId: v || undefined })}
+                options={eventOptions}
+                className="w-full"
+              />
+              <p className="mt-1 text-xs text-muted">
+                משייכים לאירוע כדי לראות כמה הוא באמת הכניס. קנייה כללית למחסן - משאירים ריק.
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="e-item" className={fieldLabelClassName}>
+                מוצר בקטלוג
+              </label>
+              <Select
+                id="e-item"
+                value={draft.variantId ?? ""}
+                onChange={(v) => patch({ variantId: v || undefined })}
+                options={itemOptions}
+                className="w-full"
+              />
+            </div>
+
+            <SwitchRow
+              checked={draft.paid}
+              onChange={(on) => patch({ paid: on })}
+              label="שולם"
+              hint={draft.paid ? "הכסף יצא." : "עדיין פתוח - יופיע כחוב בכרטיס הספק."}
+            />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <NumberField
-              id="e-amount"
-              label="סכום (₪)"
-              required
-              hideZero
-              min={0}
-              value={draft.amount}
-              onChange={(v) => patch({ amount: v })}
-              error={amountError}
-              errorMessage="יש להזין סכום."
-            />
-            <DateField
-              id="e-date"
-              label="תאריך ההוצאה"
-              required
-              value={draft.spentAt}
-              onChange={(v) => patch({ spentAt: v })}
-            />
-          </div>
-
-          <TextField
-            id="e-desc"
-            label="על מה"
-            value={draft.description}
-            onChange={(v) => patch({ description: v })}
-            placeholder="לדוגמה: 300 גבעולי ורד לבן"
-          />
-
-          <div>
-            <label htmlFor="e-event" className={fieldLabelClassName}>
-              אירוע
-            </label>
-            <Select
-              id="e-event"
-              value={draft.eventId ?? ""}
-              onChange={(v) => patch({ eventId: v || undefined })}
-              options={eventOptions}
-              className="w-full"
-            />
-            <p className="mt-1 text-xs text-muted">
-              משייכים לאירוע כדי לראות כמה הוא באמת הכניס. קנייה כללית למחסן - משאירים ריק.
-            </p>
-          </div>
-
-          <div>
-            <label htmlFor="e-item" className={fieldLabelClassName}>
-              מוצר בקטלוג
-            </label>
-            <Select
-              id="e-item"
-              value={draft.variantId ?? ""}
-              onChange={(v) => patch({ variantId: v || undefined })}
-              options={itemOptions}
-              className="w-full"
-            />
-          </div>
-
-          <SwitchRow
-            checked={draft.paid}
-            onChange={(on) => patch({ paid: on })}
-            label="שולם"
-            hint={draft.paid ? "הכסף יצא." : "עדיין פתוח - יופיע כחוב בכרטיס הספק."}
-          />
-        </div>
-
-        <footer className="flex items-center gap-2 border-t border-border bg-surface px-5 py-3.5">
-          <Button type="submit">שמירה</Button>
-          <Button variant="ghost" onClick={onClose}>
-            ביטול
-          </Button>
-          {isEdit && (
-            <Button
-              variant="danger"
-              className="ms-auto"
-              onClick={() => {
-                onDelete(draft.id);
-                onClose();
-              }}
-            >
-              <Trash2 className="h-4 w-4" strokeWidth={2} />
-              מחיקה
+          <footer className="flex items-center justify-end gap-2 border-t border-border bg-surface px-5 py-3.5">
+            {isEdit && (
+              <Button
+                variant="danger"
+                className="me-auto"
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Trash2 className="h-4 w-4" strokeWidth={2} />
+                מחיקה
+              </Button>
+            )}
+            <Button variant="ghost" onClick={onClose}>
+              ביטול
             </Button>
-          )}
-        </footer>
-      </form>
-    </dialog>
+            <Button type="submit">שמירה</Button>
+          </footer>
+        </form>
+      </dialog>
+      {/* A sibling, not a child: a dialog's close inside another one reaches it through React. */}
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`למחוק את ${draft.description ? `ההוצאה ״${draft.description}״` : "ההוצאה"}?`}
+        body="אי אפשר לשחזר אותה אחרי המחיקה."
+        confirmLabel="מחיקה"
+        confirmIcon={Trash2}
+        onConfirm={() => {
+          setConfirmDelete(false);
+          onDelete(draft.id);
+          onClose();
+        }}
+        onClose={() => setConfirmDelete(false)}
+      />
+    </>
   );
 }

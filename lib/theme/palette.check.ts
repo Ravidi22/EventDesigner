@@ -51,7 +51,7 @@ const PAIRS: [ink: string, grounds: string[]][] = [
   ["accent", [...GROUNDS, "accent-tint"]],
   ["accent-hover", [...GROUNDS, "accent-tint", "accent-wash"]],
   ["accent-deep", ["accent-tint", "accent-wash", "surface"]],
-  ["on-cta", ["cta", "cta-hover"]],
+  ["on-cta", ["cta", "cta-hover", "alert-ink", "alert"]],
   ["on-hero", ["hero"]],
   ["alert-ink", ["alert-tint", "surface", "bg", "inset"]],
   ["success-ink", ["success-tint", "surface"]],

@@ -1,7 +1,7 @@
 "use client";
 // The disable question (EVE-41, the DisableConfirm board): one person, or every person of a business
-// (disabling a business is disabling each of its people, DECIDE 4a). ביטול is the filled answer and
-// "השבתה" alert-ink text (ConfirmDialog's destructive layout). The reason is the operator's own note:
+// (disabling a business is disabling each of its people, DECIDE 4a). "השבתה" is filled in the
+// alert ink (ConfirmDialog's destructive look). The reason is the operator's own note:
 // it is written only to users.disabled_reason, read only here in /admin, never sent.
 import { useState } from "react";
 import { Ban } from "lucide-react";

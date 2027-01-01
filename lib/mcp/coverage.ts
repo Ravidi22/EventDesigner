@@ -45,14 +45,14 @@ const CURTAIN = "Part of a curtain or a rod, which the person draws (round 2, D4
 
 export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   // Sent by a tool.
-  addTable: tools(["place_items"]),
+  addTable: tools(["place_items", "place_sketch_tables"]),
   addPlacement: tools(["place_items", "draw_flower_area"]),
   removeTable: tools(["remove_items"]),
   removePlacement: tools(["remove_items", "dress_tables"]),
   moveMany: tools(["move_items"]),
   applyToTables: tools(["dress_tables"]),
   hangOverTables: tools(["dress_tables"]),
-  setTableChair: tools(["place_items", "dress_tables"]),
+  setTableChair: tools(["place_items", "dress_tables", "place_sketch_tables"]),
   setTableSetting: tools(["dress_tables"]),
   resizePlacement: tools(["set_item_measures"], "ownMeasureActions"),
   setPlacementHeight: tools(["set_item_measures", "draw_flower_area", "set_flower_area"], "ownMeasureActions"),

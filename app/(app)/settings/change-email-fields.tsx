@@ -125,13 +125,13 @@ function ChangeEmailDialog({ email, onClose, onSent }: { email: string; onClose:
           <p className="text-[13px]">נשלח קישור לכתובת החדשה. הכתובת מתחלפת רק כשלוחצים עליו, ואז נודיע גם לכתובת הנוכחית.</p>
         </div>
         <ModalFooter>
-          <Button type="submit" size="sm" disabled={busy}>
-            {busy ? "שולחים…" : "שליחת קישור"}
-          </Button>
+          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
           <Button size="sm" variant="ghost" onClick={onClose} disabled={busy}>
             ביטול
           </Button>
-          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
+          <Button type="submit" size="sm" disabled={busy}>
+            {busy ? "שולחים…" : "שליחת קישור"}
+          </Button>
         </ModalFooter>
       </form>
     </dialog>
