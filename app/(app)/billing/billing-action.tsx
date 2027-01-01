@@ -127,6 +127,9 @@ export function NewDocumentDialog({
           )}
         </div>
         <ModalFooter>
+          <Button size="sm" variant="outline" onClick={onClose}>
+            ביטול
+          </Button>
           <Button
             size="sm"
             disabled={!chosen}
@@ -136,9 +139,6 @@ export function NewDocumentDialog({
             }}
           >
             המשך
-          </Button>
-          <Button size="sm" variant="outline" onClick={onClose}>
-            ביטול
           </Button>
         </ModalFooter>
       </div>

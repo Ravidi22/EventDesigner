@@ -310,11 +310,11 @@ function SavedRow({ current, onPick }: { current: string | null; onPick: (hex: s
             aria-label={`שם לצבע ${current}`}
             className={`${controlClassName} h-8 w-0 min-w-0 flex-1 px-2 text-xs`}
           />
-          <Button size="sm" variant="primary" onClick={save} className="h-8">
-            שמירה
-          </Button>
           <Button size="sm" variant="outline" onClick={() => setNaming(false)} className="h-8 px-3">
             ביטול
+          </Button>
+          <Button size="sm" variant="primary" onClick={save} className="h-8">
+            שמירה
           </Button>
         </div>
       )}

@@ -79,16 +79,16 @@ export function QuoteEmailDialog({
           </p>
         </fieldset>
         <ModalFooter>
+          <ModalStatus live tone={problem && !busy ? "alert" : "default"}>
+            {busy ?? problem ?? ""}
+          </ModalStatus>
+          <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={onClose}>
+            ביטול
+          </Button>
           <Button type="submit" size="sm" disabled={!!busy || !to.trim()}>
             <Send className="h-[15px] w-[15px]" strokeWidth={2} />
             שליחה
           </Button>
-          <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={onClose}>
-            ביטול
-          </Button>
-          <ModalStatus live tone={problem && !busy ? "alert" : "default"}>
-            {busy ?? problem ?? ""}
-          </ModalStatus>
         </ModalFooter>
       </form>
     </dialog>
