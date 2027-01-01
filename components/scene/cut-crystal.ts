@@ -27,17 +27,33 @@ function lamps(): Lamp[] {
   return out;
 }
 
+/** What lies behind the lamps at a height (0 the floor, 1 straight up): for crystal, the dark. */
+const dark = (up: number): [number, number, number] => {
+  const k = up < 0.5 ? 0.05 + 0.03 * up : 0.05;
+  return [k, k * 1.02, k * 1.12];
+};
+/** …and for metal a room in lamplight: a dim floor, warm walls brightest at eye level, a soft ceiling. Against the
+ *  dark alone polished gold was mustard between its glints (2027-01-01). */
+const room = (up: number): [number, number, number] => {
+  const wall = Math.exp(-(((up - 0.56) / 0.13) ** 2));
+  const top = up > 0.72 ? 0.16 * Math.min(1, (up - 0.72) / 0.1) : 0;
+  const k = 0.055 + 0.62 * wall + top;
+  return [k, k * (1 - 0.13 * wall), k * (1.02 - 0.3 * wall)];
+};
+
 let shared: DataTexture | null = null;
-/** The dark hall, made once a page and never let go: every viewer's metal and crystal read it. */
-export function lampHall(): DataTexture {
-  if (shared) return shared;
+let sharedRoom: DataTexture | null = null;
+/** The dark hall, made once a page and never let go: every viewer's crystal reads it. */
+export const lampHall = (): DataTexture => (shared ??= hall(dark));
+/** The lamplit room every metal reflects. */
+export const metalRoom = (): DataTexture => (sharedRoom ??= hall(room));
+function hall(behind: (up: number) => [number, number, number]): DataTexture {
   const data = new Uint16Array(W * H * 4);
   const half = DataUtils.toHalfFloat;
   const one = half(1);
   for (let y = 0; y < H; y++) {
     const up = (y + 0.5) / H;
-    const k = up < 0.5 ? 0.05 + 0.03 * up : 0.05;
-    const [r, g, b] = [half(k), half(k * 1.02), half(k * 1.12)];
+    const [r, g, b] = behind(up).map(half);
     for (let x = 0; x < W; x++) {
       const o = (y * W + x) * 4;
       data[o] = r;
@@ -60,7 +76,7 @@ export function lampHall(): DataTexture {
   t.magFilter = LinearFilter;
   t.wrapS = RepeatWrapping;
   t.needsUpdate = true;
-  return (shared = t);
+  return t;
 }
 
 /** A bead by mood: how strong its lamps are, and the plain light of the room it passes. By day the
@@ -78,7 +94,7 @@ export const LAMPLIT_METAL: Record<Mood, boolean> = { day: false, evening: true,
 export function lampMetal(m: MeshStandardMaterial, lit: boolean): void {
   m.userData.dayMetal ??= { metalness: m.metalness, envMapIntensity: m.envMapIntensity };
   const day = m.userData.dayMetal as { metalness: number; envMapIntensity: number };
-  m.envMap = lit ? lampHall() : null;
+  m.envMap = lit ? metalRoom() : null;
   m.metalness = lit ? 1 : day.metalness;
   m.envMapIntensity = lit ? 1 : day.envMapIntensity;
 }

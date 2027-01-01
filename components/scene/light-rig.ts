@@ -129,17 +129,17 @@ export const RIGS: Record<Mood, Rig> = {
   // glass and crystal read by their edges and highlights, as in the suppliers' pictures. Its item
   // room is roofed: the house light IS the key light, so nothing moves when the camera enters it.
   studio: {
-    sky: "#3a3a40",
-    ground: "#141416",
+    sky: "#4a4039",
+    ground: "#1a1410",
     hemisphere: 0.15,
-    environment: 0.85,
+    environment: 0.6,
     skyEnvironment: null,
-    interior: { colour: "#ffffff", intensity: 0.35 },
+    interior: { colour: "#ffe6c8", intensity: 0.25 },
     exposure: 1.05,
-    sun: { colour: "#ffffff", intensity: 1.5, elevationDeg: 48 },
-    house: { colour: "#ffffff", intensity: 1.5, elevationDeg: 48, skyShare: 1 },
-    dome: { zenith: "#0e0e11", mid: "#1d1d22", horizon: "#2e2e34", haze: 0.2, discRad: 0.0001, glow: 0, moon: false, clouds: 0, cloudLit: "#2e2e34", cloudShade: "#1d1d22", stars: 0 },
-    fog: "#1d1d22",
+    sun: { colour: "#ffeedb", intensity: 0.8, elevationDeg: 48 },
+    house: { colour: "#ffeedb", intensity: 0.8, elevationDeg: 48, skyShare: 1 },
+    dome: { zenith: "#120d0a", mid: "#2b1f17", horizon: "#4c3626", haze: 0.2, discRad: 0.0001, glow: 0, moon: false, clouds: 0, cloudLit: "#4c3626", cloudShade: "#261c16", stars: 0 },
+    fog: "#4c3626",
   },
 };
 

@@ -28,14 +28,14 @@ const GOLD = metalMaterial("#c69a44");
 const flowerRim: ShadeRecipe = (b, { R, H, chainMm }) => {
   const m: MaterialRef = { colour: "#0e0e10", kind: "gloss", shine: "satin", twoSided: true };
   const n = 14;
-  const rows = [[0.16, 0.76], [0.2, 0.755], [0.36, 0.7], [0.58, 0.62], [0.8, 0.55], [0.94, 0.51], [1, 0.485]].map(([r, z], i) => Array.from({ length: n * 8 + 1 }, (_, k) => {
+  const rows = [[0.16, 0.765], [0.24, 0.76], [0.42, 0.725], [0.62, 0.665], [0.8, 0.585], [0.93, 0.5], [1, 0.43]].map(([r, z], i) => Array.from({ length: n * 8 + 1 }, (_, k) => {
     const t = (k % 8) / 8;
     const swell = Math.sin(t * Math.PI) ** 0.7;
     const f = i / 6;
-    return at3(r * R * (1 - 0.07 * f * (1 - swell)), (k / (n * 8)) * 360, z * H + H * 0.05 * f * swell);
+    return at3(r * R * (1 - 0.07 * f * (1 - swell)), (k / (n * 8)) * 360, z * H - H * 0.02 * f * swell);
   }));
   b.parts.push(tagged("globes", { shape: "sheet", facing: "own", rows, at: O, material: m } as Part));
-  b.parts.push(tagged("frame", lathe([[0.17, 0.75], [0.18, 0.78], [0.13, 0.8], [0.12, 0.86], [0.15, 0.87], [0.15, 0.91], [0.1, 0.935], [0.05, 0.95], [0.035, 1]].map(([r, z]) => ({ r: r * R, z: z * H })), O, m, { segments: 28 })));
+  b.parts.push(tagged("frame", lathe([[0.21, 0.755], [0.215, 0.785], [0.175, 0.79], [0.17, 0.88], [0.2, 0.885], [0.205, 0.925], [0.17, 0.945], [0.07, 0.96], [0.05, 0.985], [0.035, 1]].map(([r, z]) => ({ r: r * R, z: z * H })), O, m, { segments: 28 })));
   addEdisonBulb(b, 0, 0, H * 0.68, Math.min(R * 0.24, H * 0.23), BLACK_M);
   addChain(b, H, chainMm, { colour: "#4a2a20", kind: "matte" }, 4);
 };
@@ -44,7 +44,7 @@ const flowerRim: ShadeRecipe = (b, { R, H, chainMm }) => {
 const beatFat: ShadeRecipe = (b, { R, H, chainMm }) => {
   const line = outline([[0.94, 0], [0.98, 0.2], [1, 0.46], [0.93, 0.52], [0.6, 0.57], [0.36, 0.66], [0.2, 0.78], [0.11, 0.9], [0.07, 1]], R, H, 5);
   b.parts.push(tagged("globes", lathe(line, O, { colour: "#17191f", kind: "gloss", shine: "satin" }, { segments: 64 })));
-  b.parts.push(fittedPart(tagged("shade.inside", lathe(line.slice(0, 24).map((p) => ({ r: Math.max(2, p.r - 4), z: p.z })), O, { ...metalMaterial("#c4702c"), side: "back", pattern: { kind: "dots", colours: ["#e08a3a", "#a8581e"], dotMm: 9, gapMm: 5 } }, { segments: 64 }))));
+  b.parts.push(fittedPart(tagged("shade.inside", lathe(line.slice(0, 27).map((p) => ({ r: Math.max(2, p.r - 4), z: p.z })), O, { ...metalMaterial("#c4702c"), side: "back", pattern: { kind: "chased", style: "hammered", sizeMm: 46 } }, { segments: 64 }))));
   b.parts.push(tagged("trim", torus(line[0].r - 2, 2.5, O, metalMaterial("#c4702c"), { segments: 56 })));
   b.parts.push(tagged("bulb", sphere(R * 0.24, vec3(0, 0, H * 0.3), { colour: "#ffdca0", kind: "emissive" }, 16)));
   glowAt(b, vec3(0, 0, H * 0.15), R);
@@ -68,31 +68,34 @@ function melted(b: ItemBuild, at: Vec3, r: number, seed: number, m: MaterialRef)
     const [a, e] = [seed * 2.1 + i * 2.6, -0.3 + ((seed * 0.37 + i * 0.9) % 1.1)];
     return { x: Math.cos(a) * Math.cos(e), y: Math.sin(a) * Math.cos(e), z: Math.sin(e), deep: 0.2 - i * 0.05 };
   });
-  const rows = Array.from({ length: 27 }, (_, i) => {
-    const e = -Math.PI / 2 + (i / 26) * Math.PI;
-    return Array.from({ length: 40 }, (_, k) => {
-      const a = (k / 40) * 2 * Math.PI;
+  const rows = Array.from({ length: 39 }, (_, i) => {
+    const e = -Math.PI / 2 + (i / 38) * Math.PI;
+    return Array.from({ length: 64 }, (_, k) => {
+      const a = (k / 64) * 2 * Math.PI;
       const [x, y, z] = [Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)];
       let q = 1 + 0.06 * Math.sin(2 * a + seed) * Math.cos(e) + 0.05 * Math.sin(3 * e + seed);
+      // Folds that run round it, as glass pulled while it is soft: what makes the room swim in it.
+      const fold = Math.sin(3 * e + 1.7 * Math.sin(2 * a + seed) + seed);
+      q += 0.016 * Math.sin(4 * a + 2.4 * fold + seed * 1.3) * Math.cos(e) + 0.011 * Math.sin(7 * e + 2 * Math.sin(3 * a + seed));
       for (const d of dents) q -= d.deep * Math.exp(-(((1 - (x * d.x + y * d.y + z * d.z)) / 0.2) ** 2));
       return vec3(x * r * q, y * r * q, z * r * q * 0.94);
     });
   });
   b.parts.push(tagged("globes", { shape: "sheet", rows, closed: true, at, material: m } as Part));
-  b.parts.push(tagged("bulb", sphere(r * 0.26, vec3(at.x, at.y, at.z + r * 0.12), { colour: "#ffe6ba", kind: "emissive" }, 16)));
-  glowAt(b, at, r * 1.6, 0.6);
+  b.parts.push(tagged("bulb", sphere(r * 0.3, vec3(at.x, at.y, at.z + r * 0.12), { colour: "#ffc070", kind: "emissive" }, 16)));
+  glowAt(b, at, r * 1.5, 1);
 }
 const meltedCluster = (gold: boolean): ShadeRecipe => (b, { R, H, chainMm, count }) => {
-  const m: MaterialRef = { ...metalMaterial(gold ? "#a8702c" : "#c3c6c9"), opacity: gold ? 0.8 : 0.72 };
-  const places = gold ? [[0.5, 200, 0.68, 0.47], [0.52, 20, 0.66, 0.46], [0.18, 290, 0.25, 0.48]] : [[0.56, 150, 0.68, 0.36], [0.52, 20, 0.62, 0.44], [0.4, 270, 0.36, 0.42], [0.62, 330, 0.22, 0.28], [0.5, 190, 0.2, 0.3], [0.1, 80, 0.8, 0.26]];
+  const m: MaterialRef = { ...metalMaterial(gold ? "#8a5430" : "#b4aea6"), shine: "gloss", opacity: gold ? 0.62 : 0.52 };
+  const places = gold ? [[0.5, 200, 0.68, 0.47], [0.52, 20, 0.66, 0.46], [0.18, 290, 0.25, 0.48]] : [[0.62, 165, 0.66, 0.27], [0.48, 10, 0.68, 0.34], [0.12, 90, 0.85, 0.2], [0.12, 250, 0.52, 0.24], [0.68, 345, 0.45, 0.28], [0.5, 200, 0.41, 0.17], [0.26, 280, 0.26, 0.32], [0.7, 312, 0.22, 0.2], [0.42, 335, 0.1, 0.16], [0.62, 200, 0.19, 0.22]];
   const top = H * 0.985;
-  places.slice(0, Math.max(3, count + 1)).forEach(([d, a, z, r], i) => {
+  places.slice(0, Math.max(3, count + 5)).forEach(([d, a, z, r], i) => {
     const at = at3(d * R, a, z * H);
     melted(b, at, r * R, i + 1, m);
     b.parts.push(tagged("chain", cyl(gold ? 4 : 1.6, top - at.z - r * R * 0.85, vec3(at.x, at.y, at.z + r * R * 0.85), gold ? BLACK_M : metalMaterial("#8a8d90"), gold ? 4 : 1.6, 8)));
     b.parts.push(tagged("frame", cyl(r * R * 0.16, r * R * 0.18, vec3(at.x, at.y, at.z + r * R * 0.84), gold ? BLACK_M : metalMaterial("#b9bcc0"), r * R * 0.13, 16)));
   });
-  b.parts.push(tagged("frame", cyl(R * 0.6, H * 0.022, vec3(0, 0, top - H * 0.007), gold ? BLACK_M : { colour: "#d8d6d0", kind: "matte" }, R * 0.6, 48)));
+  b.parts.push(tagged("frame", cyl(R * 0.6, H * 0.022, vec3(0, 0, top - H * 0.007), gold ? BLACK_M : { colour: "#8a847a", kind: "matte" }, R * 0.6, 48)));
   addChain(b, H, chainMm, BLACK_M, 4);
 };
 
@@ -109,20 +112,25 @@ const edge = (w: number, d: number, z: number, step = 60): Vec3[] => {
 /** Three curtains of fine chrome chain off a rectangular frame, each inside and under the last (46186). */
 const chromeChains: ShadeRecipe = (b, { W, D, H, chainMm }) => {
   const m = metalMaterial("#c9cdd3");
-  const chain: MaterialRef = { colour: "#c4c9d0", kind: "gloss", twoSided: true };
+  const chain: MaterialRef = { colour: "#8c9198", kind: "metal", twoSided: true };
   for (const [k, z, len] of [[0.99, 0.9, 0.4], [0.8, 0.78, 0.5], [0.58, 0.62, 0.56]] as const) {
-    const line = edge((W / 2) * k, (D / 2) * k, z * H);
+    // The chains are gathered in bundles, side by side along the frame.
+    const line = edge((W / 2) * k, (D / 2) * k, z * H, 16).map((p, i) => {
+      const out = 34 * Math.sin(((i % 9) / 9) * Math.PI);
+      const long = Math.abs(p.y) > (D / 2) * k - 1;
+      return vec3(p.x + (long ? 0 : Math.sign(p.x) * out), p.y + (long ? Math.sign(p.y) * out : 0), p.z);
+    });
     b.parts.push(tagged("frame", tubePart(edge((W / 2) * k, (D / 2) * k, z * H, 1e6).slice(0, -1), 8, O, m, { closed: true, radialSegments: 6, tubularSegments: 96 })));
     // Swags along its face, then the fall.
-    fringe(b, line.map((p, i) => vec3(p.x, p.y, p.z - 14 - 26 * Math.sin((i % 6) / 6 * Math.PI))), len * H, "#dfe3e8", { hankMm: 26, threads: 7, piece: "crystal", seed: 2, material: chain });
-    fringe(b, line.map((p) => vec3(p.x * 0.97, p.y * 0.95, p.z)), len * H * 0.82, "#aeb4bc", { hankMm: 30, threads: 7, piece: "crystal", seed: 4, material: { colour: "#8f959d", kind: "gloss", twoSided: true } });
+    fringe(b, line.map((p, i) => vec3(p.x, p.y, p.z - 12 - 20 * Math.sin(((i % 9) / 9) * Math.PI))), len * H, "#9a9fa6", { hankMm: 20, threads: 5, piece: "crystal", seed: 2, material: chain });
+    fringe(b, line.map((p) => vec3(p.x * 0.97, p.y * 0.95, p.z)), len * H * 0.82, "#4a4e55", { hankMm: 30, threads: 7, piece: "crystal", seed: 4, material: { colour: "#5d6269", kind: "metal", twoSided: true } });
   }
   for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
     b.parts.push(tagged("frame", rod(vec3(x * W * 0.49, y * D * 0.49, H * 0.9), vec3(x * W * 0.3, 0, H), 3, m, 6)), tagged("frame", rod(vec3(x * W * 0.49, y * D * 0.49, H * 0.9), vec3(x * W * 0.29, y * D * 0.29, H * 0.62), 4, m, 6)));
   }
   for (let i = 0; i < 5; i++) {
     b.parts.push(tagged("bulb", sphere(16, vec3((i / 4 - 0.5) * W * 0.6, 0, H * 0.62), { colour: "#ffe6c0", kind: "emissive" }, 10)));
-    glowAt(b, vec3((i / 4 - 0.5) * W * 0.6, 0, H * 0.6), 120, 0.6);
+    glowAt(b, vec3((i / 4 - 0.5) * W * 0.6, 0, H * 0.6), 120, 0.15);
   }
   for (const x of [-1, 1]) if (chainMm) b.parts.push(tagged("chain", cyl(3, chainMm, vec3(x * W * 0.3, 0, H), m, 3, 6)));
 };
@@ -172,12 +180,12 @@ const champagneChains: ShadeRecipe = (b, { W, D, H, chainMm }) => {
 
 /** Pointed leaves of milk glass lapped on gold hoops: a short flare of hoops, then row under row to a point (46355). */
 const glassLeaves: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const milk = { colour: "#f6e0b8", kind: "lit", hot: { colour: "#fff2d8", zMm: Math.round(-H * 0.04), mm: Math.round(H * 0.07) } } as MaterialRef;
+  const milk = { colour: "#e8c288", kind: "lit", hot: { colour: "#fff2d8", zMm: Math.round(-H * 0.04), mm: Math.round(H * 0.07) } } as MaterialRef;
   const leafLen = H * 0.125;
   const make = (len: number): Part => {
-    const half = R * 0.052;
+    const half = R * 0.047;
     const spine: Point2[] = Array.from({ length: 8 }, (_, i) => ({ r: Math.sin((i / 7) * Math.PI) * R * 0.022, z: (-len * i) / 7 }));
-    return tagged("crystal", petal(spine, (t) => Math.max(0.4, half * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.62), 0, milk, 0.4, 4));
+    return tagged("crystal", petal(spine, (t) => Math.max(0.4, half * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.62), 0, milk, 0.9, 6));
   };
   const leaf = make(leafLen);
   const rows: [number, number][] = [[0.4, 0.93], [0.55, 0.885], [0.7, 0.84], [0.84, 0.79], [0.96, 0.735], [0.95, 0.665], [0.88, 0.595], [0.79, 0.525], [0.69, 0.455], [0.59, 0.39], [0.48, 0.325], [0.37, 0.265], [0.26, 0.205], [0.15, 0.15], [0.05, 0.125]];
@@ -233,9 +241,9 @@ const opalSwags: ShadeRecipe = (b, { W, H }) => {
 
 /** Nine brass arches like petals, a fan of milk glass rods hung from each, and three drums of rods below (46526). */
 const petalCrown: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const glass: MaterialRef = { colour: "#f3dcab", kind: "lit" };
-  const brass = metalMaterial("#c9973a");
-  const r0 = R * 0.0125;
+  const glass: MaterialRef = { colour: "#f6d08a", kind: "lit", opacity: 0.86 };
+  const brass = metalMaterial("#b8914a");
+  const r0 = R * 0.0128;
   // Five-millimetre steps of length, so the rods are a few dozen shapes.
   const rodAt = (p: Vec3, len: number) => {
     const l = Math.max(20, Math.round(len / 12) * 12);
@@ -257,7 +265,7 @@ const petalCrown: ShadeRecipe = (b, { R, H, chainMm }) => {
       arch.push(vec3(p.x, p.y, H * (0.79 + 0.18 * Math.sqrt(Math.max(0, 1 - u * u)))));
     }
     for (const dz of [0]) b.parts.push(tagged("frame", { shape: "sheet", facing: "own", rows: [arch.map((p) => vec3(p.x * 0.99, p.y * 0.99, p.z + dz)), arch.map((p) => vec3(p.x * 1.03, p.y * 1.03, p.z + dz))], at: O, material: { ...brass, twoSided: true } } as Part), tagged("frame", tubePart(arch, R * 0.009, O, brass, { radialSegments: 6, tubularSegments: 32 })));
-    const c = 17;
+    const c = 26;
     for (let j = 0; j < c; j++) {
       const u = ((j + 0.5) / c) * 2 - 1;
       const p = plan(u, 0.8);
@@ -266,7 +274,7 @@ const petalCrown: ShadeRecipe = (b, { R, H, chainMm }) => {
       rodAt(vec3(p.x, p.y, zt), zt - hem);
     }
   }
-  for (const [r, z0, z1] of [[0.66, 0.6, 0.27], [0.5, 0.42, 0.19], [0.35, 0.32, 0.1], [0.2, 0.22, 0.005]] as const) {
+  for (const [r, z0, z1] of [[0.56, 0.58, 0.27], [0.45, 0.42, 0.19], [0.34, 0.32, 0.1], [0.21, 0.22, 0.005]] as const) {
     b.parts.push(tagged("frame", torus(r * R, 4, vec3(0, 0, z0 * H), brass, { segments: 56 })));
     const c = Math.round((2 * Math.PI * r * R) / (r0 * 2.35));
     for (let j = 0; j < c; j++) rodAt(at3(r * R, (j * 360) / c, z0 * H), (z0 - z1) * H);
@@ -275,7 +283,7 @@ const petalCrown: ShadeRecipe = (b, { R, H, chainMm }) => {
   b.parts.push(tagged("frame", cyl(5, H * 0.75, vec3(0, 0, H * 0.24), brass, 5, 8)));
   for (let i = 0; i < 9; i++) {
     const p = at3(R * 0.55, i * 40 + 90, H * 0.68);
-    b.parts.push(tagged("bulb", sphere(R * 0.035, p, { colour: "#ffe0a0", kind: "emissive" }, 10)));
+    b.parts.push(tagged("bulb", sphere(R * 0.06, p, { colour: "#ffd080", kind: "emissive" }, 10)));
     glowAt(b, p, R * 0.3, 0.5);
   }
   glowAt(b, vec3(0, 0, H * 0.35), R * 0.6, 1);
@@ -284,18 +292,18 @@ const petalCrown: ShadeRecipe = (b, { R, H, chainMm }) => {
 
 /** Dark wood beads on strings: a hollow dome, a carved band, three straight drums (42690). */
 const woodDome: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const wood: MaterialRef = { colour: "#6a4430", kind: "gloss", shine: "satin" };
+  const wood: MaterialRef = { colour: "#38210f", kind: "gloss", shine: "satin" };
   const thread: MaterialRef = { colour: "#2c1c14", kind: "matte" };
-  const bead = R * 0.052;
+  const bead = R * 0.07;
   const dome = outline([[1, 0.72], [0.7, 0.755], [0.46, 0.81], [0.3, 0.88], [0.2, 0.96]], R, H, 5);
   strands(b, dome, O, { count: 48, mm: 1, material: thread, piece: "fringe" });
-  strands(b, dome, O, { count: 44, mm: 1, material: wood, beadMm: bead, piece: "crystal" });
+  strands(b, dome, O, { count: 36, mm: 1, material: wood, beadMm: bead, piece: "crystal" });
   b.parts.push(tagged("frame", lathe([{ r: R * 0.2, z: H * 0.95 }, { r: R * 0.22, z: H * 0.965 }, { r: R * 0.2, z: H * 0.985 }, { r: R * 0.05, z: H }], O, wood, { segments: 32 })));
   b.parts.push(tagged("trim", lathe([{ r: R * 0.985, z: H * 0.67 }, { r: R * 0.985, z: H * 0.725 }], O, { colour: "#4a3328", kind: "matte", twoSided: true, texture: "wood" }, { segments: 72 })));
-  b.parts.push(fittedPart(tagged("trim", lathe([{ r: R * 0.99, z: H * 0.672 }, { r: R * 0.99, z: H * 0.723 }], O, { colour: "#8a6a52", kind: "matte", twoSided: true, pattern: { kind: "openwork", motif: "leaves", sizeMm: H * 0.05 } }, { segments: 72 }))));
+  b.parts.push(fittedPart(tagged("trim", lathe([{ r: R * 0.99, z: H * 0.672 }, { r: R * 0.99, z: H * 0.723 }], O, { colour: "#5a4232", kind: "matte", twoSided: true, pattern: { kind: "openwork", motif: "leaves", sizeMm: H * 0.05 } }, { segments: 72 }))));
   for (const z of [0.668, 0.727]) b.parts.push(tagged("trim", torus(R * 0.99, 4, vec3(0, 0, z * H), wood, { segments: 64 })));
   for (const [r, z0, z1] of [[0.97, 0.665, 0.4], [0.72, 0.42, 0.2], [0.5, 0.215, 0.0]] as const) {
-    const count = Math.round((2 * Math.PI * r * R) / (bead * 1.25));
+    const count = Math.round((2 * Math.PI * r * R) / (bead * 1.45));
     strands(b, [{ r: r * R, z: z0 * H }, { r: r * R, z: ((z0 + z1) / 2) * H }, { r: r * R, z: z1 * H }], O, { count, mm: 1.1, material: wood, beadMm: bead, piece: "crystal" });
     b.parts.push(tagged("frame", torus(r * R, 4, vec3(0, 0, z0 * H), wood, { segments: 56 })));
     for (let i = 0; i < 4; i++) {
@@ -309,21 +317,23 @@ const woodDome: ShadeRecipe = (b, { R, H, chainMm }) => {
 
 /** Big wood beads in a net that comes down in points, a long amber tassel off each string (46344). */
 const beadNet: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const wood: MaterialRef = { colour: "#a8743c", kind: "gloss", shine: "satin", texture: "wood" };
+  const wood: MaterialRef = { colour: "#7c4b20", kind: "gloss" };
   const n = 32;
   const r0 = (Math.PI * R * 0.965) / n;
   const top = H * 0.735;
   b.parts.push(tagged("frame", torus(R * 0.965, 7, vec3(0, 0, top + r0 * 0.8), metalMaterial("#a5793a"), { segments: 72 })));
-  const hank = 2 * r0 * 0.92;
+  const hank = 2 * r0 * 0.66;
+  // The lamp behind the net: amber cloth, seen between the beads and the tassels.
+  b.parts.push(tagged("shade.inside", lathe([{ r: R * 0.9, z: H * 0.05 }, { r: R * 0.9, z: H * 0.4 }, { r: R * 0.9, z: top }], O, { colour: "#f2a544", kind: "lit", twoSided: true, hot: { colour: "#ffd890", zMm: Math.round(H * 0.55), mm: Math.round(H * 0.22) } }, { segments: 48 })));
   for (let i = 0; i < n; i++) {
     const deg = (i * 360) / n;
     const d = Math.abs((i % 8) - 4);
     const beads = 7 - Math.round(d * 0.75);
     for (let j = 0; j < beads; j++) laid(b, `net-bead-${Math.round(r0)}`, tagged("crystal", sphere(r0 * 0.97, O, wood, 12)), at3(R * 0.965, deg, top - r0 * (1 + 2 * j)), deg);
     const z = top - r0 * 2 * beads;
-    const [p, q] = [at3(R * 0.965, deg - 180 / n, z), at3(R * 0.965, deg + 180 / n, z)];
+    const [p, q] = [at3(R * 0.965, deg - 118 / n, z), at3(R * 0.965, deg + 118 / n, z)];
     b.parts.push(tagged("trim", cyl(r0 * 0.5, r0 * 0.9, at3(R * 0.965, deg, z - r0 * 0.6), { colour: "#8a5a22", kind: "matte" }, r0 * 0.3, 10)));
-    for (const [seed, colour] of [[1, "#8a5218"], [2, "#5e3610"], [3, "#a86f28"]] as const) fringe(b, [vec3(p.x, p.y, z - r0 * 0.4), vec3(q.x, q.y, z - r0 * 0.4)], Math.round((z - r0 * 0.4 - H * 0.015) / 10) * 10, colour, { hankMm: Math.round(hank), threads: 10, seed });
+    for (const [seed, colour] of [[1, "#6e3f12"], [2, "#45260a"], [3, "#8a5a20"]] as const) fringe(b, [vec3(p.x, p.y, z - r0 * 0.4), vec3(q.x, q.y, z - r0 * 0.4)], Math.round((z - r0 * 0.4 - H * 0.015) / 10) * 10, colour, { hankMm: Math.round(hank), threads: 10, seed });
   }
   for (let i = 0; i < 4; i++) links(b, at3(R * 0.96, i * 90 + 45, top + r0), vec3(0, 0, H * 0.985), Math.max(14, R * 0.05), metalMaterial("#a5793a"));
   b.parts.push(tagged("bulb", sphere(R * 0.16, vec3(0, 0, H * 0.55), { colour: "#ffd79a", kind: "emissive" }, 16)));

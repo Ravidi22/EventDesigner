@@ -127,6 +127,8 @@ export function patternRepeat(p: PatternIn): { wMm: number; hMm: number } {
     case "vines":
     case "worn":
     case "pleats":
+    case "chased":
+    case "grain":
       return craftRepeat(p as CraftPattern);
   }
 }

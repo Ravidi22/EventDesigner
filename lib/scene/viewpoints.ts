@@ -379,7 +379,7 @@ const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => vec3(lerp(a.x, b.x, t), ler
  *  the look point travel; when the two eyes stand in different zones (`crossZones`), the eye lifts
  *  over the room on a parabola peaking CROSS_ZONE_LIFT_MM above the higher eye at the middle — a
  *  straight line between two rooms runs through their wall. */
-export function flyPose(a: Viewpoint, b: Viewpoint, t: number, crossZones: boolean): { eye: Vec3; look: Vec3; fovDeg: number } {
+export function flyPose(a: Viewpoint, b: Viewpoint, t: number, crossZones: boolean): { eye: Vec3; look: Vec3; fovDeg: number; breadth?: number } {
   const e = ease(t);
   const eye = lerp3(a.eye, b.eye, e);
   if (crossZones) {
@@ -388,7 +388,7 @@ export function flyPose(a: Viewpoint, b: Viewpoint, t: number, crossZones: boole
     // 4e(1−e) is 0 at both ends and 1 at the middle: the straight line's height, bent up to the peak.
     eye.z = base + (peak - base) * 4 * e * (1 - e);
   }
-  return { eye, look: lerp3(a.look, b.look, e), fovDeg: lerp(a.fovDeg ?? DEFAULT_FOV_DEG, b.fovDeg ?? DEFAULT_FOV_DEG, e) };
+  return { eye, look: lerp3(a.look, b.look, e), fovDeg: lerp(a.fovDeg ?? DEFAULT_FOV_DEG, b.fovDeg ?? DEFAULT_FOV_DEG, e), ...(a.breadth || b.breadth ? { breadth: lerp(a.breadth ?? 1.6, b.breadth ?? 1.6, e) } : {}) };
 }
 
 /** Whether a fly between two viewpoints crosses from one zone into another (or into or out of

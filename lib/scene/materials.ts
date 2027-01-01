@@ -137,7 +137,7 @@ export function bulbThrough(ref: MaterialRef, z0: number, z1: number): MaterialR
   // A pale cloth takes the lamp's own warmth; a dyed one only grows brighter in its own colour.
   const top = Math.max(...rgb);
   const pale = 1 - (top - Math.min(...rgb)) / top;
-  return { ...ref, colour: towards(ref.colour, "#5a4028", 0.1 + 0.14 * pale), hot: { colour: towards(ref.colour, "#ffc070", 0.06 + 0.3 * pale), zMm: Math.round(z0 + (z1 - z0) * 0.45), mm: Math.round((z1 - z0) * 0.42) } };
+  return { ...ref, colour: towards(ref.colour, "#e0a060", 0.06 + 0.16 * pale), hot: { colour: towards(ref.colour, "#ffc878", 0.06 + 0.6 * pale), zMm: Math.round(z0 + (z1 - z0) * 0.45), mm: Math.round((z1 - z0) * 0.36) } };
 }
 
 /** A lamp part's surface as it hangs in the room: clear glass blown, a lit shade with its bulb showing. */

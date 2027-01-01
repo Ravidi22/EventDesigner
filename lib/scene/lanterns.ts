@@ -10,7 +10,7 @@ import { hashOf } from "./part-forms";
 import { octagonBead, pearDrop, roundBead } from "./gems";
 import { crystalMaterial, ENVELOPE, metalMaterial } from "./materials";
 import { fittedPart } from "./pattern";
-import { addChain, BLACK_M, CHROME_M, CLEAR_GLASS, CRYSTAL, cyl, GOLD_M, lathe, polar, sphere, torus, tubePart } from "./pendant-kit";
+import { addChain, addEdisonBulb, BLACK_M, CHROME_M, CLEAR_GLASS, CRYSTAL, cyl, GOLD_M, lathe, polar, sphere, torus, tubePart } from "./pendant-kit";
 import { outline, petal, radiusAt, type ShadeRecipe } from "./woven-shades";
 import { type MaterialRef, type Part, tagged, vec3, type Vec3 } from "./types";
 
@@ -276,9 +276,8 @@ const seaLantern: ShadeRecipe = (b, { R, H, chainMm, frame }) => {
     b.parts.push(tagged("frame", tubePart([at(0.46, 0.7), at(0.53, 0.63), at(0.84, 0.36)], R * 0.026, ORIGIN, m)));
     for (const [r, z] of [[0.46, 0.7], [0.53, 0.63], [0.84, 0.365]] as const) b.parts.push(tagged("frame", sphere(R * 0.045, at(r, z), m, 12)));
   }
-  b.parts.push(tagged("shade", lathe(outline([[0.02, 0], [0.3, 0.012], [0.52, 0.06], [0.62, 0.14], [0.64, 0.22], [0.64, 0.29]], R, H), ORIGIN, { ...CLEAR_GLASS, twoSided: true }, { segments: 48 })));
-  b.parts.push(tagged("bulb", sphere(R * 0.2, vec3(0, 0, H * 0.2), { colour: "#f5d79c", kind: "glass", opacity: 0.36, glass: "bulb" }, 20)));
-  b.parts.push(tagged("bulb", sphere(R * 0.07, vec3(0, 0, H * 0.2), { colour: "#ffb45a", kind: "emissive" }, 12)));
+  b.parts.push(tagged("shade", lathe(outline([[0.02, 0], [0.3, 0.012], [0.52, 0.06], [0.62, 0.14], [0.64, 0.22], [0.64, 0.29]], R, H), ORIGIN, { colour: "#fff0dc", kind: "glass", opacity: 0.1, twoSided: true }, { segments: 48 })));
+  addEdisonBulb(b, 0, 0, H * 0.37, R * 0.17, m);
   glowAt(b, H * 0.2, R * 0.9, 0.9);
   b.parts.push(tagged("chain", torus(R * 0.17, R * 0.025, vec3(0, 0, H * 0.955), m, { tiltDeg: 90, segments: 28 })));
   if (chainMm) links(b, vec3(0, 0, H * 0.99), vec3(0, 0, H + chainMm), R * 0.24, m);
@@ -343,16 +342,16 @@ export function acanthus(b: ItemBuild, r: number, z: number, n: number, len: num
 /** The castle lantern (46516): three crowns of iron leaves, a wide brim, bent stays round a glass cylinder with four
  *  candles, and a lattice basket ending in a spike. */
 const castleLantern: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const m = metalMaterial("#1d1d20");
+  const m: MaterialRef = { colour: "#131315", kind: "gloss", shine: "satin" };
   const turned = (trace: readonly (readonly [number, number])[]) => b.parts.push(tagged("frame", lathe(trace.map(([r, z]) => ({ r: r * R, z: z * H })), ORIGIN, m, { segments: 64 })));
   turned([[0.36, 0.56], [0.7, 0.565], [0.92, 0.585], [1, 0.6], [1, 0.62], [0.97, 0.625], [0.9, 0.62], [0.42, 0.66], [0.42, 0.7], [0.47, 0.71], [0.47, 0.72], [0.4, 0.725], [0.2, 0.77], [0.16, 0.78], [0.16, 0.85], [0.2, 0.86], [0.2, 0.87], [0.12, 0.885], [0.05, 0.9], [0.04, 0.95]]);
-  acanthus(b, R * 0.98, H * 0.62, 44, H * 0.075, R * 0.065, 8, m);
-  acanthus(b, R * 0.45, H * 0.715, 22, H * 0.07, R * 0.06, 14, m);
-  acanthus(b, R * 0.18, H * 0.862, 12, H * 0.075, R * 0.05, 22, m);
+  acanthus(b, R * 0.98, H * 0.62, 58, H * 0.085, R * 0.046, 10, m);
+  acanthus(b, R * 0.45, H * 0.715, 30, H * 0.075, R * 0.04, 16, m);
+  acanthus(b, R * 0.18, H * 0.862, 14, H * 0.08, R * 0.036, 24, m);
   b.parts.push(tagged("frame", torus(R * 0.99, R * 0.014, vec3(0, 0, H * 0.612), m, { segments: 64 })));
   wires(b, outline([[0.72, 0.575], [0.67, 0.52], [0.6, 0.4], [0.53, 0.3], [0.4, 0.235], [0.34, 0.215]], R, H, 4), ORIGIN, { count: 8, mm: R * 0.017, material: m, piece: "frame" });
   wires(b, outline([[0.66, 0.575], [0.6, 0.48], [0.54, 0.36], [0.46, 0.27], [0.36, 0.22]], R, H, 4), ORIGIN, { count: 8, mm: R * 0.012, material: m, piece: "frame", turn: 0.08 });
-  b.parts.push(tagged("shade", lathe([{ r: R * 0.34, z: H * 0.23 }, { r: R * 0.34, z: H * 0.565 }], ORIGIN, { ...CLEAR_GLASS, twoSided: true }, { segments: 48 })));
+  b.parts.push(tagged("shade", lathe([{ r: R * 0.34, z: H * 0.23 }, { r: R * 0.34, z: H * 0.565 }], ORIGIN, { colour: "#fff0dc", kind: "glass", opacity: 0.09, twoSided: true }, { segments: 48 })));
   for (let i = 0; i < 4; i++) {
     const p = polar(R * 0.14, i * 90 + 30);
     b.parts.push(tagged("candles", cyl(R * 0.028, H * 0.075, vec3(p.x, p.y, H * 0.23), m, R * 0.028, 12)));
@@ -362,7 +361,7 @@ const castleLantern: ShadeRecipe = (b, { R, H, chainMm }) => {
   for (const z of [0.16, 0.22]) b.parts.push(tagged("frame", torus(R * 0.355, R * 0.016, vec3(0, 0, H * z), m, { segments: 48 })));
   wires(b, outline([[0.34, 0.16], [0.4, 0.14], [0.39, 0.115], [0.34, 0.12], [0.35, 0.145], [0.3, 0.13], [0.18, 0.08], [0.05, 0.06]], R, H, 4), ORIGIN, { count: 10, mm: R * 0.012, material: m, piece: "frame" });
   b.parts.push(tagged("frame", lathe(outline([[0.005, 0], [0.03, 0.02], [0.02, 0.035], [0.07, 0.05], [0.04, 0.07], [0.02, 0.09]], R, H, 4), ORIGIN, m, { segments: 20 })));
-  glowAt(b, H * 0.34, R * 0.9, 1.4);
+  glowAt(b, H * 0.34, R * 0.9, 0.7);
   addChain(b, H * 0.95, (chainMm ?? 0) + H * 0.05, m, R * 0.03);
 };
 

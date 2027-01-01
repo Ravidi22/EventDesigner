@@ -4,7 +4,7 @@ import { emptyDocument } from "@/lib/design-document/types";
 import { resolve, withResolved } from "@/lib/studio/catalog-resolver";
 import { ceilingUndersideMm } from "./overhead";
 import { type BodyNode, type Viewpoint } from "./types";
-import { CLOSE_UP, closeUp, isGlassy, compositionScene, compositionSceneKey, ITEM_ID, ITEM_ROOM_MARGIN_MM, itemBaseZ, itemScene, LIGHTING, opensInStudio } from "./item-scene";
+import { CLOSE_UP, closeUp, isGlassy, compositionScene, compositionSceneKey, ITEM_ID, ITEM_ROOM_MARGIN_MM, itemBaseZ, itemScene, LIGHTING, opensInStudio, PORTRAIT } from "./item-scene";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 
 const assert = (ok: boolean, what: string) => {
@@ -180,4 +180,14 @@ const plainVase = { id: "v", name: "v", category: "vases", appearance: { materia
 assert(!isGlassy(brassLamp) && opensInStudio(brassLamp), "a lamp that is not glass opens in the studio — it is a light");
 assert(!opensInStudio(plainVase) && !opensInStudio(undefined), "a plain vase (and no row) opens in the room");
 assert([...LIGHTING].every((id) => CATEGORY_BY_ID[id] !== undefined), `every lighting category is a real category id (${[...LIGHTING].filter((id) => !CATEGORY_BY_ID[id]).join(", ")})`);
+// A light is framed as its photograph is (2027-01-01): large, a hanging one from under it, a standing one from a little above.
+const framed = (category: string, layer: "ceiling" | "floor") => itemScene(row({ id: `framed-${layer}`, name: "מנורה", category, layer, dimensions: { diameterMm: 600, heightMm: 900 }, categoryFields: {}, appearance: { shape: "circle", content: "none" } })).focus;
+const [hangs, stands] = [framed("chandeliers", "ceiling"), framed("lamps", "floor")];
+assert(!!hangs && hangs.breadth !== undefined && hangs.eye.z < hangs.look.z, "a hanging light is looked up at, and says its breadth, which is what lets the camera under it");
+assert(!!stands && stands.breadth !== undefined && stands.eye.z > stands.look.z, "a standing light is looked at from a little above");
+for (const v of [hangs, stands]) {
+  const away = Math.hypot(v!.eye.x - v!.look.x, v!.eye.y - v!.look.y, v!.eye.z - v!.look.z);
+  const fills = 900 / (2 * Math.tan((PORTRAIT.fovDeg * Math.PI) / 360) * away);
+  assert(fills > 0.6 && fills < 1, `it fills most of its frame, and no more than all of it (${fills.toFixed(2)})`);
+}
 console.log("item scene self-check passed");

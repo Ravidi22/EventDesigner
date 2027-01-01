@@ -17,7 +17,10 @@ export function craftRepeat(p: CraftPattern): { wMm: number; hMm: number } {
     case "openwork":
     case "vines":
     case "worn":
+    case "chased":
       return { wMm: s, hMm: s };
+    case "grain":
+      return { wMm: s, hMm: s * 1.6 };
     case "vitrage":
       return { wMm: s, hMm: s * (p.tiles ? 1 : 0.9) };
     case "pleats":

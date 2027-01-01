@@ -24,7 +24,7 @@ export const LIT_BY_MOOD: Record<Mood, { glow: number; albedo: number }> = {
   day: { glow: 0.25, albedo: 0.9 },
   evening: { glow: 0.55, albedo: 0.5 },
   night: { glow: 0.8, albedo: 0.3 },
-  studio: { glow: 1.05, albedo: 0.3 },
+  studio: { glow: 0.74, albedo: 0.2 },
 };
 /** How much of their own colour petals hung overhead give back (MaterialRef.hung): the light through them
  *  and off the floor, which the room's one sky does not reach. A uniform (MaterialCache.setBounce). */
@@ -38,7 +38,7 @@ export const WASH_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.8, night:
 export const CONTACT_BY_MOOD: Record<Mood, number> = { day: 0.5, evening: 0.62, night: 0.7, studio: 0.45 };
 
 /** How much of an emitter's real light shows (spec §4: evening at half). */
-export const LIGHT_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.5, night: 1, studio: 0.4 };
+export const LIGHT_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.5, night: 1, studio: 0.2 };
 
 /** A strength at or above this is a bulb or a lamp — lit before any candle. */
 export const LAMP_CLASS = 0.7;

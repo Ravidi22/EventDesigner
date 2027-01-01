@@ -66,8 +66,8 @@ export const tubePart = (points: Vec3[], r: number, at: Vec3 = vec3(0, 0, 0), ma
 
 export const CRYSTAL: MaterialRef = crystalMaterial();
 export const WARM_GLOW: MaterialRef = { colour: "#ffd99c", kind: "emissive", opacity: 0.88 };
-export const FILAMENT: MaterialRef = { colour: "#ffb347", kind: "emissive" };
-export const BULB_GLASS: MaterialRef = { colour: "#f6ead2", kind: "glass", opacity: 0.28 };
+export const FILAMENT: MaterialRef = { colour: "#ff9a3c", kind: "emissive" };
+export const BULB_GLASS: MaterialRef = { colour: "#ffb765", kind: "glass", opacity: 0.26 };
 export const CLEAR_GLASS: MaterialRef = { colour: "#eef5fa", kind: "glass", opacity: 0.22 };
 export const OPAL_GLASS: MaterialRef = { colour: "#f6f2e8", kind: "gloss", opacity: 0.94 };
 export const GOLD_M: MaterialRef = metalMaterial("#c9a24a");
@@ -111,6 +111,15 @@ export function bulbInside(b: ItemBuild, at: Vec3, r: number): void {
   addBulb(b, { at: vec3(at.x, at.y, at.z - r * 1.5), topZ: at.z + r, shape: "edison", radiusMm: r, heightMm: 2.5 * r, filament: "hairpin", today: { envelope, core: tagged("bulb", sphere(r * 0.6, at, { colour: "#ffe3b2", kind: "emissive" }, 10)) } });
 }
 
+/** A carbon bulb's filament: long hairpins up and down round a circle, one thin wire. */
+export function hairpins(at: Vec3, r: number, h: number, n = 8): Part {
+  const points = Array.from({ length: n * 2 + 1 }, (_, i) => {
+    const a = (Math.floor(i / 2) * 2 * Math.PI) / n;
+    return vec3(r * Math.cos(a), r * Math.sin(a), ((i + 1) >> 1) % 2 ? h : 0);
+  });
+  return tubePart(points, Math.max(1.1, r * 0.07), at, FILAMENT, { radialSegments: 5, tubularSegments: n * 10 });
+}
+
 /** A socket and its bulb hanging from `topZ`: a globe bulb, or an Edison teardrop — the bulb itself is
  *  ./bulbs.ts addBulb's (a thin wrapper since Track G round G0, which builds it exactly as before). */
 export function addEdisonBulb(b: ItemBuild, x: number, y: number, topZ: number, br: number, sockM: MaterialRef = BLACK_M, globe = false) {
@@ -126,7 +135,7 @@ export function addEdisonBulb(b: ItemBuild, x: number, y: number, topZ: number, 
       heightMm: 2 * br,
       filament: "hairpin",
       today: {
-        envelope: tagged("bulb", sphere(br, vec3(x, y, cz), { colour: "#f5d79c", kind: "glass", opacity: 0.36 }, 16)),
+        envelope: tagged("bulb", sphere(br, vec3(x, y, cz), { colour: "#ffb765", kind: "glass", opacity: 0.3 }, 16)),
         filament: tagged("bulb", cyl(2.8, br * 0.9, vec3(x, y, cz - br * 0.45), FILAMENT, 2.8, 6)),
         core: tagged("bulb", sphere(br * 0.32, vec3(x, y, cz), WARM_GLOW, 8)),
         emitter: { at: vec3(x, y, cz), radiusMm: br * 2.2, colour: ENVELOPE.bulb, strength: 0.85 },
@@ -144,7 +153,7 @@ export function addEdisonBulb(b: ItemBuild, x: number, y: number, topZ: number, 
       filament: "hairpin",
       today: {
         envelope: tagged("bulb", lathe(EDISON_PROF.map((p) => ({ r: p.r * br, z: p.z * bh })), vec3(x, y, z0), BULB_GLASS, { segments: 16 })),
-        filament: tagged("bulb", cyl(2.6, bh * 0.5, vec3(x, y, z0 + bh * 0.25), FILAMENT, 2.6, 6)),
+        filament: tagged("bulb", hairpins(vec3(x, y, z0 + bh * 0.2), br * 0.36, bh * 0.52)),
         emitter: { at: vec3(x, y, z0 + bh * 0.45), radiusMm: br * 2, colour: ENVELOPE.bulb, strength: 0.8 },
       },
     });

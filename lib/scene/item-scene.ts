@@ -33,7 +33,7 @@ export const ITEM_SCENE_SETTINGS: SceneSettings = { ...DEFAULT_SETTINGS, mood: "
  *  cream floor in daylight swallows clear glass — so the "studio" mood (a charcoal sweep, a strong key
  *  light) over a near-black floor. */
 export const ITEM_STUDIO_SETTINGS: SceneSettings = { ...DEFAULT_SETTINGS, mood: "studio" };
-export const STUDIO_FLOOR = "#1b1b1e";
+export const STUDIO_FLOOR = "#452a13";
 
 /** The room with its ground laid in the studio's near-black — nothing else changes. */
 export function withStudioFloor(scene: Scene): Scene {
@@ -78,7 +78,11 @@ export const LIGHTING: ReadonlySet<string> = new Set(["chandeliers", "lamps", "c
 /** Does this row's 3D view open on the dark studio backdrop — glass and crystal, and every light? The
  *  device's own choice (scene-pane.tsx useSceneBackdrop) still wins over it. */
 export function opensInStudio(product: Product | undefined): boolean {
-  return isGlassy(product) || (!!product && LIGHTING.has(product.category));
+  return isGlassy(product) || isLightPiece(product);
+}
+/** A lighting piece, or a stand built from its own photograph as they are (a gilt column): shown as they are. */
+function isLightPiece(product: Product | undefined): boolean {
+  return !!product && (LIGHTING.has(product.category) || lampSpecOf(product.appearance)?.form === "traced");
 }
 
 /** The one-item drawing. A table row is a table (its seats round it, as the room seats every
@@ -159,6 +163,28 @@ export function closeUp(focus: Viewpoint, sizeMm: number, maxPitchDeg = 90): Vie
   return { ...focus, eye: { x: focus.look.x + d.x * out, y: focus.look.y + d.y * out, z: focus.look.z + want * Math.sin(rise) } };
 }
 
+/** The lens a LIT piece is photographed with: long and nearly level, so a lamp keeps its own proportions and
+ *  fills the frame as it does in its supplier's picture. A wide lens from above made a tall lamp a big shade
+ *  on a stub, small in the middle of the pane (2027-01-01). */
+export const PORTRAIT = { fovDeg: 30, fills: 0.8, standingPitchDeg: 5, hangingPitchDeg: -9 } as const;
+/** Open shades show what is in them: looked up into, as their photographs are. */
+const HELD_HIGH: Readonly<Record<string, number>> = { "cloth-shade": -18, "trio-cluster": -19, "flower-ceiling-chand": -52, "wisteria-hoop": -13, "lotus-petals": -14, "melted-glass": -4, "velora-petals": -2, "woven-shade/wicker-dome": 5 };
+const hangingPitch = (product: Product): number => {
+  const { form = "", variant = "" } = lampSpecOf(product.appearance) ?? {};
+  return HELD_HIGH[`${form}/${variant}`] ?? HELD_HIGH[form] ?? PORTRAIT.hangingPitchDeg;
+};
+export function portrait(focus: Viewpoint, wMm: number, hMm: number, midZ: number, pitchDeg: number): Viewpoint {
+  const half = Math.tan((PORTRAIT.fovDeg * Math.PI) / 360);
+  // A long low piece is held by its breadth, as the composed canvas shows it.
+  const tall = Math.max(hMm, wMm / 1.45, 60);
+  const away = tall / 2 / half / PORTRAIT.fills + wMm / 4;
+  const [x, y] = [focus.eye.x - focus.look.x, focus.eye.y - focus.look.y];
+  const flat = Math.hypot(x, y) || 1;
+  const pitch = (pitchDeg * Math.PI) / 180;
+  const out = (away * Math.cos(pitch)) / flat;
+  return { ...focus, fovDeg: PORTRAIT.fovDeg, breadth: Math.min(1.6, Math.max(0.5, wMm / (PORTRAIT.fills * 2 * half * away))), look: { ...focus.look, z: midZ }, eye: { x: focus.look.x + x * out, y: focus.look.y + y * out, z: midZ + away * Math.sin(pitch) } };
+}
+
 /** How far round a hanging box is looked at from: square on, a lit box is a flat rectangle. */
 export const CORNER_TURN_DEG = 28;
 export function fromTheCorner(focus: Viewpoint): Viewpoint {
@@ -201,7 +227,15 @@ export function itemScene(draft: Product, variantId?: string, opts: { seams?: bo
     // A small piece standing by itself (a lamp, a vase, a candlestick) is looked at from close by.
     if (!focus || product.category === "tables") return { scene, focus };
     const b = footprintBounds(resolveFootprint(product));
-    if (product.layer === "ceiling") return { scene, focus: product.appearance?.shape === "rect" && Math.max(b.w, b.h) < 2.5 * Math.min(b.w, b.h) ? fromTheCorner(focus) : focus };
+    const high = product.dimensions.heightMm ?? 0;
+    if (isLightPiece(product) && high > 0) {
+      const hangs = product.layer === "ceiling";
+      const view = portrait(focus, Math.max(b.w, b.h), high, itemBaseZ(product) + high / 2, hangs ? hangingPitch(product) : PORTRAIT.standingPitchDeg);
+      // A box is seen from its corner, and so is one arm that stands straight out from a wall.
+      const box = product.appearance?.shape === "rect" && Math.max(b.w, b.h) < (hangs ? 2.5 : 1.05) * Math.min(b.w, b.h);
+      return { scene, focus: box || (mountOf(lampSpecOf(product.appearance)) && b.h > 0.85 * b.w) ? fromTheCorner(view) : view };
+    }
+    if (product.layer === "ceiling") return { scene, focus };
     const tall = (product.dimensions.heightMm ?? 0) > 0.8 * Math.max(b.w, b.h);
     return { scene, focus: closeUp(focus, Math.max(Math.hypot(b.w, b.h), product.dimensions.heightMm ?? 0), tall ? STANDING_PITCH_DEG : product.layer === "table" ? LOW_PITCH_DEG : undefined) };
   });

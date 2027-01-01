@@ -53,7 +53,7 @@ export function wovenShell(b: ItemBuild, line: readonly Point2[], colour: string
 }
 
 /** Dry cane is browner and redder than its swatch reads under the hall's lamps. */
-const dry = (colour: string): string => tint(colour, "#7a4212", 0.3);
+const dry = (colour: string): string => tint(colour, "#7c3e0e", 0.42);
 const straw = (colour: string): MaterialRef => ({ colour: dry(colour), kind: "matte", texture: "wood" });
 /** A hoop bound in the same straw. */
 const band = (b: ItemBuild, r: number, z: number, mm: number, m: MaterialRef) => b.parts.push(tagged("frame", torus(r, mm, vec3(0, 0, z), m, { segments: 48 })));
@@ -96,8 +96,8 @@ const kagomeBasket: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
   const upper = cutBetween(line, 0.42, 1);
   const lower = cutBetween(line, 0, 0.44);
   const m = straw(tone);
-  wovenShell(b, upper, tone, "hex", R * 0.165);
-  for (const s of [-1, 1]) for (const turn of [0, 0.32]) wires(b, lower, vec3(0, 0, 0), { count: 20, mm: R * 0.017, material: m, piece: "globes", swirlDeg: s * 58, turn: turn + (s > 0 ? 0.5 : 0) });
+  wovenShell(b, upper, tone, "hex", R * 0.125);
+  for (const s of [-1, 1]) for (const turn of [0, 0.32]) wires(b, lower, vec3(0, 0, 0), { count: 22, mm: R * 0.012, material: m, piece: "globes", swirlDeg: s * 58, turn: turn + (s > 0 ? 0.5 : 0) });
   for (const [z, mm] of [[0.44, 0.022], [0.415, 0.022], [0.66, 0.016], [0.98, 0.022], [0.005, 0.02]] as const) band(b, radiusAt(line, z * H), z * H, R * mm, m);
   addEdisonBulb(b, 0, 0, H * 0.74, clamp(R * 0.17, 40, 64), BLACK_M, false);
   b.parts.push(tagged("frame", tubePart([vec3(-R * 0.7, 0, H * 0.98), vec3(0, 0, H * 0.98), vec3(R * 0.7, 0, H * 0.98)], 4, vec3(0, 0, 0), BLACK_M)));
@@ -106,7 +106,7 @@ const kagomeBasket: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
 };
 
 /** A close-woven bell with a narrow neck (34967), lit through its reeds. */
-const strawBell: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
+const strawBell: ShadeRecipe = (b, { R, H, chainMm }) => {
   const line = outline([[0.94, 0], [1, 0.12], [1, 0.34], [0.93, 0.52], [0.74, 0.68], [0.46, 0.79], [0.24, 0.87], [0.15, 0.94], [0.17, 1]], R, H);
   wovenShell(b, line, "#d08a3c", "wicker", 7, { lit: true });
   wires(b, line.map((p) => ({ r: p.r + 2, z: p.z })), vec3(0, 0, 0), { count: 60, mm: 2.2, material: straw("#b87a38"), piece: "globes" });
@@ -174,9 +174,9 @@ const beeTrap: ShadeRecipe = (b, { R, H, chainMm }) => {
 
 /** A flat dome of close wicker with a looped handle on its crown (38250). */
 const wickerDome: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
-  const h = H * 0.8;
-  const line = outline([[1, 0], [0.985, 0.2], [0.93, 0.5], [0.82, 0.76], [0.62, 0.92], [0.34, 0.985], [0.02, 1]], R, h);
-  wovenShell(b, line, tone, "wicker", 7);
+  const h = H * 0.87;
+  const line = outline([[1, 0], [0.99, 0.28], [0.95, 0.6], [0.85, 0.83], [0.63, 0.95], [0.34, 0.99], [0.02, 1]], R, h);
+  wovenShell(b, line, tone, "wicker", 4.5);
   band(b, R * 1.0, R * 0.02, R * 0.03, straw(tone));
   const w = R * 0.24;
   for (const s of [-1, 1])
@@ -229,7 +229,7 @@ const splintBarrel: ShadeRecipe = (b, { R, H, chainMm }) => {
 /** A straight cone of thin bamboo sticks, a rattan ring at the top, one low down and one at its foot (38263). */
 const stripCone: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
   const line = [{ r: R, z: H * 0.02 }, { r: R * 0.5, z: H }];
-  wires(b, line, vec3(0, 0, 0), { count: 46, mm: 3.4, material: straw(tone), piece: "globes" });
+  wires(b, line, vec3(0, 0, 0), { count: 52, mm: 2.5, material: straw(tone), piece: "globes" });
   const m = straw("#b98a4e");
   for (const [z, mm] of [[0.02, 6], [0.05, 4], [0.29, 4], [0.965, 6], [0.99, 6]] as const) band(b, radiusAt(line, z * H), z * H, mm, m);
   b.parts.push(tagged("frame", cyl(R * 0.48, 5, vec3(0, 0, H * 0.985), m, R * 0.48, 32)));
@@ -241,10 +241,11 @@ const stripCone: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
 const witchHat: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
   const line = outline([[1, 0.02], [0.93, 0.07], [0.76, 0.18], [0.55, 0.29], [0.44, 0.36], [0.4, 0.5], [0.37, 0.66], [0.31, 0.8], [0.26, 0.855], [0.175, 0.88], [0.17, 0.94], [0.175, 1]], R, H, 4);
   const m = straw(tone);
-  wires(b, line, vec3(0, 0, 0), { count: 104, mm: 3.2, material: m, piece: "globes" });
-  wires(b, line.map((p) => ({ r: p.r - 7, z: p.z })), vec3(0, 0, 0), { count: 72, mm: 2.6, material: straw("#a87c3c"), piece: "globes", turn: 0.5 });
+  wires(b, line, vec3(0, 0, 0), { count: 64, mm: 2.6, material: m, piece: "globes", swirlDeg: 46 });
+  wires(b, line.map((p) => ({ r: p.r - 7, z: p.z })), vec3(0, 0, 0), { count: 70, mm: 2.2, material: straw("#a87c3c"), piece: "globes", turn: 0.5, swirlDeg: -38 });
+  wires(b, line.map((p) => ({ r: p.r - 3, z: p.z })), vec3(0, 0, 0), { count: 58, mm: 2.4, material: straw("#d8b068"), piece: "globes", turn: 0.3 });
   for (let i = 0; i < 17; i++) {
-    const z = (0.12 + i * 0.043) * H;
+    const z = (0.12 + i * 0.043 + 0.009 * Math.sin(i * 2.7)) * H;
     b.parts.push(tagged("frame", torus(radiusAt(line, z) + 2, 2.6, vec3(0, 0, z), straw("#b58a45"), { segments: 56 })));
   }
   wovenShell(b, cutBetween(line, 0.93, 1).map((p) => ({ r: p.r + 4, z: p.z })), tone, "rope", 9, { segments: 40 });
@@ -265,9 +266,9 @@ const witchHat: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
 /** An onion of bent wooden slats on edge, its neck flared open again at the top (34970). */
 const slatOnion: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
   const line = outline([[0.5, 0], [0.8, 0.09], [1, 0.27], [0.92, 0.44], [0.58, 0.62], [0.32, 0.76], [0.26, 0.87], [0.32, 1]], R, H);
-  const m: MaterialRef = { colour: tone, kind: "matte", texture: "wood" };
-  slats(b, line, R * 0.085, 32, m);
-  for (const [z, r] of [[0.01, 0.47], [0.965, 0.29]] as const) b.parts.push(tagged("frame", cyl(R * r, H * 0.022, vec3(0, 0, z * H), m, R * r, 32)));
+  const m: MaterialRef = { colour: tint(tone, "#a8703a", 0.45), kind: "matte", texture: "wood" };
+  slats(b, line, R * 0.06, 40, m);
+  for (const [z, r] of [[0.015, 0.48], [0.97, 0.29]] as const) b.parts.push(tagged("frame", torus(R * r, R * 0.022, vec3(0, 0, z * H), m, { segments: 40 })));
   addEdisonBulb(b, 0, 0, H * 0.62, R * 0.24, BLACK_M, true);
   addChain(b, H, chainMm, BLACK_M, 4);
 };
@@ -289,8 +290,8 @@ const ropeDrums: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
 
 /** Strips of bent bamboo stood in a ring and drawn in under it on white rods, ring over ring (46184). */
 const bentRods: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const wood: MaterialRef = { colour: "#c98a50", kind: "matte", texture: "wood" };
-  const white: MaterialRef = { colour: "#efe9de", kind: "gloss" };
+  const wood: MaterialRef = { colour: "#96602f", kind: "matte", texture: "wood" };
+  const white: MaterialRef = { colour: "#c4bbac", kind: "gloss" };
   for (const [r, z0, h] of [[1, 0, 0.56], [0.72, 0.52, 0.48]] as const) {
     const [rr, hh] = [R * r, H * h];
     const at = (t: number, u: number) => ({ r: rr * t, z: H * z0 + hh * u });
@@ -316,7 +317,7 @@ const bentRods: ShadeRecipe = (b, { R, H, chainMm }) => {
 };
 
 /** A braided cap and a shaggy skirt of raffia, layer on layer (46348). */
-const raffiaSkirt: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
+const raffiaSkirt: ShadeRecipe = (b, { R, H, chainMm }) => {
   const cap = outline([[0.9, 0.67], [0.88, 0.76], [0.78, 0.86], [0.66, 0.895], [0.3, 0.905], [0.2, 0.915], [0.17, 0.96], [0.15, 1]], R, H);
   wovenShell(b, cap, "#a98a5e", "braid", 17);
   band(b, R * 0.9, H * 0.67, 10, straw("#a98a5e"));
@@ -328,11 +329,11 @@ const raffiaSkirt: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
   // Loose stalks over it, each leaning its own way.
   const stalk = (lean: number, len: number, colour: string) => {
     const m = straw(colour);
-    const part = tagged("globes", { shape: "tube", points: [vec3(0, 0, 0), vec3(R * 0.075, lean * 0.4, -len * 0.45), vec3(R * (0.11 + Math.abs(lean) / R), lean, -len)], r: 2.8, at: vec3(0, 0, 0), radialSegments: 3, material: m } as Part);
+    const part = tagged("globes", { shape: "tube", points: [vec3(0, 0, 0), vec3(R * 0.075, lean * 0.4, -len * 0.45), vec3(R * (0.11 + Math.abs(lean) / R), lean, -len)], r: 1.8, at: vec3(0, 0, 0), radialSegments: 3, material: m } as Part);
     return { key: `${WIRE_KEY}raffia-${Math.round(lean)}-${Math.round(len)}-${colour}`, parts: [part], material: m, tag: { type: "item" as const }, castShadow: false, fine: true as const };
   };
   const kinds = [stalk(-30, long * 0.98, "#d3b06a"), stalk(18, long * 1.0, "#e6c88a"), stalk(44, long * 0.86, "#b98e48"), stalk(-12, long * 0.92, "#edd6a0"), stalk(-52, long * 0.7, "#c79e58")];
-  for (let i = 0; i < 620; i++) {
+  for (let i = 0; i < 900; i++) {
     const a = i * 137.508;
     const p = polar(R * (0.8 + ((i * 7) % 6) * 0.012), a);
     b.instanced.push({ ...kinds[i % 5], at: { at: vec3(p.x, p.y, H * (0.715 - ((i * 3) % 7) * 0.004)), rotationDeg: a % 360 } });
@@ -344,7 +345,7 @@ const raffiaSkirt: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
 /** A lotus of woven cane (46347): eight long petals that spread and droop, eight shorter under them, five round the
  *  bulb, each bound in cane. */
 const caneLotus: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
-  const weave: MaterialRef = { colour: tone, kind: "lit", pattern: { kind: "weave", style: "wicker", sizeMm: 3.5 } };
+  const weave: MaterialRef = { colour: tint(tone, "#e8a850", 0.4), kind: "lit", pattern: { kind: "weave", style: "wicker", sizeMm: 3.5 }, hot: { colour: "#ffd890", zMm: Math.round(H * 0.3), mm: Math.round(H * 0.3) } };
   const rim = straw("#b07f3c");
   const leaf = (wide: number) => (t: number) => Math.max(1, wide * Math.min(1, 0.42 + t * 1.5) * (t < 0.55 ? 1 : Math.cos(((t - 0.55) / 0.45) * (Math.PI / 2)) ** 0.8));
   const ring = (n: number, turn: number, spine: Point2[], wide: number) => {
@@ -354,10 +355,10 @@ const caneLotus: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
       b.parts.push(tagged("frame", petalRim(spine, leaf(wide), a, 6, rim)));
     }
   };
-  ring(8, 22.5, outline([[0.1, 0.97], [0.36, 0.95], [0.62, 0.82], [0.84, 0.54], [1, 0.2]], R, H, 3), R * 0.16);
-  ring(8, 0, outline([[0.09, 0.9], [0.24, 0.86], [0.4, 0.68], [0.52, 0.38], [0.58, 0.03]], R, H, 3), R * 0.13);
-  ring(5, 0, outline([[0.08, 0.84], [0.15, 0.78], [0.21, 0.56], [0.23, 0.28], [0.19, 0]], R, H, 3), R * 0.11);
-  ring(6, 0, outline([[0.05, 1], [0.2, 1], [0.32, 0.92], [0.39, 0.74], [0.41, 0.5]], R, H, 3), R * 0.17);
+  ring(8, 22.5, outline([[0.1, 0.97], [0.36, 0.95], [0.62, 0.82], [0.84, 0.54], [1, 0.2]], R, H, 3), R * 0.2);
+  ring(8, 0, outline([[0.09, 0.9], [0.24, 0.86], [0.4, 0.68], [0.52, 0.38], [0.58, 0.03]], R, H, 3), R * 0.17);
+  ring(5, 0, outline([[0.08, 0.84], [0.15, 0.78], [0.21, 0.56], [0.23, 0.28], [0.19, 0]], R, H, 3), R * 0.13);
+  ring(6, 0, outline([[0.05, 1], [0.2, 1], [0.32, 0.92], [0.39, 0.74], [0.41, 0.5]], R, H, 3), R * 0.22);
   b.parts.push(tagged("frame", cyl(R * 0.12, H * 0.05, vec3(0, 0, H * 0.96), BRASS_M, R * 0.05, 24)));
   b.parts.push(tagged("bulb", sphere(R * 0.12, vec3(0, 0, H * 0.32), { colour: "#ffe2ae", kind: "emissive" }, 20)));
   glowAt(b, H * 0.35, R * 0.9, 1.2);

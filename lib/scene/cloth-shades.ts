@@ -117,7 +117,7 @@ const noma: ShadeRecipe = (b, { R, H, chainMm }) => {
   piping(b, line, 8, R * 0.013, BLACK);
   const r = line[0].r;
   for (const d of [0, 1]) cordRound(b, r * (1 + d * 0.006), (a) => hem(a) - d * R * 0.03, R * 0.018, BLACK);
-  fringe(b, round(r * 1.012, (a) => hem(a) - R * 0.03), H * 0.27, BLACK, { hankMm: 24, seed: 1 });
+  fringe(b, round(r * 1.012, (a) => hem(a) - R * 0.03), H * 0.25, BLACK, { hankMm: 24, seed: 1 });
   fringe(b, round(r * 0.985, (a) => hem(a) - R * 0.03), H * 0.42, CREAM, { hankMm: 24, seed: 2 });
   lampIn(b, H * 0.62, R);
   crown(b, H, R * 0.07, chainMm);
@@ -135,16 +135,16 @@ const norma: ShadeRecipe = (b, { R, H, chainMm }) => {
 };
 /** A bouclé bell with two black bands and a waved black hem (46330). */
 const terra: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const { hem, line } = gored(b, R, H, { trace: [[0.98, 0.32], [0.95, 0.4], [0.88, 0.5], [0.76, 0.6], [0.55, 0.68], [0.36, 0.76], [0.27, 0.86], [0.23, 0.93], [0.13, 0.985], [0.05, 1]], gores: 12, colours: ["#eedcbc"], scallops: 12, dip: 0.035, bow: -0.012, pattern: { kind: "boucle" } });
+  const { hem, line } = gored(b, R, H, { trace: [[0.98, 0.32], [0.95, 0.4], [0.88, 0.5], [0.76, 0.6], [0.55, 0.68], [0.36, 0.76], [0.27, 0.86], [0.23, 0.93], [0.13, 0.985], [0.05, 1]], gores: 12, colours: ["#eedcbc"], scallops: 12, dip: 0.035, bow: -0.012, pattern: { kind: "linen", fine: true } });
   piping(b, line, 12, R * 0.006, "#a99a80");
   const ring = (z: number, h: number, colour: string, out: number) => b.parts.push(tagged("trim", lathe([z, z + h / 2, z + h].map((q) => ({ r: radiusAt(line, q * H) + out, z: q * H })), ORIGIN, { colour, kind: "matte", twoSided: true, pattern: { kind: "weave", style: "wicker", sizeMm: 7 } }, { segments: 64 })));
   ring(0.49, 0.05, BLACK, 6);
   ring(0.535, 0.012, "#efe6d2", 9);
-  fringe(b, round(radiusAt(line, H * 0.49) + 9, () => H * 0.5), H * 0.045, BLACK, { hankMm: 24, seed: 5 });
+  fringe(b, round(radiusAt(line, H * 0.49) + 9, () => H * 0.5), H * 0.075, BLACK, { hankMm: 24, seed: 5 });
   const r = line[0].r;
   for (const [k, colour] of [BLACK, "#efe6d2", BLACK].entries()) cordRound(b, r * 1.008, (a) => hem(a) + R * (0.05 - k * 0.032), R * 0.017, colour);
   fringe(b, round(r * 1.012, (a) => hem(a) - R * 0.01), H * 0.27, BLACK, { hankMm: 20, threads: 10, seed: 1 });
-  fringe(b, round(r * 0.985, (a) => hem(a) - R * 0.01), H * 0.275, "#26221f", { hankMm: 24, seed: 2 });
+  fringe(b, round(r * 0.985, (a) => hem(a) - R * 0.01), H * 0.255, "#26221f", { hankMm: 24, seed: 2 });
   lampIn(b, H * 0.7, R * 0.8);
   crown(b, H, R * 0.055, chainMm);
 };
@@ -211,14 +211,14 @@ const barbara: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
   const seg = n * 4;
   const rows = [0, 0.12, 0.3, 0.47, 0.5, 0.53, 0.7, 0.88, 1].map((t) => {
     const r = radiusAt(line, t * H);
-    const open = t > 0.46 && t < 0.54 ? 0.25 : 1;
+    const open = t > 0.46 && t < 0.54 ? 0.8 : 1;
     return Array.from({ length: seg + 1 }, (_, i) => {
-      const lift = [0, 1, 0.75, -0.1][i % 4] * 9 * open;
+      const lift = [0, 1, 0.75, -0.1][i % 4] * 13 * open * (0.55 + 0.45 * Math.abs(Math.sin(Math.floor(i / 4) * 2.3)));
       const p = polar(r + lift, (i / seg) * 360 + (i % 4 === 3 ? 0.35 * (360 / seg) : 0));
       return vec3(p.x, p.y, t * H);
     });
   });
-  const cloth = bulbThrough({ colour: tint(tone, "#d79a3a", 0.35), kind: "lit", twoSided: true }, 0, H);
+  const cloth = bulbThrough({ colour: tint(tone, "#d79a3a", 0.25), kind: "lit", twoSided: true }, 0, H);
   b.parts.push(tagged("globes", { shape: "sheet", facing: "own", rows, at: ORIGIN, material: cloth } as Part));
   for (const [z, k] of [[0.004, 1], [0.996, 0.75]] as const) b.parts.push(tagged("trim", torus(k * R + 6, 5, vec3(0, 0, z * H), { colour: "#8a6a34", kind: "matte" }, { segments: 72 })));
   b.parts.push(tagged("bulb", cyl(R * 0.93, 3, vec3(0, 0, H * 0.03), { colour: "#fff0cf", kind: "lit" }, R * 0.93, 48)));
@@ -232,14 +232,14 @@ const calma: ShadeRecipe = (b, { R, H, chainMm, spec }) => {
   // The cream one is nearly white; the beige one is camel, darker than its own swatch once lit from within.
   const said = spec.fringe?.colour ?? "#d8c6a2";
   const camel = parseInt(said.slice(5, 7), 16) < 0xc0;
-  const thread = (k: number) => tint(said, "#7a5222", camel ? 0.66 + k : k * 0.6);
+  const thread = (k: number) => tint(said, "#7a5222", camel ? 0.45 + k : k * 0.6);
   const tiers = [[0.98, 0.79, 0.35], [0.73, 0.48, 0.32], [0.5, 0.215, 0.215]] as const;
   const ringM: MaterialRef = { colour: "#c9b183", kind: "matte", pattern: { kind: "weave", style: "rope", sizeMm: 8 } };
   for (const [i, [r, z, l]] of tiers.entries()) {
     const zTop = z * H;
     b.parts.push(tagged("frame", torus(r * R, 7, vec3(0, 0, zTop), ringM, { segments: 72 })));
     b.parts.push(tagged("fringe", lathe([{ r: r * R - 9, z: zTop - l * H * 0.94 }, { r: r * R - 7, z: zTop }], ORIGIN, bulbThrough({ colour: thread(0.2), kind: "lit", twoSided: true, pattern: { kind: "pleats", sizeMm: 6 } }, zTop - l * H, zTop), { segments: 72 })));
-    fringe(b, round(r * R + 4, () => zTop), l * H, thread(0), { hankMm: 26, threads: 9, seed: 1 + i });
+    fringe(b, round(r * R + 4, () => zTop), l * H, thread(0), { hankMm: 26, threads: 9, seed: 1 + i, material: bulbThrough({ colour: thread(0), kind: "lit", twoSided: true }, -l * H, 0) });
     fringe(b, round(r * R, () => zTop), l * H * 0.985, thread(0.22), { hankMm: 30, threads: 8, seed: 5 + i });
     addEdisonBulb(b, 0, 0, zTop - l * H * 0.3, R * 0.07, BLACK_M, true);
   }
@@ -285,7 +285,7 @@ const becelino: ShadeRecipe = (b, { R, H, chainMm }) => {
     const p = polar(r * (k % 2 ? 0.86 : 1), k * 60 + (i % 2 ? 22 : -22));
     return { x: p.x, y: p.y };
   });
-  const tiers = [[0.44, 0, 0.12, "#fff1d8"], [0.7, 0.12, 0.28, "#ffeccd"], [1, 0.28, 0.72, "#d9b58a"], [0.72, 0.72, 0.88, "#ffeccd"], [0.46, 0.88, 1, "#fff1d8"]] as const;
+  const tiers = [[0.44, 0, 0.12, "#fff1d8"], [0.7, 0.12, 0.28, "#ffeccd"], [1, 0.28, 0.72, "#edc79c"], [0.72, 0.72, 0.88, "#ffeccd"], [0.46, 0.88, 1, "#fff1d8"]] as const;
   for (const [r, z0, z1, c] of tiers) framed(b, star(r * R), z0 * H + 2, z1 * H - 2, c, "#2a1d16", R * 0.014);
   for (const [r, , z1] of tiers.slice(2)) lid(b, star(r * R * 0.99), z1 * H - 3, "#ffe9c4");
   for (const [r, z0] of tiers.slice(0, 3)) lid(b, star(r * R * 0.99), z0 * H + 3, "#ffe9c4");
@@ -317,7 +317,7 @@ const cube: ShadeRecipe = (b, { R, H, chainMm }) => {
 /** A field of long bamboo tubes, little wound cages with a lamp between them (34972). */
 const bambooField: ShadeRecipe = (b, { W, D, H, chainMm }) => {
   const rnd = seededBy(34972);
-  const canes = ["#c99a5e", "#b8864a", "#d6ad74"].flatMap((colour, k) => [0.5, 0.64, 0.8].map((l) => {
+  const canes = ["#a87440", "#946030", "#bd8d52"].flatMap((colour, k) => [0.5, 0.64, 0.8].map((l) => {
     const len = H * l;
     const r = 21 + k * 3;
     const m: MaterialRef = { colour, kind: "gloss", shine: "satin", texture: "wood" };
@@ -340,16 +340,16 @@ const bambooField: ShadeRecipe = (b, { W, D, H, chainMm }) => {
   }
   for (const x of [-0.5, -0.17, 0.17, 0.5]) b.parts.push(tagged("frame", rod(vec3(x * W * 0.99, -D / 2, top + 30), vec3(x * W * 0.99, D / 2, top + 30), 28, timber, 8)));
   const cane: MaterialRef = { colour: "#c08a4a", kind: "matte" };
-  const [lx, ly] = [Math.max(3, Math.round(W / 620)), Math.max(1, Math.round(D / 1000))];
+  const [lx, ly] = [Math.max(3, Math.round(W / 480)), Math.max(1, Math.round(D / 1000))];
   for (let j = 0; j < ly; j++)
     for (let i = 0; i < lx; i++) {
       const x = Math.round(((i + 0.5 + (j % 2 ? 0.25 : -0.25)) / lx - 0.5) * W * 0.94);
       const y = Math.round(((j + 0.5) / ly - 0.5) * D);
       const z = Math.round(H * (0.02 + ((i * 3 + j * 5) % 6) * 0.05));
-      const line = outline([[0.55, 0], [1, 0.16], [0.86, 0.36], [0.4, 0.62], [0.16, 0.84], [0.12, 1]], 105, 300, 3);
+      const line = outline([[0.55, 0], [1, 0.16], [0.86, 0.36], [0.4, 0.62], [0.16, 0.84], [0.12, 1]], 135, 360, 3);
       wires(b, line, vec3(x, y, z), { count: 14, mm: 3, material: cane, piece: "globes" });
-      for (const [r, h] of [[104, 50], [60, 160], [18, 260]] as const) b.parts.push(hoop(r, 3.5, vec3(x, y, z + h), cane));
-      addEdisonBulb(b, x, y, z + 210, 42, BLACK_M);
+      for (const [r, h] of [[134, 60], [78, 190], [22, 310]] as const) b.parts.push(hoop(r, 3.5, vec3(x, y, z + h), cane));
+      addEdisonBulb(b, x, y, z + 262, 54, BLACK_M);
       b.parts.push(tagged("chain", cyl(4, top - z - 290, vec3(x, y, z + 290), { colour: "#3a2a1c", kind: "matte" }, 4, 6)));
     }
   addChain(b, top, chainMm, metalMaterial("#3a3430"), 8);

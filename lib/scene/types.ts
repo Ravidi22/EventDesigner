@@ -242,7 +242,7 @@ export interface PiercedPattern {
  *  pattern is more light"). `velvet` a crushed velvet's pile: soft blotches a few centimetres across,
  *  lighter and darker, where the pile lies one way or the other, over a fine speckle (wave 2
  *  2026-12-28, Sami 068 CABARET אדום: "the texture" — a velvet). Room-only like twill, never offered as a finish. */
-export type ClothPrintPattern = { kind: "linen"; colour?: string; fine?: boolean } | { kind: "floral"; colour?: string } | { kind: "crinkle"; colour?: string } | { kind: "velvet"; colour?: string };
+export type ClothPrintPattern = { kind: "linen"; colour?: string; fine?: boolean; /** A lamp shade's clean cloth: its weave alone, no clouds or flecks. */ even?: true } | { kind: "floral"; colour?: string } | { kind: "crinkle"; colour?: string } | { kind: "velvet"; colour?: string };
 
 /** A FRINGE (wave 1 2026-12-28, Sami 377/376/053 — Ravid: "make real fringe"): a curtain of fine
  *  strands in the surface's colour, lighter and darker, with clear gaps between them (cut out, as cane
@@ -605,6 +605,9 @@ export interface Viewpoint {
   look: Vec3;
   /** Vertical field of view; absent = DEFAULT_FOV_DEG. */
   fovDeg?: number;
+  /** How wide what it frames is, in shares of the frame's height: a canvas narrower than the view was composed
+   *  for opens the lens only as far as THIS needs. Absent = the whole composed breadth. */
+  breadth?: number;
 }
 
 export interface TourStop {

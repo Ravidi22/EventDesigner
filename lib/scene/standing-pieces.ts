@@ -8,7 +8,7 @@ import type { PartKey } from "@/lib/catalog/part-registry";
 import { finishFieldsOf } from "@/lib/catalog/part-fields";
 import { rod } from "./cage";
 import type { ItemBuild } from "./collect";
-import { bar, curl, flame, repeat, turned, type Kit, type Line } from "./crystal-arms";
+import { bar, curl, repeat, turned, type Kit, type Line } from "./crystal-arms";
 import { dressedIn, type ItemContext, type PartFinishes, saidBelowRoot, saysSurface } from "./item-context";
 import { redressed } from "./gems";
 import { acanthus } from "./lanterns";
@@ -17,6 +17,7 @@ import { fittedPart } from "./pattern";
 import { box, bulbInside, cyl, lathe, polar, sphere, torus, tubePart } from "./pendant-kit";
 import { curveOf } from "./renaissance";
 import { buildTracedLamp } from "./traced-lamps";
+import { chased } from "./lamp-details";
 import { type MaterialRef, type Part, type ScenePattern, tagged, vec3, type Vec3 } from "./types";
 
 interface Room {
@@ -78,12 +79,13 @@ const woodLantern: Recipe = (b, { R, H }) => {
 
 /** A chased silver column on a domed foot, turned ball on ball, scrolled arms in two crowns (16883). */
 const chasedSilver: Recipe = (b, { R, H, count }) => {
-  const m = metalMaterial("#c9ccd1");
+  const m = metalMaterial("#d4d5d8");
+  const cut = chased(m, R * 0.34);
   const leaf: MaterialRef = { ...m, twoSided: true };
-  spin(b, "base", [[0.47, 0], [0.47, 0.012], [0.42, 0.02], [0.44, 0.03], [0.36, 0.045], [0.22, 0.07], [0.15, 0.085], [0.17, 0.095], [0.09, 0.115]], R, H, m, { count: 18, depthMm: R * 0.02 });
-  spin(b, "body", [[0.09, 0.11], [0.06, 0.13], [0.1, 0.145], [0.055, 0.16], [0.09, 0.2], [0.13, 0.235], [0.14, 0.26], [0.09, 0.285], [0.05, 0.3], [0.09, 0.31], [0.05, 0.325], [0.07, 0.36], [0.115, 0.4], [0.12, 0.42], [0.07, 0.45], [0.045, 0.465], [0.09, 0.475], [0.045, 0.49], [0.06, 0.53], [0.095, 0.565], [0.1, 0.585], [0.06, 0.61], [0.04, 0.625], [0.08, 0.635], [0.04, 0.65], [0.055, 0.68], [0.12, 0.7], [0.14, 0.715], [0.1, 0.73], [0.05, 0.74], [0.06, 0.78], [0.04, 0.82], [0.07, 0.83], [0.03, 0.84]], R, H, m, { count: 12, depthMm: R * 0.014 });
+  spin(b, "base", [[0.47, 0], [0.47, 0.012], [0.42, 0.02], [0.44, 0.03], [0.36, 0.045], [0.22, 0.07], [0.15, 0.085], [0.17, 0.095], [0.09, 0.115]], R, H, cut, { count: 18, depthMm: R * 0.02 });
+  spin(b, "body", [[0.131, 0.11], [0.087, 0.13], [0.145, 0.145], [0.08, 0.16], [0.131, 0.2], [0.189, 0.235], [0.203, 0.26], [0.131, 0.285], [0.072, 0.3], [0.131, 0.31], [0.072, 0.325], [0.102, 0.36], [0.167, 0.4], [0.174, 0.42], [0.102, 0.45], [0.065, 0.465], [0.131, 0.475], [0.065, 0.49], [0.087, 0.53], [0.138, 0.565], [0.145, 0.585], [0.087, 0.61], [0.058, 0.625], [0.116, 0.635], [0.058, 0.65], [0.08, 0.68], [0.174, 0.7], [0.203, 0.715], [0.145, 0.73], [0.072, 0.74], [0.087, 0.78], [0.058, 0.82], [0.102, 0.83], [0.043, 0.84]], R, H, cut, { count: 12, depthMm: R * 0.014 });
   acanthus(b, R * 0.2, H * 0.066, 12, H * 0.045, R * 0.06, 62, leaf, "base");
-  for (const [r, z, n, w] of [[0.055, 0.17, 8, 0.03], [0.05, 0.33, 8, 0.028], [0.05, 0.5, 8, 0.026], [0.06, 0.685, 8, 0.03]] as const) acanthus(b, R * r, H * z, n, H * 0.055, R * w, 24, leaf, "body");
+  for (const [r, z, n, w] of [[0.08, 0.17, 8, 0.03], [0.075, 0.33, 8, 0.028], [0.075, 0.5, 8, 0.026], [0.09, 0.685, 8, 0.03]] as const) acanthus(b, R * r, H * z, n, H * 0.055, R * w, 24, leaf, "body");
   const k = kit(b);
   const n = Math.max(6, count || 9);
   const outer = Math.max(4, Math.round((n - 1) * 0.6));
@@ -101,7 +103,8 @@ const chasedSilver: Recipe = (b, { R, H, count }) => {
   const cup = R * 0.085;
   for (const p of ends) {
     repeat(k, "cup", "silver-cup", turned(curveOf([[0.2, -0.3], [0.5, 0], [1, 0.12], [1.05, 0.25], [0.5, 0.3], [0.34, 0.6], [0.5, 0.85], [0.3, 1.1], [0.46, 1.4], [0.5, 1.7], [0.36, 1.95], [0.5, 2.05], [0.3, 2.1]], 2), cup, cup, O, m, 24, { count: 8, depthMm: cup * 0.1 }), p);
-    flame(k, vec3(p.x, p.y, p.z + cup * 2.1), H * 0.045, 0.5);
+    // Each ends in a spire of its own, ring on ring to a point.
+    repeat(k, "cup", "silver-spire", turned(curveOf([[0.3, 0], [0.62, 0.15], [0.66, 0.35], [0.34, 0.5], [0.5, 0.72], [0.54, 0.95], [0.28, 1.15], [0.4, 1.35], [0.4, 1.55], [0.2, 1.75], [0.27, 1.95], [0.14, 2.2], [0.14, 2.35], [0.02, 2.8]], 2), cup, cup, O, m, 20, { count: 8, depthMm: cup * 0.07 }), vec3(p.x, p.y, p.z + cup * 2.05));
   }
 };
 
@@ -146,15 +149,16 @@ const chimney: Recipe = (b, { R, H }) => {
 
 /** A gilt baluster cast all over in leaves: a spread foot, twisted balls, ringed waists, a deep dish (35079). */
 const giltStand: Recipe = (b, { R, H }) => {
-  const m = metalMaterial("#c8963a");
-  const shade = metalMaterial("#8f6420");
+  const m = metalMaterial("#c2945a");
+  const shade = chased(metalMaterial("#a87e48"), R * 0.5);
+  const cast = chased(m, R * 0.6);
   const leaf: MaterialRef = { ...m, twoSided: true };
-  spin(b, "base", [[0.98, 0], [1, 0.012], [0.94, 0.02], [0.96, 0.03], [0.8, 0.05], [0.58, 0.075], [0.42, 0.095], [0.46, 0.105], [0.36, 0.115]], R, H, m, { count: 14, depthMm: R * 0.05 });
+  spin(b, "base", [[0.98, 0], [1, 0.012], [0.94, 0.02], [0.96, 0.03], [0.8, 0.05], [0.58, 0.075], [0.42, 0.095], [0.46, 0.105], [0.36, 0.115]], R, H, cast, { count: 14, depthMm: R * 0.03 });
   acanthus(b, R * 0.5, H * 0.082, 14, R * 0.42, R * 0.14, -58, leaf, "base");
   // The swelling pieces: a dark ground, gold leaves winding up over it.
-  for (const [z0, z1, big] of [[0.13, 0.42, 0.44], [0.55, 0.85, 0.42]] as const) {
+  for (const [z0, z1, big] of [[0.13, 0.42, 0.56], [0.55, 0.85, 0.54]] as const) {
     const h = z1 - z0;
-    const line: Line = [[0.24, z0], [0.3, z0 + h * 0.08], [big * 0.92, z0 + h * 0.28], [big, z0 + h * 0.42], [big * 0.8, z0 + h * 0.62], [0.3, z0 + h * 0.78], [0.32, z0 + h * 0.9], [0.24, z1]];
+    const line: Line = [[0.22, z0], [0.26, z0 + h * 0.08], [big * 0.92, z0 + h * 0.28], [big, z0 + h * 0.42], [big * 0.76, z0 + h * 0.62], [0.24, z0 + h * 0.8], [0.27, z0 + h * 0.9], [0.24, z1]];
     spin(b, "body", line, R, H, shade);
     const grown = curveOf(line, 4);
     for (let i = 0; i < 6; i++) {
@@ -245,12 +249,14 @@ const paintedJar: Recipe = (b, { R, H }) => {
 
 /** The two scrolls cut from plate either side of a lamp's stem, `reach` out and from `z0` to `z1`: a stem that swings
  *  out and in, a volute at its head, hooks down its edge. */
-export function cutScrolls(b: ItemBuild, reach: number, z0: number, z1: number, m: MaterialRef): void {
+export function cutScrolls(b: ItemBuild, reach: number, z0: number, z1: number, m: MaterialRef, plate?: MaterialRef): void {
   const h = z1 - z0;
   const w = reach * 0.15;
   const line: Line = [[0.16, 0], [0.42, 0.12], [0.5, 0.26], [0.32, 0.42], [0.26, 0.55], [0.46, 0.68], [0.52, 0.8], [0.4, 0.92], [0.66, 1], [0.92, 0.95], [0.96, 0.86], [0.82, 0.82], [0.76, 0.87]];
   const put = (path: [number, number][], r: [number, number], deg: number) => b.parts.push(tagged("base", bar(path, deg, r, m, 8)));
   const at = (r: number, z: number): [number, number] => [r * reach, z0 + z * h];
+  // Cut from one plate: what the scrolls stand on, from edge to edge.
+  if (plate) b.parts.push(tagged("base", { shape: "sheet", facing: "own", rows: curveOf(line.slice(0, 9).map(([r, z]) => at(r, z)), 4).map(([r, z]) => [-1, -0.5, 0, 0.5, 1].map((u) => vec3(u * r, 0, z))), at: O, material: plate } as Part));
   for (const deg of [0, 180]) {
     put(curveOf(line.map(([r, z]) => at(r, z)), 4), [w, w * 0.7], deg);
     for (const [r, z, s] of [[0.52, 0.27, 1], [0.34, 0.44, -1], [0.44, 0.66, 1], [0.54, 0.79, -1]] as const) put(curveOf([at(r, z), at(r + 0.16, z + 0.02 * s), at(r + 0.26, z + 0.065 * s), at(r + 0.2, z + 0.09 * s)], 3), [w * 0.7, w * 0.2], deg);
@@ -275,13 +281,13 @@ const scrollFloor: Recipe = (b, { R, H }) => {
 
 /** Gilt scrolls either side of a rod on a square plate, a pleated empire shade over them (15725). */
 const scrollGold: Recipe = (b, { R, H }) => {
-  const m = metalMaterial("#c08f34");
-  const w = R * 0.62;
+  const m = metalMaterial("#b98a4e");
+  const w = R * 0.8;
   b.parts.push(tagged("base", box(w, w, H * 0.02, O, m)), tagged("stem", cyl(R * 0.035, H * 0.6, vec3(0, 0, H * 0.02), m, R * 0.035, 16)));
   for (const z of [0.1, 0.52]) b.parts.push(tagged("stem", cyl(R * 0.07, H * 0.02, vec3(0, 0, z * H), m, R * 0.07, 20)));
-  cutScrolls(b, R * 0.42, H * 0.05, H * 0.55, m);
+  cutScrolls(b, R * 0.52, H * 0.03, H * 0.55, m, { colour: "#c98a34", kind: "gloss", opacity: 0.72, twoSided: true });
   const [z0, z1] = [0.61 * H, H];
-  b.parts.push(fittedPart(tagged("shade.outside", lathe([{ r: R, z: z0 }, { r: R * 0.89, z: (z0 + z1) / 2 }, { r: R * 0.78, z: z1 }], O, lit("#f4e8d2", z0, z1, { kind: "pleats", sizeMm: Math.max(8, R * 0.045) }), { segments: 72 }))));
+  b.parts.push(fittedPart(tagged("shade.outside", lathe([{ r: R, z: z0 }, { r: R * 0.89, z: (z0 + z1) / 2 }, { r: R * 0.78, z: z1 }], O, lit("#f4e8d2", z0, z1, { kind: "pleats", sizeMm: Math.max(12, R * 0.1), soft: true }), { segments: 72 }))));
   for (const [r, z] of [[1, z0], [0.78, z1]] as const) b.parts.push(tagged("trim", torus(r * R, 3.4, vec3(0, 0, z), { colour: "#e6d4b2", kind: "matte" }, { segments: 72 })));
   bulbIn(b, H * 0.78, R * 0.1);
 };
