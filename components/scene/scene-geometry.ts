@@ -741,19 +741,25 @@ function pleated(path: Point[], pleatMm: number, amplitudeMm: number): Point[] {
 /** A cloth in the air (Part "sheet" — a sail, a swag): its grid as given, plan mm into three metres,
  *  stitched into quads and smooth-shaded — and stitched AGAIN with the winding reversed over its own
  *  copy of the points, so it is lit from below as well as above whatever the material's side. */
-function sheetGeometry(rows: Vec3[][]): BufferGeometry {
+function sheetGeometry(rows: Vec3[][], own = false): BufferGeometry {
   const R = rows.length;
   const C = R ? rows[0].length : 0;
   const g = new BufferGeometry();
   if (R < 2 || C < 2 || rows.some((r) => r.length !== C)) return g;
   const pos: number[] = [];
   const uv: number[] = [];
+  // Its `own` measure: across a row and up from row to row, each along the cloth itself (a petal that hangs).
+  const step = (a: Vec3, b: Vec3) => Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+  const mid = Math.floor(C / 2);
+  const across = rows.map((row) => row.map((_, i) => (i < mid ? -1 : 1) * row.slice(Math.min(i, mid), Math.max(i, mid)).reduce((sum, q, k) => sum + step(q, row[Math.min(i, mid) + k + 1]), 0)));
+  const up = rows.map((_, j) => rows.slice(0, j).reduce((sum, row, k) => sum + step(row[mid], rows[k + 1][mid]), 0));
   for (let face = 0; face < 2; face++)
-    for (const row of rows)
-      for (const q of row) {
+    rows.forEach((row, j) =>
+      row.forEach((q, i) => {
         pos.push(m(q.x), m(q.z), m(q.y));
-        uv.push(m(q.x), m(q.y));
-      }
+        uv.push(m(own ? across[j][i] : q.x), m(own ? up[j] : q.y));
+      }),
+    );
   const idx: number[] = [];
   const N = R * C;
   for (let j = 0; j < R - 1; j++) {
@@ -1378,7 +1384,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "ribbon":
       return ribbonGeometry(part.path, part.h, part.pleatMm, part.amplitudeMm, part.scallop);
     case "sheet":
-      return part.closed ? skinGeometry(part.rows, part.facing) : sheetGeometry(part.rows);
+      return part.closed ? skinGeometry(part.rows, part.facing === "front" ? "front" : undefined) : sheetGeometry(part.rows, part.facing === "own");
     case "panel":
       return panelGeometry(part);
     case "tube":

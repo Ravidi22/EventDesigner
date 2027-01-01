@@ -5,7 +5,7 @@
 // chevron as linear gradients; checks as a conic tile; dots as a radial one; cane and bouclé as a
 // hatch; a fabric photo as the picture itself.
 import type { CSSProperties } from "react";
-import { drawnPattern, type Direction, type DrawnPattern } from "@/lib/catalog/finish";
+import { drawnPattern, PATTERN_DARKER, type CraftPattern, type Direction, type DrawnPattern } from "@/lib/catalog/finish";
 import type { TreeRow } from "@/lib/catalog/editor-tree";
 import { patternColour, weaveSecond } from "@/lib/scene/pattern";
 
@@ -17,6 +17,33 @@ const NO_TONE = "var(--color-faint)";
 
 /** The CSS angle bands run across, for a pattern's direction: along a part = upright bands. */
 const angleOf = (d: Direction) => (d === "along" ? 90 : d === "around" ? 0 : d + 90);
+
+/** A crafted surface as a hint of itself: what it is made of reads at 96 px, never its motif. */
+function craftBackground(p: CraftPattern, base: string | undefined, c: (word: string) => string): CSSProperties {
+  const dark = c(p.kind === "weave" || p.kind === "vines" || p.kind === "worn" ? (p.colour ?? PATTERN_DARKER) : PATTERN_DARKER);
+  switch (p.kind) {
+    case "weave": {
+      const s = Math.max(3, px(p.sizeMm));
+      return p.style === "herringbone" || p.style === "hex"
+        ? { backgroundImage: `repeating-linear-gradient(60deg, ${dark} 0 1px, transparent 1px ${s}px), repeating-linear-gradient(-60deg, ${dark} 0 1px, transparent 1px ${s}px)` }
+        : { backgroundImage: `repeating-linear-gradient(0deg, ${dark} 0 1px, transparent 1px ${s}px), repeating-linear-gradient(90deg, ${dark} 0 1px, transparent 1px ${s * 3}px)` };
+    }
+    case "openwork":
+      return { backgroundImage: `radial-gradient(circle, ${p.glow ?? dark} 1px, transparent 1.5px)`, backgroundSize: "5px 5px" };
+    case "vines":
+      return { backgroundImage: `radial-gradient(ellipse 4px 1.6px at 30% 40%, ${dark} 99%, transparent), radial-gradient(ellipse 1.6px 4px at 70% 65%, ${dark} 99%, transparent)`, backgroundSize: "14px 14px" };
+    case "worn":
+      return { backgroundImage: `radial-gradient(ellipse 7px 4px at 30% 35%, ${dark} 40%, transparent), radial-gradient(circle 2px at 75% 70%, ${dark} 90%, transparent), radial-gradient(circle 1px at 60% 20%, ${dark} 90%, transparent)`, backgroundSize: "19px 17px" };
+    case "pleats":
+      return { backgroundImage: `linear-gradient(90deg, ${dark}, ${base ?? "transparent"} 60%)`, backgroundSize: `${Math.max(3, px(p.sizeMm))}px 100%` };
+    case "chased":
+      return { backgroundImage: `radial-gradient(circle at 35% 30%, ${base ?? "transparent"} 30%, ${dark} 95%)`, backgroundSize: p.style === "scrolls" ? "12px 12px" : "7px 7px" };
+    case "grain":
+      return { backgroundImage: `repeating-radial-gradient(ellipse 9px 40px at 40% 50%, transparent 0 3px, ${dark} 4px)`, backgroundSize: "36px 100%" };
+    case "vitrage":
+      return { backgroundImage: `conic-gradient(${p.colours[1]} 25%, ${p.colours[2]} 0 50%, ${p.colours[0]} 0 75%, ${p.colours[3]} 0)`, backgroundSize: "16px 16px" };
+  }
+}
 
 function background(p: DrawnPattern, base: string | undefined): CSSProperties {
   const c = (word: string) => (base ? patternColour(word, base) : word.startsWith("#") ? word : NO_TONE);
@@ -63,6 +90,15 @@ function background(p: DrawnPattern, base: string | undefined): CSSProperties {
         ? { backgroundImage: `repeating-linear-gradient(45deg, ${second} 0 1px, transparent 1px 4px), repeating-linear-gradient(-45deg, ${second} 0 1px, transparent 1px 4px)` }
         : { backgroundImage: `radial-gradient(circle, ${second} 0.8px, transparent 1.3px)`, backgroundSize: "3px 3px" };
     }
+    case "weave":
+    case "vines":
+    case "worn":
+    case "openwork":
+    case "pleats":
+    case "chased":
+    case "grain":
+    case "vitrage":
+      return craftBackground(p, base, c);
     case "image":
       return { backgroundImage: `url("${p.url}")`, backgroundSize: `${px(p.tileMm)}px ${px(p.tileMm)}px` };
   }

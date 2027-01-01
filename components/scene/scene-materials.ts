@@ -37,6 +37,8 @@ import { LONG_SIDE } from "@/lib/files/shrink-rules";
 import { TEXTURE_TILE_MM, type TextureImage } from "@/lib/catalog/textures";
 import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
+import { isCraft, type CraftPattern } from "@/lib/catalog/finish";
+import { craftTextures, type CraftTextures } from "./craft-patterns";
 import { FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, ClothWash, MaterialRef, Mood, SceneTexture } from "@/lib/scene/types";
 import { BOUNCE_BY_MOOD, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail, WASH_BY_MOOD } from "./scene-rules";
@@ -109,6 +111,8 @@ function piercedGlowTexture(p: Extract<PatternIn, { kind: "pierced" }>, glow: st
  *  light: at 1.6 (Sami 34988, W1c) a lantern seen across the room glowed flat cream all over and hid
  *  its metal and motifs. At 0.8 over holes a fifth of the sheet, it is a warm sheen over the dark bronze. */
 const PIERCED_GLOW = 0.8;
+/** …and a leaded lamp's glass, its bulb on. */
+const VITRAGE_GLOW = 0.42;
 
 /** A surface SEEN THROUGH — woven in CANE or PIERCED metal (MaterialRef.pattern kind "cane",
  *  "pierced"): drawn with clear holes and cut out. */
@@ -446,7 +450,7 @@ function detailTexture(kind: SurfaceDetail, anisotropy: number): CanvasTexture |
  * (MaterialCache.photoPattern).
  */
 function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
-  if (p.kind === "image" || p.kind === "fringe" || typeof document === "undefined") return null;
+  if (p.kind === "image" || p.kind === "fringe" || isCraft(p) || typeof document === "undefined") return null;
   const { wMm: w, hMm: h } = patternRepeat(p);
   if (!(w > 0 && h > 0)) return null;
   const px = CLOTH_CANVAS[p.kind] ?? { w: SIZE, h: SIZE };
@@ -610,7 +614,8 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       const around = (draw: (dx: number, dy: number) => void) => {
         for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) draw(dx, dy);
       };
-      for (let i = 0; i < 46; i++) {
+      const even = p.kind === "linen" && p.even === true;
+      for (let i = 0; i < (even ? 0 : 46); i++) {
         const x = rnd() * w;
         const y = rnd() * h;
         const r = 8 + rnd() * 26;
@@ -625,7 +630,7 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       }
       const n = Math.round(w / LINEN_THREAD_MM);
       const pitch = w / n;
-      const shade = () => rgbaOf(rnd() < 0.5 ? tint(base, "#000000", 0.05 + rnd() * 0.12) : tint(base, "#ffffff", 0.08 + rnd() * 0.18), fine ? 0.3 : 0.55);
+      const shade = () => rgbaOf(rnd() < 0.5 ? tint(base, "#000000", 0.05 + rnd() * 0.12) : tint(base, "#ffffff", 0.08 + rnd() * 0.18), even ? 0.17 : fine ? 0.3 : 0.55);
       for (let i = 0; i < n; i++) {
         ctx.fillStyle = shade();
         ctx.fillRect(i * pitch + pitch * 0.12, 0, pitch * 0.76, h);
@@ -652,7 +657,7 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
         ctx.fillStyle = rgbaOf(rnd() < 0.55 ? tint(base, "#ffffff", 0.2 + rnd() * 0.12) : tint(base, "#000000", 0.14 + rnd() * 0.1), 0.45);
         around((dx, dy) => (along ? ctx.fillRect(at + pitch * 0.15 + dx, from + dy, pitch * 0.7, len) : ctx.fillRect(from + dx, at + pitch * 0.15 + dy, len, pitch * 0.7)));
       }
-      if (fine) {
+      if (fine && !even) {
         for (let k = 0; k < 520; k++) {
           const x = rnd() * w;
           const y = rnd() * h;
@@ -667,7 +672,7 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
         }
       }
       ctx.lineCap = "round";
-      for (let k = 0; k < (fine ? 300 : 150); k++) {
+      for (let k = 0; k < (even ? 24 : fine ? 300 : 150); k++) {
         const x = rnd() * w;
         const y = rnd() * h;
         const a = (rnd() < 0.7 ? Math.round(rnd()) * Math.PI * 0.5 : 0) + (rnd() - 0.5) * 0.9;
@@ -1418,7 +1423,7 @@ export function withLitFalloff(fragmentShader: string): string | null {
   if (!fragmentShader.includes(LIT_FALLOFF_ANCHOR)) return null;
   return fragmentShader.replace(
     LIT_FALLOFF_ANCHOR,
-    `${LIT_FALLOFF_ANCHOR}\n  totalEmissiveRadiance *= mix(0.12, 1.0, pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 1.6));`,
+    `${LIT_FALLOFF_ANCHOR}\n  totalEmissiveRadiance *= mix(vec3(0.46, 0.33, 0.21), vec3(1.0), max(pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 1.5), smoothstep(0.85, 0.99, -dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)))));`,
   );
 }
 /** The up-lights' warm white. */
@@ -1482,20 +1487,35 @@ function litFalloff(shader: { fragmentShader: string }): void {
   shader.fragmentShader = patched;
 }
 
+function emberEdge(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    LIT_FALLOFF_ANCHOR,
+    `${LIT_FALLOFF_ANCHOR}\n  totalEmissiveRadiance *= mix( vec3( 0.52, 0.27, 0.1 ), vec3( 1.0 ), pow( clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 1.3 ) );`,
+  );
+}
+
 /** A lit shade with its bulb showing through (MaterialRef.hot): the falloff, and the cloth warmed round the
  *  bulb's height — a uniform, so every such shade is one program and one draw. */
-function litHot(mat: MeshStandardMaterial, hot: NonNullable<MaterialRef["hot"]>): void {
+const HOT_GAIN = 3.6;
+function litHot(mat: MeshStandardMaterial, hot: NonNullable<MaterialRef["hot"]>, cloth: Color): void {
   const at = { value: new Vector3(hot.zMm / MM_PER_M, Math.max(1, hot.mm) / MM_PER_M, 0.4) };
   mat.userData.hotAt = at.value;
-  const colour = { value: new Color(hot.colour) };
+  const colour = { value: new Color(hot.colour).multiplyScalar(HOT_GAIN) };
+  // The cloth's own weave shows in its glow: the map over the cloth's plain colour.
+  const plain = { value: cloth.clone() };
   mat.onBeforeCompile = (shader) => {
     litFalloff(shader);
     shader.uniforms.litHotAt = at;
     shader.uniforms.litHotColour = colour;
+    shader.uniforms.litPlain = plain;
     shader.vertexShader = `varying float vLitUp;\n${shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n  vLitUp = position.y;")}`;
-    shader.fragmentShader = `varying float vLitUp;\nuniform vec3 litHotAt;\nuniform vec3 litHotColour;\n${shader.fragmentShader.replace(
+    shader.fragmentShader = `varying float vLitUp;\nuniform vec3 litHotAt;\nuniform vec3 litHotColour;\nuniform vec3 litPlain;\n${shader.fragmentShader.replace(
       LIT_FALLOFF_ANCHOR,
-      `${LIT_FALLOFF_ANCHOR}\n  float litUp = ( vLitUp - litHotAt.x ) / litHotAt.y;\n  totalEmissiveRadiance = mix( totalEmissiveRadiance, litHotColour * litHotAt.z, exp( - litUp * litUp ) * pow( clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 2.2 ) );`,
+      `${LIT_FALLOFF_ANCHOR}\n  float litUp = ( vLitUp - litHotAt.x ) / litHotAt.y;\n  vec3 litWeave = vec3( 1.0 );
+  #ifdef USE_EMISSIVEMAP
+    litWeave = min( emissiveColor.rgb / max( litPlain, vec3( 0.02 ) ), vec3( 1.5 ) );
+  #endif
+  totalEmissiveRadiance = mix( totalEmissiveRadiance, litHotColour * litWeave * litHotAt.z, exp( - litUp * litUp ) * pow( clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 4.0 ) );`,
     )}`;
   };
   mat.customProgramCacheKey = () => "lit-hot";
@@ -1533,6 +1553,10 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.metalness = 0.92;
       mat.roughness = 0.24;
       mat.envMapIntensity = 1.4;
+      // A film of metal on blown glass: the lamp inside glows out through it.
+      if ((ref.opacity ?? 1) < 0.7) mat.depthWrite = false;
+      // Relief turns half its faces to the dark between the lamps: struck metal is duller and takes more of them.
+      if (ref.pattern?.kind === "chased") Object.assign(mat, { roughness: 0.36, metalness: 0.8, envMapIntensity: 2.3 });
       break;
     case "glass":
     case "crystal":
@@ -1581,6 +1605,9 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.emissiveIntensity = 2.2;
       mat.roughness = 0.6;
       mat.toneMapped = false;
+      // A flame or a filament is white at its heart and amber at its edge, not one flat colour.
+      mat.onBeforeCompile = emberEdge;
+      mat.customProgramCacheKey = () => "ember";
       break;
     case "lit":
       // A shade lit from within (lib/scene/types.ts selfLit): opaque, in its own colour, its glow warmed a
@@ -1592,7 +1619,7 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.emissiveIntensity = 0.4;
       mat.onBeforeCompile = litFalloff;
       mat.customProgramCacheKey = () => "lit";
-      if (ref.hot) litHot(mat, ref.hot);
+      if (ref.hot) litHot(mat, ref.hot, colour);
       break;
     case "glow":
       // An LED strip's or a screen's face (lib/scene/led.ts): its own light, brightened by the MOOD
@@ -2118,6 +2145,7 @@ export class MaterialCache {
       // (photoPattern), so it has no map yet.
       if (ref.pattern.kind === "image") return null;
       if (ref.pattern.kind === "fringe") return this.fringe(ref.pattern, ref.colour)?.map ?? null;
+      if (isCraft(ref.pattern)) return this.craft(ref.pattern, ref.colour)?.map ?? null;
       const key = `pat:${JSON.stringify(ref.pattern)}:${ref.colour}`;
       const hit = this.textures.get(key);
       if (hit) return hit;
@@ -2258,6 +2286,20 @@ export class MaterialCache {
         mat.alphaTest = 0;
       }
     }
+    // A crafted surface: its strands stand up, its openings are clear, what is lit in it shines.
+    const craft = map && isCraft(ref.pattern) ? this.craft(ref.pattern, ref.colour) : null;
+    if (craft) {
+      if (craft.height) {
+        mat.bumpMap = craft.height;
+        mat.bumpScale = craft.bump;
+      }
+      if (craft.cut) cutOut(mat);
+      if (craft.glow) {
+        mat.emissive.set("#ffffff");
+        mat.emissiveMap = craft.glow;
+        mat.emissiveIntensity = ref.pattern?.kind === "vitrage" ? VITRAGE_GLOW : PIERCED_GLOW;
+      }
+    }
     // Pierced metal's holes glow in the light behind them (PiercedPattern.glow).
     if (map && ref.pattern?.kind === "pierced" && ref.pattern.glow) {
       const key = `pierced-glow:${JSON.stringify(ref.pattern)}`;
@@ -2278,7 +2320,7 @@ export class MaterialCache {
       // and 210's crinkle: under a flat glow they vanished), and so does a glowing fringe's every strand.
       // The map is already tinted, so the glow is the map times the bulb's warmth. Only these prints:
       // every other lit shade keeps its flat glow.
-      if (map && (ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe")) {
+      if (map && ((ref.hot && ref.pattern?.kind !== "velvet") || ref.pattern?.kind === "pleats" || ref.pattern?.kind === "weave" || ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe" || ref.pattern?.kind === "vines" || ref.pattern?.kind === "stripes")) {
         mat.emissiveMap = map;
         mat.emissive = LIT_WARMTH.clone();
       }
@@ -2319,6 +2361,17 @@ export class MaterialCache {
     if (hit) return hit;
     const t = twillTexture(p, "#000000", true, this.anisotropy);
     if (t) this.textures.set(key, t);
+    return t;
+  }
+
+  /** A crafted surface's textures (./craft-patterns.ts), one set per (pattern, colour). */
+  private readonly crafts = new Map<string, CraftTextures | null>();
+  private craft(p: Extract<PatternIn, { kind: CraftPattern["kind"] }>, colour: string): CraftTextures | null {
+    const key = `${JSON.stringify(p)}:${colour}`;
+    const hit = this.crafts.get(key);
+    if (hit !== undefined) return hit;
+    const t = craftTextures(p as CraftPattern, colour, this.anisotropy);
+    this.crafts.set(key, t);
     return t;
   }
 
@@ -2541,6 +2594,8 @@ export class MaterialCache {
       f?.alpha.dispose();
     }
     this.fringes.clear();
+    for (const c of this.crafts.values()) for (const t of [c?.map, c?.height, c?.glow]) t?.dispose();
+    this.crafts.clear();
     this.halo?.dispose();
     this.halo = undefined;
   }

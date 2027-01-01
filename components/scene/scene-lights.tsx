@@ -623,8 +623,9 @@ export function SceneLights({
   }, [gl, rig.exposure, invalidate]);
 
   const scale = Math.max(0.2, fogScale);
-  const fogNear = (diag + 10) * scale;
-  const fogFar = fogNear + Math.max(80, diag * 4) * scale;
+  // The studio's floor melts into its backdrop a few metres behind the piece: no line where they meet.
+  const fogNear = mood === "studio" ? diag * 1.3 + 2 : (diag + 10) * scale;
+  const fogFar = mood === "studio" ? fogNear + 3 : fogNear + Math.max(80, diag * 4) * scale;
 
   return (
     <>

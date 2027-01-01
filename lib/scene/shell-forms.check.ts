@@ -111,7 +111,7 @@ const lathe = (p: Part) => p as Lathe;
 
 // ── a feather drum (pieces round a wall) and a wire cage (no wall) bend ──
 {
-  const feathers = copiesOf(withA(row("sami/15766"), { forms: { shade: { preset: "cone" } } }), "lamp", "shade");
+  const feathers = copiesOf(withA(row("sami/15766"), { lamp: { form: "feather-drum" }, forms: { shade: { preset: "cone" } } }), "lamp", "shade");
   const c = feathers.copies[0];
   const wall = feathers.parts[c.wall!];
   const blobs = c.indices.map((i) => feathers.parts[i]).filter((q) => q.shape === "blob");
@@ -119,7 +119,7 @@ const lathe = (p: Part) => p as Lathe;
   assert(blobs.every((b) => Math.hypot(b.at.x - c.x, b.at.y - c.y) <= radiusAt(wall, Math.min(c.z1, Math.max(c.z0, b.at.z))) * 1.05 + 1), "…each moved in onto the cone where it narrows");
   // A cage of VERTICAL wires, asked for here: the row itself is a woven rattan cage again (its rings back,
   // fix cycle 2 R1), and this is about wires meeting a reshaped wall.
-  const wires = withA(row("sami/34976"), { lamp: { ...row("sami/34976").appearance!.lamp, cageStyle: "vertical" } });
+  const wires = withA(row("sami/34976"), { pieces: { shade: { material: "rattan", colour: "#C9A86A", open: true } }, lamp: { glow: true, cageStyle: "vertical" } });
   const cage0 = copiesOf(wires, "lamp", "shade");
   const cage = copiesOf(withA(wires, { forms: { shade: { preset: "cone" } } }), "lamp", "shade");
   assert(cage0.copies[0].wall === null && cage.copies.length === cage0.copies.length, "sami/34976's wire cage has no wall, and stays one cage");

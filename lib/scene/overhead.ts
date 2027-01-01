@@ -591,8 +591,8 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
     if (armed) return armed(ctx, look);
     const bespoke = buildSamiPendant(ctx, look.frame);
     if (bespoke) {
-      for (const p of bespoke.parts) if (p.piece === "chain") p.piece = "frame";
-      return bespoke;
+      const chained = (p: Part): Part => (p.piece === "chain" ? { ...p, piece: "frame" } : p);
+      return { ...bespoke, parts: bespoke.parts.map(chained), instanced: bespoke.instanced.map((r) => (r.parts[0]?.piece === "chain" ? { ...r, parts: r.parts.map(chained) } : r)) };
     }
   }
   const lays: StrandLay[] = [];

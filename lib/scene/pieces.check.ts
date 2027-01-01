@@ -388,8 +388,14 @@ const assert = (ok: boolean, what: string) => {
 
 // ── the shells as the card reads them (plan 2026-12-15-part-shapes-5-shells Task 6), the Bridge Rule's rows ──
 {
-  const viewOf = (key: string, piece: string, a?: object) => {
+  /** These two are built from their photographs now: here they are the trapeze and the wire cage their styles build. */
+  const asStyled = (key: string) => {
     const p = parityRows().find((r) => r.key === key)!.product;
+    if (key === "sami/16924") return { ...p, appearance: { ...p.appearance!, lamp: { sides: 4, pleats: true, glow: true } } };
+    return key === "sami/34976" ? { ...p, appearance: { ...p.appearance!, pieces: { shade: { material: "rattan" as const, colour: "#C9A86A", open: true } }, lamp: { glow: true } } } : p;
+  };
+  const viewOf = (key: string, piece: string, a?: object) => {
+    const p = asStyled(key);
     return shellParts(itemScene(a ? { ...p, appearance: { ...p.appearance!, ...a } } : p).scene).get(piece);
   };
   const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
@@ -414,7 +420,7 @@ const assert = (ok: boolean, what: string) => {
   assert(JSON.stringify(bell.outline) === JSON.stringify(trapeze.outline) && bell.wallMm === trapeze.wallMm && bell.topOpen === trapeze.topOpen, "…a bell picked: לפי הציור still draws the trapeze, the wall and ends as built");
   const sized = viewOf("sami/34976", "shade", { forms: { shade: { preset: "cone" } }, sizes: { shade: { heightMm: 400 } } })!;
   assert(JSON.stringify(sized.outline) === JSON.stringify(cage.outline), "…a wire cage made a cone and sized: its outline as built");
-  const none = itemScene(parityRows().find((r) => r.key === "sami/16924")!.product).scene;
+  const none = itemScene(asStyled("sami/16924")).scene;
   assert(!shellParts(none).has("guards") && !shellParts(none).has("armShades"), "a lamp has no guards nor arm shades");
 }
 

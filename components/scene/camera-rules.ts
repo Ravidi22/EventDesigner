@@ -74,12 +74,12 @@ const UPRIGHT_MIN_EYE_MM = 300;
 
 /** A viewpoint's vertical field of view on a canvas of `aspect`: unchanged on one as wide as the
  *  view was composed for, widened on a narrower one so the same breadth of room is in frame, never
- *  past FIT_FOV_MAX_DEG. On a phone held upright the composed 55° showed a slice of the hall (seen
+ *  past FIT_FOV_MAX_DEG. `breadth` (Viewpoint.breadth): a tall piece needs less than the composed breadth. On a phone held upright the composed 55° showed a slice of the hall (seen
  *  headless, 2026-10-23). */
-export function fitFov(verticalDeg: number, aspect: number): number {
-  if (!(aspect > 0) || aspect >= COMPOSED_ASPECT) return verticalDeg;
+export function fitFov(verticalDeg: number, aspect: number, breadth = COMPOSED_ASPECT): number {
+  if (!(aspect > 0) || aspect >= Math.min(breadth, COMPOSED_ASPECT)) return verticalDeg;
   const rad = (d: number) => (d * Math.PI) / 180;
-  const horizontal = 2 * Math.atan(Math.tan(rad(verticalDeg) / 2) * COMPOSED_ASPECT);
+  const horizontal = 2 * Math.atan(Math.tan(rad(verticalDeg) / 2) * Math.min(breadth, COMPOSED_ASPECT));
   const fitted = (2 * Math.atan(Math.tan(horizontal / 2) / aspect) * 180) / Math.PI;
   // Never narrower than the viewpoint's own (one saved wider than the ceiling keeps its fov).
   return Math.max(verticalDeg, Math.min(FIT_FOV_MAX_DEG, fitted));

@@ -131,6 +131,8 @@ interface Pose {
   eye: Vec3;
   look: Vec3;
   fovDeg: number;
+  /** Viewpoint.breadth. */
+  breadth?: number;
 }
 
 interface Fly {
@@ -228,8 +230,8 @@ export function overviewPose(bounds: Bounds): CameraPose {
 }
 
 const boundsKey = (b: Bounds) => `${b.minX},${b.minY},${b.maxX},${b.maxY}`;
-const poseOf = (v: Viewpoint): Pose => ({ eye: v.eye, look: v.look, fovDeg: v.fovDeg ?? DEFAULT_FOV_DEG });
-const asViewpoint = (p: Pose, id = ""): Viewpoint => ({ id, name: "", eye: p.eye, look: p.look, fovDeg: p.fovDeg });
+const poseOf = (v: Viewpoint): Pose => ({ eye: v.eye, look: v.look, fovDeg: v.fovDeg ?? DEFAULT_FOV_DEG, breadth: v.breadth });
+const asViewpoint = (p: Pose, id = ""): Viewpoint => ({ id, name: "", eye: p.eye, look: p.look, fovDeg: p.fovDeg, breadth: p.breadth });
 
 export function SceneCamera(props: SceneCameraProps) {
   const { mode, bounds, activeId, recentre, viewpoints, playing } = props;
@@ -305,7 +307,7 @@ export function SceneCamera(props: SceneCameraProps) {
     // FIT_FOV_MAX_DEG; past it the CLIENT's eye steps back along its line of sight, inside the room
     // (camera-rules.ts uprightEye). The designer's free camera is never moved for them.
     const composedFov = zoomedFov(b.fovDeg, h.fovDeltaDeg);
-    const fov = fitFov(composedFov, aspect);
+    const fov = fitFov(composedFov, aspect, b.breadth);
     const eye = curated ? uprightEye(b.eye, b.look, uprightReach(composedFov, aspect), latest.current.room) : b.eye;
     const look = turnedLook(eye, b.look, h.yawDeg, h.pitchDeg);
     camera.position.set(...toWorld(eye));
@@ -466,7 +468,7 @@ export function SceneCamera(props: SceneCameraProps) {
       return;
     }
     const h = CENTRED;
-    const fov = fitFov(zoomedFov(base.current.fovDeg, h.fovDeltaDeg), size.width / Math.max(1, size.height));
+    const fov = fitFov(zoomedFov(base.current.fovDeg, h.fovDeltaDeg), size.width / Math.max(1, size.height), base.current.breadth);
     if (Math.abs(cam.fov - fov) > 1e-6) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -569,7 +571,7 @@ export function SceneCamera(props: SceneCameraProps) {
           latest.current.onTourStep?.(index, to.id);
         }
         const p = flyPose(run.legFrom, to, at.flyT, run.cross);
-        base.current = { eye: p.eye, look: p.look, fovDeg: p.fovDeg };
+        base.current = { eye: p.eye, look: p.look, fovDeg: p.fovDeg, breadth: p.breadth };
         changed = true;
         if (at.flyT >= 1) place.current.arrived = true;
         if (at.done) endTour(true);
@@ -588,7 +590,7 @@ export function SceneCamera(props: SceneCameraProps) {
       const f = fly.current;
       const t = (now - f.start) / f.ms;
       const p = flyPose(f.from, f.to, Math.min(1, t), f.cross);
-      base.current = { eye: p.eye, look: p.look, fovDeg: p.fovDeg };
+      base.current = { eye: p.eye, look: p.look, fovDeg: p.fovDeg, breadth: p.breadth };
       changed = true;
       if (t >= 1) {
         fly.current = null;
@@ -910,6 +912,7 @@ export function SceneCamera(props: SceneCameraProps) {
   );
 
   if (mode !== "author") return null;
+  const fromBelow = viewpoints.some((v) => v.breadth !== undefined && v.eye.z < v.look.z);
 
   // The designer's own camera. `change` fires while the controls move (damping included) and stops
   // when they settle, so a still view costs nothing; the eye is held above the floor.
@@ -938,7 +941,9 @@ export function SceneCamera(props: SceneCameraProps) {
       // designer can close in on any table, not only on the middle of the venue.
       zoomToCursor
       screenSpacePanning={false}
-      maxPolarAngle={Math.PI / 2 - 0.03}
+      // A hanging lamp's own portrait is taken from under it (lib/scene/item-scene.ts portrait); its room has no
+      // floor to go through before MIN_EYE_M stops the eye.
+      maxPolarAngle={fromBelow ? Math.PI * 0.86 : Math.PI / 2 - 0.03}
       minDistance={0.4}
       maxDistance={maxDistance}
       zoomSpeed={0.8}

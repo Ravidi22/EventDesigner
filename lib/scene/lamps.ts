@@ -1,5 +1,6 @@
 // Lamp 3D builders — extracted from items.ts for modular ownership.
 // Pure: no React, no three.
+import { cutScrolls, standingPiece } from "./standing-pieces";
 import { bellLamp } from "./bell-lamp";
 import type { MapAppearance } from "@/lib/catalog/types";
 import { addBulb } from "./bulbs";
@@ -527,6 +528,8 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
   // A wooden base the row asks to be solid timber (LampSpec.baseGrain — Sami 158, wave 2b): its grain
   // runs up the turned leg (scene-geometry timberFrame); every other base as it was.
   const baseM: MaterialRef = spec?.baseGrain && look.base.texture === "wood" ? { ...look.base, texture: "timber", grain: spec.baseGrain } : look.base.texture === "paving" ? (({ texture: _slabs, ...clay }) => clay)(look.base) : look.base; // a stone vase is one piece, never laid slabs
+  const standing = standingPiece(ctx, shade, finishes);
+  if (standing) return standing;
   const b = make(shade);
   const scaleY = round && w > 0 && Math.abs(d - w) > 1 ? d / w : undefined;
 
@@ -3025,14 +3028,6 @@ function tuscanLantern(b: ItemBuild, cx: number, cy: number, baseZ: number, r: n
   b.parts.push(tagged("finial", lathe([{ r: r * 0.2, z: 0 }, { r: r * 0.13, z: spireH * 0.1 }, { r: r * 0.12, z: spireH * 0.2 }, { r: r * 0.06, z: spireH * 0.3 }, { r: r * 0.05, z: spireH * 0.6 }, { r: 1, z: spireH }], vec3(cx, cy, roofZ + roofH), frameM)));
 }
 
-/** The laser-cut scroll plate of 15563 (פיליפ סטארק חיתוך לייזר, zebra), traced from the photo at the
- *  lamp's 900 mm: (out from the rod's axis, height), mm — the outer edge from the foot up over the
- *  top volute, then the inner edge back down beside the rod. */
-const ZEBRA_FIN: [number, number][] = [
-  [21, 77], [31, 106], [39, 135], [44, 164], [48, 193], [52, 217], [69, 236], [58, 252], [55, 274], [69, 294], [73, 313], [67, 332], [73, 351], [62, 371], [54, 390], [64, 404], [81, 414], [100, 422], [114, 438], [117, 457], [112, 474], [96, 484], [77, 488], [58, 483], [39, 474], [21, 460],
-  [15, 433], [20, 395], [25, 356], [29, 318], [26, 279], [22, 241], [24, 202], [22, 164], [18, 125], [15, 91],
-];
-
 /** 15563 פיליפ סטארק חיתוך לייזר (zebra). Wave 2 2026-12-28 (Ravid: "the body and the lamp pattern and
  *  shape is off"), measured from the photo: a thin square mirror plate; a slim chrome rod; either side of
  *  it a FLAT laser-cut chrome plate — a narrow S-strip with a rolled volute at its top (an eye cut through
@@ -3049,23 +3044,8 @@ function zebraScrollLamp(b: ItemBuild, h: number, R: number, chromeM: MaterialRe
   b.parts.push(tagged("base", { shape: "box", w: plate, d: plate, h: 22 * k, at: vec3(0, 0, 0), bevelMm: 3, material: chromeM }));
   b.parts.push(tagged("base", cyl(7 * k, shZ + 20 - 22 * k, vec3(0, 0, 22 * k), chromeM, 7 * k, 12)));
   for (const [z, r, hh] of [[62, 22, 30], [433, 22, 30]] as const) b.parts.push(tagged("base", cyl(r * k, hh * k, vec3(0, 0, z * k), chromeM, r * k, 20)));
-  // The two flat scroll plates, mirror images either side of the rod
-  const ss = ZEBRA_FIN.map(([s]) => s * k);
-  const zs = ZEBRA_FIN.map(([, z]) => z * k);
-  const sMin = Math.min(...ss);
-  const sMax = Math.max(...ss);
-  const zMin = Math.min(...zs);
-  const zMax = Math.max(...zs);
-  const mid = (sMin + sMax) / 2;
-  const zMid = (zMin + zMax) / 2;
-  for (const sx of [-1, 1]) {
-    const face = ZEBRA_FIN.map(([s, z]) => ({ x: sx * (s * k - mid), y: -(z * k - zMid) }));
-    const eye = Array.from({ length: 14 }, (_, i) => {
-      const a = (i / 14) * Math.PI * 2;
-      return { x: sx * (96 * k - mid) + Math.cos(a) * 11 * k, y: -(452 * k - zMid) + Math.sin(a) * 11 * k };
-    });
-    b.parts.push(tagged("base", { shape: "panel", face: [{ outline: sx < 0 ? face.reverse() : face }], holes: [{ outline: sx < 0 ? eye.reverse() : eye }], widthMm: sMax - sMin, faceHeightMm: zMax - zMin, thicknessMm: 5, bendDeg: 0, at: vec3(sx * mid, 0, zMin), material: chromeM }));
-  }
+  // The two scrolls cut from plate, mirror images either side of the rod
+  cutScrolls(b, 122 * k, 72 * k, 488 * k, chromeM);
   // The tapered drum: white cloth inside, black wavy stripes laid on it, chrome bands top and bottom
   const rAt = (z: number) => R + (topR - R) * ((z - shZ) / shH);
   b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: R, z: shZ }, { r: topR, z: h }], at: vec3(0, 0, 0), segments: 64, material: { ...clothMaterial("#f4f2ee"), twoSided: true } }));

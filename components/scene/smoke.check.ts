@@ -282,6 +282,7 @@ assert(proxyGeometry([]).getAttribute("position") === undefined, "far box of not
   assert(fitFov(55, COMPOSED_ASPECT) === 55 && fitFov(55, 2) === 55, "fov: a canvas as wide as the view was composed for, or wider, keeps it");
   const tall = fitFov(55, 390 / 700);
   assert(tall === FIT_FOV_MAX_DEG, `fov: a phone held upright widens it, but never past the ${FIT_FOV_MAX_DEG}° ceiling (${tall.toFixed(1)}°)`);
+  assert(fitFov(30, 0.8, 0.7) === 30 && fitFov(30, 0.6, 0.7) < fitFov(30, 0.6), "fov: a tall piece that says its breadth keeps its lens in a narrower pane, and opens it less than a hall would");
   const story = fitFov(DEFAULT_FOV_DEG, 9 / 16);
   assert(story === FIT_FOV_MAX_DEG, `fov: a 9:16 story at the default ${DEFAULT_FOV_DEG}° is drawn at the ceiling, not ~99° (${story.toFixed(1)}°)`);
   const square = fitFov(DEFAULT_FOV_DEG, 1);

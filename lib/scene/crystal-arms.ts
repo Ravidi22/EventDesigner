@@ -14,10 +14,10 @@ import { ENVELOPE, crystalMaterial, emissiveMaterial, metalMaterial } from "./ma
 import { BULB, FILAMENT, WARM, curveOf, stonesAlong } from "./renaissance";
 import { tagged, vec3, type MaterialRef, type Part, type Vec3 } from "./types";
 
-type Line = readonly (readonly [number, number])[];
+export type Line = readonly (readonly [number, number])[];
 const rad = (d: number) => (d * Math.PI) / 180;
 const polar = (r: number, deg: number, z: number): Vec3 => vec3(r * Math.cos(rad(deg)), r * Math.sin(rad(deg)), z);
-const CRYSTAL: MaterialRef = { ...crystalMaterial(), glass: "beads" };
+export const CRYSTAL: MaterialRef = { ...crystalMaterial(), glass: "beads" };
 const ENVELOPE_GLASS: MaterialRef = { ...WARM, glass: "bulb", noShadow: true };
 const FILAMENT_LIT: MaterialRef = { ...emissiveMaterial(ENVELOPE.bulb), noShadow: true };
 const SILVER = metalMaterial("#C0C4C8");
@@ -33,7 +33,7 @@ export function cutArm(m: MaterialRef): MaterialRef {
 }
 
 /** What the kit is told about the piece it builds. */
-interface Kit {
+export interface Kit {
   b: ItemBuild;
   stone: MaterialRef;
   /** A strung bead's radius, mm. */
@@ -50,7 +50,7 @@ interface Flutes {
 /** A turned body, plain or fluted. A fluted one is a skin of its own few rows, each flute four points: the
  *  lathe's pressed relief is for one vase looked at closely, and forty dishes of it were half a million
  *  triangles. The flutes fade in from the body's foot and lie flat where it is too thin to carry them. */
-function turned(line: Line, r: number, h: number, at: Vec3, material: MaterialRef, segments: number, flutes?: Flutes): Part {
+export function turned(line: Line, r: number, h: number, at: Vec3, material: MaterialRef, segments: number, flutes?: Flutes): Part {
   if (!flutes) return { shape: "lathe", profile: line.map(([q, z]) => ({ r: Math.max(0, q) * r, z: z * h })), at, segments, material };
   const round = flutes.count * 4;
   const rows = line.map(([q, z], i) => {
@@ -66,21 +66,21 @@ function turned(line: Line, r: number, h: number, at: Vec3, material: MaterialRe
   return { shape: "sheet", rows, closed: true, at, material };
 }
 
-const put = (k: Kit, piece: PartKey, p: Part) => k.b.parts.push(tagged(piece, p));
+export const put = (k: Kit, piece: PartKey, p: Part) => k.b.parts.push(tagged(piece, p));
 /** A thing the piece holds many of (an arm, a dish, a lamp), built once at its own origin and stood wherever it
  *  is wanted: a hall's chandeliers of one size share it, and the viewer draws the far ones simpler
  *  (components/scene/scene-forms.ts). `what` tells it from the piece's other parts. */
-function repeat(k: Kit, piece: PartKey, what: string, p: Part, at: Vec3, rotationDeg = 0) {
+export function repeat(k: Kit, piece: PartKey, what: string, p: Part, at: Vec3, rotationDeg = 0) {
   const material = p.material!;
   k.b.instanced.push({ key: `armed:${what}:${JSON.stringify(material)}`, parts: [tagged(piece, p)], material, tag: { type: "item" }, at: { at: vec3(fine(at.x), fine(at.y), fine(at.z)), rotationDeg: fine(rotationDeg) } });
 }
 const fine = (n: number) => Math.round(n * 100) / 100;
 const O = vec3(0, 0, 0);
-const bead = (k: Kit, at: Vec3, r = k.bead, leanDeg = 0) => k.b.instanced.push(octagonBead(r, { at, material: k.stone, piece: "crystal", leanDeg }));
-const pear = (k: Kit, at: Vec3, w: number, len: number) => k.b.instanced.push(pearDrop(w, len, { at, material: k.stone, piece: "crystal" }));
+export const bead = (k: Kit, at: Vec3, r = k.bead, leanDeg = 0) => k.b.instanced.push(octagonBead(r, { at, material: k.stone, piece: "crystal", leanDeg }));
+export const pear = (k: Kit, at: Vec3, w: number, len: number) => k.b.instanced.push(pearDrop(w, len, { at, material: k.stone, piece: "crystal" }));
 
 /** A strand of stones along a line of (r, z) in mm at one bearing, a pear at its end. */
-function strand(k: Kit, line: Line, deg: number, drop = 0) {
+export function strand(k: Kit, line: Line, deg: number, drop = 0) {
   for (const s of stonesAlong(line, k.bead * 2.15)) bead(k, polar(s.r, deg, s.z), k.bead, s.leanDeg);
   if (!drop) return;
   const [r, z] = line[line.length - 1];
@@ -88,7 +88,7 @@ function strand(k: Kit, line: Line, deg: number, drop = 0) {
 }
 
 /** Stones on a chain that hangs between two points, `sag` below their chord. */
-function garland(k: Kit, a: Vec3, c: Vec3, sag: number) {
+export function garland(k: Kit, a: Vec3, c: Vec3, sag: number) {
   const n = Math.max(3, Math.round((Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z) + sag) / (k.bead * 2.3)));
   for (let i = 1; i < n; i++) {
     const t = i / n;
@@ -97,7 +97,7 @@ function garland(k: Kit, a: Vec3, c: Vec3, sag: number) {
 }
 
 /** A tapering bar bent in the plane of one bearing. */
-const bar = (line: Line, deg: number, r: [number, number], material: MaterialRef, segments = 8): Part => ({
+export const bar = (line: Line, deg: number, r: [number, number], material: MaterialRef, segments = 8): Part => ({
   shape: "sweep",
   path: line.map(([q, z]) => polar(q, deg, z)),
   r,
@@ -108,7 +108,7 @@ const bar = (line: Line, deg: number, r: [number, number], material: MaterialRef
 });
 
 /** A curl in the plane of a bearing: from its outer turn in to its eye. */
-const curl = (cr: number, cz: number, from: number, start: number, turn: number, n = 16): [number, number][] =>
+export const curl = (cr: number, cz: number, from: number, start: number, turn: number, n = 16): [number, number][] =>
   Array.from({ length: n }, (_, i) => {
     const t = i / (n - 1);
     const q = from * (1 - 0.8 * t);
@@ -121,7 +121,7 @@ const DISH: Line = [[0.1, 0], [0.42, 0.02], [0.72, 0.09], [0.93, 0.21], [1, 0.3]
 const KNOB: Line = [[0.02, -0.42], [0.2, -0.36], [0.26, -0.24], [0.13, -0.12], [0.3, 0], [0.12, 0.05]];
 
 /** A candle's place at an arm's end: the knob, the dish, the sleeve. Returns the sleeve's top. */
-function socket(k: Kit, at: Vec3, r: number, sleeve: { r: number; h: number }, glass: MaterialRef, wax: MaterialRef, pans?: MaterialRef): Vec3 {
+export function socket(k: Kit, at: Vec3, r: number, sleeve: { r: number; h: number }, glass: MaterialRef, wax: MaterialRef, pans?: MaterialRef): Vec3 {
   const pan = pans ?? glass;
   const size = `${fine(r)}:${fine(sleeve.r)}:${fine(sleeve.h)}`;
   repeat(k, "bobeches", `knob:${size}`, turned(KNOB, r, r, O, pan, 12), at);
@@ -131,7 +131,7 @@ function socket(k: Kit, at: Vec3, r: number, sleeve: { r: number; h: number }, g
 }
 
 /** A flame-shaped lamp, `h` tall, standing on `at`. */
-function flame(k: Kit, at: Vec3, h: number, strength: number) {
+export function flame(k: Kit, at: Vec3, h: number, strength: number) {
   const s = h / 0.081;
   const from = (line: Line): Line => line.map(([r, z]) => [r, z - 0.066]);
   repeat(k, "bulb", `bulb:${fine(h)}`, turned(from(BULB), s, s, O, ENVELOPE_GLASS, 8), at);
@@ -140,7 +140,7 @@ function flame(k: Kit, at: Vec3, h: number, strength: number) {
 }
 
 /** The pears round a dish: `n` on two stones each, a longer one under its middle. */
-function dishDrops(k: Kit, at: Vec3, r: number, n: number, len: number, turn: number) {
+export function dishDrops(k: Kit, at: Vec3, r: number, n: number, len: number, turn: number) {
   for (let i = 0; i < n; i++) {
     const p = polar(r * 0.93, (360 * i) / n + turn, 0);
     const z = at.z + r * 0.2;

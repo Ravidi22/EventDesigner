@@ -472,10 +472,16 @@ export function emitterClouds(nodes: readonly EmitterNode[]): Cloud[] {
 /** A halo never grows past HALO_MAX_PX on screen: attenuated by distance alone, a candle a metre
  *  from the camera became a white blob a fifth of the frame wide (seen headless, 2026-10-23). */
 const HALO_MAX_PX = 44;
-const clampHalo = (shader: { vertexShader: string }) => {
-  shader.vertexShader = shader.vertexShader.replace("#include <fog_vertex>", `gl_PointSize = min( gl_PointSize, ${HALO_MAX_PX.toFixed(1)} );
+/** …but one piece alone in the studio is LOOKED at: its bulb's bloom is most of what says it is lit. */
+const STUDIO_HALO_MAX_PX = 260;
+/** A portrait's glow is amber where it thins out over the dark backdrop, or it reads as grey fog. */
+const warmHalo = (colour: string) => new Color(colour).multiply(new Color(1, 0.5, 0.2));
+const clampHalo = (most: number) => (shader: { vertexShader: string }) => {
+  shader.vertexShader = shader.vertexShader.replace("#include <fog_vertex>", `gl_PointSize = min( gl_PointSize, ${most.toFixed(1)} );
 #include <fog_vertex>`);
 };
+const clampHallHalo = clampHalo(HALO_MAX_PX);
+const clampStudioHalo = clampHalo(STUDIO_HALO_MAX_PX);
 
 const EmitterCloudView = memo(function EmitterCloudView({ cloud, mood, caches }: { cloud: Cloud; mood: Mood; caches: Caches }) {
   const geometry = useMemo(() => {
@@ -490,7 +496,7 @@ const EmitterCloudView = memo(function EmitterCloudView({ cloud, mood, caches }:
   if (opacity <= 0 || !map) return null;
   return (
     <points geometry={geometry} frustumCulled={false} renderOrder={10}>
-      <pointsMaterial map={map} color={cloud.colour} size={cloud.sizeM * 2.2} sizeAttenuation transparent opacity={opacity} blending={AdditiveBlending} depthWrite={false} toneMapped={false} onBeforeCompile={clampHalo} />
+      <pointsMaterial map={map} color={mood === "studio" ? warmHalo(cloud.colour) : cloud.colour} size={cloud.sizeM * 2.2} sizeAttenuation transparent opacity={opacity} blending={AdditiveBlending} depthWrite={false} toneMapped={false} onBeforeCompile={mood === "studio" ? clampStudioHalo : clampHallHalo} customProgramCacheKey={() => (mood === "studio" ? "halo-studio" : "halo")} key={mood === "studio" ? "studio" : "hall"} />
     </points>
   );
 });

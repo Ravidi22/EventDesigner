@@ -128,6 +128,7 @@ export type LampForm =
   | "beaded-bell"
   | "prism-cascade"
   | "bamboo-specialty"
+  | "woven-shade" | "cloth-shade" | "arm-chandelier" | "traced"
   | "tassel-hoop"
   | "macrame-tiers"
   | "wood-bead-isla"

@@ -20,6 +20,7 @@
 // chairs; the floor kinds are phase B and get the ADR-5 fallback meanwhile, marked per kind below.
 //
 // Pure: no React, no three. `npm run check:items` runs the self-check.
+import { standingPiece } from "./standing-pieces";
 import { crystalCandelabrum, eastCandlestick } from "./crystal-arms";
 import { crystalCandleBall } from "./lit-pieces";
 import { ricoCandelabrum } from "./rico";
@@ -1416,6 +1417,8 @@ function candlestickPicture(ctx: ItemContext, finish: CandlestickLook): ItemBuil
   // A bespoke piece stands as it was measured until the designer picks another style, lays its arms or
   // strings its drops.
   if (ctx.lamp?.form === "rico-candelabrum" && style === "ring" && !ctx.strand && !ctx.arrange) return ricoCandelabrum(ctx, finish.frame);
+  const standing = ctx.strand || ctx.arrange ? null : standingPiece(ctx, finish.frame, ctxFinishes(ctx, "candlestick"));
+  if (standing) return standing;
   if (ctx.lamp?.form === "crystal-candle-ball" && style === "ring" && !ctx.arrange) return crystalCandleBall(ctx.widthMm, ctx.depthMm, ctx.heightMm, ctx.tone);
   const armed = ctx.lamp?.form === "crystal-candelabrum" ? crystalCandelabrum : ctx.lamp?.form === "east-candlestick" ? eastCandlestick : null;
   if (armed && style === "ring" && !ctx.strand && !ctx.arrange) return armed(ctx, finish);
@@ -2347,6 +2350,8 @@ function vaseBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "vase")): ItemBu
   const look = vesselLookOf(tone, ctx.material, finishes, { shade: ctx.resolved?.variant?.name, plinth: !ctx.profile && form === "plinth" });
   // The build is the WHOLE vessel's surface: a shape of its own beside the body (a foot) wears it, never
   // the outside's.
+  const standing = standingPiece(ctx, look.item, finishes);
+  if (standing) return standing;
   const b = make(look.item);
   const scaleY = w > 0 && Math.abs(d - w) > 1 ? d / w : undefined;
   const at = vec3(0, 0, 0);
