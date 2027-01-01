@@ -69,6 +69,7 @@ import type { QuoteLayout } from "@/lib/quotes/layout";
 import type { EventContact, EventPerson } from "@/lib/events/people";
 import type { SetupDay } from "@/lib/events/setup-day";
 import type { ClientMessageKind, ClientMessageRules } from "@/lib/client-messages/rules";
+import type { InquiryPick } from "@/lib/inquiries/rules";
 import type { SetupRules } from "@/lib/production/setup-rules";
 import type { SavedColour } from "@/lib/colour/saved";
 import type { NotificationKind, NotificationPayload } from "@/lib/notifications/types";
@@ -720,6 +721,9 @@ export const studioSettings = pgTable("studio_settings", {
    *  which are on, after how many days, and since when. ⚠ Null = never set = ALL OFF, and it stays so until
    *  the studio's owner turns one on. Written only by setClientMessage. */
   clientMessages: jsonb("client_messages").$type<ClientMessageRules>(),
+  /** A SUPPLIER's own yes: its photographs may stand on studios' public inquiry forms (lib/inquiries). Off
+   *  until the supplier's owner turns it on; until then a copied row is shown there without its photo. */
+  photosOnForms: boolean("photos_on_forms").notNull().default(false),
   updatedAt: updated(),
 });
 
@@ -2377,4 +2381,53 @@ export const adminViews = pgTable(
     endedAt: timestamp("ended_at", { withTimezone: true }),
   },
   (t) => [index("admin_views_operator_ended_idx").on(t.operatorUserId, t.endedAt)],
+);
+
+/** A studio's public inquiry form (lib/inquiries): what a couple picks from at /inquiry/<code>. No row, or
+ *  `enabled` false = no page answers there. One per studio. */
+export const inquiryForms = pgTable("inquiry_forms", {
+  organizationId: uuid("organization_id")
+    .primaryKey()
+    .references(() => organizations.id, { onDelete: "cascade" }),
+  /** The address's last part. Random, not secret: it is meant to stand on the studio's website. */
+  code: text("code").notNull().unique(),
+  enabled: boolean("enabled").notNull().default(false),
+  /** Whether the CLIENT prices are shown beside the items. Never a cost. */
+  showPrices: boolean("show_prices").notNull().default(false),
+  /** The studio's own words above the items. */
+  intro: text("intro").notNull().default(""),
+  /** The catalog rows on the form, in the studio's order. Ids and no FK: an archived or deleted row is
+   *  simply not shown (lib/inquiries/public-read.ts). */
+  productIds: uuid("product_ids").array().notNull().default([]),
+  updatedAt: updated(),
+});
+
+/** What a stranger sent through that form. Personal data of someone with no account: read only by the
+ *  studio's owner and designers, and deleted by them. */
+export const inquiries = pgTable(
+  "inquiries",
+  {
+    id: id(),
+    organizationId: orgId(),
+    name: text("name").notNull(),
+    phone: text("phone").notNull(),
+    email: text("email").notNull().default(""),
+    eventType: text("event_type").notNull().default(""),
+    eventDate: date("event_date"),
+    guests: integer("guests").notNull().default(0),
+    /** Where it will be, in their words. */
+    place: text("place").notNull().default(""),
+    message: text("message").notNull().default(""),
+    /** What they marked (InquiryPick[]): the row's id and its name as it stood on the form. */
+    picks: jsonb("picks").$type<InquiryPick[]>().notNull().default([]),
+    /** The event it was opened as. Null again if that event is deleted. */
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }),
+    /** Set aside by the studio as not relevant. */
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: created(),
+  },
+  (t) => [
+    index("inquiries_org_idx").on(t.organizationId, t.createdAt),
+    index("inquiries_event_idx").on(t.eventId),
+  ],
 );

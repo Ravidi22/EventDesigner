@@ -70,6 +70,11 @@ export function revalidateEventStage(): void {
   revalidate("/dashboard");
 }
 
+/** The inquiries have a screen of their own. */
+export function revalidateInquiries(): void {
+  revalidate("/inquiries");
+}
+
 /** The diary lives on the dashboard alone. */
 export function revalidateAppointments(): void {
   revalidate("/dashboard");

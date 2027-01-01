@@ -13,6 +13,7 @@ import {
   Truck,
   ReceiptText,
   Inbox,
+  MailQuestion,
   CalendarHeart,
   UtensilsCrossed,
   ShieldCheck,
@@ -95,6 +96,9 @@ const GENERAL: NavItem[] = [
   // The marketplace is this row's third tab, גילוי ספקים (2026-12-03, the "Suppliers" board) — a
   // supplier found there becomes one of yours in the same place, so it has no row of its own.
   { href: "/suppliers", label: "ספקים ורכש", icon: Truck, match: (p) => p.startsWith("/suppliers") || p.startsWith("/marketplace"), money: true },
+  // What couples sent from the studio's public form (lib/inquiries), and the form itself. Names, phones and
+  // priced drafts: not crew's.
+  { href: "/inquiries", label: "פניות", icon: MailQuestion, money: true },
   // The income side (lib/billing): orders, invoices, receipts — the studio's own books.
   { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"], money: true },
   { href: "/gallery", label: "גלריה ומצגות", icon: Images, for: ["studio", "venue"] },
@@ -109,6 +113,7 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/halls"), title: "תוכנית המתחם" },
   { test: (p) => p.startsWith("/catalog"), title: "קטלוג מוצרים" },
   { test: (p) => p.startsWith("/suppliers"), title: "ספקים ורכש" },
+  { test: (p) => p.startsWith("/inquiries"), title: "פניות" },
   { test: (p) => p.startsWith("/billing"), title: "חשבונות" },
   { test: (p) => p.startsWith("/marketplace"), title: "ספקים ורכש" },
   { test: (p) => p.startsWith("/orders"), title: "הזמנות" },

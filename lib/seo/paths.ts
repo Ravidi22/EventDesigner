@@ -35,6 +35,8 @@ export const NOINDEX_HEADER_ROUTES = [
   // Token pages: whoever holds the link reads them, nobody else should find them.
   "/join/:path*",
   "/v/:path*",
+  // A studio's form is found from the studio's own site.
+  "/inquiry/:path*",
   "/client",
   "/client/:path*",
   // Landings of a one-time link or a first sign-in — nothing for a stranger there.

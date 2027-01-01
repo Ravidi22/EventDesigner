@@ -2,6 +2,8 @@
 // A sibling *.check.ts rather than an isMain block, so none of it can reach a browser bundle (EVE-54).
 import {
   ENFORCED_POLICY,
+  FRAMED_ROUTE,
+  UNFRAMED_ROUTE,
   TURNSTILE_ORIGIN,
   reportOnlyPolicy,
   securityHeaders,
@@ -52,6 +54,19 @@ assert(
 assert(valueOf(prod, "X-Frame-Options") === "DENY", "no framing (older browsers)");
 assert(valueOf(prod, "Content-Security-Policy") === ENFORCED_POLICY, "the enforced policy is the three safe directives");
 assert(ENFORCED_POLICY === "frame-ancestors 'none'; object-src 'none'; base-uri 'self'", "…which are frame-ancestors, object-src, base-uri");
+
+// The one framed page: a studio's inquiry form, on the studio's own site.
+const open = securityHeaders(prod, { embeddable: true });
+const openValue = (key: string) => open.find((h) => h.key === key)?.value ?? "";
+assert(!openValue("X-Frame-Options"), "the inquiry form: no X-Frame-Options, which has no way to say 'anyone'");
+assert(openValue("Content-Security-Policy") === "frame-ancestors *; object-src 'none'; base-uri 'self'", "…anyone may frame it, and nothing else of the policy moves");
+assert(openValue("Content-Security-Policy-Report-Only") === reportOnlyPolicy(prod).replace("frame-ancestors 'none'", "frame-ancestors *"), "…the report-only policy agrees");
+assert(open.length === securityHeaders(prod).length - 1, "…and every other header is still there");
+// Next reads a source as a path pattern; the strict one is a plain regular expression inside its group.
+const strict = new RegExp(`^${UNFRAMED_ROUTE}$`);
+for (const path of ["/", "/login", "/billing", "/inquiries", "/inquiry", "/api/files/x", "/client/events/1"]) assert(strict.test(path), `${path} may not be framed`);
+assert(!strict.test("/inquiry/abcdefghjk"), "the form's address gets the other rule, not both");
+assert(FRAMED_ROUTE === "/inquiry/:path*", "…which covers /inquiry/<code> and nothing wider");
 
 const bare = reportOnlyPolicy(prod);
 assert(valueOf(prod, "Content-Security-Policy-Report-Only") === bare, "the report-only header is reportOnlyPolicy()");

@@ -44,6 +44,9 @@ export const CLIENT_FACING = [
   "lib/event-film",
   "app/(app)/scene",
   "app/v",
+  // A studio's public inquiry form: read by anyone at all.
+  "app/inquiry",
+  "lib/inquiries",
   // The element model: one definition read by the sketch, the print, the room and the client's
   // surfaces alike (spec 2026-11-07-element-model §3) — no price may ever enter it.
   "lib/element",

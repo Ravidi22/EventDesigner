@@ -1244,6 +1244,8 @@ export const SAMI: SupplierDef = {
   key: "sami",
   domain: "samilamp.co.il",
   name: "סמי שנדליר — פתרונות עיצוב בתאורה",
+  // Agreed, as Ravid said on 2026-12-30. Kiss and Decor have not been confirmed.
+  photosOnForms: true,
   profile: {
     phone: "052-5954457",
     email: "",

@@ -142,7 +142,8 @@ async function seed(s: SupplierDef, opts: { dry: boolean; refresh: boolean; phot
   const [settings] = await database.select({ logoUrl: studioSettings.logoUrl }).from(studioSettings).where(eq(studioSettings.organizationId, orgId)).limit(1);
   const logoUrl = !settings?.logoUrl && opts.photos && s.profile.logo ? await storePhoto(s.profile.logo, orgId) : (settings?.logoUrl ?? null);
   const profile = { businessName: s.name, phone: s.profile.phone, email: s.profile.email, address: s.profile.address, instagram: s.profile.instagram, logoUrl };
-  if (!settings) await database.insert(studioSettings).values({ organizationId: orgId, ...profile });
+  // The yes to public photographs is written once, with the row: after that it is the supplier's own switch.
+  if (!settings) await database.insert(studioSettings).values({ organizationId: orgId, ...profile, photosOnForms: s.photosOnForms ?? false });
   else if (opts.refresh || (logoUrl && !settings.logoUrl)) await database.update(studioSettings).set(profile).where(eq(studioSettings.organizationId, orgId));
   if (opts.login) await openLogin(s, orgId);
 

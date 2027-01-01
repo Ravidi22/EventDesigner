@@ -30,6 +30,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `events-dashboard-settings` | events and their people, dashboard, meeting vs diary, Google Calendar, /settings |
   | `venue-owners` | venue-owner organisations, bookings, menus, linked events |
   | `client-side` | client proposals, sharing, comments |
+  | `inquiries` | the public inquiry form a couple fills, and the studio's list of them |
   | `seating` | the guest list and seating |
   | `auth-accounts` | Better Auth, two-step sign-in, account lifecycle, audit log |
   | `ai-connections` | an AI app (Claude, ChatGPT, Gemini) connecting through OAuth and acting at `/api/mcp` |

@@ -4,7 +4,9 @@ import { useState, type ReactNode } from "react";
 import type { BusinessSettings, LetterheadImage } from "@/lib/settings/types";
 import { TextField } from "@/components/text-field";
 import { ImageField } from "@/components/image-field";
+import { useIsSupplier } from "@/components/org-kind-context";
 import { FieldGroup, OwnerFields, Panel, SavedFlag, ViewOnlyFlag } from "./ui";
+import { PhotoConsentPanel } from "./photo-consent-panel";
 import type { LetterheadImageError } from "./letterhead-images";
 
 // F-8.1 פרטי העסק — the letterhead and nothing else (2026-12-03, the user's "Settings" board 5a:
@@ -43,11 +45,13 @@ export function BusinessSection({
 }) {
   // Which field has the focus — the preview marks where it prints.
   const [spot, setSpot] = useState<Spot | null>(null);
+  const supplier = useIsSupplier();
   const at = (k: Spot) => ({ onFocus: () => setSpot(k), onBlur: () => setSpot((v) => (v === k ? null : v)) });
 
   return (
     <div className="flex min-w-0 flex-1 items-start gap-3">
-      <Panel className="min-w-0 flex-1" title="פרטי העסק" hint="מופיעים בכותרת הצעת המחיר ובכל הפלטים." action={owner ? <SavedFlag shown={saved} /> : <ViewOnlyFlag />}>
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+      <Panel title="פרטי העסק" hint="מופיעים בכותרת הצעת המחיר ובכל הפלטים." action={owner ? <SavedFlag shown={saved} /> : <ViewOnlyFlag />}>
         <OwnerFields owner={owner}>
           <div className="flex flex-col gap-[18px]">
             <FieldGroup title="זהות">
@@ -110,6 +114,8 @@ export function BusinessSection({
           </div>
         </OwnerFields>
       </Panel>
+      {supplier && <PhotoConsentPanel owner={owner} />}
+      </div>
 
       <aside className="hidden w-[320px] shrink-0 flex-col gap-2.5 xl:flex" aria-label="תצוגה מקדימה של כותרת ההצעה">
         <div className="flex items-baseline gap-2 px-1">
