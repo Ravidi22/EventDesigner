@@ -168,7 +168,7 @@ export function SupplierRow() {
                   onClick={(e) => setOpen({ item, from: e.currentTarget.getBoundingClientRect() })}
                   className="press relative block aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-lg bg-[#17171b] text-start focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-accent"
                 >
-                  <Image src={itemPhoto(item.key)} fill sizes="300px" alt="" draggable={false} className="object-cover" />
+                  <Image src={itemPhoto(item.key)} fill sizes="300px" alt="" draggable={false} className="object-cover" style={{ objectPosition: item.focus }} />
                   <span className="absolute inset-x-0 bottom-0 block bg-gradient-to-t from-black/85 via-black/55 to-transparent p-4 pt-20 text-white">
                     <ItemName item={item} />
                     <span className="mt-3 flex h-11 w-fit items-center gap-2 rounded-full bg-[#fffdf8] px-5 text-[14px] font-bold text-[#3b2418]">
@@ -267,7 +267,10 @@ function ItemWindow({ item, from, onClose }: { item: SupplierItem; from: DOMRect
           </div>
         )}
         <div className={`absolute inset-0 bg-[#17171b] transition-opacity duration-500 motion-reduce:transition-none ${room ? "pointer-events-none opacity-0" : "opacity-100"}`}>
-          <Image src={itemPhoto(item.key)} fill sizes="(min-width: 768px) 860px, 100vw" alt={item.name} className="object-cover" />
+          {/* The whole photograph, clear of the name above it and the buttons below. */}
+          <div className="absolute inset-x-3 top-[84px] bottom-[max(88px,calc(env(safe-area-inset-bottom)+68px))]">
+            <Image src={itemPhoto(item.key)} fill sizes="(min-width: 768px) 860px, 100vw" alt={item.name} className="object-contain" />
+          </div>
         </div>
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-4 bg-gradient-to-b from-black/75 to-transparent p-5 pb-14">
           <h3>

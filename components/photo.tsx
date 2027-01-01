@@ -22,8 +22,8 @@ import type { GalleryImage } from "@/lib/gallery/types";
 export function Photo({
   image,
   className = "",
-  /** `cover` fills its box and crops; `contain` letterboxes the whole photograph. Presentation
-   *  surfaces pass `cover` — the designer asked for the image to fill the slide, not sit small. */
+  /** `cover` fills its box and crops; `contain` letterboxes the whole photograph. A slide
+   *  picks between them (components/presentation-slide.tsx). */
   fit = "cover",
 }: {
   image: Pick<GalleryImage, "imageUrl" | "productImageUrl" | "name">;
@@ -42,7 +42,8 @@ export function Photo({
       alt={image.name}
       loading="lazy"
       decoding="async"
-      className={`${className} bg-inset`}
+      // A whole photograph leaves its box showing at the sides: what stands behind it is the caller's.
+      className={fit === "contain" ? className : `${className} bg-inset`}
       style={{ objectFit: fit }}
     />
   );

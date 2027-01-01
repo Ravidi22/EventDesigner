@@ -3,6 +3,9 @@
 import type { GalleryImage } from "@/lib/gallery/types";
 import { Photo } from "@/components/photo";
 
+/** The picture is the linked product's: the slide has no upload of its own. */
+const isProductPhoto = (image: Pick<GalleryImage, "imageUrl" | "productImageUrl">) => !image.imageUrl && !!image.productImageUrl;
+
 // The framed slide shared by /present (the client-facing flip-through, F-2.4) and the gallery
 // builder's live preview. Extracted so the view a designer approves before saving is BY
 // CONSTRUCTION the one the client gets — not a lookalike that drifts the first time either side is
@@ -14,7 +17,7 @@ export function PresentationSlide({
   image,
   index,
   total,
-  fit = "cover",
+  fit = isProductPhoto(image) ? "contain" : "cover",
   className = "",
   showIndex = true,
   action,
@@ -22,9 +25,9 @@ export function PresentationSlide({
   image: Pick<GalleryImage, "imageUrl" | "productImageUrl" | "name" | "description">;
   index: number;
   total: number;
-  /** `cover` (default) fills the slide — the designer asked for the image to fill the frame rather
-   *  than sit letterboxed against the background. `contain` is still here for anything that needs
-   *  the whole photograph uncropped. */
+  /** `cover` fills the slide, as the designer asked for a photograph of their own. A PRODUCT's photo
+   *  is shown whole (`contain`, 2027-01-01): a tall chandelier cropped to 16:9 loses most of itself.
+   *  A blurred copy fills the slide behind it, so it is not letterboxed against the background. */
   fit?: "cover" | "contain";
   /** Extra classes on the outer <figure>. Width lives with the caller, which sizes the slide to
    *  its own container — a viewport fraction in /present, a pane in the builder. */
@@ -43,6 +46,11 @@ export function PresentationSlide({
         className
       }
     >
+      {fit === "contain" && (
+        <div aria-hidden className="absolute inset-0 overflow-hidden">
+          <Photo image={{ ...image, name: "" }} className="h-full w-full scale-110 opacity-60 blur-2xl" />
+        </div>
+      )}
       <Photo image={image} fit={fit} className="absolute inset-0 h-full w-full" />
 
       {/* Name + description overlay the photo's lower edge, over an ink scrim for legibility.
