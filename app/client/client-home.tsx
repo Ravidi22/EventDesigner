@@ -2,51 +2,27 @@
 
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, MapPin, Users } from "lucide-react";
-import { NotificationBell } from "@/components/notification-bell";
-import { Wordmark } from "@/components/wordmark";
-import { ClientAccountMenu } from "@/components/client-account-menu";
 import { formatEventDate } from "@/lib/events/types";
 import type { ClientEvent } from "@/lib/client-portal/types";
+import { PAGE_GUTTER } from "@/components/page-gutter";
+import { ClientHomeShell, type ClientPerson } from "./client-shell";
 
-// The client's home. One screen, no sidebar, no navigation — there is one thing here and it is
-// their own event.
+// The client's events, in their shell. Seen with none or with several: one event opens by itself (./page.tsx).
 //
-// THE EMPTY STATE IS THE HONEST ONE. Sharing an event with a client is a deliberate act by the
-// designer (a row in event_clients) and nothing in the studio creates one yet. So an account with
-// no shared event says exactly that, rather than showing a skeleton of a plan that is coming. A
-// mocked-up preview here would be the one lie the client actually acts on.
-export function ClientHome({
-  name,
-  email,
-  events,
-  needsPassword,
-}: {
-  name: string | null;
-  email: string;
-  events: ClientEvent[];
-  /** The login has a password — deleting it asks for it (lib/auth/logins.ts). */
-  needsPassword: boolean;
-}) {
+// THE EMPTY STATE IS THE HONEST ONE. Sharing an event is a deliberate act by the designer, so an account
+// with no shared event says exactly that, rather than showing a skeleton of a plan that is coming.
+export function ClientHome({ person, events }: { person: ClientPerson; events: ClientEvent[] }) {
   return (
-    <div dir="rtl" className="page-ground flex min-h-dvh flex-col">
-      <header className="flex h-16 shrink-0 items-center gap-4 border-b border-border bg-surface px-6">
-        <Wordmark tone="mono" className="text-[22px]" />
-        <span className="ms-auto" />
-        <NotificationBell side="client" />
-        <ClientAccountMenu name={name} email={email} needsPassword={needsPassword} />
-      </header>
-
-      <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-12">
-        {events.length === 0 ? <NothingShared /> : <EventList events={events} />}
-      </main>
-    </div>
+    <ClientHomeShell here="events" title={events.length > 1 ? "האירועים שלכם" : "האירוע שלכם"} person={person}>
+      <div className={PAGE_GUTTER}>{events.length === 0 ? <NothingShared /> : <EventList events={events} />}</div>
+    </ClientHomeShell>
   );
 }
 
 function NothingShared() {
   return (
-    <div className="rounded-lg card p-8 text-center">
-      <h1 className="font-display text-h2 text-ink text-balance">החשבון שלכם מוכן</h1>
+    <div className="mx-auto max-w-2xl rounded-lg card p-8 text-center">
+      <h2 className="font-display text-h2 text-ink text-balance">החשבון שלכם מוכן</h2>
       <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft">
         עדיין לא שותף איתכם אירוע. כשהמעצב ישתף את האירוע שלכם, הוא יופיע כאן - עם התאריך, המתחם
         והסקיצה שהוכנה עבורכם, שאפשר להזיז בה שולחנות ולשלוח למעצב לאישור.
@@ -60,9 +36,7 @@ function NothingShared() {
 
 function EventList({ events }: { events: ClientEvent[] }) {
   return (
-    <>
-      <h1 className="font-display text-h1 text-ink text-balance">האירוע שלכם</h1>
-      <div className="mt-6 flex flex-col gap-4">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         {events.map((e) =>
           // A closed studio's event stays on the list, saying so (EVE-22) — it opens nothing any more.
           e.studioClosed ? (
@@ -80,14 +54,13 @@ function EventList({ events }: { events: ClientEvent[] }) {
             >
               <EventFacts event={e} />
               <p className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4 text-sm font-semibold text-accent">
-                לסקיצה של האירוע - לצפייה ולהצעת שינויים
+                לאירוע: הסקיצה, ההושבה והתלת-ממד
                 <ChevronLeft className="h-4 w-4 shrink-0 transition-transform group-hover:-translate-x-0.5" strokeWidth={1.75} />
               </p>
             </Link>
           ),
         )}
       </div>
-    </>
   );
 }
 

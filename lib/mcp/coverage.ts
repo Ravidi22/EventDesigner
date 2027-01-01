@@ -284,6 +284,7 @@ export const SERVER_COVERAGE: Record<string, Coverage> = {
   "lib/client-portal/actions.ts#fetchClientQuote": why("other", CLIENT),
   "lib/client-portal/actions.ts#fetchClientScene": why("other", CLIENT),
   "lib/client-portal/actions.ts#fetchClientSketch": why("other", CLIENT),
+  "lib/client-portal/actions.ts#fetchClientStatus": why("other", CLIENT),
   "lib/client-portal/actions.ts#fetchMyEvents": why("other", CLIENT),
   "lib/client-portal/actions.ts#saveProposal": why("other", CLIENT),
   "lib/client-portal/actions.ts#startProposal": why("other", CLIENT),

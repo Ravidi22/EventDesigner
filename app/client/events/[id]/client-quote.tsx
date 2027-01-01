@@ -44,7 +44,7 @@ function answerLine(a: QuoteAnswer): string {
 }
 
 /** `onStale`: the quote on the screen is no longer the one that stands, and is read again; the message says why. */
-export function ClientQuoteView({ quote, sketch, onStale }: { quote: ClientQuote; sketch: ClientSketch; onStale: (message: string) => void }) {
+export function ClientQuoteView({ quote, sketch, onStale, onAnswered }: { quote: ClientQuote; sketch: ClientSketch; onStale: (message: string) => void; onAnswered: () => void }) {
   const { event, venueId, zoneIds, geometry } = sketch;
   // The sealed drawing may use a row today's sketch does not. In render, before anything resolves one.
   const [primed, setPrimed] = useState<ClientQuote | null>(null);
@@ -82,7 +82,10 @@ export function ClientQuoteView({ quote, sketch, onStale }: { quote: ClientQuote
     setRefused("");
     try {
       const done = await approveQuote(event.id, quote.issuedAt);
-      if ("answer" in done) setAnswer(done.answer);
+      if ("answer" in done) {
+        setAnswer(done.answer);
+        onAnswered();
+      }
       else if (done.stale) onStale(done.error);
       else setRefused(done.error);
     } catch {
@@ -172,6 +175,7 @@ export function ClientQuoteView({ quote, sketch, onStale }: { quote: ClientQuote
         }
         confirmLabel="אישור ההצעה"
         confirmIcon={BadgeCheck}
+        confirmFilled
         onConfirm={() => void approve()}
         onClose={() => setAsking(false)}
       />
