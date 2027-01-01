@@ -218,7 +218,7 @@ const barbara: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
       return vec3(p.x, p.y, t * H);
     });
   });
-  const cloth = bulbThrough({ colour: tint(tone, "#d79a3a", 0.25), kind: "lit", twoSided: true }, 0, H);
+  const cloth = bulbThrough({ colour: tint(tone, "#c07a1e", 0.5), kind: "lit", twoSided: true }, 0, H);
   b.parts.push(tagged("globes", { shape: "sheet", facing: "own", rows, at: ORIGIN, material: cloth } as Part));
   for (const [z, k] of [[0.004, 1], [0.996, 0.75]] as const) b.parts.push(tagged("trim", torus(k * R + 6, 5, vec3(0, 0, z * H), { colour: "#8a6a34", kind: "matte" }, { segments: 72 })));
   b.parts.push(tagged("bulb", cyl(R * 0.93, 3, vec3(0, 0, H * 0.03), { colour: "#fff0cf", kind: "lit" }, R * 0.93, 48)));
@@ -232,7 +232,7 @@ const calma: ShadeRecipe = (b, { R, H, chainMm, spec }) => {
   // The cream one is nearly white; the beige one is camel, darker than its own swatch once lit from within.
   const said = spec.fringe?.colour ?? "#d8c6a2";
   const camel = parseInt(said.slice(5, 7), 16) < 0xc0;
-  const thread = (k: number) => tint(said, "#7a5222", camel ? 0.45 + k : k * 0.6);
+  const thread = (k: number) => tint(said, "#7a5222", camel ? 0.58 + k : k * 0.6);
   const tiers = [[0.98, 0.79, 0.35], [0.73, 0.48, 0.32], [0.5, 0.215, 0.215]] as const;
   const ringM: MaterialRef = { colour: "#c9b183", kind: "matte", pattern: { kind: "weave", style: "rope", sizeMm: 8 } };
   for (const [i, [r, z, l]] of tiers.entries()) {
@@ -282,7 +282,7 @@ const becelino: ShadeRecipe = (b, { R, H, chainMm }) => {
   // Twelve corners: a wide face, a step in, a wide face.
   const star = (r: number) => Array.from({ length: 12 }, (_, i) => {
     const k = Math.floor(i / 2);
-    const p = polar(r * (k % 2 ? 0.86 : 1), k * 60 + (i % 2 ? 22 : -22));
+    const p = polar(r * (k % 2 ? 0.8 : 1), k * 60 + (i % 2 ? 17 : -17));
     return { x: p.x, y: p.y };
   });
   const tiers = [[0.44, 0, 0.12, "#fff1d8"], [0.7, 0.12, 0.28, "#ffeccd"], [1, 0.28, 0.72, "#edc79c"], [0.72, 0.72, 0.88, "#ffeccd"], [0.46, 0.88, 1, "#fff1d8"]] as const;

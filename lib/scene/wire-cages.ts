@@ -27,11 +27,15 @@ const clothCore = (b: ItemBuild, r: number, z0: number, z1: number) => {
   glowAt(b, (z0 + z1) / 2, r * 2.4, 1.1);
 };
 type Trace = readonly (readonly [number, number])[];
-const cage = (trace: Trace, count: number, mmOf: (R: number) => number, rings: readonly number[], inside: (b: ItemBuild, R: number, H: number) => void): ShadeRecipe => (b, { R, H, chainMm, tone }) => {
+const cage = (trace: Trace, count: number, mmOf: (R: number) => number, rings: readonly number[], inside: (b: ItemBuild, R: number, H: number) => void, neckAt = 1): ShadeRecipe => (b, { R, H, chainMm, tone }) => {
   const m = warmed(tone);
   const line = outline(trace, R, H, 5);
-  wires(b, line, ORIGIN, { count, mm: mmOf(R), material: m, piece: "globes" });
-  for (const z of rings) b.parts.push(hoop(radiusAt(line, z * H), mmOf(R) * 1.3, vec3(0, 0, z * H), m));
+  // Above its lamp the wire is out of the light: slate, not copper.
+  const cool: MaterialRef = { colour: tint(tone, "#4d4b54", 0.82), kind: "gloss", shine: "satin" };
+  const [lit, neck] = [line.filter((p) => p.z <= neckAt * H + 0.5), line.filter((p) => p.z >= neckAt * H - 0.5)];
+  wires(b, lit, ORIGIN, { count, mm: mmOf(R), material: m, piece: "globes" });
+  if (neck.length > 1) wires(b, [lit[lit.length - 1], ...neck], ORIGIN, { count, mm: mmOf(R), material: cool, piece: "globes" });
+  for (const z of rings) b.parts.push(hoop(radiusAt(line, z * H), mmOf(R) * 1.3, vec3(0, 0, z * H), z > neckAt ? cool : m));
   inside(b, R, H);
   addChain(b, H, chainMm, m, 4);
 };
@@ -214,10 +218,10 @@ const ivyCeiling: ShadeRecipe = (b, { R, H, chainMm }) => {
 
 export const WIRE_CAGES: Record<string, ShadeRecipe> = {
   "gem-cage/fox": cage(FOX, 24, (R) => R * 0.022, [0.005, 0.385, 0.605], (b, R, H) => clothCore(b, R * 0.56, H * 0.02, H * 0.3)),
-  "gem-cage/raphael": cage(RAPHAEL, 24, (R) => R * 0.015, [0.005, 0.47, 0.6, 0.765], (b, R, H) => clothCore(b, R * 0.6, H * 0.01, H * 0.33)),
+  "gem-cage/raphael": cage(RAPHAEL, 24, (R) => R * 0.015, [0.005, 0.47, 0.6, 0.765], (b, R, H) => clothCore(b, R * 0.6, H * 0.01, H * 0.33), 0.47),
   "gem-cage/lopez": cage(LOPEZ, 30, (R) => R * 0.013, [0.055, 0.745, 0.995], (b, R, H) => addEdisonBulb(b, 0, 0, H * 0.69, R * 0.26, metalMaterial("#a8793c"))),
   "gem-cage/samantha": (b, room) => {
-    cage(SAMANTHA, 30, (R) => R * 0.011, [0.005, 0.41, 0.53, 0.66], (c, R, H) => addEdisonBulb(c, 0, 0, H * 0.39, R * 0.16, BLACK_M))(b, room);
+    cage(SAMANTHA, 30, (R) => R * 0.013, [0.005, 0.41, 0.53, 0.66], (c, R, H) => addEdisonBulb(c, 0, 0, H * 0.39, R * 0.19, BLACK_M), 0.41)(b, room);
     b.parts.push(tagged("frame", lathe([{ r: room.R * 0.1, z: 0 }, { r: room.R * 0.1, z: room.H * 0.08 }, { r: 4, z: room.H * 0.1 }], vec3(0, 0, room.H * 0.9), coated(room.tone), { segments: 20 })));
   },
   "gem-cage/pagoda-badi": pagoda,

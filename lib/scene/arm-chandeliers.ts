@@ -59,7 +59,7 @@ function coneShade(b: ItemBuild, at: Vec3, r0: number, r1: number, h: number, m:
   const wall = (dr: number, material: MaterialRef) => fittedPart(tagged("armShades", lathe([{ r: r0 - dr, z: 0 }, { r: (r0 + r1) / 2 - dr, z: h / 2 }, { r: r1 - dr, z: h }], O, material, { segments: 28 })));
   const parts = [wall(0, m.kind === "lit" ? { ...cloth, hot: { colour: "#fff3dc", zMm: Math.round(h * 0.3), mm: Math.round(h * 0.55) } } : cloth), ...(inside ? [wall(2.5, inside)] : [])];
   for (const p of parts) b.instanced.push({ key: `armed:shade:${hashOf(JSON.stringify(p))}`, parts: [p], material: p.material!, tag: { type: "item" }, fine: true, at: { at, rotationDeg: 0 } });
-  b.emitters.push({ at: vec3(at.x, at.y, at.z + h * 0.4), radiusMm: r0, colour: ENVELOPE.bulb, strength: 0.4 });
+  b.emitters.push({ at: vec3(at.x, at.y, at.z + h * 0.4), radiusMm: r0, colour: ENVELOPE.bulb, strength: inside ? 0.06 : 0.4 });
 }
 
 const WHITE: MaterialRef = { colour: "#dcd8d0", kind: "gloss" };
@@ -70,12 +70,12 @@ const LINEN_LIT: MaterialRef = { colour: "#fffaf3", kind: "lit", twoSided: true 
 const ringsOfShades = (tiers: readonly (readonly [number, number, number])[], white: boolean): ShadeRecipe => (b, { R, H, chainMm, tone }) => {
   // The black one's other shade is white cones on the same frame.
   const pale = parseInt(tone.slice(3, 5), 16) > 0xb0;
-  const [r0, r1, sh] = white ? [R * 0.118, R * 0.082, H * 0.165] : [R * 0.125, R * 0.086, H * 0.24];
+  const [r0, r1, sh] = white ? [R * 0.118, R * 0.082, H * 0.165] : [R * 0.122, R * 0.084, H * 0.2];
   const cut: MaterialRef = { ...crystalMaterial("#fff3dd"), glass: "clear-solid", opacity: 0.75 };
   const frameM = white ? WHITE : { colour: "#ddd2bb", kind: "gloss" } as MaterialRef;
   const cupM = white ? WHITE : cut;
   const cup: Line = [[0.01, -1.15], [0.1, -1.1], [0.13, -0.62], [0.3, -0.5], [0.62, -0.34], [0.74, -0.16], [0.6, 0], [0.3, 0.05], [0.42, 0.13], [0.6, 0.24], [0.5, 0.36], [0.24, 0.42]];
-  const cupR = r0 * 0.62;
+  const cupR = r0 * (white ? 0.62 : 0.84);
   const inner: MaterialRef = { colour: "#e6b468", kind: "lit", side: "back" };
   const at0 = R * 0.875;
   tiers.forEach(([tr, tz, n], t) => {
@@ -107,8 +107,8 @@ const ringsOfShades = (tiers: readonly (readonly [number, number, number])[], wh
 
 /** Thin scrolled iron, small pleated shades in tiers, amber bead strings under them (15629). */
 const pleatedShades: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const m = metalMaterial("#6d5638");
-  const amber: MaterialRef = { ...crystalMaterial("#e6cfa4"), glass: "beads", opacity: 0.75 };
+  const m = metalMaterial("#54452f");
+  const amber: MaterialRef = { ...crystalMaterial("#fff0dc"), glass: "beads", opacity: 0.75 };
   const k = kit(b, R, amber, 0.0085);
   const [r0, r1, sh] = [R * 0.175, R * 0.075, H * 0.13];
   column(b, [[0.005, 0.12], [0.03, 0.14], [0.02, 0.17], [0.07, 0.2], [0.1, 0.24], [0.05, 0.28], [0.03, 0.33], [0.055, 0.38], [0.035, 0.42], [0.028, 0.55], [0.06, 0.6], [0.03, 0.64], [0.025, 0.8], [0.05, 0.84], [0.02, 0.88], [0.015, 0.99]], R, H, m);
@@ -381,8 +381,8 @@ const blackScroll: ShadeRecipe = (b, { R, H, chainMm }) => {
 
 /** Cream lacquer and gold in great open C arms, their ends in ribbed gold, green ceramic at the heart (16688). */
 const greenCeramic: ShadeRecipe = (b, { R, H, chainMm, count }) => {
-  const gold = metalMaterial("#a98b5a");
-  const cream: MaterialRef = { colour: "#c9bda4", kind: "gloss" };
+  const gold = metalMaterial("#c79a4c");
+  const cream: MaterialRef = { colour: "#b59c76", kind: "gloss" };
   const green: MaterialRef = { colour: "#a9a548", kind: "gloss" };
   const silver = metalMaterial("#9d9c98");
   const leaf: MaterialRef = { ...gold, twoSided: true };
@@ -404,7 +404,7 @@ const greenCeramic: ShadeRecipe = (b, { R, H, chainMm, count }) => {
     const root = 0.4 + (1 - t.s) * 0.12;
     const line: Line = [[0.12, root], [0.12 + 0.13 * t.s, root + 0.06], [t.r * 0.5, root - 0.06 * t.s], [t.r * 0.66, root - 0.21 * t.s], [t.r * 0.84, root - 0.24 * t.s], [t.r * 0.98, root - 0.1 * t.s], [t.r, t.z - 0.07]];
     const c = curveOf(mm(line, R, H), 4);
-    const w = R * 0.036 * (0.7 + t.s * 0.3);
+    const w = R * 0.03 * (0.7 + t.s * 0.3);
     // The lacquered arm, a gold bead run down its back.
     const parts = [arm(line, R, H, [w, w * 0.95], cream, 10), tagged("arms", bar(c.slice(1).map(([q, z]) => [q, z + w * 0.98] as [number, number]), 0, [w * 0.24, w * 0.2], gold, 6))];
     // Its end: gold shells one over another.

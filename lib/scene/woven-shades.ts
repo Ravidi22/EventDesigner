@@ -53,7 +53,7 @@ export function wovenShell(b: ItemBuild, line: readonly Point2[], colour: string
 }
 
 /** Dry cane is browner and redder than its swatch reads under the hall's lamps. */
-const dry = (colour: string): string => tint(colour, "#7c3e0e", 0.42);
+const dry = (colour: string): string => tint(colour, "#80481c", 0.3);
 const straw = (colour: string): MaterialRef => ({ colour: dry(colour), kind: "matte", texture: "wood" });
 /** A hoop bound in the same straw. */
 const band = (b: ItemBuild, r: number, z: number, mm: number, m: MaterialRef) => b.parts.push(tagged("frame", torus(r, mm, vec3(0, 0, z), m, { segments: 48 })));
@@ -97,7 +97,7 @@ const kagomeBasket: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
   const lower = cutBetween(line, 0, 0.44);
   const m = straw(tone);
   wovenShell(b, upper, tone, "hex", R * 0.125);
-  for (const s of [-1, 1]) for (const turn of [0, 0.32]) wires(b, lower, vec3(0, 0, 0), { count: 22, mm: R * 0.012, material: m, piece: "globes", swirlDeg: s * 58, turn: turn + (s > 0 ? 0.5 : 0) });
+  for (const s of [-1, 1]) for (const turn of [0, 0.32]) wires(b, lower, vec3(0, 0, 0), { count: 20, mm: R * 0.017, material: m, piece: "globes", swirlDeg: s * 58, turn: turn + (s > 0 ? 0.5 : 0) });
   for (const [z, mm] of [[0.44, 0.022], [0.415, 0.022], [0.66, 0.016], [0.98, 0.022], [0.005, 0.02]] as const) band(b, radiusAt(line, z * H), z * H, R * mm, m);
   addEdisonBulb(b, 0, 0, H * 0.74, clamp(R * 0.17, 40, 64), BLACK_M, false);
   b.parts.push(tagged("frame", tubePart([vec3(-R * 0.7, 0, H * 0.98), vec3(0, 0, H * 0.98), vec3(R * 0.7, 0, H * 0.98)], 4, vec3(0, 0, 0), BLACK_M)));
@@ -176,7 +176,7 @@ const beeTrap: ShadeRecipe = (b, { R, H, chainMm }) => {
 const wickerDome: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
   const h = H * 0.87;
   const line = outline([[1, 0], [0.99, 0.28], [0.95, 0.6], [0.85, 0.83], [0.63, 0.95], [0.34, 0.99], [0.02, 1]], R, h);
-  wovenShell(b, line, tone, "wicker", 4.5);
+  wovenShell(b, line, tint(tone, "#f0cfa0", 0.35), "wicker", 6.5);
   band(b, R * 1.0, R * 0.02, R * 0.03, straw(tone));
   const w = R * 0.24;
   for (const s of [-1, 1])
@@ -267,7 +267,7 @@ const witchHat: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
 const slatOnion: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
   const line = outline([[0.5, 0], [0.8, 0.09], [1, 0.27], [0.92, 0.44], [0.58, 0.62], [0.32, 0.76], [0.26, 0.87], [0.32, 1]], R, H);
   const m: MaterialRef = { colour: tint(tone, "#a8703a", 0.45), kind: "matte", texture: "wood" };
-  slats(b, line, R * 0.06, 40, m);
+  slats(b, line, R * 0.1, 36, m);
   for (const [z, r] of [[0.015, 0.48], [0.97, 0.29]] as const) b.parts.push(tagged("frame", torus(R * r, R * 0.022, vec3(0, 0, z * H), m, { segments: 40 })));
   addEdisonBulb(b, 0, 0, H * 0.62, R * 0.24, BLACK_M, true);
   addChain(b, H, chainMm, BLACK_M, 4);
@@ -345,7 +345,7 @@ const raffiaSkirt: ShadeRecipe = (b, { R, H, chainMm }) => {
 /** A lotus of woven cane (46347): eight long petals that spread and droop, eight shorter under them, five round the
  *  bulb, each bound in cane. */
 const caneLotus: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
-  const weave: MaterialRef = { colour: tint(tone, "#e8a850", 0.4), kind: "lit", pattern: { kind: "weave", style: "wicker", sizeMm: 3.5 }, hot: { colour: "#ffd890", zMm: Math.round(H * 0.3), mm: Math.round(H * 0.3) } };
+  const weave: MaterialRef = { colour: tint(tone, "#e8b468", 0.4), kind: "lit", pattern: { kind: "weave", style: "wicker", sizeMm: 3.5 }, hot: { colour: "#ffd890", zMm: Math.round(H * 0.3), mm: Math.round(H * 0.3) } };
   const rim = straw("#b07f3c");
   const leaf = (wide: number) => (t: number) => Math.max(1, wide * Math.min(1, 0.42 + t * 1.5) * (t < 0.55 ? 1 : Math.cos(((t - 0.55) / 0.45) * (Math.PI / 2)) ** 0.8));
   const ring = (n: number, turn: number, spine: Point2[], wide: number) => {
@@ -355,8 +355,8 @@ const caneLotus: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
       b.parts.push(tagged("frame", petalRim(spine, leaf(wide), a, 6, rim)));
     }
   };
-  ring(8, 22.5, outline([[0.1, 0.97], [0.36, 0.95], [0.62, 0.82], [0.84, 0.54], [1, 0.2]], R, H, 3), R * 0.2);
-  ring(8, 0, outline([[0.09, 0.9], [0.24, 0.86], [0.4, 0.68], [0.52, 0.38], [0.58, 0.03]], R, H, 3), R * 0.17);
+  ring(8, 22.5, outline([[0.1, 0.97], [0.36, 0.95], [0.62, 0.82], [0.84, 0.54], [1, 0.2]], R, H, 3), R * 0.25);
+  ring(8, 0, outline([[0.09, 0.9], [0.24, 0.86], [0.4, 0.68], [0.52, 0.38], [0.58, 0.03]], R, H, 3), R * 0.2);
   ring(5, 0, outline([[0.08, 0.84], [0.15, 0.78], [0.21, 0.56], [0.23, 0.28], [0.19, 0]], R, H, 3), R * 0.13);
   ring(6, 0, outline([[0.05, 1], [0.2, 1], [0.32, 0.92], [0.39, 0.74], [0.41, 0.5]], R, H, 3), R * 0.22);
   b.parts.push(tagged("frame", cyl(R * 0.12, H * 0.05, vec3(0, 0, H * 0.96), BRASS_M, R * 0.05, 24)));

@@ -344,7 +344,7 @@ const AUDIT: Record<number, AuditEntry> = {
   // A three-tier FRINGE chandelier: every tier a curtain of long cream fringe round a thin ring.
   46342: { lamp: { fringe: { lengthMm: 350, colour: "#DCCFBD" } } },
   // A hoop hung all round with long strings of big wooden beads, down the whole height.
-  46344: { style: "prisms", chandelier: { tiers: 1, strands: 48, fitting: "brass" }, pieces: { crystal: { material: "wood", colour: "#9A6530" } } },
+  46344: { style: "prisms", chandelier: { tiers: 1, strands: 48, fitting: "brass" }, pieces: { crystal: { material: "wood", colour: "#5A3216" } } },
   // Fields of THIN gold / chrome tubes at different lengths — the glass is the tube, many of them,
   // a cloud of drops; one came out as fat drums, the other as a single chrome bit.
   34904: { arms: 36, profile: "tube", chandelier: { fitting: "brass", equal: true, drops: "cloud" }, pieces: { shade: { material: "metal", colour: "#C9A24A" } } },
@@ -580,7 +580,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   15634: { profile: SLIM_COLUMN_EMPIRE, lamp: { pleats: true, plinth: { shape: "claw", colour: "#1F1F1F" }, glow: true } },
   46390: { pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" }, base: { material: "metal", colour: "#1F1F1F" } } },
   46389: { pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
-  16916: { profile: TALL_BALUSTER_EMPIRE, lamp: { shadeKind: "smocked", glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
+  16916: { size: { diameterCm: 40, heightCm: 100 }, profile: TALL_BALUSTER_EMPIRE, lamp: { shadeKind: "smocked", glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
   // ברברה table lamp — wave 2 2026-12-28 (Ravid: "the base and the lamp dosnt match the pattern - and the
   // body is rude"): its own turned body traced from the photo (a domed foot, a slender stem swelling to a
   // low bulb, two turned rings, an egg, a collar and a cup, the brass fitting) and its shade in SMOCKED
@@ -588,9 +588,9 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   16917: { profile: BARBARA_TABLE, lamp: { shadeKind: "smocked-pleats", neck: { colour: "#C9A24A" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#EFE2D4" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
   16914: { lamp: { trim: "#F4F2EE", glow: true }, pieces: { shade: { material: "velvet", colour: "#B8B6B2" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
   16918: { lamp: { ribs: { count: 26, colour: "#1F1F1F", widthMm: 8 }, trim: "#D0D5DC", glow: true }, pieces: { shade: { material: "velvet", colour: "#F4EFE6" }, base: { material: "ceramic", colour: "#F4F2EE" } } },
-  16924: { lamp: { sides: 4, pleats: true, plinth: { shape: "claw", colour: "#F4F2EE" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
-  16926: { lamp: { ribs: { count: 8, colour: "#A67C46" }, plinth: { shape: "claw", colour: "#E8E2D6" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#D8B682" }, base: { material: "ceramic", colour: "#EAE4D8" } } },
-  16925: { lamp: { ribs: { count: 8, colour: "#DDD6C8" }, plinth: { shape: "claw", colour: "#E8E2D6" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F0E8" }, base: { material: "ceramic", colour: "#EAE4D8" } } },
+  16924: { size: { diameterCm: 40, heightCm: 78 }, lamp: { sides: 4, pleats: true, plinth: { shape: "claw", colour: "#F4F2EE" }, glow: true }, pieces: { base: { material: "ceramic", colour: "#F4F2EE" } } },
+  16926: { size: { diameterCm: 45, heightCm: 70 }, lamp: { ribs: { count: 8, colour: "#A67C46" }, plinth: { shape: "claw", colour: "#E8E2D6" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#D8B682" }, base: { material: "ceramic", colour: "#EAE4D8" } } },
+  16925: { size: { diameterCm: 45, heightCm: 70 }, lamp: { ribs: { count: 8, colour: "#DDD6C8" }, plinth: { shape: "claw", colour: "#E8E2D6" }, glow: true }, pieces: { shade: { material: "velvet", colour: "#F4F0E8" }, base: { material: "ceramic", colour: "#EAE4D8" } } },
   15741: { profile: [[0.46, 0], [0.46, 0.04], [0.34, 0.08], [0.3, 0.62], [1, 0.64], [0.72, 1]], lamp: { baseRelief: "ribbed", glow: true }, pieces: { base: { material: "rattan", colour: "#F0ECE4" } } },
   15643: { profile: SLIM_COLUMN_DRUM, lamp: { pleats: true, pleatDepth: 7, glow: true } },
   15749: { lamp: { pleats: true, pleatDepth: 6, glow: true }, pieces: { shade: { material: "velvet", colour: "#F6F3EC" }, base: { material: "metal", colour: "#C9A24A" } } },

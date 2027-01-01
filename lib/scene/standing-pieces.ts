@@ -179,9 +179,9 @@ const chimney: Recipe = (b, { R, H }) => {
 
 /** A gilt baluster cast all over in leaves: a spread foot, twisted balls, ringed waists, a deep dish (35079). */
 const giltStand: Recipe = (b, { R, H }) => {
-  const m = metalMaterial("#c2945a");
-  const shade = chased(metalMaterial("#a87e48"), R * 0.5);
-  const cast = chased(m, R * 0.6);
+  const m = metalMaterial("#d6a24e");
+  const shade = chased(metalMaterial("#a87434"), R * 0.9);
+  const cast = chased(m, R * 1.0);
   const leaf: MaterialRef = { ...m, twoSided: true };
   spin(b, "base", [[0.98, 0], [1, 0.012], [0.94, 0.02], [0.96, 0.03], [0.8, 0.05], [0.58, 0.075], [0.42, 0.095], [0.46, 0.105], [0.36, 0.115]], R, H, cast, { count: 14, depthMm: R * 0.03 });
   acanthus(b, R * 0.5, H * 0.082, 14, R * 0.42, R * 0.14, -58, leaf, "base");
@@ -198,12 +198,12 @@ const giltStand: Recipe = (b, { R, H }) => {
       };
       b.parts.push(tagged("body", tubePart([0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => at(t, 0, R * 0.015)), R * 0.035, O, m, { radialSegments: 6, tubularSegments: 28 })));
       // Leaves off that stem, to both sides.
-      for (let j = 0; j < 6; j++) {
-        const t = 0.12 + j * 0.14;
+      for (let j = 0; j < 5; j++) {
+        const t = 0.1 + j * 0.17;
         for (const s of [-1, 1]) {
           const rows = [0, 0.3, 0.65, 1].map((u) => [-1, 0, 1].map((v) => {
-            const w = 0.05 * Math.sin(Math.PI * Math.min(1, u * 0.85 + 0.12));
-            const p = at(Math.min(1, t + u * 0.12 + v * w * 0.8), s * (3 + u * 24) - s * v * w * 90, R * (0.02 + 0.05 * Math.sin(u * Math.PI) - (v ? 0.012 : 0)));
+            const w = 0.085 * Math.sin(Math.PI * Math.min(1, u * 0.85 + 0.12));
+            const p = at(Math.min(1, t + u * 0.12 + v * w * 0.8), s * (3 + u * 24) - s * v * w * 90, R * (0.02 + 0.09 * Math.sin(u * Math.PI) - (v ? 0.012 : 0)));
             return p;
           }));
           b.parts.push(tagged("body", { shape: "sheet", facing: "own", rows, at: O, material: leaf } as Part));

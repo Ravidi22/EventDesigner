@@ -17,19 +17,29 @@ const VERTEX = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( po
 const FRAGMENT = `uniform sampler2D tGlow; varying vec2 vUv;
 void main() { vec3 g = texture2D( tGlow, vUv ).rgb; gl_FragColor = vec4( pow( 1.0 - exp( - g * vec3( 0.5, 0.34, 0.19 ) ), vec3( 0.8 ) ), 1.0 ); }`;
 
+/** No one glint outshines the lamps: a lamp mirrored in a facet is hundreds of times the white of the frame, and its
+ *  blur alone covered a third of a chandelier. */
+const CAP = `uniform sampler2D tRoom; varying vec2 vUv;
+void main() { gl_FragColor = vec4( min( texture2D( tRoom, vUv ).rgb, vec3( 7.0 ) ), 1.0 ); }`;
+
 export function StudioGlow({ busy }: { busy: RefObject<boolean> }) {
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
   const kit = useMemo(() => {
     const bloom = new UnrealBloomPass(new Vector2(64, 64), STUDIO_BLOOM.strength, STUDIO_BLOOM.radius, STUDIO_BLOOM.threshold);
     const target = new WebGLRenderTarget(64, 64, { type: HalfFloatType });
+    const capped = new WebGLRenderTarget(64, 64, { type: HalfFloatType, depthBuffer: false });
+    const cap = new ShaderMaterial({ uniforms: { tRoom: { value: target.texture } }, vertexShader: VERTEX, fragmentShader: CAP, depthTest: false, depthWrite: false, toneMapped: false });
     const over = new ShaderMaterial({ uniforms: { tGlow: { value: bloom.renderTargetsHorizontal[0].texture } }, vertexShader: VERTEX, fragmentShader: FRAGMENT, blending: CustomBlending, blendSrc: OneMinusDstColorFactor, blendDst: OneFactor, depthTest: false, depthWrite: false, transparent: true, toneMapped: false });
-    return { bloom, target, over, quad: new FullScreenQuad(over) };
+    return { bloom, target, capped, cap, over, capQuad: new FullScreenQuad(cap), quad: new FullScreenQuad(over) };
   }, []);
   useEffect(
     () => () => {
       kit.bloom.dispose();
       kit.target.dispose();
+      kit.capped.dispose();
+      kit.cap.dispose();
+      kit.capQuad.dispose();
       kit.over.dispose();
       kit.quad.dispose();
     },
@@ -38,6 +48,7 @@ export function StudioGlow({ busy }: { busy: RefObject<boolean> }) {
   useEffect(() => {
     const [w, h] = [Math.max(16, Math.round(size.width * STUDIO_BLOOM.share)), Math.max(16, Math.round(size.height * STUDIO_BLOOM.share))];
     kit.target.setSize(w, h);
+    kit.capped.setSize(w, h);
     kit.bloom.setSize(w, h);
     invalidate();
   }, [kit, size, invalidate]);
@@ -50,13 +61,15 @@ export function StudioGlow({ busy }: { busy: RefObject<boolean> }) {
   return null;
 }
 
-function lay(gl: WebGLRenderer, draw: () => void, { bloom, target, quad }: { bloom: UnrealBloomPass; target: WebGLRenderTarget; quad: FullScreenQuad }): void {
+function lay(gl: WebGLRenderer, draw: () => void, { bloom, target, capped, capQuad, quad }: { bloom: UnrealBloomPass; target: WebGLRenderTarget; capped: WebGLRenderTarget; capQuad: FullScreenQuad; quad: FullScreenQuad }): void {
   const auto = gl.autoClear;
   const shadows = gl.shadowMap.autoUpdate;
   gl.shadowMap.autoUpdate = false;
   gl.setRenderTarget(target);
   draw();
-  bloom.render(gl, target, target, 0, false);
+  gl.setRenderTarget(capped);
+  capQuad.render(gl);
+  bloom.render(gl, capped, capped, 0, false);
   gl.setRenderTarget(null);
   gl.autoClear = false;
   quad.render(gl);

@@ -506,7 +506,7 @@ function drawGrain(pen: Pen, base: string): void {
   const pore = lattice(256, 24);
   const knots = [[0.22, 0.3, 0.028], [0.68, 0.72, 0.034], [0.5, 0.12, 0.016]] as const;
   const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const [light, mid, dark, heart] = [tint(base, "#fff0d4", 0.3), base, tint(base, "#5a2a0c", 0.5), tint(base, "#2a1206", 0.78)].map(rgb);
+  const [light, mid, dark, heart] = [tint(base, "#fff0d4", 0.3), base, tint(base, "#5a2a0c", 0.3), tint(base, "#2a1206", 0.55)].map(rgb);
   const near = (d: number) => d - Math.round(d);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {

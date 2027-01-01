@@ -7,7 +7,7 @@ import { rod } from "./cage";
 import { fringe } from "./cloth-shades";
 import { seededBy } from "./craft";
 import type { ItemBuild } from "./collect";
-import { WIRE_KEY } from "./crystal-skin";
+import { WIRE_KEY, wires } from "./crystal-skin";
 import { cutMetal } from "./lanterns";
 import { bulbThrough, ENVELOPE, metalMaterial } from "./materials";
 import { fittedPart } from "./pattern";
@@ -73,7 +73,9 @@ const gatheredBell: ShadeRecipe = (b, { R, H: whole, chainMm }) => {
 /** A straw hat: an open diagonal weave for its crown, a wide brim plaited close, its globe peeping out (38259). */
 const strawHat: ShadeRecipe = (b, { R, H, chainMm }) => {
   const crown = outline([[0.62, 0.2], [0.62, 0.42], [0.58, 0.64], [0.46, 0.84], [0.26, 0.96], [0.06, 1]], R, H);
-  wovenShell(b, crown, "#d8a652", "hex", R * 0.045, { lit: true });
+  // Flat strips crossing on the slant, two ways, close enough that the lamp shows only between them.
+  const strip: MaterialRef = { colour: "#d9a654", kind: "matte", texture: "wood" };
+  for (const s of [-1, 1]) for (const k of [0, 0.34]) wires(b, crown.map((p) => ({ r: p.r + s * 1.2, z: p.z })), O, { count: 26, mm: R * 0.021, material: s > 0 ? strip : { ...strip, colour: "#c08c3e" }, piece: "globes", swirlDeg: s * 75, turn: k });
   wovenShell(b, outline([[1, 0.12], [0.9, 0.17], [0.74, 0.21], [0.61, 0.23]], R, H, 4), "#d2a254", "braid", 26, { segments: 72 });
   for (const [r, z, t] of [[1, 0.12, 0.022], [0.985, 0.155, 0.018], [0.625, 0.235, 0.014]] as const) b.parts.push(tagged("frame", torus(R * r, R * t, vec3(0, 0, H * z), { colour: "#b8883e", kind: "matte", texture: "wood" }, { segments: 64 })));
   b.parts.push(tagged("bulb", sphere(R * 0.26, vec3(0, 0, H * 0.24), { colour: "#fff0d2", kind: "lit" }, 24)));
