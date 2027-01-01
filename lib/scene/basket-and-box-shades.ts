@@ -56,15 +56,18 @@ const boxes = (n: number, panels: number): ShadeRecipe => (b, { W, D, H, chainMm
 };
 
 /** Chiffon gathered on a bell, a braid of gold round its hem and the light on a white disc in it (15685). */
-const gatheredBell: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const line = outline([[1, 0], [0.97, 0.1], [0.89, 0.34], [0.78, 0.58], [0.63, 0.8], [0.47, 0.945], [0.34, 1]], R, H);
-  b.parts.push(fittedPart(tagged("globes", lathe(line, O, bulbThrough({ colour: "#efdcae", kind: "lit", twoSided: true, pattern: { kind: "pleats", sizeMm: R * 0.11, soft: true } }, 0, H), { segments: 72 }))));
+const gatheredBell: ShadeRecipe = (b, { R, H: whole, chainMm }) => {
+  // The row's height is the lamp as it hangs, cord and all: the shade itself is a little wider than it is tall.
+  const H = Math.min(whole, R * 1.72);
+  if (whole - H > 10) b.parts.push(tagged("frame", cyl(4, whole - H, vec3(0, 0, H), BLACK_M, 4, 8)), tagged("frame", cyl(R * 0.05, R * 0.14, vec3(0, 0, H), BLACK_M, R * 0.03, 14)));
+  const line = outline([[1, 0], [0.985, 0.1], [0.91, 0.34], [0.8, 0.58], [0.64, 0.8], [0.47, 0.945], [0.34, 1]], R, H);
+  b.parts.push(fittedPart(tagged("globes", lathe(line, O, bulbThrough({ colour: "#dfb878", kind: "lit", twoSided: true, pattern: { kind: "pleats", sizeMm: R * 0.11, soft: true } }, 0, H), { segments: 72 }))));
   b.parts.push(fittedPart(tagged("trim", lathe([{ r: R * 1.012, z: -2 }, { r: R * 1.02, z: H * 0.03 }, { r: R * 1.008, z: H * 0.06 }], O, { colour: "#b67f3e", kind: "matte", twoSided: true, pattern: { kind: "weave", style: "braid", sizeMm: 9 } }, { segments: 72 }))));
   fringe(b, Array.from({ length: 73 }, (_, i) => { const p = polar(R * 1.01, i * 5); return vec3(p.x, p.y, 2); }), Math.round(H * 0.05), "#b98d48", { hankMm: 14, threads: 6, seed: 3 });
   b.parts.push(tagged("shade.inside", cyl(R * 0.94, 3, vec3(0, 0, H * 0.03), { colour: "#fff2d8", kind: "lit" }, R * 0.94, 56)));
   b.parts.push(tagged("frame", cyl(R * 0.36, 8, vec3(0, 0, H - 4), { colour: "#d8c08c", kind: "matte" }, R * 0.36, 40)));
   glowAt(b, vec3(0, 0, H * 0.3), R);
-  addChain(b, H, chainMm, BLACK_M, 4);
+  addChain(b, whole, chainMm, BLACK_M, 4);
 };
 
 /** A straw hat: an open diagonal weave for its crown, a wide brim plaited close, its globe peeping out (38259). */

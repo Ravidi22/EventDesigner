@@ -13,7 +13,7 @@ import {
   CanvasTexture,
   ClampToEdgeWrapping,
   Color,
-  CustomBlending,
+  CustomBlending, NormalBlending,
   DataTexture,
   DoubleSide,
   MeshBasicMaterial,
@@ -1487,6 +1487,14 @@ function litFalloff(shader: { fragmentShader: string }): void {
   shader.fragmentShader = patched;
 }
 
+/** Down has no face: light goes through a feather whichever way it lies, so it only dims a little as it turns. */
+function downFalloff(mat: MeshStandardMaterial): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(LIT_FALLOFF_ANCHOR, `${LIT_FALLOFF_ANCHOR}\n  totalEmissiveRadiance *= 0.64 + 0.42 * abs( dot( normal, normalize( vViewPosition ) ) );`);
+  };
+  mat.customProgramCacheKey = () => "lit-down";
+}
+
 function emberEdge(shader: { fragmentShader: string }): void {
   shader.fragmentShader = shader.fragmentShader.replace(
     LIT_FALLOFF_ANCHOR,
@@ -1556,7 +1564,7 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       // A film of metal on blown glass: the lamp inside glows out through it.
       if ((ref.opacity ?? 1) < 0.7) mat.depthWrite = false;
       // Relief turns half its faces to the dark between the lamps: struck metal is duller and takes more of them.
-      if (ref.pattern?.kind === "chased") Object.assign(mat, { roughness: 0.36, metalness: 0.8, envMapIntensity: 2.3 });
+      if (ref.pattern?.kind === "chased") Object.assign(mat, { roughness: 0.3, metalness: 0.8, envMapIntensity: 2.3, userData: { lamps: 1.15 } });
       break;
     case "glass":
     case "crystal":
@@ -1617,7 +1625,8 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.roughness = 0.85;
       mat.emissive = colour.clone().multiply(LIT_WARMTH);
       mat.emissiveIntensity = 0.4;
-      mat.onBeforeCompile = litFalloff;
+      if (ref.pattern?.kind === "plume") downFalloff(mat);
+      else mat.onBeforeCompile = litFalloff;
       mat.customProgramCacheKey = () => "lit";
       if (ref.hot) litHot(mat, ref.hot, colour);
       break;
@@ -2294,6 +2303,9 @@ export class MaterialCache {
         mat.bumpScale = craft.bump;
       }
       if (craft.cut) cutOut(mat);
+      // Down is finer than a pixel: it is laid over what is behind it, thinning out, with no edge of its own. White on
+      // white, so the order it is laid in does not show.
+      if (ref.pattern?.kind === "plume") Object.assign(mat, { alphaTest: 0.03, alphaToCoverage: false, blending: NormalBlending, transparent: true, depthWrite: false });
       if (craft.glow) {
         mat.emissive.set("#ffffff");
         mat.emissiveMap = craft.glow;
@@ -2320,7 +2332,7 @@ export class MaterialCache {
       // and 210's crinkle: under a flat glow they vanished), and so does a glowing fringe's every strand.
       // The map is already tinted, so the glow is the map times the bulb's warmth. Only these prints:
       // every other lit shade keeps its flat glow.
-      if (map && ((ref.hot && ref.pattern?.kind !== "velvet") || ref.pattern?.kind === "pleats" || ref.pattern?.kind === "weave" || ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe" || ref.pattern?.kind === "vines" || ref.pattern?.kind === "stripes")) {
+      if (map && ((ref.hot && ref.pattern?.kind !== "velvet") || ref.pattern?.kind === "pleats" || ref.pattern?.kind === "plume" || ref.pattern?.kind === "weave" || ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe" || ref.pattern?.kind === "vines" || ref.pattern?.kind === "stripes")) {
         mat.emissiveMap = map;
         mat.emissive = LIT_WARMTH.clone();
       }

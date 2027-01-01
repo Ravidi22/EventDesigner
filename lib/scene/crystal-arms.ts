@@ -135,7 +135,7 @@ export function flame(k: Kit, at: Vec3, h: number, strength: number) {
   const s = h / 0.081;
   const from = (line: Line): Line => line.map(([r, z]) => [r, z - 0.066]);
   repeat(k, "bulb", `bulb:${fine(h)}`, turned(from(BULB), s, s, O, ENVELOPE_GLASS, 8), at);
-  repeat(k, "bulb", `filament:${fine(h)}`, turned(from(FILAMENT), s, s, O, FILAMENT_LIT, 6), at);
+  repeat(k, "bulb", `filament:${fine(h)}`, turned(from(FILAMENT), s * 1.9, s * 1.08, O, FILAMENT_LIT, 8), at);
   k.b.emitters.push({ at: vec3(at.x, at.y, at.z + h * 0.45), radiusMm: h * 0.6, colour: ENVELOPE.bulb, strength });
 }
 

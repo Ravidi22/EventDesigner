@@ -9,7 +9,7 @@ import type { PartKey } from "@/lib/catalog/part-registry";
 import { rod } from "./cage";
 import type { ItemBuild } from "./collect";
 import { WIRE_KEY } from "./crystal-skin";
-import { seededBy } from "./craft";
+import { PLUME_LONG, seededBy } from "./craft";
 import { turned } from "./crystal-arms";
 import { BRUSHED_BRASS, cartouche, chased, drawnOn, greenery, horn, smocking, turnedWood } from "./lamp-details";
 import { acanthus } from "./lanterns";
@@ -370,26 +370,42 @@ const pyramid = (top: number, ring: number, foot: number): Extra => (b, { R, H }
   }
   b.parts.push(tagged("base", cyl(R * 0.09, H * 0.02, vec3(0, 0, top * H - H * 0.004), BLACK_M, R * 0.09, 14)));
 };
-/** White down all over a drum, layer on layer (15766). */
+/** White down all over a drum: feathers of fine cut barbs laid every way, tips off it, the lamp warm through the ones
+ *  before it (15766). */
 const feathers = (z0: number, z1: number, r: number): Extra => (b, { R, H }) => {
-  const m: MaterialRef = { colour: "#ffffff", kind: "lit", twoSided: true };
-  const len = R * 0.36;
+  const wide = Math.round(R * 0.29);
+  const len = wide * PLUME_LONG * 0.7;
+  const down = (colour: string): MaterialRef => ({ colour, kind: "lit", twoSided: true, pattern: { kind: "plume", sizeMm: wide } });
+  const tones = [down("#ffffff"), down("#f3ece2"), down("#ffefd6")];
   const rnd = seededBy(15766);
-  // Plumes of every curl: most fall, some lift their tips, each a narrow blade split into wisps.
-  const kinds = Array.from({ length: 8 }, (_, k) => {
-    const lift = k < 5 ? 0.25 + k * 0.12 : 0.62 + (k - 5) * 0.12;
-    const spine = [0, 0.25, 0.5, 0.75, 1].map((t) => ({ r: len * lift * Math.sin(t * 1.9) * 0.7, z: -len * (t - lift * 0.55 * t * t) }));
-    const wisp = (turn: number, w: number, s: number) => petal(spine.map((p) => ({ r: p.r * s, z: p.z * s })), (t) => Math.max(0.5, len * w * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.12)) ** 0.8), turn, m, 0.5, 2);
-    return [wisp(0, 0.075, 1), wisp(16, 0.045, 0.86), wisp(-18, 0.045, 0.78)].map((p) => tagged("shade.outside", p));
+  // Each falls, leans or turns up by its own angle on the drum, and curls off it.
+  const kinds = Array.from({ length: 15 }, (_, k) => {
+    const lean = ((k * 7) % 15) / 7 - 1;
+    const a = lean * (Math.abs(lean) > 0.8 ? 1.9 : 1.15);
+    const lift = 0.22 + ((k * 4) % 15) * 0.034;
+    const rows = Array.from({ length: 8 }, (_, i) => {
+      const t = i / 7;
+      const bent = a + (k % 2 ? 1.5 : -1.5) * t * t * (0.35 + (k % 4) * 0.2);
+      const [along, out] = [len * t * (1 - lift * 0.3 * t), len * lift * Math.sin(t * 1.9) * (0.75 + 0.25 * t)];
+      return [-1, 0, 1].map((u) => vec3(out + wide * 0.12 * u * u, along * Math.sin(bent) + u * wide * 0.5 * Math.cos(bent), -along * Math.cos(bent) + u * wide * 0.5 * Math.sin(bent)));
+    });
+    return tones.map((m) => tagged("shade.outside", { shape: "sheet", facing: "own", rows, at: O, material: m } as Part));
   });
-  b.parts.push(tagged("shade.outside", lathe([{ r: r * R * 0.93, z: z0 * H }, { r: r * R * 0.93, z: z1 * H }], O, bulbThrough({ colour: "#ffffff", kind: "lit", twoSided: true }, z0 * H, z1 * H), { segments: 40 })));
-  const [rows, round] = [16, 52];
-  for (let j = 0; j < rows; j++) for (let i = 0; i < round; i++) {
-    const k = Math.floor(rnd() * kinds.length);
-    const deg = Math.round(((i + (j % 2) / 2) / round) * 360 + (rnd() - 0.5) * 12);
-    const z = Math.round((z0 + ((z1 - z0) * (j + 0.8)) / rows) * H + (rnd() - 0.5) * 16);
-    b.instanced.push({ key: `${WIRE_KEY}plume-${Math.round(len)}-${k}`, parts: kinds[k], material: m, tag: { type: "item" }, castShadow: false, fine: true, at: { at: at3(r * R * 0.94, deg, z), rotationDeg: deg } });
-  }
+  const lit = { colour: "#fff0da", kind: "lit", twoSided: true } as const;
+  b.parts.push(tagged("shade.outside", lathe([{ r: r * R * 0.77, z: z0 * H }, { r: r * R * 0.77, z: (z1 - 0.045) * H }], O, bulbThrough(lit, z0 * H, z1 * H), { segments: 40 })));
+  const [rows, round] = [17, 44];
+  const mid = z0 + (z1 - z0) * 0.62;
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < round; i++) {
+      // The top row leans out to the sides, over the rim; the rest fall as they like.
+      const k = j > rows - 3 ? [1, 8, 3, 6][Math.floor(rnd() * 4)] : Math.floor(rnd() * kinds.length);
+      const deg = Math.round((i + rnd()) * (360 / round));
+      const share = (j + 0.5 + (rnd() - 0.5)) / (rows - 1);
+      const z = z0 + (z1 - z0) * (0.14 + 0.86 * share);
+      const warm = rnd() < 0.6 * Math.exp(-(((z - mid) / (0.28 * (z1 - z0))) ** 2)) ? 2 : rnd() < 0.4 ? 1 : 0;
+      const off = warm === 2 ? 0.84 : 0.84 + rnd() * 0.06;
+      b.instanced.push({ key: `${WIRE_KEY}plume-${wide}-${k}-${warm}`, parts: [kinds[k][warm]], material: tones[warm], tag: { type: "item" }, castShadow: false, fine: true, at: { at: at3(r * R * off, deg, Math.round(z * H)), rotationDeg: deg } });
+    }
 };
 /** A half-moon box of linen edged in black over a block of ribbed dark wood (45470). */
 const halfMoon: Extra = (b, { W, D, H }) => {
@@ -425,7 +441,7 @@ const hungLantern = (b: ItemBuild, at: Vec3, r: number, h: number, line: Line, g
 const MORE: Record<string, Trace> = {
   "15643": { stand: [disc(0.5, 0.02, metalMaterial("#6e5a46")), { m: metalMaterial("#6e5a46"), hard: true, line: [[0.04, 0.02], [0.04, 0.9]] }], shade: { from: [1, 0.82], to: [1, 1], cloth: gathers("#f6e2cc", 0.14), trim: ["#e4d2b4", 3] } },
   "15724": { stand: [foot(0.5, 0.05, 0.08, WHITE), pole(0.045, 0.79, 0.07, WHITE)], shade: { from: [1, 0.77], to: [0.6, 1], cloth: linen("#f8f0e2"), trim: ["#efe3cd", 3] } },
-  "15766": { stand: [foot(0.37, 0.09, 0.1, BRASS), { m: BRASS, hard: true, line: [[0.12, 0.085], [0.12, 0.1], [0.07, 0.105], [0.07, 0.36], [0.1, 0.365], [0.1, 0.38], [0.04, 0.385]] }, { m: { colour: "#eef2f4", kind: "crystal", opacity: 0.4 }, line: [[0.04, 0.385], [0.1, 0.405], [0.1, 0.42], [0.04, 0.44]] }, { m: BRASS, hard: true, line: [[0.04, 0.44], [0.04, 0.55]] }], extra: feathers(0.5, 0.95, 0.84) },
+  "15766": { stand: [{ m: BRASS, hard: true, line: [[0.4, 0], [0.41, 0.006], [0.41, 0.034], [0.39, 0.042], [0.3, 0.045], [0.28, 0.05], [0.14, 0.08]] }, { m: { colour: "#eef2f4", kind: "crystal", opacity: 0.4 }, line: [[0.3, 0.046], [0.27, 0.062], [0.16, 0.084], [0.12, 0.09]] }, { m: BRASS, hard: true, line: [[0.12, 0.085], [0.12, 0.1], [0.07, 0.105], [0.07, 0.36], [0.1, 0.365], [0.1, 0.38], [0.04, 0.385]] }, { m: { colour: "#eef2f4", kind: "crystal", opacity: 0.4 }, line: [[0.04, 0.385], [0.1, 0.405], [0.1, 0.42], [0.04, 0.44]] }, { m: BRASS, hard: true, line: [[0.04, 0.44], [0.04, 0.55]] }], extra: feathers(0.5, 0.95, 0.84) },
   "16697": { extra: all(tower({ top: 0.745, from: 0.76, plates: [0.06, 0.32, 0.55], foot: 0.66, head: 0.3, m: metalMaterial("#66705e") }), uprightBulb(0.785, 0.11)) },
   "16711": { extra: all(tower({ top: 0.63, from: 0.645, plates: [0.14, 0.43], foot: 0.5, head: 0.24, m: OLD_IRON, netted: true }), uprightBulb(0.67, 0.25)) },
   "16695": { extra: all(pyramid(0.89, 0.34, 1), (b, { R, H }) => { for (let i = 0; i < 6; i++) b.parts.push(tagged("shade.outside", tubePart([[0.06, 0.885], [0.3, 0.915], [0.34, 0.95], [0.3, 0.98], [0.2, 0.999]].map(([r, z]) => at3(r * R, i * 60, z * H)), 4, O, BLACK_M, { radialSegments: 5, tubularSegments: 18 }))); }, uprightBulb(0.9, 0.2)) },

@@ -81,12 +81,14 @@ function melted(b: ItemBuild, at: Vec3, r: number, seed: number, m: MaterialRef)
       return vec3(x * r * q, y * r * q, z * r * q * 0.94);
     });
   });
-  b.parts.push(tagged("globes", { shape: "sheet", rows, closed: true, at, material: m } as Part));
-  b.parts.push(tagged("bulb", sphere(r * 0.3, vec3(at.x, at.y, at.z + r * 0.12), { colour: "#ffc070", kind: "emissive" }, 16)));
+  // Laid on its own measure, closed by its first column: the ribbons in the film follow the glass.
+  const size = Math.round((2 * Math.PI * r) / 2);
+  b.parts.push(tagged("globes", { shape: "sheet", facing: "own", rows: rows.map((q) => [...q, q[0]]), at, material: { ...m, pattern: { kind: "marbled", sizeMm: size, hot: "#ff9c48" } } } as Part));
+  b.parts.push(tagged("bulb", sphere(r * 0.2, vec3(at.x, at.y, at.z + r * 0.12), { colour: "#ffcf8a", kind: "emissive" }, 16)));
   glowAt(b, at, r * 1.5, 1);
 }
 const meltedCluster = (gold: boolean): ShadeRecipe => (b, { R, H, chainMm, count }) => {
-  const m: MaterialRef = { ...metalMaterial(gold ? "#8a5430" : "#b4aea6"), shine: "gloss", opacity: gold ? 0.62 : 0.52 };
+  const m: MaterialRef = { ...metalMaterial(gold ? "#8a5430" : "#d6cfc8"), shine: "gloss", opacity: gold ? 0.9 : 0.86 };
   const places = gold ? [[0.5, 200, 0.68, 0.47], [0.52, 20, 0.66, 0.46], [0.18, 290, 0.25, 0.48]] : [[0.62, 165, 0.66, 0.27], [0.48, 10, 0.68, 0.34], [0.12, 90, 0.85, 0.2], [0.12, 250, 0.52, 0.24], [0.68, 345, 0.45, 0.28], [0.5, 200, 0.41, 0.17], [0.26, 280, 0.26, 0.32], [0.7, 312, 0.22, 0.2], [0.42, 335, 0.1, 0.16], [0.62, 200, 0.19, 0.22]];
   const top = H * 0.985;
   places.slice(0, Math.max(3, count + 5)).forEach(([d, a, z, r], i) => {
@@ -95,7 +97,7 @@ const meltedCluster = (gold: boolean): ShadeRecipe => (b, { R, H, chainMm, count
     b.parts.push(tagged("chain", cyl(gold ? 4 : 1.6, top - at.z - r * R * 0.85, vec3(at.x, at.y, at.z + r * R * 0.85), gold ? BLACK_M : metalMaterial("#8a8d90"), gold ? 4 : 1.6, 8)));
     b.parts.push(tagged("frame", cyl(r * R * 0.16, r * R * 0.18, vec3(at.x, at.y, at.z + r * R * 0.84), gold ? BLACK_M : metalMaterial("#b9bcc0"), r * R * 0.13, 16)));
   });
-  b.parts.push(tagged("frame", cyl(R * 0.6, H * 0.022, vec3(0, 0, top - H * 0.007), gold ? BLACK_M : { colour: "#8a847a", kind: "matte" }, R * 0.6, 48)));
+  b.parts.push(tagged("frame", cyl(R * 0.6, H * 0.022, vec3(0, 0, top - H * 0.007), gold ? BLACK_M : { colour: "#2e2b28", kind: "matte" }, R * 0.6, 48)));
   addChain(b, H, chainMm, BLACK_M, 4);
 };
 
@@ -240,14 +242,18 @@ const opalSwags: ShadeRecipe = (b, { W, H }) => {
 };
 
 /** Nine brass arches like petals, a fan of milk glass rods hung from each, and three drums of rods below (46526). */
-const petalCrown: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const glass: MaterialRef = { colour: "#f6d08a", kind: "lit", opacity: 0.86 };
+const petalCrown: ShadeRecipe = (b, { R, H: whole, chainMm }) => {
+  const H = Math.min(whole, R * 1.74);
+  // A glass rod is a bright line in a clear amber body: the light runs down its core.
+  const glass: MaterialRef = { colour: "#b98240", kind: "lit", opacity: 0.4, hot: { colour: "#ffbe50", zMm: -Math.round(H * 0.12), mm: Math.round(H * 0.22) } };
+  const core: MaterialRef = { colour: "#d8bd8c", kind: "lit", hot: { colour: "#ffe6a4", zMm: -Math.round(H * 0.12), mm: Math.round(H * 0.2) } };
   const brass = metalMaterial("#b8914a");
-  const r0 = R * 0.0128;
+  const r0 = R * 0.0135;
   // Five-millimetre steps of length, so the rods are a few dozen shapes.
   const rodAt = (p: Vec3, len: number) => {
     const l = Math.max(20, Math.round(len / 12) * 12);
     laid(b, `rod-${Math.round(R)}-${l}`, tagged("crystal", lathe([{ r: 0.5, z: -l }, { r: r0, z: -l + r0 }, { r: r0, z: -r0 }, { r: 0.5, z: 0 }], O, glass, { segments: 6 })), vec3(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z)));
+    laid(b, `rod-core-${Math.round(R)}-${l}`, tagged("crystal", lathe([{ r: 0.3, z: -l + 1 }, { r: r0 * 0.3, z: -l + r0 }, { r: r0 * 0.3, z: -r0 }, { r: 0.3, z: 0 }], O, core, { segments: 5 })), vec3(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z)));
   };
   const n = 9;
   for (let i = 0; i < n; i++) {
@@ -270,24 +276,23 @@ const petalCrown: ShadeRecipe = (b, { R, H, chainMm }) => {
       const u = ((j + 0.5) / c) * 2 - 1;
       const p = plan(u, 0.8);
       const zt = H * (0.79 + 0.175 * Math.sqrt(1 - u * u));
-      const hem = H * (0.36 + 0.12 * Math.cos((u * Math.PI) / 2));
+      const hem = H * (0.45 - 0.17 * (1 - Math.abs(u)));
       rodAt(vec3(p.x, p.y, zt), zt - hem);
     }
   }
-  for (const [r, z0, z1] of [[0.56, 0.58, 0.27], [0.45, 0.42, 0.19], [0.34, 0.32, 0.1], [0.21, 0.22, 0.005]] as const) {
-    b.parts.push(tagged("frame", torus(r * R, 4, vec3(0, 0, z0 * H), brass, { segments: 56 })));
-    const c = Math.round((2 * Math.PI * r * R) / (r0 * 2.35));
+  for (const [r, z0, z1] of [[0.52, 0.56, 0.2], [0.37, 0.42, 0.1], [0.21, 0.3, 0.005]] as const) {
+    b.parts.push(tagged("frame", torus(r * R, 2, vec3(0, 0, z0 * H), brass, { segments: 56 })));
+    const c = Math.round((2 * Math.PI * r * R) / (r0 * 2.3));
     for (let j = 0; j < c; j++) rodAt(at3(r * R, (j * 360) / c, z0 * H), (z0 - z1) * H);
   }
-  for (let i = 0; i < 9; i++) b.parts.push(tagged("frame", rod(at3(R * 0.8, i * 40 + 110, H * 0.7), vec3(0, 0, H * 0.74), 4, brass, 6)));
   b.parts.push(tagged("frame", cyl(5, H * 0.75, vec3(0, 0, H * 0.24), brass, 5, 8)));
   for (let i = 0; i < 9; i++) {
-    const p = at3(R * 0.55, i * 40 + 90, H * 0.68);
-    b.parts.push(tagged("bulb", sphere(R * 0.06, p, { colour: "#ffd080", kind: "emissive" }, 10)));
+    const p = at3(R * 0.72, i * 40 + 90, H * 0.8);
+    b.parts.push(tagged("bulb", sphere(R * 0.022, p, { colour: "#ffd080", kind: "emissive" }, 10)));
     glowAt(b, p, R * 0.3, 0.5);
   }
   glowAt(b, vec3(0, 0, H * 0.35), R * 0.6, 1);
-  addChain(b, H * 0.97, (chainMm ?? 0) + H * 0.03, brass, 7);
+  addChain(b, H * 0.97, (chainMm ?? 0) + whole - H * 0.97, brass, 7);
 };
 
 /** Dark wood beads on strings: a hollow dome, a carved band, three straight drums (42690). */

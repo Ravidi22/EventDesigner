@@ -40,6 +40,10 @@ function craftBackground(p: CraftPattern, base: string | undefined, c: (word: st
       return { backgroundImage: `radial-gradient(circle at 35% 30%, ${base ?? "transparent"} 30%, ${dark} 95%)`, backgroundSize: p.style === "scrolls" ? "12px 12px" : "7px 7px" };
     case "grain":
       return { backgroundImage: `repeating-radial-gradient(ellipse 9px 40px at 40% 50%, transparent 0 3px, ${dark} 4px)`, backgroundSize: "36px 100%" };
+    case "marbled":
+      return { backgroundImage: `repeating-radial-gradient(ellipse 12px 7px at 30% 60%, ${dark} 0 2px, ${base ?? "transparent"} 4px, ${p.hot ?? dark} 6px)`, backgroundSize: "26px 22px" };
+    case "plume":
+      return { backgroundImage: `repeating-linear-gradient(60deg, ${dark} 0 0.6px, transparent 0.6px 3px)`, backgroundSize: "9px 100%" };
     case "vitrage":
       return { backgroundImage: `conic-gradient(${p.colours[1]} 25%, ${p.colours[2]} 0 50%, ${p.colours[0]} 0 75%, ${p.colours[3]} 0)`, backgroundSize: "16px 16px" };
   }
@@ -97,6 +101,8 @@ function background(p: DrawnPattern, base: string | undefined): CSSProperties {
     case "pleats":
     case "chased":
     case "grain":
+    case "marbled":
+    case "plume":
     case "vitrage":
       return craftBackground(p, base, c);
     case "image":
