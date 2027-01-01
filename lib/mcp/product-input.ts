@@ -126,6 +126,7 @@ function categoryProblem(c: CategoryDef | undefined, text: string, isSupplier: b
 
 /** What is missing or contradictory in a row's sizes for its category and shape — or null. */
 export function sizeProblem(p: Product, c: CategoryDef): string | null {
+  if (c.usualSize) return null;
   const d = p.dimensions;
   const front = p.appearance?.plane === "front";
   const round = !front && usesDiameter(p.appearance?.shape ?? (d.diameterMm ? "circle" : "rect"));

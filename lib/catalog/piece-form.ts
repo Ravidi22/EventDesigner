@@ -18,7 +18,7 @@ const FIELD_LABEL: Record<PieceKind, Record<string, string>> = {
   plate: { role: "תפקיד", shape: "צורה", rim: "שפה", band: "פס", pattern: "דוגמה", finish: "גימור" },
   glass: { form: "צורה", band: "פס בשפה" },
   cutlery: { piece: "סוג", line: "קו עיצוב", finish: "גוון מתכת", shine: "ברק" },
-  napkin: { hem: "שוליים", weave: "בד" },
+  napkin: { hem: "שוליים", weave: "מרקם" },
   ring: { form: "צורה" },
   menu: { border: "מסגרת", stand: "הצבה" },
   placemat: { form: "צורה", weave: "חומר" },
@@ -45,7 +45,7 @@ const VALUE_LABEL: Record<PieceKind, Record<string, Record<string, string>>> = {
   },
   napkin: {
     hem: { plain: "חלקים", stitched: "תפר", fringe: "פרנזים" },
-    weave: { linen: "פשתן", cotton: "כותנה", velvet: "קטיפה" },
+    weave: { linen: "פשתן", cotton: "כותנה", satin: "סאטן", velvet: "קטיפה" },
   },
   ring: { form: { band: "טבעת", beaded: "חרוזים", knot: "קשר", leaf: "עלים" } },
   menu: {
@@ -61,9 +61,13 @@ const VALUE_LABEL: Record<PieceKind, Record<string, Record<string, string>>> = {
 /** The fields whose options are drawn as tiles: where the choice IS the picture. */
 const TILES = new Set(["plate.rim", "plate.role", "glass.form", "cutlery.piece", "cutlery.line", "ring.form", "placemat.form"]);
 
+/** Fields a row may still hold but the form no longer asks: a napkin is a colour and a texture (the
+ *  user, 2027-01-01: "should be only color and texture"). */
+const UNASKED = new Set(["napkin.hem"]);
+
 /** A kind's form, in the design's order. */
 export function pieceFormFields(kind: PieceKind): PieceFormField[] {
-  return Object.entries(pieceFields(kind)).map(([field, values]) => ({
+  return Object.entries(pieceFields(kind)).filter(([field]) => !UNASKED.has(`${kind}.${field}`)).map(([field, values]) => ({
     field,
     label: FIELD_LABEL[kind][field] ?? field,
     options: values.map((v): [string, string] => [v, VALUE_LABEL[kind][field]?.[v] ?? v]),
@@ -107,7 +111,7 @@ export function pieceSummary(design: PieceDesign): string {
     case "cutlery":
       return [L("piece", design.piece), L("line", design.line), L("finish", design.finish), design.shine === "matte" ? "מט" : ""].filter(Boolean).join(" · ");
     case "napkin":
-      return [L("weave", design.weave), `שוליים ${L("hem", design.hem)}`].join(" · ");
+      return L("weave", design.weave);
     case "ring":
       return L("form", design.form);
     case "menu":

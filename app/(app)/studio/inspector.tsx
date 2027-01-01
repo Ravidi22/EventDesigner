@@ -80,7 +80,7 @@ import type { HeightWave } from "@/lib/studio/hang-over";
 import { ArrowUpFromLine } from "lucide-react";
 import { Link2, Unlink } from "lucide-react";
 import { coverTarget } from "@/lib/studio/cover";
-import { formatDimensions } from "@/lib/catalog/format";
+import { formatSize } from "@/lib/catalog/format";
 import { SearchInput } from "@/components/search-input";
 import { ProductImage } from "../catalog/product-image";
 import type { BenchSideKind, BenchSpec, ChairRows, DesignDocumentContent, DesignTable, Placement, RugPrint, WallSpan } from "@/lib/design-document/types";
@@ -1496,6 +1496,7 @@ export function Inspector({
       facts,
       [
         swapGroup(swap?.kind === "tables" ? "סוג השולחנות שנבחרו" : "החלפת הפריטים שנבחרו"),
+        ...settingGroups(placeSetting),
         // One number of chairs over the whole selection. A room of forty tables going from ten places
         // to twelve used to be forty trips through this inspector. Occupancy is deliberately not
         // here: how many seats a table HAS is the same across a room, how many are taken is a
@@ -3127,7 +3128,7 @@ function settingGroups(panel: PlaceSettingPanel | undefined): PanelGroup[] {
   const p = panel.piece;
   return [
     ...(p ? [G("setting-piece", p.icon ?? UtensilsCrossed, p.name, p.piece.venue ? "של האולם" : "שלנו", <PieceFields p={p} />)] : []),
-    G("setting", UtensilsCrossed, "סט כלי שולחן", settingSummary(panel.setting, panel.places), <SettingFields panel={panel} />),
+    G("setting", UtensilsCrossed, "סט כלי שולחן", settingSummary(panel), <SettingFields panel={panel} />),
   ];
 }
 
@@ -3684,7 +3685,7 @@ type SwapScope = ReturnType<typeof useSwapScope>;
 /** "120×180 · 12 כסאות" — a swap row's facts. */
 function swapFacts(swap: SwapPanel, p: Product): string {
   const seats = Number(p.categoryFields?.seats);
-  return [mixFacts(p) ?? formatDimensions(p.dimensions), swap.kind === "tables" && seats > 0 ? `${seats} כסאות` : null].filter(Boolean).join(" · ");
+  return [mixFacts(p) ?? formatSize(p), swap.kind === "tables" && seats > 0 ? `${seats} כסאות` : null].filter(Boolean).join(" · ");
 }
 
 /** "Change these for that" as a group's pick row: what they are now, and "החלפה" opens the same list
@@ -5068,7 +5069,7 @@ function ItemFields({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-semibold text-ink">{product.name}</span>
-            <span className="nums block truncate text-xs text-muted">{mixFacts(product) ?? formatDimensions(product.dimensions)}</span>
+            <span className="nums block truncate text-xs text-muted">{mixFacts(product) ?? formatSize(product)}</span>
           </span>
         </div>
       ) : null}

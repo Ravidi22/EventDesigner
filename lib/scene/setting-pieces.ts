@@ -11,7 +11,7 @@ import { RELIEF_MM, RELIEF_SHARE, glassCountOf, glassSpecOf } from "@/lib/catalo
 import { MATERIALS, type Material } from "@/lib/catalog/material";
 import { PATTERN_DARKER, PATTERN_TONE, resolveFinish } from "@/lib/catalog/finish";
 import { ROOT } from "@/lib/catalog/part-registry";
-import { METAL_HEX, hasChosenPieceDesign, pieceDesignOf, pieceMaterialOf, pieceProfile, type GlassForm, type PlateDesign } from "@/lib/catalog/piece-look";
+import { METAL_HEX, hasChosenPieceDesign, pieceDesignOf, pieceMaterialOf, pieceProfile, type Weave, type GlassForm, type PlateDesign } from "@/lib/catalog/piece-look";
 import type { Product } from "@/lib/catalog/types";
 import { fromSeat, pieceRotation, type SeatFrame } from "@/lib/design-document/place-setting";
 import type { PlaceSetting, SettingPiece } from "@/lib/design-document/types";
@@ -45,6 +45,14 @@ function materialOfPiece(product: Product, fill: string | undefined, variantId?:
   // Cloth is cloth, whatever its fibre: the room's fabric (a weave, no sheen).
   if (m === "linen" || m === "velvet") return clothMaterial(fill ?? "#f6f3ee");
   return materialRefOf(m, fill);
+}
+
+/** A napkin's cloth by its texture (lib/catalog/napkin.ts): satin catches the light, velvet has a pile,
+ *  cotton lies dull; linen is the room's cloth as it always was. */
+function napkinCloth(cloth: MaterialRef, weave: Weave): MaterialRef {
+  if (weave === "satin") return { ...cloth, shine: "satin" };
+  if (weave === "velvet") return { ...cloth, pattern: { kind: "velvet" } };
+  return weave === "cotton" ? { ...cloth, shine: "matte" } : cloth;
 }
 
 /** The row's own turned profile at its size, when it draws one and chose no design (a supplier's
@@ -126,7 +134,7 @@ export function piecePartsOf(product: Product, variantId: string | undefined, fo
   const fill = hexOf(shade) ?? hexOf(said.colour) ?? hexOf(product.appearance?.style?.fill);
   const base = materialOfPiece(product, fill, variantId);
   const material: MaterialRef = said.shine ? { ...base, shine: said.shine } : base;
-  const design = pieceDesignOf(product, hexOf(shade));
+  const design = pieceDesignOf(product, hexOf(shade), variantId);
   const d = product.dimensions ?? { heightMm: 0 };
   const pos = (v: number | undefined) => (v && Number.isFinite(v) && v > 0 ? v : 0);
   const R = (pos(d.diameterMm) || Math.max(pos(d.widthMm), pos(d.depthMm))) / 2 || 50;
@@ -166,7 +174,7 @@ export function piecePartsOf(product: Product, variantId: string | undefined, fo
       return cutleryParts(design.piece, design.line, W, L, surface);
     }
     case "napkin":
-      return [...napkinParts(fold, W, L, H, material, design.hem !== "plain"), underneath(W * (fold === "ring" ? 0.9 : 1), L, 1.2)];
+      return [...napkinParts(fold, W, L, H, napkinCloth(material, design.weave), design.hem !== "plain"), underneath(W * (fold === "ring" ? 0.9 : 1), L, 1.2)];
     case "ring":
       return ringParts(design.form, R, H, material);
     case "menu":
@@ -241,7 +249,7 @@ function standOn(product: Product, fold: Fold): number {
 function designKey(product: Product, variantId: string, swatch?: string): string {
   const d = product.dimensions ?? { heightMm: 0 };
   const a = product.appearance;
-  const text = JSON.stringify([pieceDesignOf(product, hexOf(swatch)), d.diameterMm, d.widthMm, d.depthMm, d.heightMm, a?.material, a?.glass, a?.style?.fill, resolveFinish(a, undefined, ROOT, variantId), a?.revolve]);
+  const text = JSON.stringify([pieceDesignOf(product, hexOf(swatch), variantId), d.diameterMm, d.widthMm, d.depthMm, d.heightMm, a?.material, a?.glass, a?.style?.fill, resolveFinish(a, undefined, ROOT, variantId), a?.revolve]);
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);

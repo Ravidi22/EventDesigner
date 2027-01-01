@@ -1,9 +1,10 @@
 "use client";
 
 // A table's PLACE SETTING on the sketch (EVE-132): every piece at every seat, drawn flat from above
-// at real size. Shown in the עיצוב שולחן plane (and on the table being dressed) and only at the near
-// level of detail — `lod-near` is hidden under a far view by app/globals.css, with no re-render —
-// because 240 settings at hall zoom are noise (spec DECIDE 15).
+// at real size. Shown with no plane chosen, in the עיצוב שולחן plane and on the table being dressed, at
+// the near level of detail only — `lod-near` is hidden under a far view by app/globals.css, with no
+// re-render — because 240 settings at hall zoom are noise (spec DECIDE 15). A SELECTED table keeps its
+// own from afar too (`always`): a napkin just let go on it must be seen landing.
 //
 // Drawn in ROOM coordinates from frames already carried into the room (framesInRoom), never inside
 // the table's mirrored <g>: on a mirrored table the fork must stay at the diner's left.
@@ -43,7 +44,7 @@ function Piece({ s, href, selected, onPress }: { s: PieceShape; href: string; se
   // A click that never travelled still reaches the svg, whose empty-canvas click clears the
   // selection — stopped here, so picking a piece keeps its table selected.
   const grab = onPress
-    ? { onPointerDown: (e: React.PointerEvent) => onPress(e, s), onClick: (e: React.MouseEvent) => e.stopPropagation(), style: { cursor: "move" } }
+    ? { onPointerDown: (e: React.PointerEvent) => onPress(e, s), onClick: (e: React.MouseEvent) => e.stopPropagation(), style: { cursor: "move", pointerEvents: "auto" as const } }
     : {};
   // A round piece's light falls the same way at every place: it is drawn unturned.
   const turn = glyphTurns(s.look.design) ? ` rotate(${s.rotationDeg})` : "";
@@ -73,6 +74,8 @@ export const PlaceSettingLayer = memo(function PlaceSettingLayer({
   onPress,
   onDrag,
   onEnd,
+  always = false,
+  pickedOnly = false,
 }: {
   setting: PlaceSetting;
   /** The places, in the room (lib/design-document/place-setting.ts framesInRoom). */
@@ -89,12 +92,17 @@ export const PlaceSettingLayer = memo(function PlaceSettingLayer({
   onPress?: (tableId: string, pieceId: string, place: number) => void;
   onDrag?: (tableIds: string[], setting: PlaceSetting) => void;
   onEnd?: () => void;
+  /** Drawn from afar too. */
+  always?: boolean;
+  /** Only the picked piece takes the pointer; the rest lets it through to the table, which is dragged by
+   *  its whole top (outside the עיצוב שולחן plane). */
+  pickedOnly?: boolean;
 }) {
   const shapes = settingShapes(setting, frames, (v) => resolve(v));
   if (!shapes.length) return null;
   // Each distinct look is drawn once for the whole canvas and <use>d at every place: 240 tables × 10
   // places are uses of a handful of drawings, not thousands of drawings (spec DECIDE 3).
-  const interactive = !!(clientToMm && onPress && onDrag && onEnd);
+  const interactive = !!(clientToMm && onPress && onDrag && onEnd) && (!pickedOnly || !!selectedPieceId);
   const press: Press | undefined = interactive
     ? (e, s) => {
         if (e.button !== 0) return;
@@ -117,9 +125,9 @@ export const PlaceSettingLayer = memo(function PlaceSettingLayer({
       }
     : undefined;
   return (
-    <g className={interactive ? "lod-near" : "lod-near pointer-events-none"} aria-hidden="true">
+    <g className={`${always ? "" : "lod-near"} ${interactive && !pickedOnly ? "" : "pointer-events-none"}`} aria-hidden="true">
       {shapes.map((s) => (
-        <Piece key={s.key} s={s} href={`#${lookDomId(defsPrefix, s.lookKey)}`} selected={s.pieceId === selectedPieceId} onPress={press} />
+        <Piece key={s.key} s={s} href={`#${lookDomId(defsPrefix, s.lookKey)}`} selected={s.pieceId === selectedPieceId} onPress={!pickedOnly || s.pieceId === selectedPieceId ? press : undefined} />
       ))}
     </g>
   );

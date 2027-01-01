@@ -160,6 +160,10 @@ export interface CategoryDef {
    *  drape's height is its DROP, the one thing that still tells two rolls of curtain apart, so that
    *  category keeps asking. */
   needsHeight?: boolean;
+  /** SIZE IS NO FACT of these rows (the user on napkins, 2027-01-01: "the napkins size isnt relevant -
+   *  should be only color and texture"): never asked, never shown, and every one is drawn and stored at
+   *  this. Implies no height to ask for. */
+  usualSize?: { widthMm: number; depthMm: number; heightMm: number };
   /** The height a NEW product of this category starts with, in mm — a seed for the drawer like
    *  `defaultStock`, stored on the row and editable. Absent = the drawer starts empty and asks. Only
    *  where nearly every row agrees: an event table is 75cm (the base library's tables are too). */
@@ -275,7 +279,7 @@ export const CATEGORIES: CategoryDef[] = [
   // count multipliers only.
   { id: "plates", label: "צלחות ותחתיות", group: "grp-table-design", defaultLayer: "table", icon: Disc, dims: "round", fields: [] },
   { id: "cutlery", label: "סכו״ם", aliases: ["סכום", "סכו\"ם"], group: "grp-table-design", defaultLayer: "table", icon: Utensils, dims: "box", fields: [] },
-  { id: "napkins", label: "מפיות", group: "grp-table-design", defaultLayer: "table", icon: Square, dims: "box", fields: [], defaultStock: "consumable" },
+  { id: "napkins", label: "מפיות", group: "grp-table-design", defaultLayer: "table", icon: Square, dims: "box", fields: [], needsHeight: false, usualSize: { widthMm: 120, depthMm: 200, heightMm: 20 }, defaultStock: "consumable" },
   { id: "napkin-rings", label: "חבקים", aliases: ["חבקי מפית"], group: "grp-table-design", defaultLayer: "table", icon: Circle, dims: "round", fields: [] },
   { id: "menus", label: "תפריטים וכרטיסי שם", aliases: ["תפריטים", "כרטיסי שם"], group: "grp-table-design", defaultLayer: "table", icon: ScrollText, dims: "box", fields: [], defaultStock: "consumable" },
   { id: "placemats", label: "פלייסמטים", aliases: ["פלייסמט"], group: "grp-table-design", defaultLayer: "table", icon: RectangleHorizontal, dims: "both", fields: [], needsHeight: false },

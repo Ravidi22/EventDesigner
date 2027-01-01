@@ -186,7 +186,7 @@ export function blankProduct(c: CategoryDef = CATEGORIES[0]): Product {
     // A table starts at 75cm (CategoryDef.defaultHeightMm); everything else starts empty and asks. A
     // front category's row (CategoryDef.front — a backdrop) starts as a panel FRONT_THICK_MM thick: its
     // depth is its thickness, its height its face's.
-    dimensions: c.front ? { heightMm: c.defaultHeightMm ?? 0, depthMm: FRONT_THICK_MM } : { heightMm: c.defaultHeightMm ?? 0 },
+    dimensions: c.usualSize ? { ...c.usualSize } : c.front ? { heightMm: c.defaultHeightMm ?? 0, depthMm: FRONT_THICK_MM } : { heightMm: c.defaultHeightMm ?? 0 },
     categoryFields: {},
     styleTags: [],
     variants: [],
@@ -592,6 +592,7 @@ const startsAtPicker = (p: Product) => !p.id && !p.name.trim() && !p.composition
  *  it is measured on the plan. */
 function seedOf(c: CategoryDef): string {
   if (c.sizing === "stretch") return "נמדד על התוכנית";
+  if (c.usualSize) return "צבע ומרקם";
   const height = c.defaultHeightMm ? ` · גובה ${c.defaultHeightMm / 10}` : "";
   return `${c.front ? "פאנל חזית" : SHAPE_LABEL[defaultShape(c)]}${height}`;
 }
@@ -897,19 +898,21 @@ export function ProductDrawer({
   const drawnByHand = custom && (draft.appearance?.outline?.length ?? 0) >= 3;
   // A front base's face is its width × its height (asked on its own); its thickness has a default
   // (FRONT_THICK_MM), so it is never what is missing.
+  const sizeless = !!category.usualSize;
   const measured =
     stretch ||
+    sizeless ||
     (custom ? drawnByHand : round ? !!roundSizeMm(currentShape, draft.dimensions) : !!draft.dimensions.widthMm && (front || !!draft.dimensions.depthMm));
   const missing: Record<RequiredKey, boolean> = {
     name: draft.name.trim() === "",
-    shape: custom && !drawnByHand,
+    shape: custom && !drawnByHand && !sizeless,
     dims: !measured,
     height: showHeight && !draft.dimensions.heightMm,
   };
   const required: { key: RequiredKey; label: string }[] = [
     { key: "name", label: "שם" },
-    { key: "shape", label: "צורה" },
-    ...(stretch ? [] : [{ key: "dims" as const, label: "מידות" }]),
+    ...(sizeless ? [] : [{ key: "shape" as const, label: "צורה" }]),
+    ...(stretch || sizeless ? [] : [{ key: "dims" as const, label: "מידות" }]),
     ...(showHeight ? [{ key: "height" as const, label: "גובה" }] : []),
   ];
   const missingLabels = required.filter((r) => missing[r.key]).map((r) => r.label);
@@ -1366,7 +1369,9 @@ export function ProductDrawer({
                 />
               )}
 
-              <div className="space-y-2.5">
+              {/* A napkin is a colour and a texture: no size, no shape to draw (CategoryDef.usualSize). Both are
+                  asked under "עיצוב החלק". */}
+              <div className="space-y-2.5" hidden={sizeless}>
                 <div className="flex items-baseline gap-2">
                   <span className="text-xs font-medium text-ink-soft">מראה ומידות</span>
                   {shapeSummary && <span className="ms-auto min-w-0 truncate text-xs text-muted">{shapeSummary}</span>}
@@ -1658,6 +1663,11 @@ export function ProductDrawer({
               <FoldRow icon={UtensilsCrossed} title="עיצוב החלק" summary={sum.piece} open={rows.has("piece")} onToggle={() => toggleRow("piece")}>
                 <PieceForm
                   product={draft}
+                  onColour={
+                    sizeless
+                      ? (fill) => setDraft((d) => ({ ...d, appearance: { ...(d.appearance ?? { shape: "rect" as const, content: "none" as const }), style: { ...d.appearance?.style, fill } } }))
+                      : undefined
+                  }
                   onChange={(make) =>
                     setDraft((d) => {
                       const piece = make(d);

@@ -2,7 +2,7 @@
 // makes to a place setting on the sketch, each a whole new setting for ONE setTableSetting.
 import type { PlaceSetting } from "../design-document/types";
 import type { Product } from "../catalog/types";
-import { addPiece, laidPreset, movePiece, patchPiece, presetRow, removePiece, retarget, seatDelta, setOursLine, setPieceNote } from "./setting-edit";
+import { addPiece, laidPreset, layNapkin, movePiece, ringNapkin, sameSetRings, settingWrites, withoutRing, patchPiece, presetRow, removePiece, retarget, seatDelta, setOursLine, setPieceNote } from "./setting-edit";
 import { sameSetting, settingStamp, wornFrom } from "../design-document/place-setting";
 import type { DesignTable } from "../design-document/types";
 
@@ -119,5 +119,48 @@ assert(presetRow([row("only", "צלחת", "plates", { diameterMm: 270 })], "char
   assert(setPieceNote({ venue: true }, 12, true) === "של האולם" && setPieceNote({}, 12, true) === "₪12" && setPieceNote({}, undefined, true) === "ללא מחיר", `setPieceNote: whose, or its price (${setPieceNote({}, 12, true)})`);
   assert(setPieceNote({}, 12, false) === "שלנו" && setPieceNote({ venue: true }, 12, false) === "של האולם", "…in front of a client, whose only");
   assert(setOursLine(30, true)!.includes("30") && setOursLine(0, true) !== null && setOursLine(30, false) === null, "setOursLine: the sum of our pieces, never in front of a client");
+}
+// A CHANGE REACHES EVERY TABLE WITH THE SET (2027-01-01), or this one alone.
+{
+  const set = (id: string, x = 0, more: Partial<PlaceSetting> = {}): PlaceSetting => ({ pieces: [{ id, variantId: "plate", x, y: 180, rotationDeg: 0 }, { id: `${id}n`, variantId: "napkin", x, y: 180, rotationDeg: 0, on: id }], ...more });
+  const t = (id: string, setting?: PlaceSetting, groupId?: string) => ({ id, type: "עגול", number: 1, position: { x: 0, y: 0 }, rotation: 0, diameterMm: 1800, seats: 10, ...(setting ? { setting } : {}), ...(groupId ? { groupId } : {}) }) as DesignTable;
+  const tables = [t("a", set("1")), t("b", set("2", 0, { spareRate: 12 })), t("c", set("3", 40)), t("d"), t("e", set("4"), "g"), t("f", undefined, "g")];
+  assert(JSON.stringify(sameSetRings(tables, ["a"]).map((r) => r.ids)) === JSON.stringify([["b"], ["e", "f"]]), "the others with a table's set: laid the same whatever their ids and spares, a block whole; never one changed on its own or a bare one");
+  assert(sameSetRings(tables, ["d"]).length === 0, "a bare table has no others");
+  const next = movePiece(tables[0].setting!, "1", 25, 0);
+  const all = settingWrites(tables, ["a"], next, "all");
+  const wrote = (id: string) => all.find((s) => s.ids.includes(id))?.setting;
+  assert(all.flatMap((s) => s.ids).sort().join() === "a,b,e,f" && all.every((s) => sameSetting(s.setting!, next)), "a move reaches them all");
+  assert(wrote("b")!.spareRate === 12 && wrote("e")!.spareRate === undefined, "…and each keeps its own spare share");
+  assert(settingWrites(tables, ["a"], { ...next, spareRate: 20 }, "all", { spare: true }).every((s) => s.setting!.spareRate === 20), "…unless the spare share is the change");
+  const alone = settingWrites(tables, ["a"], next, "one");
+  assert(alone.length === 1 && alone[0].ids.join() === "a", "only this table: it alone");
+  assert(settingWrites(tables, ["a"], null, "all").flatMap((s) => s.ids).sort().join() === "a,b,e,f", "a set taken off is taken off all of them");
+  const named = settingWrites(tables, ["a"], wornFrom(set("9", 5), "gold"), "all");
+  assert(named.every((s) => s.setting!.fromId === "gold" && !!s.setting!.fromStamp), "another set put on is named on all of them");
+  const mixedNames = [t("a", set("1")), t("b", wornFrom(set("2"), "gold"))];
+  assert(settingWrites(mixedNames, ["a"], movePiece(mixedNames[0].setting!, "1", 9, 0), "all").find((s) => s.ids.includes("b"))!.setting!.fromId === "gold", "a move leaves each table's set named as it was");
+}
+// A napkin and its ring.
+{
+  const kind = (v: string) => ({ plate: "plates", charger: "plates", napkin: "napkins", red: "napkins", ring: "napkin-rings", gold: "napkin-rings", fork: "cutlery" })[v];
+  const swapped = layNapkin(stacked, "red", kind, newId, { x: 300, y: 100 });
+  const k = swapped.setting.pieces.filter((p) => kind(p.variantId) === "napkins");
+  assert(k.length === 1 && k[0].id === "k" && k[0].variantId === "red" && k[0].x === 0 && k[0].on === "p" && swapped.pieceId === "k", "a second napkin takes the first one's place: a diner has one");
+  const plated = layNapkin(removePiece(stacked, "k")!, "red", kind, newId, { x: 60, y: 200 });
+  const on = plated.setting.pieces.find((p) => p.id === plated.pieceId)!;
+  assert(on.x === 0 && on.y === 180 && on.on === "p", "let go on the plate, it lies in the middle of the one on top");
+  const aside = layNapkin(removePiece(stacked, "k")!, "red", kind, newId, { x: -260, y: 180 });
+  assert(aside.setting.pieces.find((p) => p.id === aside.pieceId)!.x === -260, "…let go beside it, it lies where it fell");
+  assert(layNapkin(undefined, "red", kind, newId, { x: 700, y: 20 }).setting.pieces[0].y === 180, "on a bare place it lies where a plate would stand");
+
+  const ringed = ringNapkin(stacked, "ring", kind, newId);
+  const ring = ringed.setting.pieces.find((p) => p.variantId === "ring")!;
+  assert(ring.on === "k" && ring.x === 0 && ringed.setting.pieces.find((p) => p.id === "k")!.fold === "ring" && !ring.venue, "a ring goes round the napkin, which is drawn through it");
+  const again = ringNapkin(ringed.setting, "gold", kind, newId).setting;
+  assert(again.pieces.filter((p) => kind(p.variantId) === "napkin-rings").length === 1 && again.pieces.some((p) => p.variantId === "gold"), "another ring takes its place");
+  const off = withoutRing(again, kind)!;
+  assert(sameSetting(off, stacked), "taken off, the napkin lies flat and the set is as it was");
+  assert(withoutRing(undefined, kind) === null && ringNapkin(undefined, "ring", kind, newId).setting.pieces.length === 1, "a bare place can take a ring, and has none to lose");
 }
 console.log("setting-edit: all good");

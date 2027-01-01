@@ -6,6 +6,7 @@
 // Same rules as every other action module: every export is a public POST endpoint, so every one
 // starts with currentOrg() and scopes every statement by it, and nothing trusts an id it was
 // handed. The content caps are design_documents' own — see assertContent in ./actions.ts.
+import { underEventRule } from "@/lib/design-document/setting-count";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { auditAiWrite } from "@/lib/ai-connections/audit";
 import { auditText } from "@/lib/audit/render";
@@ -23,7 +24,8 @@ import { fetchEvent } from "@/lib/events/actions";
 import { eventPlan } from "@/lib/events/plan";
 import { fetchVenueGeometry } from "@/lib/venues/actions";
 import { featureFootprint } from "@/lib/venues/structure";
-import { wantsLayout, withLayout } from "@/lib/venues/venue-table";
+import { wantsLayout } from "@/lib/venues/venue-table";
+import { withLaidLayout } from "@/lib/studio/default-set";
 import { fetchDocument, saveDocument } from "./actions";
 import {
   adoptSketch,
@@ -170,12 +172,12 @@ export async function seedEventDocument(eventId: string, templateId: unknown, mm
   if (!event) throw new Error("event not found");
   if (existing) return;
   const sketch = isId(templateId) ? await fetchSketchTemplateContent(templateId, event.venueId ?? null) : null;
-  let content: DesignDocumentContent = sketch ? { ...sketch, calibration: { mmPerUnit: scale } } : emptyDocument(scale);
+  let content: DesignDocumentContent = sketch ? underEventRule(null, { ...sketch, calibration: { mmPerUnit: scale } }) : emptyDocument(scale);
   if (event.venueId && wantsLayout(content)) {
     const [geometry, products] = await Promise.all([fetchVenueGeometry(event.venueId), fetchProducts()]);
     const plan = eventPlan(event, geometry);
     if (plan.layoutTables.length) {
-      content = withLayout(content, plan.layoutTables, products, { newId: () => crypto.randomUUID(), shades: event.shades, footprintOf: featureFootprint }).content;
+      content = withLaidLayout(content, plan.layoutTables, products, { newId: () => crypto.randomUUID(), shades: event.shades, footprintOf: featureFootprint }).content;
     }
   }
   await saveDocument(eventId, content);

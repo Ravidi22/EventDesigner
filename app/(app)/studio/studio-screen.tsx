@@ -13,7 +13,7 @@ import type { BenchSide, BenchSpec, ChairRows, DesignDocumentContent, DesignTabl
 import { NEW_BLOCK, chairRowsCount, cleanRows } from "@/lib/design-document/chair-rows";
 import { carriedRowsOf, rowsTool, rowsToolId } from "@/lib/studio/drag-payload";
 import { emptyDocument } from "@/lib/design-document/types";
-import { wantsLayout, withLayout } from "@/lib/venues/venue-table";
+import { wantsLayout } from "@/lib/venues/venue-table";
 import { EMPTY_PLAN, eventPlan, type EventPlan } from "@/lib/events/plan";
 import { useEventWorkspace } from "@/lib/events/use-workspace";
 import { saveDocument } from "@/lib/studio/actions";
@@ -194,8 +194,10 @@ import { autoStack, floorStack, isStackable, landOnTop, type StackEntry, type St
 import { clipCount, copyBlocked, copySelection, heldClip, heldClipWasCut, holdClip, nextPasteStep, pasteInto, pasteOffset, type Clip } from "@/lib/studio/clipboard";
 import { arrowDelta, arrowsOwnedByControl } from "@/lib/studio/nudge";
 import { carryChair, chairNameOf, chairTravels, defaultChair } from "@/lib/catalog/chairs";
-import { carrySetting, changedFromSet, cleanSetting, nearestSeat, PRESET_LABEL, SETTING_PRESETS, settingName, unitSetting, wornFrom } from "@/lib/design-document/place-setting";
-import { addPiece, laidPreset, movePiece, patchPiece, removePiece, retarget, seatDelta } from "@/lib/studio/setting-edit";
+import { carrySetting, changedFromSet, cleanSetting, nearestSeat, PRESET_LABEL, SETTING_PRESETS, sameSetting, settingName, toSeat, unitSetting, wornFrom } from "@/lib/design-document/place-setting";
+import { addPiece, laidPreset, layNapkin, movePiece, patchPiece, removePiece, retarget, ringNapkin, sameSetRings, seatDelta, settingWrites, withoutRing, type SettingScope } from "@/lib/studio/setting-edit";
+import { defaultSetFor, defaultSetRow, laysNewTables, withLaidLayout } from "@/lib/studio/default-set";
+import { NAPKIN_CATEGORY, napkinLook, withNapkinLook, type NapkinLook } from "@/lib/catalog/napkin";
 import type { PlaceSettingPanel } from "./place-setting-group";
 import { escapeLeavesField, hasTextSelection, isShortcut, isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { SheetDock } from "@/components/panel-sheet";
@@ -512,6 +514,11 @@ export function StudioScreen({
   // stays the TABLE (its block), so every table verb still works; the piece is read through
   // `settingPiece` below, which drops it the moment its table is no longer selected or it is gone.
   const [settingPick, setSettingPick] = useState<{ tableId: string; pieceId: string; place: number } | null>(null);
+  /** The table (its ring's first id) whose set is being changed ON ITS OWN — "רק השולחן הזה". Every other
+   *  table's change reaches all the tables with the same set (lib/studio/setting-edit.ts settingWrites). */
+  const [settingOne, setSettingOne] = useState<string | null>(null);
+  /** A setting piece being dragged: the tables as they stood, and the setting so far. */
+  const settingDrag = useRef<{ tables: DesignTable[]; ids: string[]; setting: PlaceSetting } | null>(null);
   // The 3D card on the sketch (./scene-preview.tsx) — whether it is up and how wide: this DEVICE's
   // preference (lib/studio/storage.ts), read once the screen is on the client (null until then, so the default is never written over what was stored). `sceneMounted`
   // is a one-way latch: from its first opening the pane stays mounted and closing only hides it,
@@ -770,7 +777,7 @@ export function StudioScreen({
     layoutOffered.current = true;
     const event = workspace?.event;
     if (!event || !plan.layoutTables.length || !wantsLayout(doc)) return;
-    const { base, content, unmatched } = withLayout(doc, plan.layoutTables, catalog, { newId: uid, shades: event.shades, footprintOf: featureFootprint });
+    const { base, content, unmatched } = withLaidLayout(doc, plan.layoutTables, catalog, { newId: uid, shades: event.shades, footprintOf: featureFootprint });
     resetHistory(dispatch(initHistory(base), { type: "loadDocument", content }));
     showHint(`נטענו ${content.tables.length} השולחנות של המקום${unmatched ? ` · ${unmatched} בלי פריט תואם בקטלוג` : ""} - Ctrl+Z מבטל`);
     // Run when the drawing is restored or the catalog lands — not on every edit after.
@@ -1090,6 +1097,24 @@ export function StudioScreen({
     return wearSet(product, t.id, "replace");
   };
 
+  /** A new table, laid with the studio's default set where this drawing lays them (lib/studio/default-set.ts). */
+  const laidTable = (table: DesignTable): DesignTable => {
+    const setting = laysNewTables(doc) ? defaultSetFor(catalog, uid, defaultVariantId)(table) : undefined;
+    return setting ? { ...table, setting } : table;
+  };
+  /** Which category a setting piece's row is of. */
+  const pieceKind = (variantId: string) => resolve(variantId)?.category;
+  /** How many tables, as the designer counts them (a block is one), hold these. */
+  const ringCount = (ids: readonly string[]) => new Set(ids.map((id) => unitOf(units, id)?.ids[0] ?? id)).size;
+  /** Whom a change on this ring reaches: every table with its set, unless "רק השולחן הזה" was chosen on it. */
+  const scopeFor = (ids: readonly string[]): SettingScope => (settingOne === ids[0] ? "one" : "all");
+  /** חבק על המפית, on every ring given: one undo entry, each table's own set otherwise as it was. */
+  const putRing = (rings: readonly DressUnit[], product: Product) => {
+    const steps = rings.map((r) => ({ type: "setTableSetting" as const, ids: [...r.ids], setting: ringNapkin(unitSetting(doc.tables, r.ids)?.setting, defaultVariantId(product), pieceKind, uid).setting }));
+    batch(steps);
+    setSettingPick(null);
+    showHint(`״${product.name}״ על המפיות ב${rings.length === 1 ? "שולחן" : `־${rings.length} שולחנות`}, בכל המקומות`);
+  };
   const dropProduct = (productId: string, x: number, y: number): boolean => {
     // The rail's "שורות כיסאות" card carries its chair behind a prefix (lib/studio/drag-payload.ts).
     const tool = rowsTool(productId);
@@ -1155,10 +1180,12 @@ export function StudioScreen({
         showHint(`בסט ״${product.name}״ אין חלקים`);
         return false;
       }
-      act({ type: "setTableSetting", ids: unit.ids, setting: wornFrom(set, product.id) });
+      const steps = settingWrites(doc.tables, unit.ids, wornFrom(set, product.id), scopeFor(unit.ids));
+      batch(steps);
       setSelected(unit.ids.map((tid) => ({ kind: "table" as const, id: tid })));
       setSettingPick(null);
-      showHint(`״${product.name}״ ערוך על ${tableLabel(doc, t)}, בכל המקומות`);
+      const tables = ringCount(steps.flatMap((s) => s.ids));
+      showHint(`״${product.name}״ ערוך על ${tables > 1 ? `${tables} השולחנות שלבשו את אותו סט` : tableLabel(doc, t)}, בכל המקומות`);
       return true;
     }
     // A SETTING PIECE (a plate, a glass, a fork…) let go on a seated table joins the table's setting
@@ -1170,15 +1197,26 @@ export function StudioScreen({
       const places = unit ? unitPlaces(doc, unit) : [];
       if (t && unit && places.length > 0) {
         const place = nearestSeat(places, { x, y });
-        const pieceId = uid();
-        act({
-          type: "setTableSetting",
-          ids: unit.ids,
-          setting: addPiece(unitSetting(doc.tables, unit.ids)?.setting, places[place], { x, y }, defaultVariantId(product), product.category, () => pieceId),
-        });
+        const was = unitSetting(doc.tables, unit.ids)?.setting;
+        // A ring goes round the napkin at every place of every SELECTED table when this is one of them
+        // (the user, 2027-01-01: "you can add חבקים - not as unit, to the all selected table").
+        if (product.category === "napkin-rings") {
+          const rings = selectedRings.some((r) => r.ids.includes(t.id)) ? selectedRings : [unit];
+          putRing(rings, product);
+          if (rings.length === 1) setSelected(unit.ids.map((tid) => ({ kind: "table" as const, id: tid })));
+          return true;
+        }
+        const laid = (() => {
+          if (product.category === "napkins") return layNapkin(was, defaultVariantId(product), pieceKind, uid, toSeat(places[place], { x, y }));
+          const pieceId = uid();
+          return { setting: addPiece(was, places[place], { x, y }, defaultVariantId(product), product.category, () => pieceId), pieceId };
+        })();
+        const steps = settingWrites(doc.tables, unit.ids, laid.setting, scopeFor(unit.ids));
+        batch(steps);
         setSelected(unit.ids.map((tid) => ({ kind: "table" as const, id: tid })));
-        setSettingPick({ tableId: unit.ids[0], pieceId, place });
-        showHint(`״${product.name}״ נוסף לסט - בכל ${places.length} המקומות`);
+        setSettingPick({ tableId: unit.ids[0], pieceId: laid.pieceId, place });
+        const tables = ringCount(steps.flatMap((s) => s.ids));
+        showHint(`״${product.name}״ בכל ${places.length} המקומות${tables > 1 ? ` - ב־${tables} השולחנות עם אותו סט` : ""}`);
         return true;
       }
     }
@@ -1205,7 +1243,7 @@ export function StudioScreen({
     if (product.category === "tables") {
       act({
         type: "addTable",
-        table: { id, number: nextNumber(), position: { x, y }, rotation: 0, ...tableFields(product) },
+        table: laidTable({ id, number: nextNumber(), position: { x, y }, rotation: 0, ...tableFields(product) }),
       });
       landNew([{ kind: "table", id }]);
       setSelected([{ kind: "table", id }]);
@@ -1743,11 +1781,27 @@ export function StudioScreen({
         setSelected((u?.ids ?? [tableId]).map((id) => ({ kind: "table" as const, id })));
         setSettingPick({ tableId, pieceId, place });
       },
-      drag: (ids: string[], setting: PlaceSetting) => drag({ type: "setTableSetting", ids, setting }),
-      end: endDrag,
+      // While it moves, its own table alone is rewritten; the others with the same set follow when it is
+      // let go, inside the same undo entry (240 tables redrawn a frame would drag the drag).
+      drag: (ids: string[], setting: PlaceSetting) => {
+        settingDrag.current ??= { tables: latestTables.current, ids, setting };
+        settingDrag.current.setting = setting;
+        drag({ type: "setTableSetting", ids, setting });
+      },
+      end: () => {
+        const d = settingDrag.current;
+        settingDrag.current = null;
+        if (d && settingOne !== d.ids[0]) for (const step of settingWrites(d.tables, d.ids, d.setting, "all")) drag(step);
+        endDrag();
+      },
     }),
-    [units, drag, endDrag],
+    [units, drag, endDrag, settingOne],
   );
+  /** One ring, lone table or block, each: every one wholly selected that people sit at. */
+  const selectedRings = (() => {
+    const picked = new Set(selected.filter((r) => r.kind === "table").map((r) => r.id));
+    return picked.size ? units.filter((u) => u.ids.every((id) => picked.has(id)) && u.ids.some((id) => (doc.tables.find((t) => t.id === id)?.seats ?? 0) > 0)) : [];
+  })();
   /** The setting piece being edited — only while its table is (one of) the selection and the piece
    *  is still in the setting; anything else is no piece, with nothing to clear. */
   const settingPiece = useMemo(() => {
@@ -6015,8 +6069,8 @@ export function StudioScreen({
           removeStair(activeEdge);
           setActiveEdge(null);
         } else if (settingPiece) {
-          // A picked setting piece: THAT piece, at every place — the table stays.
-          act({ type: "setTableSetting", ids: settingPiece.unit.ids, setting: removePiece(settingPiece.setting, settingPiece.pieceId) });
+          // A picked setting piece: THAT piece, at every place of every table with this set — the table stays.
+          batch(settingWrites(doc.tables, settingPiece.unit.ids, removePiece(settingPiece.setting, settingPiece.pieceId), settingOne === settingPiece.unit.ids[0] ? "one" : "all"));
           setSettingPick(null);
         } else deleteSelection();
       } else if (!typing && !mod && !e.defaultPrevented && settingPiece && !arrowsOwnedByControl(e.target as Element | null) && arrowDelta(e)) {
@@ -6028,7 +6082,7 @@ export function StudioScreen({
         const frame = places[settingPiece.place] ?? places[0];
         if (frame) {
           const step = seatDelta(frame, { x: d.dx / 10, y: d.dy / 10 });
-          act({ type: "setTableSetting", ids: settingPiece.unit.ids, setting: movePiece(settingPiece.setting, settingPiece.pieceId, step.x, step.y) });
+          batch(settingWrites(doc.tables, settingPiece.unit.ids, movePiece(settingPiece.setting, settingPiece.pieceId, step.x, step.y), settingOne === settingPiece.unit.ids[0] ? "one" : "all"));
         }
       } else if (!typing && !mod && !e.defaultPrevented && e.key.startsWith("Arrow") && nudgeDressing(e.key, e.shiftKey)) {
         e.preventDefault();
@@ -6065,7 +6119,7 @@ export function StudioScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupAny, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge, settingPiece, act, undoStep, redoStep, doc]);
+  }, [deleteSelection, copy, cut, paste, duplicate, groupAny, ungroupAny, selectAll, restack, selected, docRefs, toggleLock, activeEdge, removeStair, stageFill, deckKey, pickDeck, dressing, nudgeDressing, backToGroup, copyEdge, cutEdge, duplicateEdge, pasteEdge, settingPiece, act, batch, settingOne, undoStep, redoStep, doc]);
 
   // --- the right-click menu ------------------------------------------------------------------------
   // The same verbs the bar offers, where the pointer already is. The menu is built the instant the
@@ -6281,11 +6335,106 @@ export function StudioScreen({
     const u = unitOf(units, selected[0].id);
     return u && u.ids.length === selected.length && selected.every((r) => u.ids.includes(r.id)) ? u : undefined;
   })();
+  /** The rings (חבקים) the catalog has, put round the napkin of every table given — or taken off. */
+  const ringPicks = (rings: readonly DressUnit[]): PlaceSettingPanel["rings"] => {
+    const rows = catalog.filter((c) => !c.archived && c.category === "napkin-rings");
+    if (!rows.length) return undefined;
+    const worn = rings.map((r) => unitSetting(doc.tables, r.ids)?.setting?.pieces.find((p) => pieceKind(p.variantId) === "napkin-rings")?.variantId);
+    const same = worn[0] && worn.every((v) => resolve(v ?? "")?.product.id === resolve(worn[0]!)?.product.id) ? resolve(worn[0])?.product.id : undefined;
+    return {
+      options: rows.map((c) => ({ value: c.id, label: c.name })),
+      value: same,
+      any: worn.some(Boolean),
+      onPick: (productId) => {
+        const product = productById(productId);
+        if (!product) return;
+        // One table: its change reaches the tables with its set, as any change does. Several picked: those.
+        if (rings.length > 1) return putRing(rings, product);
+        const ids = rings[0].ids;
+        batch(settingWrites(doc.tables, ids, ringNapkin(unitSetting(doc.tables, ids)?.setting, defaultVariantId(product), pieceKind, uid).setting, scopeFor(ids)));
+      },
+      onRemove: () => {
+        if (rings.length > 1) return batch(rings.map((r) => ({ type: "setTableSetting" as const, ids: [...r.ids], setting: withoutRing(unitSetting(doc.tables, r.ids)?.setting, pieceKind) })));
+        const ids = rings[0].ids;
+        batch(settingWrites(doc.tables, ids, withoutRing(unitSetting(doc.tables, ids)?.setting, pieceKind), scopeFor(ids)));
+      },
+    };
+  };
+  /** A napkin in this colour and texture: the row's own shade of it, or that shade added to the catalog
+   *  first, then worn (lib/catalog/napkin.ts). */
+  const wearNapkin = async (row: Product, look: NapkinLook, wear: (variantId: string) => void) => {
+    const made = withNapkinLook(row, look, uid);
+    if (made.product !== row) {
+      if (updatingSet.current) return;
+      updatingSet.current = true;
+      try {
+        const answer = await saveCatalogRow(made.product);
+        if (answer !== true) {
+          showHint(typeof answer === "string" ? answer : "הגוון לא נשמר בקטלוג - נסו שוב");
+          return;
+        }
+      } finally {
+        updatingSet.current = false;
+      }
+    }
+    wear(made.variantId);
+  };
+  /** "ברירת מחדל לשולחנות חדשים": this set's row is marked, and whichever was before is not. */
+  const markDefaultSet = async (row: Product, on: boolean) => {
+    const marked = (p: Product, v: boolean): Product => ({ ...p, appearance: { ...p.appearance!, defaultSet: v || undefined } });
+    const before = catalog.filter((c) => c.id !== row.id && c.category === "place-settings" && c.appearance?.defaultSet);
+    for (const p of [...before.map((c) => marked(c, false)), marked(row, on)]) {
+      const answer = await saveCatalogRow(p);
+      if (answer !== true) {
+        showHint(typeof answer === "string" ? answer : "השמירה בקטלוג נכשלה - נסו שוב");
+        return;
+      }
+    }
+    showHint(on ? `כל שולחן חדש יגיע עם ״${row.name}״` : "שולחנות חדשים יגיעו עם הסט הקלאסי");
+  };
+  /** SEVERAL tables selected: one set onto all of them, a ring on all of them, or no set at all. Each
+   *  keeps its own spare %. Nothing here reaches a table that is not selected. */
+  const manySettingPanel = (): PlaceSettingPanel => {
+    const worn = selectedRings.map((r) => unitSetting(doc.tables, r.ids)?.setting);
+    const all = worn[0] && worn.every((w) => sameSetting(w, worn[0])) ? worn[0] : undefined;
+    const lay = (make: () => PlaceSetting) => {
+      batch(
+        selectedRings.map((r, i) => {
+          const spare = worn[i]?.spareRate;
+          return { type: "setTableSetting" as const, ids: [...r.ids], setting: spare === undefined ? make() : { ...make(), spareRate: spare } };
+        }),
+      );
+      setSettingPick(null);
+    };
+    const { sets, presets } = setTileSources;
+    return {
+      setting: all,
+      many: { tables: selectedRings.length, mixed: !all && worn.some(Boolean), any: worn.some(Boolean) },
+      places: selectedRings.reduce((n, r) => n + unitPlaces(doc, r).length, 0),
+      tiles: [
+        ...sets.map((c) => ({ key: c.id, label: c.name, setting: c.appearance!.setting!, on: !!all && worn.every((w) => w?.fromId === c.id), onPick: () => { const set = cleanSetting(c.appearance?.setting); if (set) lay(() => wornFrom(set, c.id)); } })),
+        ...presets.map(({ kind, laid }) => ({ key: `preset:${kind}`, label: PRESET_LABEL[kind], setting: laid, onPick: () => lay(() => laidPreset(kind, catalog, uid, defaultVariantId)) })),
+      ],
+      rings: ringPicks(selectedRings),
+      onRemove: () => {
+        batch([{ type: "setTableSetting", ids: selectedRings.flatMap((r) => r.ids), setting: null }]);
+        setSettingPick(null);
+      },
+      onSpare: (pct) => {
+        const spareRate = Math.max(0, Math.min(100, Math.round(pct)));
+        batch(selectedRings.flatMap((r, i) => (worn[i] ? [{ type: "setTableSetting" as const, ids: [...r.ids], setting: { ...worn[i]!, spareRate } }] : [])));
+      },
+    };
+  };
   const placeSettingPanel = ((): PlaceSettingPanel | undefined => {
-    if (!settingUnit) return undefined;
+    if (mode === "hall") return undefined;
+    if (!settingUnit) return selectedRings.length > 1 ? manySettingPanel() : undefined;
     const ids = settingUnit.ids;
     const setting = unitSetting(doc.tables, ids)?.setting;
-    const write = (next: PlaceSetting | null) => act({ type: "setTableSetting", ids, setting: next });
+    const scope = scopeFor(ids);
+    const others = sameSetRings(doc.tables, ids).length;
+    // Written to every table with this set, or to this one alone (the group's "על מה חל השינוי").
+    const write = (next: PlaceSetting | null, opts?: { spare?: boolean }) => batch(settingWrites(doc.tables, ids, next, scope, opts));
     const piece = settingPiece && ids.includes(settingPiece.tableId) ? settingPiece.piece : undefined;
     const row = piece ? resolve(piece.variantId)?.product : undefined;
     const keepSpare = (laid: PlaceSetting): PlaceSetting => (setting?.spareRate !== undefined ? { ...laid, spareRate: setting.spareRate } : laid);
@@ -6298,6 +6447,14 @@ export function StudioScreen({
     return {
       setting,
       places: unitPlaces(doc, settingUnit).length,
+      scope: others > 0 ? { value: scope, tables: others + 1, block: isBlock(settingUnit), onChange: (v) => setSettingOne(v === "one" ? ids[0] : null) } : undefined,
+      pieces: setting?.pieces.map((p) => ({ id: p.id, name: resolve(p.variantId)?.label ?? "חלק", on: p.id === piece?.id })),
+      onPickPiece: (pieceId) => setSettingPick({ tableId: ids[0], pieceId, place: 0 }),
+      rings: setting?.pieces.length ? ringPicks([settingUnit]) : undefined,
+      defaultSet:
+        canCatalog && fromRow && setting && !changedFromSet(setting, fromRecipe)
+          ? { on: defaultSetRow(catalog)?.id === fromRow.id, onChange: (on) => void markDefaultSet(fromRow, on) }
+          : undefined,
       tiles: [
         ...sets.map((c) => ({
           key: c.id,
@@ -6371,19 +6528,30 @@ export function StudioScreen({
           }
         : undefined,
       onSpare: (pct) => {
-        if (setting) write({ ...setting, spareRate: Math.max(0, Math.min(100, Math.round(pct))) });
+        if (setting) write({ ...setting, spareRate: Math.max(0, Math.min(100, Math.round(pct))) }, { spare: true });
       },
       piece:
         piece && setting && settingPiece
           ? {
               piece,
-              name: row?.name ?? "חלק",
+              // A napkin is called by its shade: "מפית בד לבנה" over a bordeaux one reads as a mistake.
+              name: (row?.category === NAPKIN_CATEGORY ? resolve(piece.variantId)?.label : row?.name) ?? "חלק",
               kind: CATEGORY_BY_ID[row?.category ?? ""]?.label ?? "",
               icon: CATEGORY_BY_ID[row?.category ?? ""]?.icon,
               swatch: shadesOf(piece.variantId).find((sh) => sh.id === piece.variantId)?.swatch,
               options: catalog.filter((c) => !c.archived && c.category === row?.category).map((c) => ({ value: c.id, label: c.name })),
               productId: row?.id ?? "",
               folds: row?.category === "napkins",
+              napkin:
+                row?.category === NAPKIN_CATEGORY
+                  ? {
+                      look: napkinLook(row, piece.variantId),
+                      shades: (row.variants.length ? row.variants.filter((v) => !v.archived) : []).map((v) => ({ id: v.id, name: v.name, hex: napkinLook(row, v.id).hex, texture: napkinLook(row, v.id).texture })),
+                      current: piece.variantId,
+                      onShade: (variantId) => write(patchPiece(setting, piece.id, { variantId })),
+                      onLook: canCatalog ? (look) => void wearNapkin(row, look, (variantId) => write(patchPiece(setting, piece.id, { variantId }))) : undefined,
+                    }
+                  : undefined,
               onSwap: (productId) => {
                 const next = productById(productId);
                 if (next) write(patchPiece(setting, piece.id, { variantId: defaultVariantId(next) }));
@@ -7685,7 +7853,7 @@ export function StudioScreen({
     newSetFor.current = null;
     if (p.category === "place-settings" && wearer) {
       const set = cleanSetting(p.appearance?.setting);
-      if (set) act({ type: "setTableSetting", ids: wearer, setting: wornFrom(set, p.id) });
+      if (set) batch(settingWrites(latestTables.current, wearer, wornFrom(set, p.id), scopeFor(wearer)));
       hint(`״${p.name}״ נשמר בקטלוג והשולחן לובש אותו`);
       return answer;
     }

@@ -4,7 +4,7 @@ import { memo, useState } from "react";
 import { Copy, Globe, Layers, PackageCheck, Palette, Pencil, Ruler, Trash2 } from "lucide-react";
 import { PRICE_UNIT_LABEL, type Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, LAYER_LABEL } from "@/lib/catalog/categories";
-import { formatDimensions, formatPrice } from "@/lib/catalog/format";
+import { formatSize, formatPrice } from "@/lib/catalog/format";
 import { flowerSummary } from "@/lib/catalog/flowers";
 import { Menu, type MenuItem } from "@/components/menu";
 import { ProductImage } from "./product-image";
@@ -99,6 +99,7 @@ export const ProductCard = memo(function ProductCard({
   priced?: boolean;
 }) {
   const category = CATEGORY_BY_ID[product.category];
+  const size = formatSize(product);
   const tags = product.styleTags;
   // An arrangement's spec, as one line — the thing that tells two "סידור נמוך" cards apart.
   // …and a composite's, what it is made of — its parts are what tell two head tables apart.
@@ -183,8 +184,12 @@ export const ProductCard = memo(function ProductCard({
             )}
           </div>
           <div className="nums mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            <span>{formatDimensions(product.dimensions)}</span>
-            <span className="text-border" aria-hidden="true">·</span>
+            {size && (
+              <>
+                <span>{size}</span>
+                <span className="text-border" aria-hidden="true">·</span>
+              </>
+            )}
             <span>{category?.label}</span>
             {builtInTag}
             {flowers && (
@@ -270,7 +275,7 @@ export const ProductCard = memo(function ProductCard({
           {menu}
         </div>
 
-        <p className="nums mt-1 text-sm text-muted">{formatDimensions(product.dimensions)}</p>
+        {size && <p className="nums mt-1 text-sm text-muted">{size}</p>}
         {flowers && <p className="nums mt-0.5 truncate text-xs text-muted">{flowers}</p>}
 
         <div className="mt-1.5 flex items-center gap-1.5 text-sm text-muted">
