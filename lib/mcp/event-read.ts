@@ -105,7 +105,7 @@ export function quoteOf(s: EventScope, layoutGiven: QuoteLayout | null, settings
         ctx: measureContext(s.plan.structure, s.doc),
         zones,
         chairOf: (t) => chairOf(t, fallback),
-        ...(settings.quotePlaceSettings !== false ? { settings: placeSettingQuote } : {}),
+        ...placeSettingQuote(s.doc, layout.sets, settings.quotePlaceSettings !== false),
       });
       const extras = extrasSection(layout);
       const all = extras ? [...raw, extras] : raw;

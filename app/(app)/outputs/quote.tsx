@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Banknote, Building2, Check, Download, Eye, EyeOff, ListPlus, Mail, PencilRuler, Printer, Share2, TriangleAlert, Type } from "lucide-react";
+import { Banknote, Building2, Check, Download, Eye, EyeOff, ListPlus, Mail, PencilRuler, Printer, Share2, TriangleAlert, Type, UtensilsCrossed } from "lucide-react";
 import { BackToStudio } from "./back-to-studio";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
 import type { EventPlan } from "@/lib/events/plan";
@@ -11,6 +11,7 @@ import { numberedUnits, reserveLabels } from "@/lib/design-document/groups";
 import { quoteSections } from "@/lib/outputs/quote-sections";
 import type { ZoneSheet } from "@/lib/outputs/zone-sheets";
 import { measureContext, placeSettingQuote, priceLookup } from "@/lib/outputs/lookup";
+import { quotedSettings } from "@/lib/design-document/setting-count";
 import { recordExport } from "@/lib/outputs/actions";
 import {
   DEFAULT_CLOSING,
@@ -266,11 +267,13 @@ export function Quote({
       ctx: measureContext(plan.structure, doc),
       zones,
       chairOf: (t) => chairOf(t, fallback),
-      // The studio's switch (Settings → הצעת מחיר): off, no place-setting line. On while loading —
+      // This quote's switch over the studio's (Settings → הצעת מחיר). The studio's is on while loading —
       // the default — so a studio that never touched it does not watch its lines arrive late.
-      ...(settings?.quotePlaceSettings !== false ? { settings: placeSettingQuote } : {}),
+      ...placeSettingQuote(doc, layout.sets, settings?.quotePlaceSettings !== false),
     });
-  }, [doc, plan.structure, zones, settings?.quotePlaceSettings]);
+  }, [doc, plan.structure, zones, layout.sets, settings?.quotePlaceSettings]);
+  const setsQuoted = quotedSettings(doc, layout.sets, settings?.quotePlaceSettings !== false);
+  const hasSettings = useMemo(() => doc.tables.some((t) => !!t.setting?.pieces.length), [doc.tables]);
   const extras = useMemo(() => extrasSection(layout), [layout]);
   const allRaw = useMemo(() => (extras ? [...raw, extras] : raw), [raw, extras]);
   const sections = useMemo(() => resolveSections(allRaw, layout), [allRaw, layout]);
@@ -664,6 +667,24 @@ export function Quote({
         </div>,
       ),
     ),
+    ...(hasSettings
+      ? [
+          G(
+            "table-sets",
+            UtensilsCrossed,
+            "כלי שולחן",
+            setsQuoted === "sets" || setsQuoted === "both" ? "מוצגים" : "מפיות בלבד",
+            draftControls(
+              <SwitchRow
+                checked={setsQuoted === "sets" || setsQuoted === "both"}
+                onChange={(sets) => update({ sets })}
+                label="שאר כלי השולחן בהצעה"
+                hint="המפיות מופיעות תמיד בשורה משלהן, עם הצבע. כבוי - שאר הכלים לא מופיעים ולא נספרים במחיר."
+              />,
+            ),
+          ),
+        ]
+      : []),
     G(
       "sketch",
       PencilRuler,

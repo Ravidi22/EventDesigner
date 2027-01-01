@@ -10,6 +10,7 @@ import type { EdgeCurve } from "../studio/hall";
 import { chairRowsCount, cleanRows } from "./chair-rows";
 import { withStyleChange, type ElementStyle, type StyleChange } from "../element-style";
 import { freeNumbers, numberedUnits } from "./groups";
+import { underEventRule } from "./setting-count";
 import { pruneComposites, regroupsComposite } from "./composites";
 import { carryHung } from "../studio/hang-over";
 import { cleanBows, cleanCorners, layRugOutline } from "../studio/rug-shape";
@@ -345,7 +346,8 @@ function settleHung(before: DesignDocumentContent, after: DesignDocumentContent)
 function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentContent {
   switch (action.type) {
     case "addTable":
-      return { ...doc, tables: [...doc.tables, action.table] };
+      // The drawing's FIRST table says it began under the default sets (DesignDocumentContent.defaultSets).
+      return { ...doc, ...(doc.tables.length === 0 ? { defaultSets: true as const } : {}), tables: [...doc.tables, action.table] };
     case "moveTable":
       return {
         ...doc,
@@ -857,6 +859,8 @@ function reduce(doc: DesignDocumentContent, action: Action): DesignDocumentConte
         // Once the venue's tables were copied in, a drawing loaded over it does not invite them back.
         ...(c.clearAreas?.length ? { clearAreas: c.clearAreas } : {}),
         ...(c.layoutAdopted || doc.layoutAdopted ? { layoutAdopted: true as const } : {}),
+        // Which quote rule an event is under is the EVENT's: a sketch loaded over its tables keeps it.
+        ...(underEventRule(doc, c).defaultSets ? { defaultSets: true as const } : {}),
       };
     }
     case "setPlacementStage":

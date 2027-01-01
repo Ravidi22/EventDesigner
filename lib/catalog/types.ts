@@ -571,6 +571,9 @@ export interface MapAppearance {
    *  A fact read off the supplier's photograph; absent = the builder's own bulb, as it always was. Read
    *  through bulbKindOf (anything else stored is ignored). */
   bulb?: BulbKind;
+  /** A saved set (`place-settings`) every NEW table comes laid with (lib/studio/default-set.ts). One row
+   *  of a studio's at a time; absent on all = "קלאסי". */
+  defaultSet?: boolean;
   /** A SETTING PIECE's design (EVE-147, lib/catalog/piece-look.ts): a plate's role, rim, band and
    *  pattern; a glass's form; a fork's line and metal… — only what was chosen. Absent = derived from
    *  the row (pieceDesignOf). Read on the setting categories only; cleaned on save (withCleanPieceDesign). */

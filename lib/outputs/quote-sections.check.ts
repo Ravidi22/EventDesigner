@@ -1,4 +1,5 @@
 // npm run check:quote-sections — the self-check of ./quote-sections.ts, kept beside it so it never ships in the browser bundle (EVE-54).
+import { quotedSettings } from "../design-document/setting-count";
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import { type MeasureContext } from "@/lib/design-document/measure";
 import type { QuoteLookup } from "./quote";
@@ -144,6 +145,36 @@ assert(aisled.find((x) => x.variantId === "roses")?.quantity === 1 && aisled.fin
   assert(!quoteSections(laid, { lookup, chairOf: (tb) => tb.chairVariantId ?? "venezia" }).some((x) => x.key === "settings"), "…and no line with the studio's switch off");
   const venueOnly: DesignDocumentContent = { ...laid, tables: laid.tables.map((tb) => (tb.setting ? { ...tb, setting: { pieces: [gold.pieces[0]] } } : tb)) };
   assert(!quoteSections(venueOnly, { lookup, settings: { rowOf, priceOf } }).some((x) => x.key === "settings"), "…nor for a setting of the venue's pieces only");
+
+  // THE NAPKINS HAVE A LINE OF THEIR OWN (2027-01-01: "should written in the quote the others not must").
+  info.napkin = { cat: "napkins", price: 4 };
+  info.red = { cat: "napkins", price: 6 };
+  info.ring = { cat: "napkin-rings", price: 3 };
+  const loose = { pieces: [{ ...gold.pieces[1], id: "r", variantId: "red" }, { id: "o", variantId: "ring", x: 0, y: 180, rotationDeg: 0, on: "r" }] };
+  const two: DesignDocumentContent = { ...doc, tables: doc.tables.map((tb) => (tb.id === "r1" ? { ...tb, setting: gold } : tb.id === "r2" ? { ...tb, setting: loose } : tb)) };
+  const prices = (v: string) => ({ napkin: 4, red: 6, ring: 3, charger: 12 })[v];
+  const withRing = (id: string) => (id === "set-gold" ? { name: "סט זהב", unitPrice: 9, setting: { pieces: gold.pieces } } : undefined);
+  const shown = (show: "napkins" | "both", d = two) => quoteSections(d, { lookup, settings: { rowOf: withRing, priceOf: prices, show } }).find((x) => x.key === "settings")!;
+  const napkins = shown("napkins");
+  assert(napkins.title === "מפיות" && napkins.lines.map((l) => `${l.variantId} ${l.quantity} ${l.lineTotal}`).join() === "napkin 10 40,red 10 60", `napkins alone: a line a shade, at the napkin's price — ${JSON.stringify(napkins.lines)}`);
+  const both = shown("both");
+  const sum = (ls: typeof both.lines) => ls.reduce((a, l) => a + l.lineTotal, 0);
+  assert(both.title === "כלי שולחן" && both.lines.find((l) => l.label.startsWith("סט כלי"))?.lineTotal === 30, "both: a set's line is the sum of its pieces less the napkin");
+  assert(both.lines.filter((l) => l.categoryId === "napkins").length === 2 && sum(both.lines) === 90 + 30 + 60, `…and the napkins' lines are beside it, each paid once: ${JSON.stringify(both.lines)}`);
+  const twoShades = { ...two, tables: two.tables.map((tb) => (tb.id === "r2" ? { ...tb, setting: { pieces: [gold.pieces[0], { ...gold.pieces[1], variantId: "red" }, { id: "o", variantId: "ring", x: 0, y: 99, rotationDeg: 0 }] } } : tb.id === "r1" ? { ...tb, setting: { pieces: [...gold.pieces, { id: "o", variantId: "ring", x: 0, y: 99, rotationDeg: 0 }] } } : tb)) };
+  assert(shown("both", twoShades).lines.map((l) => `${l.categoryId} ${l.quantity}`).join() === "place-settings 20,napkins 10,napkins 10", "two tables whose sets differ in the napkin's colour alone: one line for the set, two for the napkins");
+  const alone = quoteSections({ ...doc, tables: doc.tables.map((tb) => (tb.id === "r1" ? { ...tb, setting: { pieces: [gold.pieces[1]] } } : tb)) }, { lookup, settings: { rowOf, priceOf: prices } }).find((x) => x.key === "settings")!.lines;
+  assert(alone.length === 1 && alone[0].label === lookup("napkin")!.label && alone[0].lineTotal === 40, `an older drawing with a napkin alone: written as the napkin — ${JSON.stringify(alone)}`);
+  // A package price pays for the napkin too: its line stays, charged nothing and saying so.
+  const pkg = { pieces: [{ ...gold.pieces[0], venue: false }, gold.pieces[1]], fromId: "set-gold" };
+  const packed = quoteSections({ ...doc, tables: doc.tables.map((tb) => (tb.id === "r1" ? { ...tb, setting: pkg } : tb)) }, { lookup, settings: { rowOf: () => ({ name: "סט זהב", unitPrice: 9, setting: { pieces: pkg.pieces } }), priceOf: prices, show: "both" } }).find((x) => x.key === "settings")!.lines;
+  assert(packed.length === 2 && sum(packed) === 90 && packed[1].detail === "כלול במחיר הסט" && packed[1].priced && packed[1].quantity === 10, `a package-priced set: 9 × 10, the napkin included in it — ${JSON.stringify(packed)}`);
+  assert(!quoteSections({ ...two, tables: two.tables.map((tb) => (tb.setting ? { ...tb, setting: { pieces: tb.setting.pieces.map((p) => ({ ...p, venue: true })) } } : tb)) }, { lookup, settings: { rowOf, priceOf, show: "napkins" } }).some((x) => x.key === "settings"), "the hall's own napkins are not quoted");
+
+  // Which of it a quote lists: the older drawing exactly as before, whatever the studio's switch said.
+  assert(quotedSettings({}, null, true) === "sets" && quotedSettings({}, null, false) === null, "a drawing from before: as the studio's switch says, as always");
+  assert(quotedSettings({ defaultSets: true }, null, true) === "napkins" && quotedSettings({ defaultSets: true }, null, false) === "napkins", "a new one: its napkins alone");
+  assert(quotedSettings({}, true, false) === "both" && quotedSettings({ defaultSets: true }, true, false) === "both" && quotedSettings({}, false, true) === "napkins", "the quote's own switch wins on either");
 }
 
 

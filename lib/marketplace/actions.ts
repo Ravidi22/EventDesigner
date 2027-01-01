@@ -253,7 +253,8 @@ export async function addToCatalog(sourceProductId: string): Promise<{ productId
   // The look's own pictures — a fabric photo, a texture — come across the same way, on the appearance
   // as it is after the shade ids moved; one that cannot be copied is dropped and its part keeps its
   // colour (lib/catalog/appearance-files.ts).
-  const remapped = copyable.appearance && remapShadeKeys(copyable.appearance, shadeIds);
+  // (…and never as the DEFAULT set: which set a studio's new tables come laid with is its own choice.)
+  const remapped = copyable.appearance && { ...remapShadeKeys(copyable.appearance, shadeIds), defaultSet: undefined };
   const copiedFiles = new Map<string, string | null>();
   await Promise.all(
     [...new Set(appearanceFileUrls(remapped))].map(async (url) => copiedFiles.set(url, await copyFileInto(url, organizationId, "product").catch(() => null))),

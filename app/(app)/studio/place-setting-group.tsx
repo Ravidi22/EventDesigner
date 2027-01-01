@@ -4,7 +4,7 @@
 // spare share, take it all off — and the PICKED PIECE's — swap its row, של האולם or ours, a napkin's
 // fold, take it away. Both are fields over the one setting the whole unit wears: every change is a
 // new setting written to every table of the table (or block) by one setTableSetting.
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { memo, useState } from "react";
 import { Ban, BookmarkPlus, Check, Plus, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
 import { SetDrawing } from "@/components/set-drawing";
@@ -17,6 +17,9 @@ import { Popover } from "@/components/popover";
 import { Segmented } from "@/components/segmented";
 import { PickRow } from "@/components/end-panel";
 import { Note, PanelRow } from "@/components/inspector-bar";
+import { NapkinLookFields } from "@/components/napkin-look";
+import { SwitchRow } from "@/components/toggle";
+import type { SettingScope } from "@/lib/studio/setting-edit";
 
 /** One picture tile of the group (EVE-147, board 3): a saved set of the studio's, or a preset. */
 export type SetTile = {
@@ -43,6 +46,18 @@ export type PlaceSettingPanel = {
   /** The table wears a saved set and was changed HERE since — DERIVED (`changedFromSet`: against the
    *  stamp of the recipe it was given, or the row's recipe when unstamped). */
   changed?: { name: string; onUpdate: () => void };
+  /** A change here reaches every table with this set, or this one alone. Absent = no other table wears it. */
+  scope?: { value: SettingScope; /** how many tables wear it, this one among them */ tables: number; block: boolean; onChange: (v: SettingScope) => void };
+  /** SEVERAL tables are selected: what is done here is done to all of them. */
+  many?: { tables: number; /** they do not all wear the same */ mixed: boolean; any: boolean };
+  /** The set's pieces by name, each picked with a press — the way to a napkin's colour without hitting a
+   *  napkin on the plan. */
+  pieces?: { id: string; name: string; on: boolean }[];
+  onPickPiece?: (id: string) => void;
+  /** חבקים — one ring on the napkin of every place, put on and taken off in one press. */
+  rings?: { options: { value: string; label: string }[]; value?: string; any: boolean; onPick: (productId: string) => void; onRemove: () => void };
+  /** The worn saved set is (or may be made) what every new table comes laid with. */
+  defaultSet?: { on: boolean; onChange: (on: boolean) => void };
   onRemove: () => void;
   onSpare: (pct: number) => void;
   /** Saves it as a "סט כלי שולחן" row in the catalog under this name. Absent = not offered. */
@@ -66,6 +81,8 @@ export type PickedPiecePanel = {
   productId: string;
   /** A napkin is folded: flat, in a ring, in a pocket. */
   folds: boolean;
+  /** A napkin's colour and texture; absent on every other piece. */
+  napkin?: ComponentProps<typeof NapkinLookFields>;
   onSwap: (productId: string) => void;
   onVenue: (venue: boolean) => void;
   onFold: (fold: NonNullable<SettingPiece["fold"]>) => void;
@@ -73,18 +90,35 @@ export type PickedPiecePanel = {
 };
 
 /** "9 חלקים · 12 מקומות", or "אין סט" — the group read back. */
-export function settingSummary(setting: PlaceSetting | undefined, places: number): string {
+export function settingSummary({ setting, places, many }: Pick<PlaceSettingPanel, "setting" | "places" | "many">): string {
   const n = setting?.pieces.length ?? 0;
+  if (many?.mixed) return `סטים שונים · ${many.tables} שולחנות`;
   if (!n) return "אין סט";
   return `${n === 1 ? "חלק אחד" : `${n} חלקים`} · ${places === 1 ? "מקום אחד" : `${places} מקומות`}`;
 }
 
+const pickClass = (on: boolean) => "flex w-full items-center gap-2.5 rounded-sm p-1.5 text-start transition-colors " + (on ? "cursor-default bg-accent-tint" : "hover:bg-bg");
 const tileClass = "flex min-w-0 flex-col items-center gap-0.5 rounded-md border p-1 text-[11px] leading-tight transition-colors";
 
 export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
   const has = !!panel.setting?.pieces.length;
+  const many = panel.many;
   return (
     <>
+      {panel.scope && (
+        <div className="mb-3">
+          <Segmented
+            label="על מה חל השינוי"
+            value={panel.scope.value}
+            options={[
+              ["all", `כל ${panel.scope.tables} השולחנות עם הסט`],
+              ["one", panel.scope.block ? "רק הבלוק הזה" : "רק השולחן הזה"],
+            ]}
+            onChange={panel.scope.onChange}
+          />
+        </div>
+      )}
+      {many?.mixed && <Note>לשולחנות שנבחרו סטים שונים - בחירה כאן מחליפה את כולם.</Note>}
       {/* The studio's sets, then the presets, as one place each — and the two ways out of a set. */}
       <div role="group" aria-label="סט לשולחן" className="grid grid-cols-3 gap-1.5">
         {panel.tiles.map((t) => (
@@ -99,7 +133,7 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
             <span className="w-full truncate text-center">{t.label}</span>
           </button>
         ))}
-        {has && (
+        {(has || many?.any) && (
           <button type="button" onClick={panel.onRemove} className={`${tileClass} border-border bg-surface text-ink hover:bg-inset`}>
             <Ban className="my-2 h-5 w-5 text-muted" strokeWidth={1.6} aria-hidden />
             <span>ללא סט</span>
@@ -122,6 +156,52 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
           </Button>
         </div>
       )}
+      {panel.pieces && panel.onPickPiece && (
+        <div role="group" aria-label="החלקים בסט" className="mt-3 flex flex-wrap gap-1.5">
+          {panel.pieces.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={p.on}
+              onClick={() => panel.onPickPiece!(p.id)}
+              className={`max-w-full truncate rounded-md border px-2 py-1 text-xs transition-colors ${p.on ? "border-accent bg-accent-tint font-semibold text-accent" : "border-border bg-surface text-ink hover:bg-inset"}`}
+            >
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {panel.rings && (
+        <div className="mt-3">
+          <PickRow name={panel.rings.options.find((o) => o.value === panel.rings!.value)?.label ?? (panel.rings.any ? "חבקים שונים" : "בלי חבק")} meta="חבק למפית" pickerLabel="חבק לכל המפיות">
+            {(close) => (
+              <ul className="scroll-slim -mx-1 flex max-h-72 flex-col gap-0.5 overflow-y-auto px-1">
+                {[...(panel.rings!.any ? [{ value: "", label: "בלי חבק" }] : []), ...panel.rings!.options].map((o) => {
+                  const on = o.value === panel.rings!.value;
+                  return (
+                    <li key={o.value}>
+                      <button
+                        type="button"
+                        disabled={on}
+                        aria-current={on || undefined}
+                        onClick={() => {
+                          if (o.value) panel.rings!.onPick(o.value);
+                          else panel.rings!.onRemove();
+                          close();
+                        }}
+                        className={pickClass(on)}
+                      >
+                        <span className={"min-w-0 flex-1 truncate text-sm font-medium " + (on ? "text-accent" : "text-ink")}>{o.label}</span>
+                        {on && <Check className="h-4 w-4 shrink-0 text-accent" strokeWidth={2} />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </PickRow>
+        </div>
+      )}
       {has ? (
         <>
           <PanelRow label="רזרבה (%)">
@@ -136,11 +216,16 @@ export function SettingFields({ panel }: { panel: PlaceSettingPanel }) {
               className="w-20"
             />
           </PanelRow>
-          <Note>גוררים צלחת, כוס או סכו״ם מהסרגל אל השולחן - הם נערכים בכל המקומות. לחיצה על חלק בוחרת אותו, גרירה מזיזה אותו בכולם.</Note>
+          {panel.defaultSet && (
+            <div className="mt-3">
+              <SwitchRow checked={panel.defaultSet.on} onChange={panel.defaultSet.onChange} label="ברירת מחדל לשולחנות חדשים" hint="כל שולחן חדש יגיע עם הסט הזה. אפשר להחליף או להוריד אותו בכל שולחן." />
+            </div>
+          )}
+          {!many && <Note>גוררים צלחת, כוס או סכו״ם מהסרגל אל השולחן - הם נערכים בכל המקומות. לחיצה על חלק בוחרת אותו, גרירה מזיזה אותו בכולם.</Note>}
           {panel.applyButton && <div className="mt-3">{panel.applyButton}</div>}
           {panel.onSave && <SaveSet onSave={panel.onSave} />}
         </>
-      ) : (
+      ) : many?.any ? null : (
         <Note>סט מוכן נערך מהצלחות, הכוסות והסכו״ם שבקטלוג. אפשר גם לגרור חלק בודד מהסרגל אל השולחן.</Note>
       )}
     </>
@@ -195,7 +280,7 @@ export function PieceFields({ p }: { p: PickedPiecePanel }) {
                         p.onSwap(o.value);
                         close();
                       }}
-                      className={"flex w-full items-center gap-2.5 rounded-sm p-1.5 text-start transition-colors " + (on ? "cursor-default bg-accent-tint" : "hover:bg-bg")}
+                      className={pickClass(on)}
                     >
                       <span className={"min-w-0 flex-1 truncate text-sm font-medium " + (on ? "text-accent" : "text-ink")}>{o.label}</span>
                       {on && <Check className="h-4 w-4 shrink-0 text-accent" strokeWidth={2} />}
@@ -211,6 +296,7 @@ export function PieceFields({ p }: { p: PickedPiecePanel }) {
           <span className="truncate text-sm font-semibold text-ink">{p.name}</span>
         </PanelRow>
       )}
+      {p.napkin && <NapkinLookFields {...p.napkin} />}
       <div className="mt-3">
         <Segmented
           label="של מי"
@@ -222,7 +308,7 @@ export function PieceFields({ p }: { p: PickedPiecePanel }) {
           onChange={(v) => p.onVenue(v === "venue")}
         />
       </div>
-      <Note>{p.piece.venue ? "האולם מביא אותו - לא נספר בהעמסה ולא בהצעת המחיר." : "נספר בהעמסה ובהצעת המחיר, בכל מקום ובתוספת הרזרבה."}</Note>
+      <Note>{p.piece.venue ? "האולם מביא אותו - לא נספר בהעמסה ולא בהצעת המחיר." : p.napkin ? "נספרת בהעמסה בתוספת הרזרבה, ויש לה שורה בהצעת המחיר." : "נספר בהעמסה בתוספת הרזרבה, ובהצעת המחיר אם מציגים בה את שאר כלי השולחן."}</Note>
       {p.folds && (
         <div className="mt-3">
           <Segmented

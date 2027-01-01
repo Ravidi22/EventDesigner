@@ -14,7 +14,7 @@ import { ChairBlock } from "@/components/chair-block";
 import { CompositionPieces, compositionBox } from "@/components/composition-drawing";
 import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID, CATEGORY_GROUPS, categoryInPass, styleTagsOf, type CategoryGroupId } from "@/lib/catalog/categories";
-import { formatDimensions } from "@/lib/catalog/format";
+import { formatSize } from "@/lib/catalog/format";
 import { mixFacts } from "./area-panel";
 import { fetchFolder, fetchImages } from "@/lib/gallery/actions";
 import { likedProductIds } from "@/lib/gallery/folder-logic";
@@ -751,7 +751,7 @@ const ProductRow = memo(function ProductRow({
           </div>
           <div className="min-w-0 flex-1">
             <p className={"truncate text-sm font-medium " + (armed ? "text-accent" : "text-ink")}>{p.name}</p>
-            <p className="nums truncate text-xs text-muted">{mixFacts(p) ?? formatDimensions(p.dimensions)}</p>
+            <p className="nums truncate text-xs text-muted">{mixFacts(p) ?? formatSize(p)}</p>
           </div>
           {armed ? (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface px-1.5 py-0.5 text-xs font-semibold text-accent">

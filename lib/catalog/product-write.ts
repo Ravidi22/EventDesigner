@@ -31,6 +31,7 @@ import { BUILT_IN_CATEGORY_REFUSAL, SUPPLIER_CATEGORY_REFUSAL, isBuiltInCategory
 import { IMPORT_MAX_ROWS } from "./csv";
 import { productProblem } from "./product-values";
 import { withStructure } from "./flower-structure";
+import { withUsualSize } from "./product-rules";
 import { withAreaMix } from "@/lib/design-document/flower-area";
 import { switchesMix } from "./area-mix";
 import { isPlacedIn } from "./placed";
@@ -229,7 +230,7 @@ export async function writeProduct(input: Product, afterWrite?: AfterWrite, opts
   // cleaned the same way the studio cleans one it reads out of the catalog.
   // …and a setting piece's design (EVE-147): only the fields and values its kind knows.
   // …and a flower-area mix (EVE-211): priced per m², whatever was sent.
-  const product = withAreaMix(withCleanPieceDesign(withCleanSetting(withStructure(input))));
+  const product = withAreaMix(withCleanPieceDesign(withCleanSetting(withUsualSize(withStructure(input)))));
   const { organizationId } = await catalogActor();
   // The numbers a row cannot be stored with (./product-values.ts): a stock count of 2.5 or a פחת of
   // 7.5 (integer columns), a negative or absurd size, a price that is no price. The column would

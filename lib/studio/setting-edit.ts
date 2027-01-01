@@ -4,7 +4,7 @@
 // at one place is done at all of them. Pure; the studio wires them to its gestures.
 import { venueByDefault } from "../catalog/categories";
 import { formatPrice } from "../catalog/format";
-import { changedFromSet, presetSetting, toSeat, wornFrom, type PresetRole, type SeatFrame, type SettingPreset } from "../design-document/place-setting";
+import { changedFromSet, EDGE_MM, presetSetting, sameSetting, settingUnits, toSeat, unitSetting, wornFrom, type PresetRole, type SeatFrame, type SettingPreset } from "../design-document/place-setting";
 import type { Action } from "../design-document/actions";
 import type { Product } from "../catalog/types";
 import type { DesignTable, PlaceSetting, Point, SettingPiece } from "../design-document/types";
@@ -176,4 +176,119 @@ export function setPieceNote(piece: { venue?: boolean }, price: number | undefin
 export function setOursLine(ours: number, internal: boolean): string | null {
   if (!internal) return null;
   return ours > 0 ? `החלקים שלנו: ${formatPrice(ours)} למקום - המחיר כשלא נקבע אחר.` : "לחלקים שלנו אין עדיין מחיר בקטלוג.";
+}
+
+// ── One change, every table that wears the set (2027-01-01) ────────────────────────────────────────
+
+/** Whom a change on one table reaches: every table laid the same as it was, or it alone. */
+export type SettingScope = "all" | "one";
+
+/** The OTHER rings (a lone table, or a block whole) laid exactly as `ids` is now — who a change "on all
+ *  the tables with this set" reaches. A table changed on its own is laid differently, so it is never
+ *  among them; a bare table wears no set and has no others. */
+export function sameSetRings(tables: readonly DesignTable[], ids: readonly string[]): { ids: string[]; setting: PlaceSetting }[] {
+  const own = unitSetting(tables, ids)?.setting;
+  if (!own) return [];
+  const mine = new Set(ids);
+  return settingUnits({ tables: tables as DesignTable[] }, () => 1)
+    .filter((u) => !u.tableIds.some((id) => mine.has(id)) && sameSetting(u.setting, own))
+    .map((u) => ({ ids: u.tableIds, setting: u.setting }));
+}
+
+type SetAction = Extract<Action, { type: "setTableSetting" }>;
+
+/**
+ * `next` written to the ring `ids` and, with "all", to every other ring laid as it was BEFORE the
+ * change — for one batch, one undo entry. Each ring keeps its own spare % and, while the change is only
+ * to the pieces, its own saved set's name; `spare` writes the changed one's share to all of them.
+ */
+export function settingWrites(tables: readonly DesignTable[], ids: readonly string[], next: PlaceSetting | null, scope: SettingScope, opts: { spare?: boolean } = {}): SetAction[] {
+  const before = unitSetting(tables, ids)?.setting;
+  const own: SetAction = { type: "setTableSetting", ids: [...ids], setting: next };
+  if (scope === "one") return [own];
+  const others = sameSetRings(tables, ids);
+  if (!next) return [{ ...own, ids: [...ids, ...others.flatMap((o) => o.ids)] }];
+  const swapped = next.fromId !== before?.fromId;
+  const groups = new Map<string, SetAction>([["own", own]]);
+  for (const o of others) {
+    const { spareRate: _s, fromId: _f, fromStamp: _t, ...pieces } = next;
+    void _s;
+    void _f;
+    void _t;
+    const from = swapped ? next : o.setting;
+    const spare = opts.spare ? next.spareRate : o.setting.spareRate;
+    const key = JSON.stringify([from.fromId, from.fromStamp, spare]);
+    const hit = groups.get(key);
+    if (hit) hit.ids.push(...o.ids);
+    else
+      groups.set(key, {
+        type: "setTableSetting",
+        ids: [...o.ids],
+        setting: {
+          ...pieces,
+          ...(from.fromId ? { fromId: from.fromId } : {}),
+          ...(from.fromStamp ? { fromStamp: from.fromStamp } : {}),
+          ...(spare === undefined ? {} : { spareRate: spare }),
+        },
+      });
+  }
+  return [...groups.values()];
+}
+
+// ── A napkin and its ring ──────────────────────────────────────────────────────────────────────────
+
+/** Which category a piece's row is of (the catalog's answer, handed in: this module reads no catalog). */
+type KindOf = (variantId: string) => string | undefined;
+
+/** Where a napkin lies when nobody said: on the plate nearest the diner's middle — the one on top —
+ *  else where a plate would stand, a charger's radius in from the edge. */
+function napkinSpot(setting: PlaceSetting | undefined, kindOf: KindOf): { x: number; y: number; on?: string } {
+  const plates = (setting?.pieces ?? []).filter((p) => kindOf(p.variantId) === "plates");
+  const top = [...plates].sort((a, b) => Math.abs(a.x) - Math.abs(b.x)).find((p) => !plates.some((q) => q.on === p.id));
+  return top ? { x: top.x, y: top.y, on: top.id } : { x: 0, y: EDGE_MM + 165 };
+}
+
+/**
+ * A NAPKIN let go on a laid table: the napkin at every place BECOMES it, where it lay and as it was
+ * folded — a diner has one. With none yet, it lies on the plate when it fell there (`within` mm of the
+ * plate's middle) or when the place is bare, else where it fell. Returns the piece to pick, too.
+ */
+export function layNapkin(
+  setting: PlaceSetting | undefined,
+  variantId: string,
+  kindOf: KindOf,
+  newId: () => string,
+  at?: Point,
+  within = 140,
+): { setting: PlaceSetting; pieceId: string } {
+  const old = setting?.pieces.find((p) => kindOf(p.variantId) === "napkins");
+  if (setting && old) return { setting: patchPiece(setting, old.id, { variantId }), pieceId: old.id };
+  const spot = napkinSpot(setting, kindOf);
+  const near = !at || !setting?.pieces.length || (!!spot.on && Math.hypot(at.x - spot.x, at.y - spot.y) <= within);
+  const id = newId();
+  const piece: SettingPiece = near ? { id, variantId, x: spot.x, y: spot.y, rotationDeg: 0, ...(spot.on ? { on: spot.on } : {}) } : { id, variantId, x: Math.round(at.x), y: Math.round(at.y), rotationDeg: 0 };
+  return { setting: { ...(setting ?? {}), pieces: [...(setting?.pieces ?? []), piece] }, pieceId: id };
+}
+
+/**
+ * A RING (חבק) on the napkin at every place: the napkin is drawn through it and the ring there before,
+ * if any, is taken off — one ring a napkin. No napkin: the ring stands where a napkin would.
+ */
+export function ringNapkin(setting: PlaceSetting | undefined, variantId: string, kindOf: KindOf, newId: () => string): { setting: PlaceSetting; pieceId: string } {
+  const bare = withoutRing(setting, kindOf);
+  const napkin = bare?.pieces.find((p) => kindOf(p.variantId) === "napkins");
+  const spot = napkin ? { x: napkin.x, y: napkin.y, on: napkin.id } : napkinSpot(bare ?? undefined, kindOf);
+  const id = newId();
+  const ring: SettingPiece = { id, variantId, x: spot.x, y: spot.y, rotationDeg: napkin?.rotationDeg ?? 0, ...(spot.on ? { on: spot.on } : {}) };
+  const base = bare && napkin ? patchPiece(bare, napkin.id, { fold: "ring" }) : bare;
+  return { setting: { ...(base ?? {}), pieces: [...(base?.pieces ?? []), ring] }, pieceId: id };
+}
+
+/** The setting with its rings taken off; the napkin that went through one lies flat again. */
+export function withoutRing(setting: PlaceSetting | undefined, kindOf: KindOf): PlaceSetting | null {
+  let out: PlaceSetting | null = setting ?? null;
+  for (const r of setting?.pieces ?? []) if (out && kindOf(r.variantId) === "napkin-rings") out = removePiece(out, r.id);
+  if (out && out.pieces.length !== setting?.pieces.length)
+    for (const p of out.pieces) if (p.fold === "ring" && kindOf(p.variantId) === "napkins") out = patchPiece(out, p.id, { fold: "flat" });
+  return out;
 }

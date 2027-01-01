@@ -8,6 +8,8 @@
 // The hexes are a designer's reading of the word (a "שמנת" is a warm off-white, not a yellow), not a
 // standard — nothing stores a name, only the hex a pick lands on.
 
+import { hexToRgb } from "./convert";
+
 export interface NamedColour {
   name: string;
   hex: string;
@@ -168,4 +170,25 @@ export function searchColourNames(query: string, extra: readonly NamedColour[] =
 export function nameOfHex(hex: string): string | undefined {
   const h = hex.toLowerCase();
   return COLOUR_NAMES.find((c) => c.hex === h)?.name;
+}
+
+/** The listed colour that LOOKS nearest `hex` — what a shade picked off the wheel is called. Weighed as
+ *  the eye weighs it ("redmean"), so a dark red is a בורדו and not a brown of the same lightness. */
+export function nearestColourName(hex: string): string | undefined {
+  const exact = nameOfHex(hex);
+  if (exact) return exact;
+  const c = hexToRgb(hex);
+  if (!c) return undefined;
+  let best: string | undefined;
+  let d = Infinity;
+  for (const n of COLOUR_NAMES) {
+    const o = hexToRgb(n.hex)!;
+    const r = (c.r + o.r) / 2;
+    const e = (2 + r / 256) * (c.r - o.r) ** 2 + 4 * (c.g - o.g) ** 2 + (2 + (255 - r) / 256) * (c.b - o.b) ** 2;
+    if (e < d) {
+      d = e;
+      best = n.name;
+    }
+  }
+  return best;
 }

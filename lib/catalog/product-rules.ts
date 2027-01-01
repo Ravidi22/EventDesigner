@@ -112,3 +112,12 @@ export function recategorized(d: Product, id: string): Product {
     appearance: handDrawn ? d.appearance : { ...d.appearance, shape: defaultShapeOf(c), content, ...planeSeed },
   };
 }
+
+/** A row of a category whose size is no fact of it (CategoryDef.usualSize — a napkin), at its usual size;
+ *  any other row as it is. */
+export function withUsualSize(p: Product): Product {
+  const usual = CATEGORY_BY_ID[p.category]?.usualSize;
+  const d = p.dimensions;
+  if (!usual || (d && !d.diameterMm && d.widthMm === usual.widthMm && d.depthMm === usual.depthMm && d.heightMm === usual.heightMm)) return p;
+  return { ...p, dimensions: { ...usual } };
+}

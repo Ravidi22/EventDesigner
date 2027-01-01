@@ -9,6 +9,8 @@ import { loadProducts, catalogVersion } from "@/lib/catalog/storage";
 import { CATEGORY_BY_ID, anchorOf, type Sizing } from "@/lib/catalog/categories";
 import type { Anchor } from "@/lib/catalog/categories";
 import { variantPrice } from "@/lib/catalog/format";
+import { shadeLabel } from "@/lib/catalog/napkin";
+import { withUsualSize } from "@/lib/catalog/product-rules";
 import { shadeVariant } from "@/lib/catalog/shades";
 import { tableAreaMm2 } from "./geometry";
 import { catalogBox, footprintBounds, resolveFootprint, sizedFootprint } from "./footprint";
@@ -253,7 +255,8 @@ let index = new Map<string, Resolved>();
 let builtVersion = -1;
 
 /** A product's entries in the index: its own id (the implicit default), then every variant. */
-function entriesOf(product: Product): [string, Resolved][] {
+function entriesOf(row: Product): [string, Resolved][] {
+  const product = withUsualSize(row);
   const cat = CATEGORY_BY_ID[product.category];
   const base = {
     product,
@@ -270,7 +273,7 @@ function entriesOf(product: Product): [string, Resolved][] {
       {
         ...base,
         variant,
-        label: `${product.name} · ${variant.name}`,
+        label: shadeLabel(product, variant),
         price: variantPrice(product, variant),
         swatch: variant.swatch,
       },

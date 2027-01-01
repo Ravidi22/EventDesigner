@@ -76,7 +76,7 @@ function lookSpecOf(p: SettingPiece, look: PieceLook): { spec: PieceLookSpec; ke
   const fill = look.swatch ?? look.product.appearance?.style?.fill;
   const material = pieceMaterialOf(look.product, p.variantId);
   const spec: PieceLookSpec = {
-    design: pieceDesignOf(look.product, look.swatch),
+    design: pieceDesignOf(look.product, look.swatch, p.variantId),
     widthMm: round ? d.diameterMm! : d.widthMm || 100,
     depthMm: round ? d.diameterMm! : d.depthMm || 100,
     ...(fill ? { colour: fill } : {}),

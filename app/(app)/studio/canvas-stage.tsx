@@ -1913,9 +1913,17 @@ export function CanvasStage({
     if (!ids) soloIdsCache.current.set(id, (ids = [id]));
     return ids;
   };
-  /** Where place settings are drawn on the plan: the עיצוב שולחן plane. The table being dressed draws
-   *  its own over the scrim (DressingOverlay's `setting`), so it is skipped here. */
-  const settingsShown = (tableId: string) => layerVisible.table && activeLayer === "table" && !dressingIds.has(tableId);
+  /** Where place settings are drawn on the plan: with no plane chosen and in the עיצוב שולחן plane — a
+   *  napkin let go on a table used to join its set and show NOTHING until that plane was picked (Alik,
+   *  2027-01-01). The table being dressed draws its own over the scrim (DressingOverlay's `setting`). */
+  const settingsShown = (tableId: string) => layerVisible.table && (!activeLayer || activeLayer === "table") && !dressingIds.has(tableId);
+  /** How a setting layer stands: seen from afar while its table is one of a few selected, and outside
+   *  the עיצוב שולחן plane taking the pointer on the picked piece alone. */
+  const fewSelected = selection.length <= 12;
+  const settingStance = (ids: readonly string[]) => ({
+    always: fewSelected && ids.some((id) => isSel("table", id)),
+    pickedOnly: activeLayer !== "table",
+  });
   // Every look any table's setting draws, defined ONCE for the canvas (SettingLookDefs).
   const settingDefsPrefix = "eve-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const allSettingLooks = new Map<string, PieceLookSpec>();
@@ -3041,6 +3049,7 @@ export function CanvasStage({
                     frames={cachedSettingFrames(t)}
                     tableIds={soloIds(t.id)}
                     selectedPieceId={selectedSettingPiece?.tableId === t.id ? selectedSettingPiece.pieceId : undefined}
+                    {...settingStance([t.id])}
                     {...settingHandlersOf(ctx)}
                   />
                 ) : null}
@@ -3051,6 +3060,7 @@ export function CanvasStage({
                     frames={groupSetting.frames}
                     tableIds={groupSetting.ids}
                     selectedPieceId={selectedSettingPiece && groupSetting.ids.includes(selectedSettingPiece.tableId) ? selectedSettingPiece.pieceId : undefined}
+                    {...settingStance(groupSetting.ids)}
                     {...settingHandlersOf(ctx)}
                   />
                 )}

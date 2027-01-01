@@ -19,7 +19,7 @@ const row = (category: string, dimensions: Partial<Product["dimensions"]>, appea
 for (const kind of ["plate", "glass", "cutlery", "napkin", "ring", "menu", "placemat"] as PieceKind[]) {
   const form = pieceFormFields(kind);
   const known = pieceFields(kind);
-  check(JSON.stringify(form.map((f) => f.field)) === JSON.stringify(Object.keys(known)), `${kind}: the form asks every field, in order`);
+  check(JSON.stringify(form.map((f) => f.field)) === JSON.stringify(Object.keys(known).filter((f) => !(kind === "napkin" && f === "hem"))), `${kind}: the form asks every field, in order (a napkin: its texture alone)`);
   for (const f of form) {
     check(!!f.label && f.options.length === known[f.field].length && f.options.every(([v, l]) => known[f.field].includes(v) && !!l && !/[a-z]/.test(l)), `${kind}.${f.field}: every value in Hebrew`);
   }

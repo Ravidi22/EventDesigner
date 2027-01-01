@@ -175,6 +175,7 @@ export const EVENT_READ_TOOLS = {
             gifts: layout.gifts,
             titles: layout.titles,
             notes: layout.notes,
+            tableSets: layout.sets,
             concept: layout.concept,
             paletteNote: layout.paletteNote,
             closing: layout.closing,

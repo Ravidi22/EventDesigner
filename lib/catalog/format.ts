@@ -1,3 +1,4 @@
+import { CATEGORY_BY_ID } from "./categories";
 import type { Dimensions, PriceUnit, Product, Variant } from "./types";
 
 const cm = (mm: number) => {
@@ -14,6 +15,11 @@ export function formatDimensions(d: Dimensions): string {
   else if (d.widthMm && d.depthMm) parts.push(`${cm(d.widthMm)}×${cm(d.depthMm)}`);
   if (d.heightMm >= 100) parts.push(`ג׳ ${cm(d.heightMm)}`);
   return parts.length ? `${parts.join(" · ")} ס״מ` : "—";
+}
+
+/** A row's size as its card says it — "" where size is no fact of it (CategoryDef.usualSize: a napkin). */
+export function formatSize(p: Pick<Product, "category" | "dimensions">): string {
+  return CATEGORY_BY_ID[p.category]?.usualSize ? "" : formatDimensions(p.dimensions);
 }
 
 export function formatPrice(n?: number): string {

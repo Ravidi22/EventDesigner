@@ -15,6 +15,7 @@ import { pieceFormFields, piecePatch, type PieceFormField } from "@/lib/catalog/
 import { uploadFile } from "@/lib/files/upload";
 import { GlyphDefs, PieceGlyph } from "@/components/setting-glyph";
 import { Segmented } from "@/components/segmented";
+import { ColourPopover } from "@/components/colour-picker";
 import { Button } from "@/components/button";
 import { fieldLabelClassName } from "@/components/control";
 
@@ -99,7 +100,7 @@ function Tiles({ field, design, product, onPick }: { field: PieceFormField; desi
 
 /** `onChange` takes the change as a function of the row AS IT IS when applied (#86 review): a field
  *  picked while a pattern picture uploads is not lost when the upload lands. */
-export function PieceForm({ product, onChange }: { product: Product; onChange: (make: (current: Product) => Record<string, unknown> | undefined) => void }) {
+export function PieceForm({ product, onColour, onChange }: { product: Product; /** The row's own colour, asked here for a napkin. */ onColour?: (hex: string) => void; onChange: (make: (current: Product) => Record<string, unknown> | undefined) => void }) {
   const uid = useId().replace(/:/g, "");
   const fileRef = useRef<HTMLInputElement>(null);
   const [upload, setUpload] = useState<{ busy: boolean; error?: string }>({ busy: false });
@@ -142,6 +143,12 @@ export function PieceForm({ product, onChange }: { product: Product; onChange: (
           </figure>
         )}
       </div>
+      {onColour && (
+        <div>
+          <span className={fieldLabelClassName}>צבע</span>
+          <ColourPopover label="צבע המפית" value={product.appearance?.style?.fill} onChange={onColour} swatchClassName="h-8 w-8" />
+        </div>
+      )}
       {fields.map((f) =>
         f.tiles ? (
           <Tiles key={f.field} field={f} design={design} product={product} onPick={(v) => pick(f.field, v)} />
