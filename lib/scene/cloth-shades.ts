@@ -135,16 +135,16 @@ const norma: ShadeRecipe = (b, { R, H, chainMm }) => {
 };
 /** A bouclé bell with two black bands and a waved black hem (46330). */
 const terra: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const { hem, line } = gored(b, R, H, { trace: [[0.98, 0.32], [0.95, 0.4], [0.88, 0.5], [0.76, 0.6], [0.55, 0.68], [0.36, 0.76], [0.27, 0.86], [0.23, 0.93], [0.13, 0.985], [0.05, 1]], gores: 12, colours: ["#eedcbc"], scallops: 12, dip: 0.035, bow: -0.012, pattern: { kind: "linen", fine: true } });
+  const { hem, line } = gored(b, R, H, { trace: [[0.98, 0.25], [0.95, 0.35], [0.89, 0.46], [0.77, 0.56], [0.55, 0.65], [0.36, 0.74], [0.27, 0.85], [0.23, 0.925], [0.13, 0.985], [0.05, 1]], gores: 12, colours: ["#eedcbc"], scallops: 12, dip: 0.035, bow: -0.012, pattern: { kind: "linen", fine: true } });
   piping(b, line, 12, R * 0.006, "#a99a80");
   const ring = (z: number, h: number, colour: string, out: number) => b.parts.push(tagged("trim", lathe([z, z + h / 2, z + h].map((q) => ({ r: radiusAt(line, q * H) + out, z: q * H })), ORIGIN, { colour, kind: "matte", twoSided: true, pattern: { kind: "weave", style: "wicker", sizeMm: 7 } }, { segments: 64 })));
-  ring(0.49, 0.05, BLACK, 6);
-  ring(0.535, 0.012, "#efe6d2", 9);
-  fringe(b, round(radiusAt(line, H * 0.49) + 9, () => H * 0.5), H * 0.075, BLACK, { hankMm: 24, seed: 5 });
+  ring(0.44, 0.06, BLACK, 6);
+  ring(0.495, 0.012, "#efe6d2", 9);
+  fringe(b, round(radiusAt(line, H * 0.44) + 9, () => H * 0.45), H * 0.06, BLACK, { hankMm: 24, seed: 5 });
   const r = line[0].r;
   for (const [k, colour] of [BLACK, "#efe6d2", BLACK].entries()) cordRound(b, r * 1.008, (a) => hem(a) + R * (0.05 - k * 0.032), R * 0.017, colour);
-  fringe(b, round(r * 1.012, (a) => hem(a) - R * 0.01), H * 0.27, BLACK, { hankMm: 20, threads: 10, seed: 1 });
-  fringe(b, round(r * 0.985, (a) => hem(a) - R * 0.01), H * 0.255, "#26221f", { hankMm: 24, seed: 2 });
+  fringe(b, round(r * 1.012, (a) => hem(a) - R * 0.01), H * 0.2, BLACK, { hankMm: 20, threads: 10, seed: 1 });
+  fringe(b, round(r * 0.985, (a) => hem(a) - R * 0.01), H * 0.19, "#26221f", { hankMm: 24, seed: 2 });
   lampIn(b, H * 0.7, R * 0.8);
   crown(b, H, R * 0.055, chainMm);
 };
@@ -218,7 +218,7 @@ const barbara: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
       return vec3(p.x, p.y, t * H);
     });
   });
-  const cloth = bulbThrough({ colour: tint(tone, "#d79a3a", 0.25), kind: "lit", twoSided: true }, 0, H);
+  const cloth = bulbThrough({ colour: tint(tone, "#c07a1e", 0.5), kind: "lit", twoSided: true }, 0, H);
   b.parts.push(tagged("globes", { shape: "sheet", facing: "own", rows, at: ORIGIN, material: cloth } as Part));
   for (const [z, k] of [[0.004, 1], [0.996, 0.75]] as const) b.parts.push(tagged("trim", torus(k * R + 6, 5, vec3(0, 0, z * H), { colour: "#8a6a34", kind: "matte" }, { segments: 72 })));
   b.parts.push(tagged("bulb", cyl(R * 0.93, 3, vec3(0, 0, H * 0.03), { colour: "#fff0cf", kind: "lit" }, R * 0.93, 48)));
@@ -232,7 +232,7 @@ const calma: ShadeRecipe = (b, { R, H, chainMm, spec }) => {
   // The cream one is nearly white; the beige one is camel, darker than its own swatch once lit from within.
   const said = spec.fringe?.colour ?? "#d8c6a2";
   const camel = parseInt(said.slice(5, 7), 16) < 0xc0;
-  const thread = (k: number) => tint(said, "#7a5222", camel ? 0.45 + k : k * 0.6);
+  const thread = (k: number) => tint(said, "#7a5222", camel ? 0.58 + k : k * 0.6);
   const tiers = [[0.98, 0.79, 0.35], [0.73, 0.48, 0.32], [0.5, 0.215, 0.215]] as const;
   const ringM: MaterialRef = { colour: "#c9b183", kind: "matte", pattern: { kind: "weave", style: "rope", sizeMm: 8 } };
   for (const [i, [r, z, l]] of tiers.entries()) {
@@ -282,7 +282,7 @@ const becelino: ShadeRecipe = (b, { R, H, chainMm }) => {
   // Twelve corners: a wide face, a step in, a wide face.
   const star = (r: number) => Array.from({ length: 12 }, (_, i) => {
     const k = Math.floor(i / 2);
-    const p = polar(r * (k % 2 ? 0.86 : 1), k * 60 + (i % 2 ? 22 : -22));
+    const p = polar(r * (k % 2 ? 0.8 : 1), k * 60 + (i % 2 ? 17 : -17));
     return { x: p.x, y: p.y };
   });
   const tiers = [[0.44, 0, 0.12, "#fff1d8"], [0.7, 0.12, 0.28, "#ffeccd"], [1, 0.28, 0.72, "#edc79c"], [0.72, 0.72, 0.88, "#ffeccd"], [0.46, 0.88, 1, "#fff1d8"]] as const;

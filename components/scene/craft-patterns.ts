@@ -23,7 +23,7 @@ export interface CraftTextures {
 }
 
 /** Canvas side, px: a motif the size of a hand needs more than a weave of a few strands. */
-const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, worn: 1024, pleats: 512, chased: 512, grain: 512 };
+const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, worn: 1024, pleats: 512, chased: 512, grain: 512, marbled: 512, plume: 384 };
 
 interface Pen {
   c: CanvasRenderingContext2D;
@@ -506,7 +506,7 @@ function drawGrain(pen: Pen, base: string): void {
   const pore = lattice(256, 24);
   const knots = [[0.22, 0.3, 0.028], [0.68, 0.72, 0.034], [0.5, 0.12, 0.016]] as const;
   const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const [light, mid, dark, heart] = [tint(base, "#fff0d4", 0.3), base, tint(base, "#5a2a0c", 0.5), tint(base, "#2a1206", 0.78)].map(rgb);
+  const [light, mid, dark, heart] = [tint(base, "#fff0d4", 0.3), base, tint(base, "#5a2a0c", 0.3), tint(base, "#2a1206", 0.55)].map(rgb);
   const near = (d: number) => d - Math.round(d);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
@@ -550,6 +550,87 @@ function drawPleats(pen: Pen, base: string): void {
       ctx.fillRect(i * w, 0, w + 0.05, pen.d);
     }
   }
+}
+
+/** Smooth noise that comes round to itself over `n` cells. */
+function ringNoise(seed: number, n: number): (x: number, y: number) => number {
+  const rnd = seededBy(seed);
+  const at = Array.from({ length: n * n }, () => rnd());
+  const s = (t: number) => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const [fx, fy] = [x * n, y * n];
+    const [i, j] = [Math.floor(fx), Math.floor(fy)];
+    const [u, v] = [s(fx - i), s(fy - j)];
+    const g = (a: number, b: number) => at[(((b % n) + n) % n) * n + (((a % n) + n) % n)];
+    return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v;
+  };
+}
+
+/** Ribbons of room and lamp running through mirrored glass: a field bent twice by another, read as bands. */
+function drawMarbled(pen: Pen, glow: CanvasRenderingContext2D, p: Extract<CraftPattern, { kind: "marbled" }>, base: string): void {
+  const [W, H] = [pen.c.canvas.width, pen.c.canvas.height];
+  const [low, mid, fine] = [ringNoise(3, 3), ringNoise(8, 4), ringNoise(21, 7)];
+  const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const [deep, film, pale, lamp] = [tint(base, "#080504", 0.93), tint(base, "#2a1c12", 0.34), tint(base, "#ffffff", 0.55), p.hot ?? "#ffb964"].map(rgb);
+  const [c, g] = [pen.c.createImageData(W, H), glow.createImageData(W, H)];
+  const ease = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const [u, v] = [x / W, y / H];
+      const [a, e] = [low(u, v) - 0.5, mid(v + 0.3, u + 0.1) - 0.5];
+      const q = mid(u + a * 0.55, v + e * 0.5);
+      const field = low(u + e * 0.5 + q * 0.25, v + a * 0.6) + 0.22 * fine(u + q * 0.2, v + a * 0.3);
+      const band = 0.5 + 0.5 * Math.sin(field * 27 + q * 5);
+      const wide = low(v + q * 0.15, u + 0.4);
+      const o = (y * W + x) * 4;
+      const [shade, bright, hot] = [ease(0.1, 0.62, band), ease(0.84, 0.97, band), ease(0.4, 0.62, wide) * ease(0.35, 0.95, band)];
+      for (let k = 0; k < 3; k++) {
+        c.data[o + k] = (deep[k] + (film[k] - deep[k]) * shade) * (1 - bright) + pale[k] * bright;
+        g.data[o + k] = lamp[k] * (hot + 0.1 * shade) + 120 * bright * hot;
+      }
+      c.data[o + 3] = g.data[o + 3] = 255;
+    }
+  pen.c.putImageData(c, 0, 0);
+  glow.putImageData(g, 0, 0);
+}
+
+/** One down feather, its root at the bottom of the repeat: fine barbs that wave, part and run to points, a few strays
+ *  outside them. It stands on the repeat's seam, where a sheet laid on its own measure has its middle. */
+function drawPlume(pen: Pen, base: string): void {
+  const { c, w, d } = pen;
+  const rnd = seededBy(15766);
+  c.lineCap = "round";
+  // The clear between the barbs is the barbs' own white, or every edge is drawn round in black.
+  c.globalAlpha = 0.012;
+  c.fillStyle = "#ffffff";
+  c.fillRect(0, 0, w, d);
+  c.globalAlpha = 0.5;
+  const barbs: { p: [number, number][]; wide: number; tone: string }[] = [];
+  // The locks a feather parts in: every barb leans to its lock's tip.
+  const locks = Array.from({ length: 15 }, (_, i) => {
+    const t = i / 14;
+    const s = i % 2 ? 1 : -1;
+    return { from: 0.04 + t * 0.6, x: s * w * 0.46 * (1 - t) ** 0.55 * (0.7 + rnd() * 0.3), y: d * (0.66 - t * 0.62 + (rnd() - 0.5) * 0.08) };
+  });
+  for (const lock of locks)
+    for (let i = 0; i < 34; i++) {
+      const y0 = d * (1 - lock.from - (rnd() - 0.2) * 0.12);
+      const loose = rnd() ** 2;
+      const [ex, ey] = [lock.x + (rnd() - 0.5) * w * (0.08 + 0.42 * loose), lock.y + (rnd() - 0.5) * d * (0.05 + 0.1 * loose) + rnd() * d * 0.07];
+      const wave = (rnd() - 0.5) * w * 0.12;
+      barbs.push({ p: [[0, y0], [lock.x * 0.35 + wave, y0 + (ey - y0) * 0.55], [lock.x * 0.85 - wave, y0 + (ey - y0) * 0.6], [ex, ey]], wide: w * (0.003 + rnd() * 0.0065), tone: tint(base, rnd() < 0.45 ? "#ffffff" : "#8f7c66", rnd() * 0.62) });
+    }
+  for (const dx of [0, w])
+    for (const b of barbs) {
+      const [p0, p1, p2, p3] = b.p;
+      c.strokeStyle = b.tone;
+      c.lineWidth = b.wide;
+      c.beginPath();
+      c.moveTo(dx + p0[0], p0[1]);
+      c.bezierCurveTo(dx + p1[0], p1[1], dx + p2[0], p2[1], dx + p3[0], p3[1]);
+      c.stroke();
+    }
+  c.globalAlpha = 1;
 }
 
 function drawVitrage(pen: Pen, glow: CanvasRenderingContext2D, p: Extract<CraftPattern, { kind: "vitrage" }>): void {
@@ -638,6 +719,15 @@ export function craftTextures(p: CraftPattern, base: string, anisotropy: number)
       drawVitrage(pen, g, p);
       return { map: finish(c, true), bump: 0, cut: false, glow: finish(g, true) };
     }
+    case "marbled": {
+      const g = sheet();
+      if (!g) return null;
+      drawMarbled(pen, g, p, base);
+      return { map: finish(c, true), bump: 0, cut: false, glow: finish(g, true) };
+    }
+    case "plume":
+      drawPlume(pen, base);
+      return { map: finish(c, true), bump: 0, cut: true };
     case "vines":
       drawVines(pen, p, base);
       return { map: finish(c, true), bump: 0, cut: false };

@@ -1156,7 +1156,7 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   assert((["tinted", "smoked", "frosted", "frosted-lit", "bulb"] as const).every((k) => GLASS_KINDS[k].boost === null), "glass kinds: tinted, smoked, frosted and a bulb carry no reflection boost");
   assert((["clear-wall", "clear-solid"] as const).every((k) => (GLASS_KINDS[k].boost?.face ?? 1) <= 1.3), "glass kinds: a clear face's boost is at most 1.3 (never chrome)");
 
-  // No material reads a kind yet: a TAGGED ref builds the very material its untagged twin does — in a
+  // No material reads a kind yet, but for the glow a filament bulb holds in its glass: a TAGGED ref builds the very material its untagged twin does — in a
   // product's own room and in an event's, for every kind and bulb type, on clear, frosted and tinted
   // glass, a crystal vessel, a crystal bead and a glowing core.
   const snap = (m: Material) => {
@@ -1183,17 +1183,21 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
     let same = true;
     for (const ref of twins) {
       const plain = snap(cache.get(ref, false));
-      for (const glass of GLASS_KIND_NAMES) if (snap(cache.get({ ...ref, glass }, false)) !== plain) same = false;
-      for (const bulb of ["amber", "clear", "warm"] as const) if (snap(cache.get({ ...ref, glass: "bulb", bulb }, false)) !== plain) same = false;
+      // A glass bulb's shader alone differs (its heart); everything else about it is its untagged twin's.
+      const body = (text: string) => (ref.kind === "glass" ? JSON.stringify({ ...JSON.parse(text), program: "" }) : text);
+      for (const glass of GLASS_KIND_NAMES) if (glass !== "bulb" && snap(cache.get({ ...ref, glass }, false)) !== plain) same = false;
+      for (const bulb of [undefined, "amber", "clear", "warm"] as const) if (body(snap(cache.get({ ...ref, glass: "bulb", bulb }, false))) !== body(plain)) same = false;
+      // (physical glass is asked before the sheet, and holds no heart)
+      if (ref.kind === "glass" && JSON.parse(plain).type === "MeshStandardMaterial" && snap(cache.get({ ...ref, glass: "bulb" }, false)) === plain) same = false;
     }
-    assert(same, `glass kinds: no material reads a kind yet — a tagged ref builds its untagged twin's material (${physical ? "a product's room" : "an event's room"})`);
+    assert(same, `glass kinds: only a bulb's glass reads its kind, for its glow — every other tagged ref builds its untagged twin's material (${physical ? "a product's room" : "an event's room"})`);
     cache.dispose();
   }
-  // …and no code does: the glass module's own source never reads `.glass` or `.bulb` off a ref, nor indexes
-  // GLASS_KINDS, and the cache never names either.
+  // …and no other code does: the glass module's own source never reads `.glass` or `.bulb` off a ref, nor
+  // indexes GLASS_KINDS, and the cache asks only whether a glass is a bulb's.
   const glassSrc = readFileSync("components/scene/glass-materials.ts", "utf8");
   const cacheSrc = readFileSync("components/scene/scene-materials.ts", "utf8");
-  assert(![glassSrc, cacheSrc].some((src) => /ref\.glass|ref\.bulb|GLASS_KINDS\[/.test(src)) && !cacheSrc.includes("GLASS_KINDS"), "glass kinds: no material code reads a kind's values yet (G0)");
+  assert(![glassSrc, cacheSrc.replaceAll('ref.glass === "bulb"', "")].some((src) => /ref\.glass|ref\.bulb|GLASS_KINDS\[/.test(src)) && !cacheSrc.includes("GLASS_KINDS"), "glass kinds: no material code reads a kind's values yet (G0), only whether a glass is a bulb's");
 
   // appearance.bulb is cleaned: a junk type is no type (the panel rows: scripts/glass-kinds.check.ts).
   assert(bulbKindOf({ bulb: "amber" }) === "amber" && bulbKindOf({ bulb: "neon" as never }) === undefined && bulbKindOf(undefined) === undefined, "glass kinds: appearance.bulb is read amber | clear | warm, anything else as none");

@@ -57,14 +57,16 @@ export const PATTERN_NAME: Record<PatternKind, string> = {
   pleats: "קפלים",
   chased: "תבליט",
   grain: "עץ טבעי",
+  marbled: "זכוכית נוזלית",
+  plume: "נוצות",
   image: "תמונת בד",
 };
-const KINDS: PatternKind[] = ["plain", "stripes", "checks", "chevron", "dots", "cane", "boucle", "weave", "openwork", "vitrage", "vines", "worn", "pleats", "chased", "grain", "image"];
+const KINDS: PatternKind[] = ["plain", "stripes", "checks", "chevron", "dots", "cane", "boucle", "weave", "openwork", "vitrage", "vines", "worn", "pleats", "chased", "grain", "marbled", "plume", "image"];
 const WEAVE_NAME: Record<WeaveStyle, string> = { wicker: "נצרים", open: "סבכה פתוחה", hex: "משושים", herringbone: "אידרה", brick: "לבנים", rope: "חבל", braid: "צמה" };
 const MOTIF_NAME: Record<OpenworkMotif, string> = { paisley: "פייזלי", ogee: "עיגולים שזורים", leaves: "עלים", stars: "ירח וכוכב", fret: "תחרה", dots: "נקודות" };
 const CHASED_NAME: Record<ChasedStyle, string> = { scrolls: "סלסולים ועלים", hammered: "ריקוע בפטיש", rough: "אבן גסה" };
 const VITRAGE_NAME = ["רקע", "עלי כותרת", "סלסול", "ניצן", "עלה"];
-const CRAFT_SIZE_LABEL: Record<CraftPattern["kind"], string> = { weave: "עובי הקליעה (ס״מ)", openwork: "גודל הדוגמה (ס״מ)", vitrage: "גודל הדוגמה (ס״מ)", vines: "גודל הדוגמה (ס״מ)", worn: "גודל הכתמים (ס״מ)", pleats: "רוחב קפל (ס״מ)", chased: "גודל הדוגמה (ס״מ)", grain: "גודל הדוגמה (ס״מ)" };
+const CRAFT_SIZE_LABEL: Record<CraftPattern["kind"], string> = { weave: "עובי הקליעה (ס״מ)", openwork: "גודל הדוגמה (ס״מ)", vitrage: "גודל הדוגמה (ס״מ)", vines: "גודל הדוגמה (ס״מ)", worn: "גודל הכתמים (ס״מ)", pleats: "רוחב קפל (ס״מ)", chased: "גודל הדוגמה (ס״מ)", grain: "גודל הדוגמה (ס״מ)", marbled: "גודל הדוגמה (ס״מ)", plume: "רוחב נוצה (ס״מ)" };
 
 /** The ranges a field keeps — the cleaner's own (lib/catalog/finish.ts cleanPattern), in mm. */
 const SIZE_MM = { min: 2, max: 1000 };
@@ -110,6 +112,8 @@ function newPattern(kind: PatternKind, from: Pattern | undefined): Pattern | nul
     case "pleats":
     case "chased":
     case "grain":
+    case "marbled":
+    case "plume":
       return cleanPattern({ kind }) ?? null;
     case "image":
       return null;

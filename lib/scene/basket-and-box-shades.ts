@@ -7,7 +7,7 @@ import { rod } from "./cage";
 import { fringe } from "./cloth-shades";
 import { seededBy } from "./craft";
 import type { ItemBuild } from "./collect";
-import { WIRE_KEY } from "./crystal-skin";
+import { WIRE_KEY, wires } from "./crystal-skin";
 import { cutMetal } from "./lanterns";
 import { bulbThrough, ENVELOPE, metalMaterial } from "./materials";
 import { fittedPart } from "./pattern";
@@ -56,21 +56,26 @@ const boxes = (n: number, panels: number): ShadeRecipe => (b, { W, D, H, chainMm
 };
 
 /** Chiffon gathered on a bell, a braid of gold round its hem and the light on a white disc in it (15685). */
-const gatheredBell: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const line = outline([[1, 0], [0.97, 0.1], [0.89, 0.34], [0.78, 0.58], [0.63, 0.8], [0.47, 0.945], [0.34, 1]], R, H);
-  b.parts.push(fittedPart(tagged("globes", lathe(line, O, bulbThrough({ colour: "#efdcae", kind: "lit", twoSided: true, pattern: { kind: "pleats", sizeMm: R * 0.11, soft: true } }, 0, H), { segments: 72 }))));
+const gatheredBell: ShadeRecipe = (b, { R, H: whole, chainMm }) => {
+  // The row's height is the lamp as it hangs, cord and all: the shade itself is a little wider than it is tall.
+  const H = Math.min(whole, R * 1.72);
+  if (whole - H > 10) b.parts.push(tagged("frame", cyl(4, whole - H, vec3(0, 0, H), BLACK_M, 4, 8)), tagged("frame", cyl(R * 0.05, R * 0.14, vec3(0, 0, H), BLACK_M, R * 0.03, 14)));
+  const line = outline([[1, 0], [0.985, 0.1], [0.91, 0.34], [0.8, 0.58], [0.64, 0.8], [0.47, 0.945], [0.34, 1]], R, H);
+  b.parts.push(fittedPart(tagged("globes", lathe(line, O, bulbThrough({ colour: "#dfb878", kind: "lit", twoSided: true, pattern: { kind: "pleats", sizeMm: R * 0.11, soft: true } }, 0, H), { segments: 72 }))));
   b.parts.push(fittedPart(tagged("trim", lathe([{ r: R * 1.012, z: -2 }, { r: R * 1.02, z: H * 0.03 }, { r: R * 1.008, z: H * 0.06 }], O, { colour: "#b67f3e", kind: "matte", twoSided: true, pattern: { kind: "weave", style: "braid", sizeMm: 9 } }, { segments: 72 }))));
   fringe(b, Array.from({ length: 73 }, (_, i) => { const p = polar(R * 1.01, i * 5); return vec3(p.x, p.y, 2); }), Math.round(H * 0.05), "#b98d48", { hankMm: 14, threads: 6, seed: 3 });
   b.parts.push(tagged("shade.inside", cyl(R * 0.94, 3, vec3(0, 0, H * 0.03), { colour: "#fff2d8", kind: "lit" }, R * 0.94, 56)));
   b.parts.push(tagged("frame", cyl(R * 0.36, 8, vec3(0, 0, H - 4), { colour: "#d8c08c", kind: "matte" }, R * 0.36, 40)));
   glowAt(b, vec3(0, 0, H * 0.3), R);
-  addChain(b, H, chainMm, BLACK_M, 4);
+  addChain(b, whole, chainMm, BLACK_M, 4);
 };
 
 /** A straw hat: an open diagonal weave for its crown, a wide brim plaited close, its globe peeping out (38259). */
 const strawHat: ShadeRecipe = (b, { R, H, chainMm }) => {
   const crown = outline([[0.62, 0.2], [0.62, 0.42], [0.58, 0.64], [0.46, 0.84], [0.26, 0.96], [0.06, 1]], R, H);
-  wovenShell(b, crown, "#d8a652", "hex", R * 0.045, { lit: true });
+  // Flat strips crossing on the slant, two ways, close enough that the lamp shows only between them.
+  const strip: MaterialRef = { colour: "#d9a654", kind: "matte", texture: "wood" };
+  for (const s of [-1, 1]) for (const k of [0, 0.34]) wires(b, crown.map((p) => ({ r: p.r + s * 1.2, z: p.z })), O, { count: 26, mm: R * 0.021, material: s > 0 ? strip : { ...strip, colour: "#c08c3e" }, piece: "globes", swirlDeg: s * 75, turn: k });
   wovenShell(b, outline([[1, 0.12], [0.9, 0.17], [0.74, 0.21], [0.61, 0.23]], R, H, 4), "#d2a254", "braid", 26, { segments: 72 });
   for (const [r, z, t] of [[1, 0.12, 0.022], [0.985, 0.155, 0.018], [0.625, 0.235, 0.014]] as const) b.parts.push(tagged("frame", torus(R * r, R * t, vec3(0, 0, H * z), { colour: "#b8883e", kind: "matte", texture: "wood" }, { segments: 64 })));
   b.parts.push(tagged("bulb", sphere(R * 0.26, vec3(0, 0, H * 0.24), { colour: "#fff0d2", kind: "lit" }, 24)));

@@ -344,10 +344,10 @@ export function acanthus(b: ItemBuild, r: number, z: number, n: number, len: num
 const castleLantern: ShadeRecipe = (b, { R, H, chainMm }) => {
   const m: MaterialRef = { colour: "#131315", kind: "gloss", shine: "satin" };
   const turned = (trace: readonly (readonly [number, number])[]) => b.parts.push(tagged("frame", lathe(trace.map(([r, z]) => ({ r: r * R, z: z * H })), ORIGIN, m, { segments: 64 })));
-  turned([[0.36, 0.56], [0.7, 0.565], [0.92, 0.585], [1, 0.6], [1, 0.62], [0.97, 0.625], [0.9, 0.62], [0.42, 0.66], [0.42, 0.7], [0.47, 0.71], [0.47, 0.72], [0.4, 0.725], [0.2, 0.77], [0.16, 0.78], [0.16, 0.85], [0.2, 0.86], [0.2, 0.87], [0.12, 0.885], [0.05, 0.9], [0.04, 0.95]]);
+  turned([[0.36, 0.56], [0.7, 0.565], [0.92, 0.585], [1, 0.6], [1, 0.62], [0.97, 0.625], [0.9, 0.622], [0.46, 0.64], [0.42, 0.65], [0.42, 0.7], [0.47, 0.71], [0.47, 0.722], [0.38, 0.73], [0.24, 0.75], [0.19, 0.77], [0.18, 0.88], [0.23, 0.89], [0.23, 0.9], [0.15, 0.91], [0.07, 0.92], [0.05, 0.96]]);
   acanthus(b, R * 0.98, H * 0.62, 58, H * 0.085, R * 0.046, 10, m);
   acanthus(b, R * 0.45, H * 0.715, 30, H * 0.075, R * 0.04, 16, m);
-  acanthus(b, R * 0.18, H * 0.862, 14, H * 0.08, R * 0.036, 24, m);
+  acanthus(b, R * 0.21, H * 0.895, 16, H * 0.085, R * 0.038, 26, m);
   b.parts.push(tagged("frame", torus(R * 0.99, R * 0.014, vec3(0, 0, H * 0.612), m, { segments: 64 })));
   wires(b, outline([[0.72, 0.575], [0.67, 0.52], [0.6, 0.4], [0.53, 0.3], [0.4, 0.235], [0.34, 0.215]], R, H, 4), ORIGIN, { count: 8, mm: R * 0.017, material: m, piece: "frame" });
   wires(b, outline([[0.66, 0.575], [0.6, 0.48], [0.54, 0.36], [0.46, 0.27], [0.36, 0.22]], R, H, 4), ORIGIN, { count: 8, mm: R * 0.012, material: m, piece: "frame", turn: 0.08 });

@@ -39,6 +39,7 @@ import { pieceOfHit } from "./drawn-bodies";
 import { OutlineWarmup, SceneNodes } from "./scene-nodes";
 import { isClick, nextClick, type PendingClick } from "./scene-rules";
 import { SETTLE_MS } from "./scene-settle";
+import { StudioGlow } from "./studio-glow";
 import { EXPORT_LOD_SCALE, type ViewerHandle } from "./viewer-handle";
 
 export interface SceneViewerProps {
@@ -730,6 +731,7 @@ export default function SceneViewer({
             onCamera={onCamera}
           />
           <MotionQuality busy={exporting} playing={playing} />
+          {settings.mood === "studio" && profile.pointLights > 0 && <StudioGlow busy={exporting} />}
           {profile.watch && <SlowWatch busy={exporting} onSlow={onSlow} />}
           {perf && <PerfProbe target={readout} stats={scene.stats} />}
           {onPick && <Picker onPick={onPick} onOpen={onOpen} />}
