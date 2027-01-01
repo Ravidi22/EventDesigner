@@ -10,12 +10,15 @@ import { emptyStructure, type StructureFeature } from "@/lib/venues/structure";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import { inCatalog } from "./catalog-scope";
 import { applied, type Planned } from "./design-change";
+import { venueView } from "./event-view";
 import type { EventScope } from "./event-read";
 import { designOf } from "./event-read";
 import { planDress, planMove, planPlace, planRemove } from "./tools-design";
 import { planApplyDesign, planArrange } from "./tools-dressing";
 import { planFixtures } from "./tools-fixtures";
 import { planEditItems } from "./tools-items";
+import { fitPicture, readTurn } from "./sketch-fit";
+import { planSketch, type SketchInput } from "./tools-sketch";
 import { planEditTables, planGroup, planNumbers, planTurn } from "./tools-tables";
 
 const assert = (ok: boolean, what: string) => {
@@ -212,6 +215,61 @@ const on = (d: DesignDocumentContent, id: string) => d.placements.filter((p) => 
   good(run((s) => planFixtures(s, { fixtures: [{ fixtureId: "bar", inRoom: true }] }), out), "it is brought back");
   assert(!good(run((s) => planFixtures(s, { fixtures: [{ fixtureId: "bar", asInVenue: true }] }), d), "it goes back where the venue has it").features?.length, "…with nothing kept of the move");
   refusedWith(run((s) => planFixtures(s, { fixtures: [{ fixtureId: "pillar", inRoom: false }] })), "a pillar is the building's");
+}
+
+// ── tables read off a picture of a sketch (place_sketch_tables) ──
+{
+  // A page seen at an angle: room cm → picture, the sums the tool has to undo.
+  const seen = (x: number, y: number) => {
+    const w = 1 + x * 0.00012 + y * 0.0002;
+    return { x: (100 + x * 0.4 + y * 0.05) / w, y: (80 + x * 0.03 + y * 0.45) / w };
+  };
+  const corners = [[0, 0], [2400, 0], [2400, 1600], [0, 1600]] as const;
+  const fit = corners.map(([x, y]) => ({ picture: seen(x, y), roomCm: { x, y } }));
+  const pairs = fit.map((f) => ({ picture: f.picture, room: f.roomCm }));
+  const near = (a: { x: number; y: number } | null, x: number, y: number) => !!a && Math.hypot(a.x - x, a.y - y) < 1;
+  const four = fitPicture(pairs);
+  assert("at" in four && near(four.at(seen(1234, 567)), 1234, 567) && four.error < 0.01, "a photo taken at an angle is read back to the centimetre from four corners");
+  const turned = fitPicture([{ picture: { x: 10, y: 10 }, room: { x: 2400, y: 1600 } }, { picture: { x: 250, y: 170 }, room: { x: 0, y: 0 } }]);
+  assert("at" in turned && near(turned.at({ x: 10, y: 170 }), 2400, 0), "two points fit a sketch drawn the other way round");
+  const three = fitPicture([{ picture: { x: 0, y: 0 }, room: { x: 0, y: 0 } }, { picture: { x: 100, y: 0 }, room: { x: 2400, y: 0 } }, { picture: { x: 0, y: 100 }, room: { x: 0, y: 1600 } }]);
+  assert("at" in three && near(three.at({ x: 50, y: 50 }), 1200, 800), "three points fit a stretched one");
+  assert("problem" in fitPicture([0, 1, 2, 3].map((i) => ({ picture: { x: i, y: i }, room: { x: i * 100, y: i * 100 } }))), "points on one line fit nothing");
+  const swapped = [pairs[1], pairs[0], pairs[3], pairs[2]].map((p, i) => ({ picture: p.picture, room: pairs[i].room }));
+  const mirror = fitPicture(swapped);
+  assert("problem" in mirror && mirror.problem === "mirrored", "corners paired as in a mirror are told");
+  assert(readTurn(183, 180) === 0 && readTurn(-87, 180) === 90 && readTurn(133, 180) === 135 && readTurn(92, 90) === 0 && readTurn(177, 180) === 0, "a turn is squared to the room when nearly so, else to the nearest 5");
+
+  const spot = (x: number, y: number, dx: number, dy: number) => ({ at: seen(x, y), edge: seen(x + dx, y + dy) });
+  const empty = { ...DOC, tables: [], groups: [], placements: [] } as DesignDocumentContent;
+  const good3: SketchInput = {
+    zone: "אולם",
+    fit,
+    tables: [
+      { productId: "table-round", number: 12, seats: 9, ...spot(600, 700, 90, 0) },
+      { productId: "table-rect", number: 4, ...spot(1000, 700, 0, 120) },
+      { productId: "table-rect", ...spot(1160, 700, 0, 120) },
+    ],
+  };
+  const r = run((s) => planSketch(s, good3), empty);
+  const d = good(r, "tables read off a sketch are placed");
+  const at = (n: number) => d.tables.find((t) => t.number === n)!;
+  assert(Math.hypot(at(12).position.x - 6000, at(12).position.y - 7000) < 20 && at(12).seats === 9, "…where the sketch has them, with its number and seats");
+  assert(at(4).rotation === 90 && !!at(13), "…a long table turned as drawn, one with no number after the highest");
+  // place_items lays them unturned, where these two would stand on each other: the case this tool was made for.
+  refusedWith(run((s) => planPlace(s, { productId: "table-rect", count: 2, zone: "אולם", layout: "at", at: [{ xCm: 1000, yCm: 700 }, { xCm: 1160, yCm: 700 }] }), empty), "…two turned side by side, which place_items refuses");
+  const small = run((s) => planSketch(s, { ...good3, tables: [{ productId: "table-round", ...spot(600, 700, 60, 0) }] }), empty);
+  good(small, "a table drawn small is placed");
+  const [told] = small.answer.tables as { onSketchCm: number; sizeOff?: string }[];
+  assert(told.onSketchCm === 120 && !!told.sizeOff, "a table drawn at another size than its row is told");
+  const wrong = inCatalog(PRODUCTS, () => planSketch(scope(empty), { ...good3, tables: [...good3.tables, { productId: "table-round", number: 12, ...spot(620, 720, 90, 0) }, { productId: "chair", number: 9, ...spot(2000, 300, 90, 0) }, { productId: "table-round", number: 8, ...spot(2380, 300, 90, 0) }] }) as never) as Planned;
+  assert("error" in wrong && (wrong.problems as string[]).length === 4, "every problem is told at once: a number twice, no such table, outside the zone, one on another");
+  refusedWith(run((s) => planSketch(s, { ...good3, tables: [{ productId: "table-round", number: 2, ...spot(1900, 1300, 90, 0) }] })), "a number the plan already has is refused");
+  refusedWith(run((s) => planSketch(s, { ...good3, tables: [{ productId: "table-round", number: 30, ...spot(800, 700, 90, 0) }] })), "…and a place where a table stands");
+
+  const walls = { ...emptyStructure(), nodes: [{ id: "n1", x: 24000, y: 16000 }, { id: "n2", x: 0, y: 16000 }], walls: [{ id: "w", a: "n1", b: "n2", kind: "wall" }], entrances: [{ id: "e", wallId: "w", distanceMm: 7000, widthMm: 1800 }], features: [pillar] } as never;
+  const v = venueView({ id: "v", name: "מתחם" }, { all: [room], structure: walls, mmPerUnit: 1 });
+  assert(v.openings[0]?.kind === "door" && v.openings[0].atCm.x === 1700 && v.openings[0].atCm.y === 1600 && v.features[0].atCm?.x === 1200 && v.zones[0].outlineCm?.length === 4, "get_venue gives the corners, the door and the fixed features a sketch is fitted by");
 }
 
 console.log("drawing tools: ok");

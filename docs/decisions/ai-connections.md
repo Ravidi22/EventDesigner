@@ -305,6 +305,17 @@ Ravid: Gemini worked, ChatGPT hit a snag, and "the MCP has too little informatio
 
 **Checks.** `check:mcp-drawing` runs every drawing plan on a small room through the reducer; `check:mcp-work` the views and the meeting merge; `db:verify:ai-connections` 12j walks the rest against a database, and another business's event through ten of them.
 
+## **A hall's sketch: the AI reads, Eve does the sums (2027-01-01)**
+
+Alik: a venue hands the designer a table layout, often from iPlan, and somebody draws it again. Not for iPlan alone, and through the designer's own AI, not an AI of Eve's. So Eve never gets the picture (ADR-3 stays cancelled: no import, no recognition on our side): the AI looks at it, and `place_sketch_tables` takes what it saw.
+
+- **Picture units in, never centimetres.** The AI gives a few points it knows in both (`fit`: corners from `get_venue`) and each table's middle and edge. `lib/mcp/sketch-fit.ts` does the sums: two points turn and scale, three also stretch, four or more a page photographed at an angle.
+- **`edge` says two things:** which way a long table lies, and its size on the sketch (`onSketchCm`), which is how a 160 is told from a 180. A size that is off is told and never refused: symbols are often not to scale.
+- **Turned before it is checked.** `place_items` lays a table unturned and refuses one on another, so long tables standing side by side could not be placed at all (8 of 90 in the first test). Here each is held against the others by its own turned outline, a little small, so tables that touch on the sketch are allowed.
+- **All the problems at once, and nothing placed until there is none.** `check: true` draws nothing; the description ties the real call to the person's yes.
+- **`get_venue` gained what a sketch is fitted by:** the zone's corners, the doors and windows, and where the fixed features stand. Four corners fit upside down as well; the door is what tells.
+- **Measured** on ten made-up sketches read by Claude without seeing the answers (plain, by hand, turned round, dark photos at an angle, an L-shaped hall): 194 tables, all found and within 6 cm, 193 with the right row. Real sketches, real handwriting and other AI apps were not tried.
+
 ## The guests' own permission (EVE-213, 2026-12-30)
 
 `guests:read` (`get_seating`) and `guests:write` (`import_guests`, `seat_guests`, `update_guest`; `split_guest`, `update_guest_category` and `name_guest_sides` since EVE-224), studios only. The tools and their rules are in `docs/decisions/seating.md`.
