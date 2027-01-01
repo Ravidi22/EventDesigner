@@ -1,6 +1,7 @@
 // Bespoke 3D builders for Sami Chandelier's architectural pendants & chandeliers (LampSpec.form).
 // Pure: zero Three.js, zero React. Every part grows UP from z = 0 (underside) to z = h (top)
 // in body frame millimetres, with optional chain rising from h to h + chainMm.
+import { PHOTO_PENDANTS } from "./photo-pendants";
 import { renaissanceBasket } from "./renaissance";
 import type { Point } from "@/lib/studio/hall";
 import type { ItemBuild } from "./collect";
@@ -146,7 +147,7 @@ function addHolophane(b: ItemBuild, cx: number, cy: number, cz: number, r: numbe
 }
 
 /** The items built each from its own photograph, by form and variant. */
-export const RECIPES: Readonly<Record<string, ShadeRecipe>> = { ...WOVEN_SHADES, ...LANTERNS, ...WIRE_CAGES, ...HUNG_FLOWERS, ...CLOTH_SHADES, ...ARM_CHANDELIERS, ...GLASS_AND_BEADS, ...BASKET_AND_BOX };
+export const RECIPES: Readonly<Record<string, ShadeRecipe>> = { ...WOVEN_SHADES, ...LANTERNS, ...WIRE_CAGES, ...HUNG_FLOWERS, ...CLOTH_SHADES, ...ARM_CHANDELIERS, ...GLASS_AND_BEADS, ...BASKET_AND_BOX, ...PHOTO_PENDANTS };
 
 /** Build a bespoke Sami chandelier/pendant form (`ctx.lamp.form`). Returns null if not handled here. */
 export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuild | null {
@@ -1316,7 +1317,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
           ? metalMaterial("#d08b6e")
           : variant === "mesh-sphere"
             ? BRONZE_M
-            : variant === "pear-tier" || variant === "lopez" || variant === "fox" || variant === "raphael"
+            : variant === "pear-tier" || variant === "fox"
               ? metalMaterial("#e6dfd2")
               : BLACK_M;
 
@@ -1543,10 +1544,7 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         "birdcage-gold": [[0.96, 0.04], [0.96, 0.66], [0.85, 0.8], [0.5, 0.92], [0.16, 0.98]],
         "pagoda-badi": [[0.58, 0.04], [0.95, 0.3], [0.55, 0.5], [1, 0.72], [0.35, 0.96]],
         "pear-tier": [[0.18, 0.02], [0.45, 0.24], [0.92, 0.54], [1, 0.72], [0.65, 0.88], [0.22, 0.98]],
-        lopez: [[0.92, 0.05], [0.55, 0.25], [1, 0.56], [0.42, 0.76], [0.52, 0.86], [0.26, 0.96]],
-        samantha: [[0.55, 0.04], [1, 0.26], [0.88, 0.46], [0.34, 0.58], [0.46, 0.72], [0.36, 0.84], [0.24, 0.96]],
         fox: [[0.52, 0.04], [1, 0.24], [0.56, 0.44], [0.76, 0.58], [0.3, 0.76], [0.42, 0.88], [0.2, 0.97]],
-        raphael: [[0.45, 0.04], [1, 0.24], [0.55, 0.5], [0.66, 0.64], [0.4, 0.76], [0.55, 0.88], [0.25, 0.97]],
         "shelter-work": [[0.42, 0.05], [0.96, 0.32], [1, 0.62], [0.55, 0.88]],
       };
       const rawProf = profMap[variant] ?? profMap["birdcage-gold"];
@@ -1575,12 +1573,12 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
         }
         b.parts.push(tagged("frame", cyl(R * rf + 2, bandH, vec3(0, 0, H * zf - bandH / 2), metalM, R * rf + 2, 32)));
       }
-      if (variant === "fox" || variant === "raphael") {
+      if (variant === "fox") {
         // Glowing white fabric cylinder inside the bottom bulb!
         b.parts.push(tagged("bulb", cyl(R * 0.56, H * 0.32, vec3(0, 0, H * 0.1), { colour: "#fff3db", kind: "emissive", opacity: 0.92 }, R * 0.56, 20)));
         b.emitters.push({ at: vec3(0, 0, H * 0.26), radiusMm: R * 1.1, colour: ENVELOPE.bulb, strength: 1.1 });
       } else {
-        addEdisonBulb(b, 0, 0, H * (variant === "samantha" ? 0.52 : 0.72), clamp(R * 0.28, 32, 58), BLACK_M, variant !== "shelter-work");
+        addEdisonBulb(b, 0, 0, H * 0.72, clamp(R * 0.28, 32, 58), BLACK_M, variant !== "shelter-work");
       }
       addChain(b, H * 0.98, ctx.chainMm, metalM, 4);
       return b;
@@ -1881,16 +1879,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
       if (variant === "cabaret-open") {
         // 46196 CABARET שמנת alone (wave 2, Ravid: "the opening needs to be more open") — cabaretOpenShade.
         cabaretOpenShade(b, R, H, ctx.chainMm, spec, accent ?? tone);
-        return b;
-      }
-      if (variant === "sunny-coolie") {
-        // 16685 — Matte-black flat shallow petal-scalloped metal coolie shade + large exposed clear ST64 Edison bulb below
-        const matteBlk: MaterialRef = { colour: "#1e1e20", kind: "matte", twoSided: true };
-        const rimZ = H * 0.56;
-        b.parts.push(tagged("globes", lathe([{ r: R, z: 0 }, { r: R * 0.55, z: H * 0.16 }, { r: 24, z: H * 0.28 }], vec3(0, 0, rimZ), matteBlk, { segments: 32, relief: { kind: "ribbed", count: 16, depthMm: 8 } })));
-        b.parts.push(tagged("frame", cyl(22, H * 0.24, vec3(0, 0, rimZ + H * 0.22), matteBlk, 20, 14)));
-        addEdisonBulb(b, 0, 0, rimZ + 22, clamp(R * 0.24, 38, 56), matteBlk, false);
-        addChain(b, H, ctx.chainMm, BRONZE_M, 3.5);
         return b;
       }
       if (variant === "japanika") {

@@ -349,35 +349,6 @@ export function mariaTheresa(ctx: ItemContext, look: ArmedLook): ItemBuild {
   return b;
 }
 
-/** נברשת קריסטל בכלוב (BAKARA CAGE, 35091): one ring of cut arms low in a tall round birdcage of thin black bars. */
-export function crystalCage(ctx: ItemContext, look: ArmedLook): ItemBuild {
-  const R = Math.min(ctx.widthMm, ctx.depthMm) / 2;
-  const H = ctx.heightMm > 0 ? ctx.heightMm : 4 * R;
-  const black = look.frame;
-  const inside = mariaTheresa(
-    { ...ctx, widthMm: 1.86 * R, depthMm: 1.86 * R, heightMm: 0.84 * H, chainMm: 0, chandelier: { ...ctx.chandelier, tiers: 1, crystals: "strands" } },
-    { ...look, frame: SILVER, arms: look.part("arms") ?? crystalMaterial() },
-  );
-  const up = (p: Vec3): Vec3 => vec3(p.x, p.y, p.z + 0.09 * H);
-  const b: ItemBuild = {
-    parts: inside.parts.map((p) => ({ ...p, at: up(p.at) })),
-    material: black,
-    instanced: inside.instanced.map((c) => ({ ...c, at: { ...c.at, at: up(c.at.at) } })),
-    emitters: inside.emitters.map((l) => ({ ...l, at: up(l.at) })),
-  };
-  const k: Kit = { b, stone: CRYSTAL, bead: 5 };
-  const wire = Math.max(2.4, R * 0.0055);
-  // Straight bars that turn in over the shoulder to the open ring the cage hangs by.
-  const line: Line = [[0.985, 0], [0.985, 0.3], [0.985, 0.6], [0.985, 0.86], [0.965, 0.915], [0.87, 0.96], [0.68, 0.985], [0.4, 0.997], [0.12, 1]];
-  const path = curveOf(line, 2).map(([q, z]) => vec3(q * R, 0, z * H));
-  for (let i = 0; i < 48; i++) repeat(k, "frame", `cage:${fine(R)}:${fine(H)}`, { shape: "tube", points: path, r: wire, radialSegments: 5, tubularSegments: 24, at: O, material: black }, O, 7.5 * i);
-  for (const z of [0.008, 0.2, 0.41, 0.62, 0.86]) put(k, "frame", { shape: "lathe", profile: [{ r: 0.985 * R - 2, z: 0 }, { r: 0.985 * R + 3, z: 0 }, { r: 0.985 * R + 3, z: H * 0.009 }, { r: 0.985 * R - 2, z: H * 0.009 }, { r: 0.985 * R - 2, z: 0 }], at: vec3(0, 0, z * H - H * 0.0045), segments: 64, material: black });
-  put(k, "crown", { shape: "cylinder", rTop: 0.13 * R, rBottom: 0.13 * R, h: H * 0.008, at: vec3(0, 0, H * 0.992), segments: 24, material: black });
-  put(k, "frame", { shape: "cylinder", rTop: wire, rBottom: wire, h: 0.08 * H, at: vec3(0, 0, 0.915 * H), segments: 6, material: black });
-  if (ctx.chainMm && ctx.chainMm > 0) put(k, "chain", { shape: "cylinder", rTop: 7, rBottom: 7, h: ctx.chainMm, at: vec3(0, 0, H), segments: 8, material: look.part("chain") ?? black });
-  return b;
-}
-
 /** נברשת איירון גולד: two crowns of thick feathered arms on one stem, long strands under the lower. */
 export function ironGold(ctx: ItemContext, look: ArmedLook): ItemBuild {
   const R = Math.min(ctx.widthMm, ctx.depthMm) / 2;

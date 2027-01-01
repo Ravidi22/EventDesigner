@@ -394,7 +394,7 @@ function drawGathers(pen: Pen, base: string): void {
 }
 
 /** Worked in relief. */
-function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: string): void {
+function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: string, polished = false): void {
   const s = pen.w;
   const { c, h } = pen;
   const rnd = seededBy(35079);
@@ -438,7 +438,7 @@ function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: str
     return;
   }
   // Scrolls: the ground sunk and dark with age; on it curls that throw leaves, each raised round like a cast one.
-  const ground = tint(base, "#1c1006", 0.5);
+  const ground = tint(base, "#1c1006", polished ? 0.2 : 0.5);
   c.fillStyle = ground;
   c.fillRect(0, 0, s, s);
   h.fillStyle = grey(0.08);
@@ -448,7 +448,7 @@ function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: str
   const raised = (points: [number, number][], wide: number, high = 1) => {
     for (let k = 0; k < LAYERS; k++) {
       const t = k / (LAYERS - 1);
-      for (const [ctx, tone] of [[c, tint(tint(base, "#0c0602", 0.5 * (1 - t)), "#ffffff", 0.3 * t * t)], [h, grey((0.2 + 0.8 * Math.sqrt(t)) * high)]] as const) {
+      for (const [ctx, tone] of [[c, tint(tint(base, "#0c0602", (polished ? 0.16 : 0.5) * (1 - t)), "#ffffff", 0.3 * t * t)], [h, grey((0.2 + 0.8 * Math.sqrt(t)) * high)]] as const) {
         ctx.strokeStyle = tone;
         ctx.lineCap = "round";
         for (let i = 1; i < points.length; i++) {
@@ -484,7 +484,7 @@ function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: str
 
 /** One turned piece of wood: growth rings as level lines of a slow landscape, drawn out along the piece and running
  *  round its knots; fine fibres over them. Painted texel by texel. */
-function drawGrain(pen: Pen, base: string): void {
+function drawGrain(pen: Pen, base: string, across = false): void {
   const ctx = pen.c;
   const [W, H] = [ctx.canvas.width, ctx.canvas.height];
   const img = ctx.createImageData(W, H);
@@ -510,7 +510,7 @@ function drawGrain(pen: Pen, base: string): void {
   const near = (d: number) => d - Math.round(d);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
-      const [u, v] = [x / W, y / H];
+      const [u, v] = across ? [y / H, x / W] : [x / W, y / H];
       let land = slow(u, v) * 8 + ripple(u, v) * 0.9;
       let knot = 0;
       for (const [ku, kv, r] of knots) {
@@ -735,10 +735,10 @@ export function craftTextures(p: CraftPattern, base: string, anisotropy: number)
       drawWorn(pen, p, base);
       return { map: finish(c, true), height: finish(h, false), bump: 1.6, cut: false };
     case "chased":
-      drawChased(pen, p.style, base);
+      drawChased(pen, p.style, base, p.polished);
       return { map: finish(c, true), height: finish(h, false), bump: p.style === "scrolls" ? 3 : p.style === "hammered" ? 1.5 : 2.6, cut: false };
     case "grain":
-      drawGrain(pen, base);
+      drawGrain(pen, base, p.across);
       return { map: finish(c, true), bump: 0, cut: false };
     case "pleats":
       if (p.soft) drawGathers(pen, base);

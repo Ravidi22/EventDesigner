@@ -86,7 +86,11 @@ const chasedSilver: Recipe = (b, { R, H, count }) => {
   // From the foot up, each turned length in its own dress: gadroons on the swellings, plain rings between, chasing on
   // the dome of the foot and the ball.
   spin(b, "base", [[0.53, 0], [0.54, 0.008], [0.5, 0.018], [0.51, 0.026], [0.47, 0.034], [0.46, 0.042]], R, H, m);
-  spin(b, "base", [[0.46, 0.042], [0.38, 0.056], [0.24, 0.078], [0.15, 0.098], [0.12, 0.112]], R, H, cut, lobes(24, 0.014));
+  spin(b, "base", [[0.46, 0.042], [0.44, 0.05], [0.4, 0.058], [0.33, 0.074], [0.25, 0.09], [0.16, 0.106], [0.12, 0.116]], R, H, chased(m, R * 0.24));
+  // Ribs over the dome, and a row of beads round its foot.
+  for (let i = 0; i < 12; i++) b.parts.push(tagged("base", tubePart([[0.445, 0.05], [0.4, 0.061], [0.33, 0.077], [0.25, 0.093], [0.15, 0.111]].map(([r, z]) => at3(r * R, i * 30 + 15, z * H)), R * 0.016, O, m, { radialSegments: 7, tubularSegments: 18 })));
+  for (let i = 0; i < 44; i++) b.parts.push(tagged("base", sphere(R * 0.019, at3(R * 0.465, (i * 360) / 44, H * 0.044), m, 8)));
+  const black: MaterialRef = { colour: "#1f1c1a", kind: "gloss", shine: "satin" };
   spin(b, "body", [[0.12, 0.112], [0.05, 0.12], [0.05, 0.132], [0.08, 0.14], [0.075, 0.148], [0.05, 0.156], [0.075, 0.168], [0.08, 0.176], [0.055, 0.184]], R, H, m);
   const turnedRing = (r: number, z: number) => b.parts.push(tagged("body", torus(r * R, R * 0.016, vec3(0, 0, z * H), m, { segments: 40 })));
   for (const [line, n, deep] of [
@@ -99,35 +103,39 @@ const chasedSilver: Recipe = (b, { R, H, count }) => {
     [[[0.06, 0.712], [0.12, 0.722], [0.19, 0.738], [0.225, 0.752]], 18, 0.016],
     [[[0.05, 0.8], [0.09, 0.818], [0.118, 0.838], [0.1, 0.86], [0.05, 0.876]], 12, 0.02],
     [[[0.04, 0.886], [0.075, 0.9], [0.088, 0.913], [0.07, 0.926], [0.035, 0.934]], 10, 0.016],
-  ] as const) spin(b, "body", line, R, H, m, lobes(n, deep));
+  ] as const) {
+    // Silver is black in its grooves: a dark core stands just under the lobes.
+    spin(b, "body", line, R, H, { ...m, twoSided: true }, lobes(n, deep * 1.5));
+    spin(b, "body", line.map(([r, z], i) => [r - (i === 0 || i === line.length - 1 ? 0.012 : Math.min(deep * 1.5, r * 0.16) * 0.9), z] as const), R, H, black);
+  }
   spin(b, "body", [[0.1, 0.322], [0.085, 0.328], [0.15, 0.336], [0.21, 0.346], [0.228, 0.359], [0.21, 0.372], [0.15, 0.383], [0.1, 0.39], [0.095, 0.394]], R, H, cut);
   spin(b, "body", [[0.08, 0.681], [0.055, 0.69], [0.06, 0.712]], R, H, m);
   spin(b, "body", [[0.235, 0.752], [0.24, 0.758], [0.225, 0.762], [0.06, 0.764], [0.06, 0.8]], R, H, m);
   for (const [r, z] of [[0.13, 0.268], [0.1, 0.325], [0.236, 0.359], [0.1, 0.392], [0.09, 0.461], [0.118, 0.529], [0.08, 0.536], [0.11, 0.629], [0.075, 0.684], [0.06, 0.705], [0.075, 0.785], [0.055, 0.88], [0.075, 0.886]] as const) turnedRing(r, z);
-  // Under the ball and round the foot, a row of leaves laid close to it.
-  acanthus(b, R * 0.4, H * 0.05, 14, H * 0.03, R * 0.05, 30, { ...m, twoSided: true }, "base");
+  
   const k = kit(b);
   const n = Math.max(6, count || 9);
   const outer = Math.max(4, Math.round((n - 1) * 0.6));
   const ends: Vec3[] = [];
   for (const [c, turn, r, up] of [[outer, 0, 0.94, 0], [n - 1 - outer, 180 / outer, 0.66, 0.035]] as const) {
     const s = r / 0.94;
-    const line: Line = [[0.05, 0.775], [0.12 * s, 0.797], [0.22 * s, 0.81], [0.34 * s, 0.792], [0.46 * s, 0.752], [0.6 * s, 0.728], [0.76 * s, 0.73], [0.89 * s, 0.754], [r, 0.79 + up]];
+    const line: Line = [[0.05, 0.775], [0.12 * s, 0.796], [0.22 * s, 0.814], [0.33 * s, 0.816], [0.43 * s, 0.788], [0.52 * s, 0.746], [0.64 * s, 0.722], [0.77 * s, 0.722], [0.88 * s, 0.747], [r, 0.79 + up]];
     const scroll = (cr: number, cz: number, q: number, from: number, turned: number) => bar(curl(cr * s * R, cz * H, R * q * s, from, turned, 22), 0, [R * 0.024, R * 0.013], m, 8);
-    const parts: Part[] = [bar(curveOf(mm(line, R, H), 5), 0, [R * 0.036, R * 0.027], m, 12), scroll(0.63, 0.79, 0.13, -1.3, 6.2), scroll(0.36, 0.745, 0.11, 1.5, 5.4), armLeafOn(0.5 * s * R, 0.74 * H, R * 0.2, R * 0.045, m), armLeafOn(0.78 * s * R, 0.727 * H, R * 0.16, R * 0.04, m)];
+    const parts: Part[] = [bar(curveOf(mm(line, R, H), 5), 0, [R * 0.036, R * 0.027], m, 12), scroll(0.6, 0.785, 0.15, -1.3, 7), scroll(0.34, 0.765, 0.12, 1.5, 6), scroll(0.79, 0.752, 0.07, -1.6, 5), armLeafOn(0.28 * s * R, 0.822 * H, R * 0.18, R * 0.045, m), armLeafOn(0.66 * s * R, 0.733 * H, R * 0.17, R * 0.045, m), armLeafOn(0.5 * s * R, 0.74 * H, R * 0.2, R * 0.045, m), armLeafOn(0.78 * s * R, 0.727 * H, R * 0.16, R * 0.04, m)];
     for (let i = 0; i < c; i++) {
       const deg = (360 * i) / c + turn;
       parts.forEach((p, j) => repeat(k, "arms", `silver:${j}:${Math.round(r * R)}`, p, O, deg));
       ends.push(at3(r * R, deg, (0.785 + up) * H));
     }
   }
-  const cup = R * 0.1;
+  const cup = R * 0.112;
   const glass: MaterialRef = { colour: "#eef2f4", kind: "crystal", opacity: 0.4 };
   const spire = (p: Vec3, stand: boolean) => {
     const z0 = stand ? 0 : 3.4;
     if (stand) {
       repeat(k, "cup", "silver-cup", turned(curveOf([[0.3, 0], [0.55, 0.15], [0.6, 0.35], [0.3, 0.55], [0.36, 1], [0.82, 1.2], [0.86, 1.32], [0.5, 1.42]], 3), cup, cup, O, m, 28), p);
-      repeat(k, "cup", "silver-lobe", turned(curveOf([[0.45, 1.42], [0.82, 1.7], [0.98, 2.05], [0.82, 2.45], [0.42, 2.75]], 3), cup, cup, O, m, 48, { count: 12, depthMm: cup * 0.16 }), p);
+      repeat(k, "cup", "silver-dark", turned(curveOf([[0.4, 1.42], [0.72, 1.7], [0.87, 2.05], [0.72, 2.45], [0.38, 2.75]], 3), cup, cup, O, black, 32), p);
+      repeat(k, "cup", "silver-lobe", turned(curveOf([[0.45, 1.42], [0.82, 1.7], [0.98, 2.05], [0.82, 2.45], [0.42, 2.75]], 3), cup, cup, O, m, 48, { count: 12, depthMm: cup * 0.2 }), p);
     }
     repeat(k, "cup", "silver-pan", turned(curveOf([[0.4, 2.7], [0.5, 2.95], [1.05, 3.15], [1.1, 3.3], [0.95, 3.32], [0.5, 3.3], [0.5, 3.55]], 3), cup, cup, O, m, 28), vec3(p.x, p.y, p.z - z0 * cup));
     repeat(k, "cup", "silver-flame", turned(curveOf([[0.5, 3.5], [0.66, 3.85], [0.64, 4.3], [0.42, 4.8], [0.2, 5.3], [0.06, 5.9], [0.01, 6.3]], 3), cup, cup, O, glass, 20), vec3(p.x, p.y, p.z - z0 * cup));
@@ -179,47 +187,55 @@ const chimney: Recipe = (b, { R, H }) => {
 
 /** A gilt baluster cast all over in leaves: a spread foot, twisted balls, ringed waists, a deep dish (35079). */
 const giltStand: Recipe = (b, { R, H }) => {
-  const m = metalMaterial("#dca548");
-  const shade = metalMaterial("#a06a2a");
-  const cast = chased(m, R * 1.0);
+  const m = metalMaterial("#e0ab4a");
+  const cast = chased(m, R * 0.8, "scrolls", true);
+  const fine = chased(m, R * 0.6, "scrolls", true);
   const leaf: MaterialRef = { ...m, twoSided: true };
-  spin(b, "base", [[0.98, 0], [1, 0.012], [0.94, 0.02], [0.96, 0.03], [0.8, 0.05], [0.58, 0.075], [0.42, 0.095], [0.46, 0.105], [0.36, 0.115]], R, H, cast, { count: 14, depthMm: R * 0.03 });
-  acanthus(b, R * 0.5, H * 0.082, 14, R * 0.42, R * 0.14, -58, leaf, "base");
-  // The swelling pieces: a dark ground, gold leaves winding up over it.
-  for (const [z0, z1, big] of [[0.13, 0.42, 0.56], [0.55, 0.85, 0.54]] as const) {
-    const h = z1 - z0;
-    const line: Line = [[0.22, z0], [0.26, z0 + h * 0.08], [big * 0.92, z0 + h * 0.28], [big, z0 + h * 0.42], [big * 0.76, z0 + h * 0.62], [0.24, z0 + h * 0.8], [0.27, z0 + h * 0.9], [0.24, z1]];
-    spin(b, "body", line, R, H, shade);
-    const grown = curveOf(line, 4);
-    for (let i = 0; i < 6; i++) {
-      const at = (t: number, off: number, out: number) => {
-        const p = grown[Math.min(grown.length - 1, Math.round(t * (grown.length - 1)))];
-        return at3(p[0] * R + out, i * 60 + t * 150 + off, p[1] * H);
-      };
-      b.parts.push(tagged("body", tubePart([0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => at(t, 0, R * 0.015)), R * 0.035, O, m, { radialSegments: 6, tubularSegments: 28 })));
-      // Leaves off that stem, to both sides.
-      for (let j = 0; j < 5; j++) {
-        const t = 0.1 + j * 0.17;
+  const body = (line: Line, mat = m) => spin(b, "body", line, R, H, mat);
+  const pearls = (r: number, z: number, n = 36) => { for (let i = 0; i < n; i++) repeat(kit(b), "body", "stand-pearl", sphere(R * 0.024, O, m, 8), at3(R * r, (i * 360) / n, z * H)); };
+  // The foot: a plain rolled edge, then leaves fanning down a hollow slope.
+  spin(b, "base", [[0.97, 0], [1, 0.008], [1, 0.022], [0.96, 0.036], [0.92, 0.042]], R, H, m);
+  spin(b, "base", [[0.92, 0.041], [0.84, 0.058], [0.7, 0.084], [0.54, 0.114], [0.44, 0.138]], R, H, cast);
+  const fan = curveOf([[0.9, 0.05], [0.84, 0.061], [0.7, 0.087], [0.54, 0.117], [0.45, 0.139]], 3);
+  for (let i = 0; i < 10; i++)
+    for (const [off, wide, from] of [[0, 9, 0], [-9, 5, 3], [9, 5, 3]] as const) {
+      const spine = fan.slice(from);
+      const rows = spine.map(([r, z], k) => [-1, -0.5, 0, 0.5, 1].map((u) => { const t = k / (spine.length - 1); const w = wide * Math.sin(Math.PI * (0.12 + 0.8 * t)) * (0.8 + 0.2 * Math.cos(t * 22)); return at3(r * R + R * (0.045 - 0.04 * u * u), i * 36 + off * (1 - t) + w * u, z * H + R * 0.02 * (1 - u * u)); }));
+      b.parts.push(tagged("base", { shape: "sheet", facing: "own", rows, at: O, material: leaf } as Part));
+    }
+  body([[0.44, 0.137], [0.46, 0.143], [0.42, 0.15], [0.34, 0.16]]);
+  pearls(0.45, 0.144);
+  // Two swelling lengths, chased all over, a leafed branch winding up each.
+  for (const line of [
+    [[0.33, 0.159], [0.31, 0.172], [0.33, 0.2], [0.37, 0.25], [0.42, 0.31], [0.43, 0.345], [0.38, 0.38], [0.29, 0.408]],
+    [[0.3, 0.556], [0.29, 0.575], [0.32, 0.61], [0.38, 0.655], [0.43, 0.7], [0.43, 0.728], [0.36, 0.758], [0.27, 0.785]],
+  ] as const) {
+    body(line, fine);
+    const grown = curveOf(line.map(([r, z]) => [r, z] as [number, number]), 5);
+    const at = (t: number, deg: number, out: number) => { const p = grown[Math.max(0, Math.min(grown.length - 1, Math.round(t * (grown.length - 1))))]; const z = line[0][1] + (line[line.length - 1][1] - line[0][1]) * t; return at3(p[0] * R + out, deg, z * H); };
+    for (let i = 0; i < 4; i++) {
+      const deg = (t: number) => i * 90 + t * 190;
+      b.parts.push(tagged("body", tubePart(Array.from({ length: 12 }, (_, k) => at(k / 11, deg(k / 11), R * 0.022)), R * 0.02, O, m, { radialSegments: 6, tubularSegments: 40 })));
+      for (let j = 0; j < 9; j++)
         for (const s of [-1, 1]) {
-          const rows = [0, 0.3, 0.65, 1].map((u) => [-1, 0, 1].map((v) => {
-            const w = 0.085 * Math.sin(Math.PI * Math.min(1, u * 0.85 + 0.12));
-            const p = at(Math.min(1, t + u * 0.12 + v * w * 0.8), s * (3 + u * 24) - s * v * w * 90, R * (0.02 + 0.09 * Math.sin(u * Math.PI) - (v ? 0.012 : 0)));
-            return p;
-          }));
+          const t = 0.06 + j * 0.1;
+          const rows = [0, 0.3, 0.65, 1].map((u) => [-1, 0, 1].map((v) => { const w = Math.sin(Math.PI * Math.min(1, u * 0.85 + 0.12)) * v; return at(Math.min(1, t + u * (s > 0 ? 0.03 : 0.13) + w * 0.025), deg(t) + s * (3 + u * 24) + w * 4, R * (0.02 + 0.05 * Math.sin(u * Math.PI) - (v ? 0.012 : 0))); }));
           b.parts.push(tagged("body", { shape: "sheet", facing: "own", rows, at: O, material: leaf } as Part));
         }
-      }
     }
   }
-  spin(b, "body", [[0.3, 0.1], [0.34, 0.115], [0.24, 0.13]], R, H, m);
-  spin(b, "body", [[0.24, 0.42], [0.36, 0.43], [0.4, 0.44], [0.3, 0.45], [0.28, 0.46]], R, H, m);
-  b.parts.push(fittedPart(tagged("body", lathe([{ r: R * 0.37, z: H * 0.46 }, { r: R * 0.37, z: H * 0.52 }], O, { ...m, twoSided: true, pattern: { kind: "openwork", motif: "fret", sizeMm: H * 0.055 } }, { segments: 48 }))));
-  b.parts.push(tagged("body", cyl(R * 0.355, H * 0.06, vec3(0, 0, H * 0.46), shade, R * 0.355, 40)));
-  spin(b, "body", [[0.28, 0.45], [0.42, 0.455], [0.42, 0.465], [0.36, 0.468]], R, H, m);
-  spin(b, "body", [[0.36, 0.515], [0.42, 0.52], [0.42, 0.53], [0.3, 0.54], [0.24, 0.555]], R, H, m);
-  for (const z of [0.46, 0.523]) for (let i = 0; i < 30; i++) repeat(kit(b), "body", "stand-pearl", sphere(R * 0.03, O, m, 8), at3(R * 0.41, i * 12, z * H));
-  spin(b, "body", [[0.24, 0.845], [0.38, 0.855], [0.38, 0.865], [0.22, 0.88], [0.26, 0.9], [0.44, 0.925], [0.62, 0.955], [0.7, 0.975], [0.72, 0.99], [0.66, 1], [0.1, 0.985]], R, H, m, { count: 16, depthMm: R * 0.035 });
-  acanthus(b, R * 0.25, H * 0.9, 12, H * 0.075, R * 0.09, 44, leaf, "body");
+  // Ringed waists, pearls between the rings.
+  body([[0.29, 0.407], [0.34, 0.415], [0.35, 0.425], [0.3, 0.432], [0.38, 0.44], [0.4, 0.45], [0.38, 0.46], [0.33, 0.466]]);
+  body([[0.33, 0.465], [0.34, 0.47], [0.34, 0.498], [0.33, 0.502]], fine);
+  body([[0.33, 0.501], [0.4, 0.508], [0.41, 0.518], [0.38, 0.527], [0.32, 0.535], [0.35, 0.543], [0.33, 0.551], [0.29, 0.557]]);
+  pearls(0.395, 0.45);
+  pearls(0.345, 0.484);
+  pearls(0.405, 0.518);
+  body([[0.27, 0.784], [0.33, 0.792], [0.39, 0.805], [0.41, 0.82], [0.37, 0.833], [0.28, 0.842], [0.25, 0.855], [0.29, 0.866], [0.36, 0.874], [0.34, 0.884], [0.28, 0.892]]);
+  // The dish: leaves up its outside under a polished rim.
+  spin(b, "body", [[0.28, 0.891], [0.4, 0.905], [0.54, 0.93], [0.66, 0.962], [0.7, 0.978]], R, H, cast);
+  acanthus(b, R * 0.32, H * 0.9, 14, H * 0.082, R * 0.09, 46, leaf, "body");
+  body([[0.69, 0.977], [0.75, 0.982], [0.76, 0.99], [0.74, 1], [0.66, 0.995], [0.1, 0.982]]);
 };
 
 /** A shade's cloth with its lamp on. */

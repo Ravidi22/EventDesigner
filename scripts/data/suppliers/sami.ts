@@ -243,7 +243,7 @@ const AUDIT: Record<number, AuditEntry> = {
   // "שנדליר עומד" — a crystal chandelier on a tall glass baluster, 13 arms each under a small dark-grey
   // cloth shade, in Sami's floor-lighting department: a floor lamp of 13 shaded heads on a crystal
   // stand, never a candlestick (the audit of 2026-11-25 — the user: "check the types").
-  46246: { category: "lamps", style: "empire", layer: "floor", arms: null, material: "crystal", lamp: { heads: 13 }, pieces: { shade: { colour: "#4A4A5A" }, base: { material: "crystal" } } },
+  46246: { category: "lamps", style: "empire", layer: "floor", arms: null, material: "crystal", lamp: { heads: 13 }, pieces: { shade: { colour: "#3D4C7D" }, base: { material: "crystal" } } },
   // An open black box frame round a frosted cylinder: an open cage (the open frame IS what the eye
   // sees); the box is square. (The crystal-stud dome 15695 is in the hard pass below — closed crystal.)
   46164: { pieces: { shade: { material: "metal", colour: "#1F1F1F", open: true } }, lamp: { sides: 4 } },
@@ -455,7 +455,7 @@ const AUDIT: Record<number, AuditEntry> = {
   // Little shades on every candle (ChandelierSpec.armShades, built in this pass).
   // AQUARIUM: Edison bulbs standing in clear glass tubes on two iron rings, no crystal.
   42313: { chandelier: { tiers: 2, crystals: "none", armShades: "tube" }, pieces: { shade: { material: "glass-clear" } } },
-  34952: { chandelier: { armShades: "tube" }, pieces: { shade: { material: "glass-frosted", colour: "#F4F2EE" } } },
+  34952: { chandelier: { armShades: "tube" }, pieces: { shade: { material: "velvet", colour: "#EBDDC2" } } },
   15629: { chandelier: { armShades: true }, pieces: { shade: { material: "velvet", colour: "#EDE3CF" } } },
   15605: { chandelier: { armShades: true }, pieces: { shade: { material: "glass-tinted", colour: "#A3182A" } } },
   15607: { chandelier: { armShades: true }, pieces: { shade: { material: "glass-tinted", colour: "#A3182A" } } },
@@ -918,17 +918,18 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   46220: { chandelier: { tiers: 2, armShades: true, crystals: "garlands" }, lamp: { armStyle: "scroll", dense: true } },
   15605: { chandelier: { tiers: 1, armShades: true, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#8C121C" }, arms: { material: "glass-tinted", colour: "#8C121C" }, crystal: { colour: "#9E1622" }, shade: { material: "velvet", colour: "#9E1622" } } },
   15607: { chandelier: { tiers: 2, armShades: false, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#8C121C" }, arms: { material: "glass-tinted", colour: "#8C121C" }, crystal: { colour: "#9E1622" } } },
-  15614: { chandelier: { tiers: 3, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#8C121C" }, arms: { material: "glass-tinted", colour: "#8C121C" }, crystal: { colour: "#9E1622" } } },
+  15614: { chandelier: { tiers: 3, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#e01224" }, arms: { material: "glass-tinted", colour: "#e01224" }, crystal: { colour: "#d5142a" } } },
   15602: { chandelier: { tiers: 2, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#18181A" }, arms: { material: "glass-tinted", colour: "#18181A" }, crystal: { colour: "#1C1C20" } } },
   15722: { chandelier: { tiers: 2, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#18181A" }, arms: { material: "glass-tinted", colour: "#18181A" }, crystal: { colour: "#1C1C20" } } },
-  15612: { chandelier: { tiers: 2, crystals: "garlands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#18181A" }, arms: { material: "glass-tinted", colour: "#18181A" }, crystal: { colour: "#1C1C20" } } },
+  15612: { chandelier: { tiers: 2, crystals: "garlands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#18181A" }, arms: { material: "glass-tinted", colour: "#3C3E47" }, crystal: { colour: "#4A4C56" } } },
   38287: { chandelier: { tiers: 2, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { frame: { material: "glass-tinted", colour: "#18181A" }, arms: { material: "glass-tinted", colour: "#18181A" }, candles: { colour: "#1A1A1C" }, crystal: { colour: "#1C1C20" } } },
   15606: { chandelier: { tiers: 2, armShades: true, crystals: "strands" }, lamp: { armStyle: "scroll", dense: true }, pieces: { shade: { material: "velvet", colour: "#F4EFE4" } } },
   15598: { chandelier: { tiers: 2, armShades: true, crystals: "drops" }, lamp: { armStyle: "scroll", dense: true }, pieces: { shade: { material: "velvet", colour: "#E85498" } } },
   34952: { chandelier: { tiers: 3, armShades: "tube", crystals: "strands" }, lamp: { armStyle: "scroll", dense: true } },
-  15730: { lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
-  15731: { lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
-  15735: { lamp: { dense: true, armStyle: "empire-arms" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
+  15616: { lamp: { dense: true, variant: "pear-gold" } },
+  15730: { lamp: { dense: true, armStyle: "empire-arms", variant: "pear-silver" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
+  15731: { lamp: { dense: true, armStyle: "empire-arms", variant: "pear-curtain" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
+  15735: { lamp: { dense: true, armStyle: "empire-arms", variant: "pear-grand" }, pieces: { frame: { material: "metal", colour: "#C8CDD4" } } },
   46016: { chandelier: { tiers: 2, fitting: "brass" }, lamp: { form: "renaissance-basket" }, pieces: { frame: { material: "metal", colour: "#C9A24A" } } },
   15617: { chandelier: { tiers: 3, fitting: "brass" }, lamp: { dense: true } },
   17681: { chandelier: { tiers: 2, fitting: "brass" }, lamp: { dense: true } },
@@ -986,6 +987,15 @@ const MEASURED = new Map<number, LampForm>(
     ] as const
   ).flatMap(([form, ids]) => ids.map((id) => [id, form] as const)),
 );
+
+/** Crystal chandeliers with their own traced arms, stem and drops (lib/scene/crystal-traced.ts), by variant. */
+const CRYSTAL_TRACED: Record<number, string> = {
+  15612: "black-open",
+  15722: "black-pyramid",
+  15614: "scarlet",
+  34952: "tall-tubes",
+  46179: "small-scrolls",
+};
 
 /** Armed chandeliers drawn each from its own photograph (lib/scene/arm-chandeliers.ts), by variant. */
 const ARMED: Record<number, string> = {
@@ -1132,7 +1142,7 @@ function productOf(c0: Classified): ProductDef {
     }
   }
   const form = MEASURED.get(c.id);
-  const measured = form ? { form } : ARMED[c.id] ? { form: "arm-chandelier" as const, variant: ARMED[c.id] } : TRACED[c.id] ? { form: "traced" as const, variant: TRACED[c.id] } : undefined;
+  const measured = form ? { form, ...(CRYSTAL_TRACED[c.id] ? { variant: CRYSTAL_TRACED[c.id] } : {}) } : ARMED[c.id] ? { form: "arm-chandelier" as const, variant: ARMED[c.id] } : TRACED[c.id] ? { form: "traced" as const, variant: TRACED[c.id] } : undefined;
   const lampSpec = Object.keys(autoLamp).length || ov?.lamp || measured ? { ...autoLamp, ...(lampSpec2 ?? {}), ...(ov?.lamp ?? {}), ...measured } : lampSpec2;
   // Special glass the relief can say (lib/catalog/glass.ts): prismatic / holophane ribs, cut crystal,
   // an iridescent lustre. Tiffany, mosaic and blown glass are not built.

@@ -7,7 +7,8 @@
 import type { ItemBuild } from "./collect";
 import { WIRE_KEY } from "./crystal-skin";
 import { seededBy } from "./craft";
-import { ENVELOPE, metalMaterial } from "./materials";
+import { octagonBead } from "./gems";
+import { ENVELOPE, crystalMaterial, metalMaterial } from "./materials";
 import { addChain, BLACK_M, polar, sphere, torus, tubePart } from "./pendant-kit";
 import type { ShadeRecipe } from "./woven-shades";
 import { type MaterialRef, type Part, tagged, vec3, type Vec3 } from "./types";
@@ -111,19 +112,33 @@ const blossomFountain: ShadeRecipe = (b, { R, H, chainMm }) => {
   const pinks = ["#d8285c", "#e8628a"].map((c, i) => cluster(s * 1.1, s * 2, 9, c, i + 30));
   const tip = cluster(s * 0.7, s * 2.6, 8, "#f4eedf", 50, true);
   const leaf = ivyLeaf(R * 0.05, "#6b7f4a");
-  const n = 210;
+  // Straight as rays from the heart, one round over another, each bending only where it runs out.
+  const n = 330;
+  const green = ["#7d8f5a", "#5f7444"].map((c, i) => cluster(s * 0.7, s * 2, 7, c, i + 60));
   for (let i = 0; i < n; i++) {
     const a = i * 137.508;
-    const reach = R * (0.35 + 0.63 * Math.sqrt((i + 0.5) / n));
-    const fall = H * (0.35 + rnd() * 0.5);
+    const layer = i % 3;
+    const reach = R * ([0.97, 0.8, 0.62][layer] + rnd() * 0.05 - 0.02);
+    const low = H * ([0.5, 0.3, 0.12][layer] + rnd() * 0.16);
     const at = (r: number, z: number) => {
-      const p = polar(r, a + (r / R) * 6);
+      const p = polar(r, a);
       return vec3(p.x, p.y, z);
     };
     const top = H * 0.96;
-    const line = [at(R * 0.07, top), at(reach * 0.45, top + H * 0.02), at(reach * 0.8, top - fall * 0.22), at(reach * 0.96, top - fall * 0.6), at(reach, top - fall)];
-    strand(b, line, i % 3 === 1 ? [...whites, pinks[i % 2], ...whites, pinks[0], ...whites] : whites, tip, s * 2.3, i);
-    if (i % 3 === 0) lay(b, leaf, at(reach * 0.5, top), a);
+    const line = [at(R * 0.07, top), at(reach * 0.5, top - (top - low) * 0.34), at(reach * 0.88, top - (top - low) * 0.72), at(reach, low)];
+    strand(b, line, i % 11 === 4 ? [...green] : i % 5 === 1 ? [...whites, ...whites, pinks[0], pinks[1], pinks[0], pinks[0], ...whites] : whites, tip, s * 2.55, i);
+    if (i % 4 === 0) lay(b, leaf, at(reach * 0.5, top - (top - low) * 0.34), a);
+  }
+  b.parts.push(tagged("bulb", sphere(R * 0.055, vec3(0, 0, H * 0.93), { colour: "#f4f6ff", kind: "emissive" }, 20)));
+  // Six crystal balls hang among them, the glitter of the chandeliers in it.
+  for (let i = 0; i < 6; i++) {
+    const c = polar(R * 0.66, i * 60 + 20);
+    for (let k = 0; k < 60; k++) {
+      const u = 1 - (2 * (k + 0.5)) / 60;
+      const q = polar(R * 0.17 * Math.sqrt(1 - u * u), k * 137.508);
+      b.instanced.push(octagonBead(R * 0.011, { at: vec3(c.x + q.x, c.y + q.y, H * 0.27 + u * R * 0.17), material: { ...crystalMaterial(), glass: "beads" }, piece: "crystal", leanDeg: k * 31 }));
+    }
+    b.emitters.push({ at: vec3(c.x, c.y, H * 0.27), radiusMm: R * 0.14, colour: ENVELOPE.bulb, strength: 0.3 });
   }
   b.parts.push(tagged("frame", torus(R * 0.07, 14, vec3(0, 0, H * 0.965), metalMaterial("#d7dade"), { segments: 32 })));
   b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 0.7, colour: ENVELOPE.bulb, strength: 0.45 });

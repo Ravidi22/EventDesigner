@@ -339,15 +339,34 @@ export function acanthus(b: ItemBuild, r: number, z: number, n: number, len: num
   }
 }
 
+/** A ring of cut iron leaves that open outward: each a stalk, three pairs of pointed lobes and a long tip (46516). */
+function ironLeaves(b: ItemBuild, r: number, z: number, n: number, len: number, wide: number, outDeg: number, m: MaterialRef): void {
+  const steps = 18;
+  const rows = Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    // Out from the foot, then over at the tip.
+    const a = ((outDeg * (0.35 + 1.5 * t * t)) * Math.PI) / 180;
+    const lobe = (t * 3.4) % 1;
+    const env = Math.min(1, 0.35 + t * 2.4) * (1 - t ** 2.4);
+    const w = Math.max(0.5, wide * env * (0.45 + 0.75 * (1 - lobe) * Math.min(1, lobe * 9)));
+    const up = len * t;
+    return [-1, -0.5, 0, 0.5, 1].map((u) => vec3(Math.sin(a) * up - Math.abs(u) * w * 0.22, u * w, Math.cos(a) * up + Math.abs(u) * w * 0.35));
+  });
+  const part = tagged("crown", { shape: "sheet", facing: "own", rows, at: ORIGIN, material: { ...m, twoSided: true } } as Part);
+  const key = `${WIRE_KEY}iron-leaf-${hashOf(JSON.stringify(rows))}`;
+  for (let i = 0; i < n; i++) {
+    const p = polar(r, (i * 360) / n);
+    b.instanced.push({ key, parts: [part], material: part.material!, tag: { type: "item" }, castShadow: false, fine: true, at: { at: vec3(p.x, p.y, z), rotationDeg: Math.round((i * 3600) / n) / 10 } });
+  }
+}
+
 /** The castle lantern (46516): three crowns of iron leaves, a wide brim, bent stays round a glass cylinder with four
  *  candles, and a lattice basket ending in a spike. */
 const castleLantern: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const m: MaterialRef = { colour: "#131315", kind: "gloss", shine: "satin" };
+  const m: MaterialRef = { colour: "#101012", kind: "gloss", shine: "satin" };
   const turned = (trace: readonly (readonly [number, number])[]) => b.parts.push(tagged("frame", lathe(trace.map(([r, z]) => ({ r: r * R, z: z * H })), ORIGIN, m, { segments: 64 })));
-  turned([[0.36, 0.56], [0.7, 0.565], [0.92, 0.585], [1, 0.6], [1, 0.62], [0.97, 0.625], [0.9, 0.622], [0.46, 0.64], [0.42, 0.65], [0.42, 0.7], [0.47, 0.71], [0.47, 0.722], [0.38, 0.73], [0.24, 0.75], [0.19, 0.77], [0.18, 0.88], [0.23, 0.89], [0.23, 0.9], [0.15, 0.91], [0.07, 0.92], [0.05, 0.96]]);
-  acanthus(b, R * 0.98, H * 0.62, 58, H * 0.085, R * 0.046, 10, m);
-  acanthus(b, R * 0.45, H * 0.715, 30, H * 0.075, R * 0.04, 16, m);
-  acanthus(b, R * 0.21, H * 0.895, 16, H * 0.085, R * 0.038, 26, m);
+  turned([[0.36, 0.592], [0.9, 0.592], [0.97, 0.594], [1, 0.602], [1, 0.616], [0.97, 0.622], [0.9, 0.622], [0.46, 0.64], [0.42, 0.65], [0.42, 0.7], [0.47, 0.71], [0.47, 0.722], [0.38, 0.73], [0.24, 0.75], [0.19, 0.77], [0.18, 0.88], [0.23, 0.89], [0.23, 0.9], [0.15, 0.91], [0.07, 0.92], [0.05, 0.96]]);
+  for (const [r, z, n, len, wide, out] of [[0.965, 0.618, 46, 0.088, 0.072, 5], [0.44, 0.712, 24, 0.09, 0.066, 14], [0.21, 0.893, 12, 0.095, 0.066, 14]] as const) ironLeaves(b, R * r, H * z, n, H * len, R * wide, out, m);
   b.parts.push(tagged("frame", torus(R * 0.99, R * 0.014, vec3(0, 0, H * 0.612), m, { segments: 64 })));
   wires(b, outline([[0.72, 0.575], [0.67, 0.52], [0.6, 0.4], [0.53, 0.3], [0.4, 0.235], [0.34, 0.215]], R, H, 4), ORIGIN, { count: 8, mm: R * 0.017, material: m, piece: "frame" });
   wires(b, outline([[0.66, 0.575], [0.6, 0.48], [0.54, 0.36], [0.46, 0.27], [0.36, 0.22]], R, H, 4), ORIGIN, { count: 8, mm: R * 0.012, material: m, piece: "frame", turn: 0.08 });

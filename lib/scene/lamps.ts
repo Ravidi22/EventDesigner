@@ -279,9 +279,9 @@ const CUT: MaterialRef = { ...CRYSTAL_M, glass: "beads" };
  *  low and out, three over them and four arching from the top, each with its dish, its drops and a small dark shade. */
 function standingCrystal(b: ItemBuild, R: number, h: number): ItemBuild {
   const k: Kit = { b, stone: CUT, stones: "fringe", bead: Math.max(5, R * 0.0135) };
-  const clear = cutArm(CRYSTAL_M);
-  // Thin dark cloth: the lamp shows through it.
-  const dark: MaterialRef = { ...clothMaterial("#4a4a4e"), twoSided: true, opacity: 0.6 };
+  const clear = cutArm({ ...CRYSTAL_M, colour: "#ffe9c8" });
+  // Thin blue-grey cloth: the lamp shows through it.
+  const dark: MaterialRef = { colour: "#3d4c7d", kind: "lit", twoSided: true, opacity: 0.8 };
   const O = vec3(0, 0, 0);
   // Cut in flutes, and each a turned body, so the editor can give the foot and the column another outline.
   const cut = (line: [number, number][], segments: number): Part => ({ shape: "lathe", profile: curveOf(line, 3).map(([q, z]) => ({ r: Math.min(0.4, Math.max(0, q)) * R, z: z * h })), at: O, segments: 56, relief: { kind: "fluted", count: segments, depthMm: R * 0.008 }, material: clear });
@@ -313,7 +313,7 @@ function standingCrystal(b: ItemBuild, R: number, h: number): ItemBuild {
         const p = polar(q * R, deg);
         return vec3(p.x, p.y, z * h);
       };
-      asArm(b, id, () => b.parts.push(tagged("arm", tube(path.map(([q, z]) => on(q, z)), R * 0.016, O, clear, { radialSegments: 8, tubularSegments: 30 }))));
+      asArm(b, id, () => b.parts.push(tagged("arm", tube(path.map(([q, z]) => on(q, z)), R * 0.024, O, clear, { radialSegments: 8, tubularSegments: 30 }))));
       const [q, z] = path[path.length - 1];
       const e = on(q, z + 0.008);
       ends.push(e);
