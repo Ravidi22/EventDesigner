@@ -25,6 +25,7 @@ import {
   eventClients,
   eventZones,
   events,
+  issuedQuotes,
   organizationClosures,
   organizations,
   sketchProposals,
@@ -48,7 +49,7 @@ import { answerOf, writeApproval } from "./approval";
 import type { QuoteAnswer } from "./quote-answer";
 import { readQuoteDraft } from "@/lib/quotes/draft-write";
 import { issuedQuoteFor, taxOf } from "./quote-read";
-import type { ClientError, ClientEvent, ClientEventDetail, ClientQuote, ClientRole, ClientSketch, ProposalOutcome, ProposalView } from "./types";
+import type { ClientError, ClientEvent, ClientEventDetail, ClientQuote, ClientRole, ClientSketch, ClientStatus, ProposalOutcome, ProposalView } from "./types";
 
 export type { ClientEvent } from "./types";
 
@@ -296,6 +297,18 @@ export async function fetchClientQuote(eventId: string): Promise<ClientQuote | n
   ]);
   const quote = await issuedQuoteFor(event, geometry, zoneRows.map((z) => z.id));
   return quote && { ...quote, answer: await answerOf(event, quote.issuedAt, event.detail.role) };
+}
+
+/** Whether there is a quote to read and where it stands, for the menu and the event's opening page. */
+export async function fetchClientStatus(eventId: string): Promise<ClientStatus> {
+  const { event } = await sharedEvent(eventId);
+  const [{ prices }, [issued]] = await Promise.all([
+    readAccess(event.organizationId, event.id),
+    db().select({ at: issuedQuotes.issuedAt }).from(issuedQuotes).where(and(eq(issuedQuotes.eventId, event.id), eq(issuedQuotes.organizationId, event.organizationId))).limit(1),
+  ]);
+  if (prices === "off" || !issued) return { prices, quote: null };
+  const issuedAt = issued.at.getTime();
+  return { prices, quote: { issuedAt, answer: await answerOf(event, issuedAt, event.detail.role) } };
 }
 
 /** What a client is told when the quote is no longer theirs to approve. */

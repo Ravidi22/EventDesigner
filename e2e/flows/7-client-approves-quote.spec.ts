@@ -27,8 +27,8 @@ test("a client approves the quote in their own area, and the studio sees it", as
     await client.getByRole("textbox", { name: "שם מלא" }).fill("נועה לוי");
     await client.getByRole("textbox", { name: "סיסמה" }).fill(crypto.randomUUID());
     await client.getByRole("button", { name: "כניסה לאירוע" }).click();
-    await client.getByRole("link", { name: /לסקיצה של האירוע/ }).click();
-    await client.getByRole("tab", { name: "הצעת מחיר" }).click();
+    await client.waitForURL((url) => url.pathname === `/client/events/${event.id}`);
+    await client.getByRole("navigation", { name: "ניווט ראשי" }).getByRole("link", { name: /הצעת מחיר/ }).click();
     await client.getByRole("button", { name: "אישור ההצעה" }).click();
     const question = client.getByRole("dialog").filter({ hasText: "לאשר את הצעת המחיר?" });
     await expect(question.getByText(price)).toBeVisible();
