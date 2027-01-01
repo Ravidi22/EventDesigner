@@ -53,7 +53,6 @@ export function StartPointDialog({
           </ul>
         </>
       }
-      confirmFilled
       confirmLabel="להחליף ולשמור את שלי"
       secondaryLabel="להחליף הכל"
       onSecondary={onReplace}

@@ -587,7 +587,7 @@ function NewCodesDialog({ byMail, onClose, onCodes }: { byMail: boolean; onClose
   );
 }
 
-/** Turning it off — a question with the password, ביטול first and filled (showModal() focuses it). */
+/** Turning it off — a question with the password, ביטול first (showModal() focuses it). */
 function OffDialog({
   onClose,
   onOff,
@@ -656,16 +656,17 @@ function OffDialog({
         </div>
         <ModalFooter>
           {error && <ModalStatus tone="alert">{error}</ModalStatus>}
-          <Button size="sm" variant="primary" onClick={onClose} disabled={busy}>
+          <Button size="sm" variant="ghost" onClick={onClose} disabled={busy}>
             ביטול
           </Button>
-          <button
+          <Button
             type="submit"
             disabled={busy}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold text-alert-ink transition-colors hover:bg-alert-tint disabled:opacity-50"
+            size="sm"
+            variant="destroy"
           >
             {busy ? "מכבים…" : "כיבוי"}
-          </button>
+          </Button>
         </ModalFooter>
       </form>
     </dialog>

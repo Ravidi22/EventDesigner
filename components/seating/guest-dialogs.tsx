@@ -223,10 +223,10 @@ export function ClearDialog({ total, locked, onClear, onClose }: { total: number
       footer={
         <>
           {error && <ModalStatus tone="alert">{error}</ModalStatus>}
-          <Button size="sm" onClick={onClose}>
+          <Button size="sm" variant="ghost" onClick={onClose}>
             ביטול
           </Button>
-          <button
+          <Button
             type="button"
             disabled={busy || typed.trim() !== String(total)}
             onClick={async () => {
@@ -236,11 +236,12 @@ export function ClearDialog({ total, locked, onClear, onClose }: { total: number
               setError(failed);
               setBusy(false);
             }}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold text-alert-ink transition-colors hover:bg-alert-tint disabled:cursor-not-allowed disabled:opacity-50"
+            size="sm"
+            variant="destroy"
           >
             <Trash2 className="h-[15px] w-[15px]" strokeWidth={2} />
             מחיקת הרשימה
-          </button>
+          </Button>
         </>
       }
     >

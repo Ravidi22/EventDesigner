@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 
-type Variant = "primary" | "soft" | "outline" | "ghost" | "danger";
+type Variant = "primary" | "soft" | "outline" | "ghost" | "danger" | "destroy";
 type Size = "sm" | "md" | "lg";
 
 // The button (DESIGN.md, 2026-12-25): every action is a pill. The primary one is `cta` — chocolate
@@ -19,6 +19,9 @@ const variants: Record<Variant, string> = {
   outline: "border-[1.5px] border-ink bg-transparent text-ink hover:bg-tray",
   ghost: "font-semibold text-ink-soft hover:bg-tray hover:text-ink",
   danger: "font-semibold text-muted hover:bg-alert-tint hover:text-alert-ink",
+  // The answer that deletes, in the question that asks (ConfirmDialog): filled like a primary, in the
+  // alert ink, so it never passes for an ordinary yes. `danger` is the quiet way TO that question.
+  destroy: "bg-alert-ink text-on-cta hover:bg-alert",
 };
 
 const heights: Record<Size, string> = {

@@ -117,20 +117,21 @@ export function DeleteAccountDialog({
             />
           )}
         </div>
-        {/* ביטול first and filled: showModal() focuses it, so one Enter cannot erase anybody. */}
+        {/* ביטול first: showModal() focuses it, so one Enter cannot erase anybody. */}
         <ModalFooter>
           {error && <ModalStatus tone="alert">{error}</ModalStatus>}
-          <Button size="sm" variant="primary" onClick={onClose} disabled={busy}>
+          <Button size="sm" variant="ghost" onClick={onClose} disabled={busy}>
             ביטול
           </Button>
-          <button
+          <Button
             type="submit"
             disabled={busy}
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold text-alert-ink transition-colors hover:bg-alert-tint disabled:opacity-50"
+            size="sm"
+            variant="destroy"
           >
             <Trash2 className="h-[15px] w-[15px]" strokeWidth={2} />
             {busy ? "מוחקים…" : member ? "מחיקה לצמיתות" : "מחיקת הכניסה"}
-          </button>
+          </Button>
         </ModalFooter>
       </form>
     </dialog>
