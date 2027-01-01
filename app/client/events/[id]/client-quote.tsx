@@ -175,7 +175,6 @@ export function ClientQuoteView({ quote, sketch, onStale, onAnswered }: { quote:
         }
         confirmLabel="אישור ההצעה"
         confirmIcon={BadgeCheck}
-        confirmFilled
         onConfirm={() => void approve()}
         onClose={() => setAsking(false)}
       />
