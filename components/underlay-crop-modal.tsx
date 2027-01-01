@@ -235,11 +235,11 @@ export function UnderlayCropModal({
         </div>
 
         <ModalFooter>
-          <Button size="sm" variant="primary" disabled={!rect} onClick={confirm}>
-            סיום
-          </Button>
           <Button size="sm" variant="ghost" onClick={onCancel}>
             ביטול
+          </Button>
+          <Button size="sm" variant="primary" disabled={!rect} onClick={confirm}>
+            סיום
           </Button>
         </ModalFooter>
       </div>

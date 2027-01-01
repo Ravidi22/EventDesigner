@@ -21,8 +21,9 @@ test("a client joins by the designer's link and sends a proposal back", async ({
     await client.getByRole("textbox", { name: "שם מלא" }).fill("איתי לוי");
     await client.getByRole("textbox", { name: "סיסמה" }).fill(crypto.randomUUID());
     await client.getByRole("button", { name: "כניסה לאירוע" }).click();
-    await client.getByRole("link", { name: /לסקיצה של האירוע/ }).click();
+    // A client with one event lands on it, and the side menu leads to the sketch.
     await client.waitForURL((url) => url.pathname === `/client/events/${event.id}`);
+    await client.getByRole("navigation", { name: "ניווט ראשי" }).getByRole("link", { name: "סקיצה" }).click();
   });
 
   const propose = client.getByRole("button", { name: "הצעת שינויים בסקיצה" });

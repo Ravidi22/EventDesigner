@@ -2191,14 +2191,17 @@ export function ProductDrawer({
         </div>
 
         <SaveError message={exit.error} />
-        <footer className="flex items-center gap-2 border-t border-border bg-surface px-5 py-3.5">
-          <Button type="submit" disabled={exit.saving}>
-            {exit.saving ? "שומר…" : "שמירה"}
-          </Button>
-          <Button variant="ghost" onClick={exit.cancel}>
-            ביטול
-          </Button>
-          <div className="ms-auto flex min-w-0 items-center gap-3">
+        <footer className="flex items-center justify-end gap-2 border-t border-border bg-surface px-5 py-3.5">
+          <div className="me-auto flex min-w-0 items-center gap-3">
+            {isEdit && onDelete && canDelete(product) && (
+              // The screen asks, with the drawer still open behind its question (QA PR-10: the drawer
+              // used to close first, so ביטול on the question left every edit thrown away), and
+              // closes it once the row is gone.
+              <Button variant="danger" onClick={() => onDelete(draft.id)}>
+                <Trash2 className="h-4 w-4" strokeWidth={2} />
+                מחיקה
+              </Button>
+            )}
             {incomplete ? (
               <button
                 type="button"
@@ -2216,16 +2219,13 @@ export function ProductDrawer({
                 </span>
               )
             )}
-            {isEdit && onDelete && canDelete(product) && (
-              // The screen asks, with the drawer still open behind its question (QA PR-10: the drawer
-              // used to close first, so ביטול on the question left every edit thrown away), and
-              // closes it once the row is gone.
-              <Button variant="danger" onClick={() => onDelete(draft.id)}>
-                <Trash2 className="h-4 w-4" strokeWidth={2} />
-                מחיקה
-              </Button>
-            )}
           </div>
+          <Button variant="ghost" onClick={exit.cancel}>
+            ביטול
+          </Button>
+          <Button type="submit" disabled={exit.saving}>
+            {exit.saving ? "שומר…" : "שמירה"}
+          </Button>
         </footer>
       </form>
     </Drawer>

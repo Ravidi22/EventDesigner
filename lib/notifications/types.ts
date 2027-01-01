@@ -266,7 +266,7 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
       return n.eventId ? `/studio?event=${n.eventId}${n.payload.threadId ? `&comment=${n.payload.threadId}` : ""}` : "/studio";
     case "comment.added_client":
     case "comment.resolved_client":
-      return n.eventId ? `/client/events/${n.eventId}${n.payload.threadId ? `?comment=${n.payload.threadId}` : ""}` : "/client";
+      return n.eventId ? `/client/events/${n.eventId}?tab=sketch${n.payload.threadId ? `&comment=${n.payload.threadId}` : ""}` : "/client";
     case "seating.imported":
     case "seating.sent":
       return n.eventId ? `/seating?event=${n.eventId}` : "/dashboard";
@@ -297,6 +297,7 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
     case "help.message":
       return "/admin/access";
     case "proposal.resolved":
+      return n.eventId ? `/client/events/${n.eventId}?tab=sketch` : "/client";
     case "event.shared":
     case "client.access_changed":
       return n.eventId ? `/client/events/${n.eventId}` : "/client";

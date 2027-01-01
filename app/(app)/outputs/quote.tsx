@@ -33,7 +33,8 @@ import {
 import { fetchIssuedQuote, fetchQuoteDraft, fetchQuoteMail, issueQuote, saveQuoteDraft, type IssuedQuote } from "@/lib/quotes/actions";
 import type { QuoteMailOptions } from "@/lib/quotes/email";
 import { eventPhotosOf, pagePhotoOf, photoPoolOf, quotePalette, relatedPhotos, sectionPhotos, type PickablePhoto } from "@/lib/quotes/pictures";
-import { fetchClientAccess } from "@/lib/client-portal/access-actions";
+import { fetchClientAccess, saveClientAccess } from "@/lib/client-portal/access-actions";
+import { fetchEventClients } from "@/lib/events/client-actions";
 import { DraftQueue } from "@/lib/quotes/draft-queue";
 import { fetchSettings } from "@/lib/settings/actions";
 import type { BusinessSettings } from "@/lib/settings/types";
@@ -169,7 +170,23 @@ export function Quote({
   // read it would land, and write that layout over the event's draft.
   const loadedFor = useRef<string | null>(null);
   // Whether the client reads the issued quote in their portal (EVE-212): sending one shows it there too.
-  const [inPortal, setInPortal] = useState(false);
+  // "hidden": clients share the event and the studio shows them no quote, which nothing else here says.
+  const [portal, setPortal] = useState<"shown" | "hidden" | null>(null);
+  const [showing, setShowing] = useState<"idle" | "saving" | "failed">("idle");
+  const showInPortal = async () => {
+    if (!eventId) return;
+    setShowing("saving");
+    try {
+      // What is saved now and not what this screen read: the rest of it may have been changed since.
+      const { access } = await fetchClientAccess(eventId);
+      const saved = access.prices === "off" ? await saveClientAccess(eventId, { ...access, prices: "quote" }) : { access };
+      if ("error" in saved) return setShowing("failed");
+      if (loadedFor.current === eventId) setPortal("shown");
+      setShowing("idle");
+    } catch {
+      setShowing("failed");
+    }
+  };
   // Mailing it from here (EVE-64): null until read, and where mail is off the button is not drawn.
   const [mail, setMail] = useState<QuoteMailOptions | null>(null);
   const [mailing, setMailing] = useState(false);
@@ -192,20 +209,23 @@ export function Quote({
     void (async () => {
       // The draft is read in line behind every save already asked for (PR #104 review), so it is
       // never older than this screen's own last write, nor read at a revision that write moves on.
-      const [q, draft, folder, by, portal, post] = await Promise.all([
+      const [q, draft, folder, by, seen, post] = await Promise.all([
         fetchIssuedQuote(eventId),
         drafts.read(eventId, () => fetchQuoteDraft(eventId)),
         fetchFolder(eventId).catch(() => []),
         // An unreadable issuer still quotes — under the studio's own letterhead, as before.
         fetchEventIssuer(eventId).catch(() => undefined),
-        fetchClientAccess(eventId).then((v) => v.access.prices !== "off").catch(() => false),
+        Promise.all([fetchClientAccess(eventId), fetchEventClients(eventId)])
+          .then(([v, clients]) => (v.access.prices !== "off" ? ("shown" as const) : clients.length ? ("hidden" as const) : null))
+          .catch(() => null),
         fetchQuoteMail(eventId).catch(() => null),
       ]);
       if (!live) return;
       setIssued(q);
       issuedNow.current = q;
       setMail(post);
-      setInPortal(portal);
+      setPortal(seen);
+      setShowing("idle");
       setIssuer(by);
       setLiked(folder);
       setLayout(draft?.layout ?? q?.layout ?? DEFAULT_LAYOUT);
@@ -828,7 +848,20 @@ export function Quote({
               נשלחה במייל אל <bdi dir="ltr">{lastMail.to}</bdi> · <span className="nums">{new Date(lastMail.at).toLocaleDateString("he-IL")}</span>
             </span>
           )}
-          {inPortal && <span className="block text-muted">הלקוחות רואים בפורטל את ההצעה האחרונה שנשלחה.</span>}
+          {portal === "shown" && <span className="block text-muted">הלקוחות רואים בפורטל את ההצעה האחרונה שנשלחה.</span>}
+          {portal === "hidden" && (
+            <span className="mt-1 block text-ink-soft">
+              הלקוחות לא רואים את ההצעה באזור שלהם, ולכן לא יכולים לאשר אותה שם.{" "}
+              <button type="button" disabled={showing === "saving"} onClick={() => void showInPortal()} className="font-bold text-accent hover:text-accent-hover disabled:opacity-50">
+                {showing === "saving" ? "פותח…" : "להציג להם"}
+              </button>
+              {showing === "failed" && (
+                <span role="alert" className="block font-semibold text-alert-ink">
+                  ההצעה לא נפתחה להם. אפשר לנסות שוב.
+                </span>
+              )}
+            </span>
+          )}
         </span>
       </p>
     ),

@@ -247,8 +247,8 @@ export function BuildSheetDialog({
             </aside>
           </div>
         )}
-        <ModalFooter actions="end">
-          <ModalStatus at="start" tone={note?.alert ? "alert" : "default"}>{note?.text ?? "מידות במ״מ, כמויות ליחידה אחת. בלי מחירים."}</ModalStatus>
+        <ModalFooter>
+          <ModalStatus tone={note?.alert ? "alert" : "default"}>{note?.text ?? "מידות במ״מ, כמויות ליחידה אחת. בלי מחירים."}</ModalStatus>
           {onSave && product?.appearance && (
             <Button variant="outline" icon={<Save className="h-4 w-4" />} disabled={!dirty || busy !== null} onClick={save}>
               שמירה בפריט

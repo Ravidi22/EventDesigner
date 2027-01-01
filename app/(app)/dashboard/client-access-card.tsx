@@ -149,11 +149,11 @@ export function ClientAccessCard({ event, bare }: { event: EventSummary; bare?: 
             </div>
             {error && <p role="alert" className="text-[13px] font-semibold text-alert-ink">{error}</p>}
             <div className="flex gap-2">
-              <Button size="sm" onClick={() => void share()} disabled={busy || !email.trim()} className="flex-1">
-                שליחת הזמנה
-              </Button>
               <Button size="sm" variant="outline" onClick={() => setAdding(false)}>
                 ביטול
+              </Button>
+              <Button size="sm" onClick={() => void share()} disabled={busy || !email.trim()} className="flex-1">
+                שליחת הזמנה
               </Button>
             </div>
           </div>

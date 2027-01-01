@@ -8,7 +8,7 @@ import { CloseButton } from "./close-button";
 // that opens over a screen for the long-form settings of a named thing — a zone, the underlay crop,
 // a delete question, an event, a meeting, a billing document. `rounded-lg` (22), `shadow-dialog`, on
 // the shared `.modal` scrim; a header of a 36px tile, the title, its facts and the ✕; a footer whose
-// PRIMARY comes first, then the secondary, then a status at the far end.
+// ACTIONS sit at the end (the LEFT, in Hebrew), the primary outermost, and a status at the start.
 //
 // Parts, not a component that owns the <dialog>: each dialog keeps its own lifecycle (when it calls
 // showModal, what Enter does, where focus must land — ConfirmDialog's ביטול), and wears these.
@@ -53,23 +53,23 @@ export function ModalHeader({
   );
 }
 
-/** The footer: the primary first, then the secondary, then a `ModalStatus` at the far end.
- *  `actions="end"` is the other way round (Ravid, 2026-12-04, the 3D export): the actions at the far
- *  end, the primary LAST in the DOM so it is the outermost, and a `ModalStatus at="start"` first. */
-export function ModalFooter({ children, actions = "start" }: { children: ReactNode; actions?: "start" | "end" }) {
-  return <footer className={`flex shrink-0 flex-wrap items-center gap-2 border-t border-border px-5 py-3.5 ${actions === "end" ? "justify-end" : ""}`}>{children}</footer>;
+/** The footer, in EVERY window (2027-01-01): a `ModalStatus` first, then ביטול, then the primary LAST,
+ *  so the actions sit at the left edge with the primary outermost. A delete of the thing itself goes
+ *  first, with `me-auto`: at the right, away from the save. A drawer's own footer keeps the same order. */
+export function ModalFooter({ children }: { children: ReactNode }) {
+  return <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3.5">{children}</footer>;
 }
 
-/** The footer's far end: what the window wants you to know before you press — "חובה: שם הלקוח
+/** The footer's start, across from the actions: what the window wants you to know before you press — "חובה: שם הלקוח
  *  ותאריך", "מספר המסמך סופי — תיקון בזיכוי", "תופיע גם ב־Google". `alert` for a failure.
  *  `live`: a line whose text changes while the window is open (the דפוס dialog's notice) - mount it
  *  always and change its text; it is a polite status, and `alert` only colours it (EVE-183). */
-export function ModalStatus({ children, tone = "default", at = "end", live = false }: { children: ReactNode; tone?: "default" | "alert"; at?: "start" | "end"; live?: boolean }) {
+export function ModalStatus({ children, tone = "default", live = false }: { children: ReactNode; tone?: "default" | "alert"; live?: boolean }) {
   return (
     <span
       role={live ? "status" : tone === "alert" ? "alert" : undefined}
       aria-live={live ? "polite" : undefined}
-      className={`${at === "start" ? "me-auto" : "ms-auto"} inline-flex min-w-0 items-center gap-1.5 text-xs ${tone === "alert" ? "font-medium text-alert-ink" : "text-muted"}`}
+      className={`me-auto inline-flex min-w-0 items-center gap-1.5 text-xs ${tone === "alert" ? "font-medium text-alert-ink" : "text-muted"}`}
     >
       {children}
     </span>
