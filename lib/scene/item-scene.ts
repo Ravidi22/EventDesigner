@@ -187,8 +187,9 @@ export function portrait(focus: Viewpoint, wMm: number, hMm: number, midZ: numbe
 
 /** How far round a hanging box is looked at from: square on, a lit box is a flat rectangle. */
 export const CORNER_TURN_DEG = 28;
+const CORNER = (CORNER_TURN_DEG * Math.PI) / 180;
 export function fromTheCorner(focus: Viewpoint): Viewpoint {
-  const [c, s] = [Math.cos((CORNER_TURN_DEG * Math.PI) / 180), Math.sin((CORNER_TURN_DEG * Math.PI) / 180)];
+  const [c, s] = [Math.cos(CORNER), Math.sin(CORNER)];
   const [x, y] = [focus.eye.x - focus.look.x, focus.eye.y - focus.look.y];
   return { ...focus, eye: { ...focus.eye, x: focus.look.x + x * c - y * s, y: focus.look.y + x * s + y * c } };
 }
@@ -230,10 +231,17 @@ export function itemScene(draft: Product, variantId?: string, opts: { seams?: bo
     const high = product.dimensions.heightMm ?? 0;
     if (isLightPiece(product) && high > 0) {
       const hangs = product.layer === "ceiling";
-      const view = portrait(focus, Math.max(b.w, b.h), high, itemBaseZ(product) + high / 2, hangs ? hangingPitch(product) : PORTRAIT.standingPitchDeg);
       // A box is seen from its corner, and so is one arm that stands straight out from a wall.
       const box = product.appearance?.shape === "rect" && Math.max(b.w, b.h) < (hangs ? 2.5 : 1.05) * Math.min(b.w, b.h);
-      return { scene, focus: box || (mountOf(lampSpecOf(product.appearance)) && b.h > 0.85 * b.w) ? fromTheCorner(view) : view };
+      const turned = box || (!!mountOf(lampSpecOf(product.appearance)) && b.h > 0.85 * b.w);
+      // Turned, a box is as wide as both its sides show, and its near corner stands closer than its face did.
+      const wide = box ? (b.w * Math.cos(CORNER) + b.h * Math.sin(CORNER)) * 1.25 : Math.max(b.w, b.h);
+      // A wall lamp whose bulb stands over its own height is framed with the bulb in it.
+      const [base, top] = [itemBaseZ(product), itemBaseZ(product) + high];
+      const lamps = scene.nodes.flatMap((n) => (n.kind === "emitter" && n.at.z > top ? [n.at.z + n.radiusMm] : []));
+      const tall = Math.max(top, ...lamps) - base;
+      const view = portrait(focus, wide, tall, base + tall / 2, hangs ? hangingPitch(product) : PORTRAIT.standingPitchDeg);
+      return { scene, focus: turned ? fromTheCorner(view) : view };
     }
     if (product.layer === "ceiling") return { scene, focus };
     const tall = (product.dimensions.heightMm ?? 0) > 0.8 * Math.max(b.w, b.h);
