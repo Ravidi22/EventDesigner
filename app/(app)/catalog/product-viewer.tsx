@@ -19,7 +19,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Box } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
-import { formatDimensions } from "@/lib/catalog/format";
+import { formatSize } from "@/lib/catalog/format";
 import { clientProduct } from "@/lib/client-portal/safe-product";
 import { itemScene, opensInStudio } from "@/lib/scene/item-scene";
 import { detectDevice } from "@/components/scene/device";
@@ -96,7 +96,7 @@ export function ProductViewer3D({ product, open, onClose, action }: ProductViewe
   const [device] = useState(() => (typeof window !== "undefined" ? detectDevice() : undefined));
 
   const label = product ? CATEGORY_BY_ID[product.category]?.label : undefined;
-  const facts = product ? [label, formatDimensions(product.dimensions)].filter(Boolean).join(" · ") : undefined;
+  const facts = product ? [label, formatSize(product)].filter(Boolean).join(" · ") : undefined;
 
   return (
     <dialog

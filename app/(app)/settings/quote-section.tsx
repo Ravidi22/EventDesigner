@@ -43,7 +43,7 @@ export function QuoteSection({ s, patch, saved, owner }: { s: BusinessSettings; 
               checked={s.quotePlaceSettings}
               onChange={(quotePlaceSettings) => patch({ quotePlaceSettings })}
               label="הצג סט כלי שולחן בהצעת המחיר"
-              hint="שורה אחת לכל סט, לפי מספר המקומות. כבוי - הכלים עדיין ברשימת הציוד ובהזמנות, רק לא בהצעה."
+              hint="לאירועים שכבר שורטטו. באירוע חדש המפיות מופיעות תמיד בשורה משלהן עם הצבע, ושאר הכלים נדלקים בהצעה עצמה."
             />
           </FieldGroup>
 

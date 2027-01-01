@@ -167,7 +167,10 @@ export function pieceTopView(design: PieceDesign, W: number, L: number, colour?:
       const t = throwOf(Math.max(ww, ll));
       out.push({ role: "shadow", el: "path", d: roundRectD(ww, ll, fold === "ring" ? ww / 2 : 3, t, t * 1.3), paint: "shadow", opacity: 0.14 });
       out.push({ role: "body", el: "path", d: roundRectD(ww, ll, fold === "ring" ? ww / 2 : 3), paint: "fill", stroke: "edge", sw: 0.4 });
-      out.push({ role: "overlay", el: "path", d: roundRectD(ww, ll, 3), paint: "sheen", opacity: 0.6 });
+      out.push({ role: "overlay", el: "path", d: roundRectD(ww, ll, 3), paint: "sheen", opacity: design.weave === "satin" ? 1 : design.weave === "velvet" ? 0.25 : 0.6 });
+      // Satin takes one bright stroke of light down its length; velvet a few soft shadows in its pile.
+      if (design.weave === "satin") out.push({ role: "overlay", el: "path", d: `M${r2(-ww * 0.2)} ${r2(-ll * 0.42)}L${r2(-ww * 0.2)} ${r2(ll * 0.42)}`, paint: "none", stroke: "highlight", sw: r2(ww * 0.1), opacity: 0.45 });
+      if (design.weave === "velvet") for (const k of [-0.28, 0.02, 0.3]) out.push({ role: "overlay", el: "path", d: `M${r2(-ww * 0.38)} ${r2(ll * (k + 0.05))}L${r2(ww * 0.38)} ${r2(ll * (k - 0.05))}`, paint: "none", stroke: "edge", sw: r2(ll * 0.07), opacity: 0.22 });
       if (fold === "ring") {
         for (const k of [-0.25, 0, 0.25]) out.push({ role: "line", el: "path", d: `M${r2(-ww / 2 + 2)} ${r2(ll * k)}Q0 ${r2(ll * k + 4)} ${r2(ww / 2 - 2)} ${r2(ll * k)}`, paint: "none", stroke: "edge", sw: 0.35, opacity: 0.7 });
         return out;

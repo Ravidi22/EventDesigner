@@ -44,6 +44,7 @@ import { clipOf, isTableSet } from "@/lib/catalog/composition";
 import { tagComposite } from "@/lib/design-document/composites";
 import { floorStack, landOnTop } from "@/lib/design-document/stacking";
 import { pasteInto } from "@/lib/studio/clipboard";
+import { defaultSetFor, laysNewTables } from "@/lib/studio/default-set";
 import { isRailed } from "@/lib/studio/rail";
 
 type Register = (server: McpServer) => void;
@@ -380,6 +381,8 @@ function planItems(scope: EventScope, input: PlaceInput): Planned {
     const numbers = nextNumbers(scope.doc, laid.points.length);
     const seats = input.seats ?? (Number(product.categoryFields?.seats) > 0 ? Number(product.categoryFields?.seats) : undefined);
     const ids: string[] = [];
+    // A new drawing's tables come laid with the studio's default set, as one dropped in the studio does.
+    const setFor = laysNewTables(scope.doc) ? defaultSetFor(scope.products, () => crypto.randomUUID(), defaultVariantId) : undefined;
     laid.points.forEach((p, i) => {
       const id = crypto.randomUUID();
       ids.push(id);
@@ -393,6 +396,8 @@ function planItems(scope: EventScope, input: PlaceInput): Planned {
         ...(d.diameterMm ? { diameterMm: d.diameterMm } : { widthMm, depthMm }),
         ...(seats ? { seats } : {}),
       };
+      const setting = setFor?.(table);
+      if (setting) table.setting = setting;
       actions.push({ type: "addTable", table });
     });
     if (input.chair) {

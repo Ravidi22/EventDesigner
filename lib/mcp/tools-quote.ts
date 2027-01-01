@@ -32,6 +32,7 @@ export const QUOTE_DRAFT_FIELDS = {
   paletteNote: z.string().max(400).optional(),
   closing: z.string().max(200).optional().describe("The closing line above the studio's signature."),
   sketch: z.boolean().optional().describe("Include the drawing."),
+  tableSets: z.boolean().optional().describe("Show and charge the plates, cutlery and glasses of the table sets. Napkins have their own line, with their colour, either way."),
   sectionNotes: z.record(z.string().max(200), z.string().max(1000)).optional().describe("A note per section key (from get_quote); \"\" removes one."),
   sectionTitles: z.record(z.string().max(200), z.string().max(120)).optional().describe("A title per section key; \"\" goes back to the default."),
   hiddenSections: z.array(z.string().max(200)).max(200).optional().describe("Section keys left out of the quote (replaces the list)."),
@@ -69,6 +70,10 @@ export function changedDraft(current: QuoteLayout, c: DraftChanges, newId: () =>
   if (c.sketch !== undefined) {
     mark("sketch", c.sketch !== current.sketch);
     next.sketch = c.sketch;
+  }
+  if (c.tableSets !== undefined) {
+    mark("tableSets", c.tableSets !== current.sets);
+    next.sets = c.tableSets;
   }
   for (const [key, text] of Object.entries(c.sectionNotes ?? {})) {
     if ((current.notes[key] ?? "") !== text) changed.push("notes");

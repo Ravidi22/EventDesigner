@@ -6,7 +6,7 @@ import { Check, Palette, Plus } from "lucide-react";
 import type { MarketItem } from "@/lib/marketplace/types";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { isSupplierCategory } from "@/lib/catalog/built-in";
-import { formatDimensions, formatPrice } from "@/lib/catalog/format";
+import { formatSize, formatPrice } from "@/lib/catalog/format";
 import { Button } from "@/components/button";
 import { Skeleton, SkeletonText } from "@/components/skeleton";
 import { ProductImage } from "../catalog/product-image";
@@ -65,7 +65,7 @@ export const MarketCard = memo(function MarketCard({
 
       <h2 className="font-display text-base leading-tight text-ink">{product.name}</h2>
       <p className="nums mt-1 mb-3 text-sm text-muted">
-        {formatDimensions(product.dimensions)} · {category?.label}
+        {[formatSize(product), category?.label].filter(Boolean).join(" · ")}
       </p>
       <div className={MARKET_CARD_FOOT}>
         <span className="flex flex-col">

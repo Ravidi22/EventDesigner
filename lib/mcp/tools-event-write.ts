@@ -15,7 +15,8 @@ import { eventPlan } from "@/lib/events/plan";
 import { fetchDocument, saveDocument } from "@/lib/studio/actions";
 import { emptyDocument } from "@/lib/design-document/types";
 import { featureFootprint } from "@/lib/venues/structure";
-import { wantsLayout, withLayout } from "@/lib/venues/venue-table";
+import { wantsLayout } from "@/lib/venues/venue-table";
+import { withLaidLayout } from "@/lib/studio/default-set";
 import { appNameOf } from "@/lib/ai-connections/audit";
 import { peopleOf as auditPeople, recordAudit } from "@/lib/audit/write";
 import { auditText } from "@/lib/audit/render";
@@ -84,7 +85,7 @@ async function seedDrawing(event: EventSummary): Promise<number> {
   if (event.venueId && geometry.access === "granted" && wantsLayout(content)) {
     const plan = eventPlan(event, geometry);
     if (plan.layoutTables.length) {
-      const laid = withLayout(content, plan.layoutTables, await readLiveProducts(), { newId: () => crypto.randomUUID(), shades: event.shades, footprintOf: featureFootprint });
+      const laid = withLaidLayout(content, plan.layoutTables, await readLiveProducts(), { newId: () => crypto.randomUUID(), shades: event.shades, footprintOf: featureFootprint });
       content = laid.content;
       tables = content.tables.length;
     }

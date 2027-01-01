@@ -105,7 +105,7 @@ export async function issuedQuoteFor(event: { id: string; organizationId: string
   const made = inCatalog(
     catalog,
     () => {
-      const raw = listedSections(content, plan.structure, zoneSheets(content, plan), tax.placeSettings);
+      const raw = listedSections(content, plan.structure, zoneSheets(content, plan), tax.placeSettings, layout?.sets);
       const sent = quoteAsSent(raw, { layout, total: Number(issued.total) }, tax);
       const pool = photoPoolOf(gallery, catalog);
       const own = eventPhotosOf(raw, pool, likedIds);

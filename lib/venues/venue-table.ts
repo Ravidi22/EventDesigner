@@ -21,7 +21,7 @@
 // Pure. `npm run check:venue-table`.
 import type { MapAppearance, Product } from "@/lib/catalog/types";
 import { shadeVariant } from "@/lib/catalog/shades";
-import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
+import type { DesignDocumentContent, DesignTable, PlaceSetting } from "@/lib/design-document/types";
 import type { EdgeCurve, Point } from "@/lib/studio/hall";
 import { footprintBounds, resizeAxes, resizeSpecOf, resolveFootprint, type Footprint } from "@/lib/studio/footprint";
 import { footprintPolygons, insidePolys, polysBox, type Poly } from "@/lib/studio/proximity";
@@ -202,6 +202,9 @@ export interface LayoutOptions<F extends TableFeature> {
    *  that module imports this one. A table no row matches keeps it (DesignTable.footprint); without
    *  it, such a table is the circle or the rectangle of its box. */
   footprintOf?: (f: F) => Footprint;
+  /** The place setting a new table comes laid with ; absent = bare. An EVENT's
+   *  drawing takes its tables through lib/studio/default-set.ts withLaidLayout, which gives it. */
+  setFor?: (table: Pick<DesignTable, "seats">) => PlaceSetting | undefined;
 }
 
 /** A matched row's numbers, as a table dropped off the rail carries them. */
@@ -248,6 +251,8 @@ export function layoutTables<F extends TableFeature>(
       ...(hit?.sizeMm ? { sizeMm: hit.sizeMm } : {}),
       ...(spec.seats > 0 ? { seats: spec.seats } : {}),
     };
+    const setting = opts.setFor?.(t);
+    if (setting) t.setting = setting;
     if (spec.number > 0 && !used.has(spec.number)) {
       used.add(spec.number);
       tables.push({ ...t, number: spec.number });
@@ -280,5 +285,5 @@ export function withLayout<F extends TableFeature>(
 ): { base: DesignDocumentContent; content: DesignDocumentContent; unmatched: number } {
   const base: DesignDocumentContent = { ...doc, layoutAdopted: true };
   const { tables, unmatched } = layoutTables(features, products, opts);
-  return { base, content: { ...base, tables: [...base.tables, ...tables] }, unmatched };
+  return { base, content: { ...base, ...(tables.length && !base.tables.length ? { defaultSets: true as const } : {}), tables: [...base.tables, ...tables] }, unmatched };
 }

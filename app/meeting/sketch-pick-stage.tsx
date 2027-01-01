@@ -10,6 +10,7 @@ import { useCatalog } from "@/lib/catalog/use-catalog";
 import { resolve } from "@/lib/studio/catalog-resolver";
 import { outlineBounds } from "@/lib/studio/geometry";
 import { saveDocument } from "@/lib/studio/actions";
+import { underEventRule } from "@/lib/design-document/setting-count";
 import { fetchSketchTemplateContent, fetchSketchTemplates } from "@/lib/studio/sketch-actions";
 import {
   ALL_SKETCH_LAYERS,
@@ -21,7 +22,8 @@ import {
 } from "@/lib/studio/sketches";
 import { fetchVenueGeometry, fetchVenues } from "@/lib/venues/actions";
 import { featureFootprint } from "@/lib/venues/structure";
-import { wantsLayout, withLayout } from "@/lib/venues/venue-table";
+import { wantsLayout } from "@/lib/venues/venue-table";
+import { withLaidLayout } from "@/lib/studio/default-set";
 import type { VenueGeometry } from "@/lib/venues/types";
 import type { PlanSheet } from "@/lib/outputs/sheets";
 import { PlacementMap } from "@/app/(app)/outputs/placement-map";
@@ -87,7 +89,7 @@ export function SketchPickStage({ onDone }: { onDone: () => void }) {
     const plan = eventPlan(event, workspace.geometry);
     if (!plan.layoutTables.length) return null;
     const base = current ?? emptyDocument(workspace.geometry.mmPerUnit);
-    return withLayout(base, plan.layoutTables, catalog.products, { newId: () => crypto.randomUUID(), shades: event.shades, footprintOf: featureFootprint }).content;
+    return withLaidLayout(base, plan.layoutTables, catalog.products, { newId: () => crypto.randomUUID(), shades: event.shades, footprintOf: featureFootprint }).content;
   }, [event, workspace, current, catalog.ready, catalog.error, catalog.products]);
 
   useEffect(() => {
@@ -172,7 +174,7 @@ export function SketchPickStage({ onDone }: { onDone: () => void }) {
     const calibration = current?.calibration ?? { mmPerUnit: workspace?.geometry.mmPerUnit ?? 1 };
     // A picked sketch, as its boxes leave it — or, on the first card, the venue's tables it shows.
     // Anything already drawn is kept as it is: nothing to write.
-    const doc = sketch ? (result ? { ...result, calibration } : null) : venueLayout;
+    const doc = sketch ? (result ? underEventRule(current, { ...result, calibration }) : null) : venueLayout;
     if (sketch && !doc) return;
     if (!doc) return onDone();
     setBusy(true);

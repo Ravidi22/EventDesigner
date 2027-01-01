@@ -167,41 +167,114 @@ export interface SettingLine {
   /** Per place: the set's package price when worn unchanged and it has one, else the sum of the
    *  studio's pieces (`settingPrice`). 0 = nothing priced yet (the line still shows). */
   unitPrice: number;
+  /** The one piece it is of the studio's, when it has no other (a napkin and nothing else) and no name. */
+  only?: string;
+}
+
+/** What of the place settings a quote lists: every set with its napkins inside it ("sets" — how every
+ *  quote read before 2027-01-01), the napkins alone, or the napkins AND the rest of each set. */
+export type QuotedSettings = "sets" | "napkins" | "both";
+
+/**
+ * ONE rule for every reader of the quote (the outputs screen, the client's copy, the AI's): the user,
+ * 2027-01-01, "napkins have color that can be picked and should written in the quote the others not must".
+ * `chosen` is the quote's own switch (QuoteLayout.sets), untouched = null. Untouched, a drawing begun
+ * under the default sets lists its napkins alone, and an OLDER one what it always listed, by the
+ * studio's switch — so no price already given moves. Null = nothing of them.
+ */
+export function quotedSettings(doc: Pick<DesignDocumentContent, "defaultSets">, chosen: boolean | null | undefined, studioOn: boolean): QuotedSettings | null {
+  if (chosen === true) return "both";
+  if (chosen === false || doc.defaultSets) return "napkins";
+  return studioOn ? "sets" : null;
 }
 
 /** The quote's lines (5a): ONE per distinct setting worn, × the seats that wear it. A setting of the
- *  venue's pieces only brings nothing to quote and makes no line. */
+ *  venue's pieces only brings nothing to quote and makes no line. `apart` names the pieces that have
+ *  lines of their own (the napkins): they are out of a set's sum, and a set of nothing else has a line
+ *  only for its package price. */
 export function settingLines(
   doc: Pick<DesignDocumentContent, "tables">,
   rowOf: (id: string) => SettingRowInfo | undefined,
   priceOf: (variantId: string) => number | undefined,
   seatsOf?: (t: DesignTable) => number,
+  apart: (variantId: string) => boolean = () => false,
 ): SettingLine[] {
   const lines = new Map<string, SettingLine>();
   let unnamed = 0;
   for (const u of settingUnits(doc, seatsOf)) {
-    if (!u.setting.pieces.some((p) => !p.venue)) continue;
-    const sig = settingSignature(u.setting);
-    const row = u.setting.fromId ? rowOf(u.setting.fromId) : undefined;
-    // Worn unchanged: the set's CURRENT recipe is the set — its name and package price; an OLDER copy
-    // (the row edited since) is priced by its own pieces and named apart (#86 review), so a quote
-    // holding both never shows two lines of one name, nor a package price for pieces it no longer has.
-    const worn = !!row?.setting && !changedFromSet(u.setting, row.setting);
-    const current = worn && settingSignature(row!.setting!) === sig;
-    const key = current ? `set:${u.setting.fromId}` : worn ? `set:${u.setting.fromId}:${hashOf(sig)}` : `set:${hashOf(sig)}`;
+    const ours = u.setting.pieces.filter((p) => !p.venue);
+    const { current, worn, row, sig } = wornAs(u.setting, rowOf);
+    if (!ours.some((p) => !apart(p.variantId)) && !(ours.length && packageOf(current, row))) continue;
+    // Two sets that differ in the napkin alone are ONE line when the napkins have lines of their own.
+    const rest = ours.some((p) => apart(p.variantId)) ? settingSignature({ pieces: u.setting.pieces.filter((p) => !apart(p.variantId)) }) : sig;
+    const key = current ? `set:${u.setting.fromId}` : worn ? `set:${u.setting.fromId}:${hashOf(rest)}` : `set:${hashOf(rest)}`;
     const line = lines.get(key);
     if (line) {
       line.seats += u.seats;
       continue;
     }
-    const pkg = current && row!.unitPrice && row!.unitPrice > 0 ? row!.unitPrice : undefined;
     lines.set(key, {
       key,
       name: current ? row!.name : worn ? `${row!.name} (גרסה קודמת)` : `סט כלי שולחן${unnamed++ ? ` ${unnamed}` : ""}`,
       ...(current ? { fromId: u.setting.fromId } : {}),
+      ...(!worn && ours.length === 1 ? { only: ours[0].variantId } : {}),
       seats: u.seats,
-      unitPrice: pkg ?? settingPrice(u.setting, priceOf),
+      unitPrice: packageOf(current, row) ?? settingPrice({ pieces: u.setting.pieces.filter((p) => !apart(p.variantId)) }, priceOf),
     });
   }
   return [...lines.values()];
+}
+
+/** How a worn copy stands to its saved set. Worn unchanged: the set's CURRENT recipe is the set — its
+ *  name and package price; an OLDER copy (the row edited since) is priced by its own pieces and named
+ *  apart (#86 review), so a quote holding both never shows two lines of one name, nor a package price
+ *  for pieces it no longer has. */
+function wornAs(setting: PlaceSetting, rowOf: (id: string) => SettingRowInfo | undefined) {
+  const sig = settingSignature(setting);
+  const row = setting.fromId ? rowOf(setting.fromId) : undefined;
+  const worn = !!row?.setting && !changedFromSet(setting, row.setting);
+  return { sig, row, worn, current: worn && settingSignature(row!.setting!) === sig };
+}
+
+const packageOf = (current: boolean, row: SettingRowInfo | undefined) => (current && row!.unitPrice && row!.unitPrice > 0 ? row!.unitPrice : undefined);
+
+export interface NapkinLine {
+  variantId: string;
+  quantity: number;
+  /** Paid for in its set's package price, which the quote lists beside it. */
+  included: boolean;
+}
+
+/** The napkins the settings lay, one line a shade: as many as the seats, the spares left out as they are
+ *  from every line. `withSets`: the sets are quoted too, so a napkin of a package-priced set is paid
+ *  for there. The hall's own napkins (של האולם) are not the studio's to quote. */
+export function napkinLines(
+  doc: Pick<DesignDocumentContent, "tables">,
+  rowOf: (id: string) => SettingRowInfo | undefined,
+  isNapkin: (variantId: string) => boolean,
+  withSets: boolean,
+  seatsOf?: (t: DesignTable) => number,
+): NapkinLine[] {
+  const lines = new Map<string, NapkinLine>();
+  for (const u of settingUnits(doc, seatsOf)) {
+    const { current, row } = wornAs(u.setting, rowOf);
+    const included = withSets && packageOf(current, row) !== undefined;
+    for (const p of u.setting.pieces) {
+      if (p.venue || !isNapkin(p.variantId)) continue;
+      const key = `${p.variantId}|${included}`;
+      const line = lines.get(key);
+      if (line) line.quantity += u.seats;
+      else lines.set(key, { variantId: p.variantId, quantity: u.seats, included });
+    }
+  }
+  return [...lines.values()];
+}
+
+/** A drawing put in place of `was` (a saved sketch loaded, a version brought back), under the rule the
+ *  EVENT is under (DesignDocumentContent.defaultSets): one that had tables keeps its own; one that had
+ *  none begins now, when what came has tables. */
+export function underEventRule(was: Pick<DesignDocumentContent, "tables" | "defaultSets"> | null | undefined, content: DesignDocumentContent): DesignDocumentContent {
+  const { defaultSets: _theirs, ...rest } = content;
+  void _theirs;
+  return (was?.tables.length ? was.defaultSets : content.tables.length > 0) ? { ...rest, defaultSets: true } : rest;
 }

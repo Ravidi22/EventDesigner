@@ -753,6 +753,11 @@ export interface DesignDocumentContent {
    *  never cleared, so a sketch cleared of those tables on purpose is never filled again. Absent on
    *  every drawing that never was. */
   layoutAdopted?: true;
+  /** This drawing began when every new table came laid with the studio's default set and the quote
+   *  listed the napkins alone (2027-01-01, lib/studio/default-set.ts). Stamped with its first table, or
+   *  when an event is opened from a saved sketch. ABSENT on a drawing that had tables before: its new
+   *  tables arrive bare and its quote lists what it always did, so no price already given moves. */
+  defaultSets?: true;
   /** This event's own "אין שולחנות כאן" areas (EVE-212, lib/venues/clear-area.ts), beside the venue's:
    *  the dance floor before a floor is picked, a path for the catering. World millimetres. */
   clearAreas?: ClearArea[];

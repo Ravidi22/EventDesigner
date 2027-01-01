@@ -46,6 +46,7 @@ import { clientPrices, estimatedChange, type PriceEstimate } from "./prices";
 import { guestsOf, savedTables } from "./start-read";
 import { answerOf, writeApproval } from "./approval";
 import type { QuoteAnswer } from "./quote-answer";
+import { readQuoteDraft } from "@/lib/quotes/draft-write";
 import { issuedQuoteFor, taxOf } from "./quote-read";
 import type { ClientError, ClientEvent, ClientEventDetail, ClientQuote, ClientRole, ClientSketch, ProposalOutcome, ProposalView } from "./types";
 
@@ -280,8 +281,8 @@ async function estimateOf(
   known?: VenueGeometry,
 ): Promise<PriceEstimate | null> {
   if (held.access.prices !== "items") return null;
-  const [geometry, tax] = await Promise.all([known ?? eventGeometry(event.organizationId, event.venueId), taxOf(event.organizationId)]);
-  return inCatalog(held.catalog, () => estimatedChange(base, content, geometry.structure, tax));
+  const [geometry, tax, draft] = await Promise.all([known ?? eventGeometry(event.organizationId, event.venueId), taxOf(event.organizationId), readQuoteDraft(event.organizationId, event.id)]);
+  return inCatalog(held.catalog, () => estimatedChange(base, content, geometry.structure, { ...tax, sets: draft?.layout.sets }));
 }
 
 /** The issued quote, when the studio shows it: null when it does not, or has issued none. */

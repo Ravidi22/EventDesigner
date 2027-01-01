@@ -86,6 +86,9 @@ export interface QuoteLayout {
    *  reads in the portal, so a row edited later never rewrites a quote already sent. Set by the screen
    *  on issue; null on a draft never issued and on quotes from before it. */
   sentIncludes: Record<string, string> | null;
+  /** The table sets beside the napkins' own lines: on or off. null = nobody chose: off in a drawing
+   *  begun under the default sets, as it always was in an older one (setting-count.ts quotedSettings). */
+  sets: boolean | null;
   /** Lines the drawing cannot know (QuoteExtra). */
   extras: QuoteExtra[];
   /** Print the floor-plan sketch page. */
@@ -109,6 +112,7 @@ export const DEFAULT_LAYOUT: QuoteLayout = {
   concept: "",
   includes: {},
   sentIncludes: null,
+  sets: null,
   extras: [],
   sketch: true,
   closing: "",
@@ -160,6 +164,7 @@ export function normalizeLayout(value: unknown): QuoteLayout {
     concept: str(v.concept, 1200),
     includes: said(v.includes),
     sentIncludes: v.sentIncludes && typeof v.sentIncludes === "object" ? said(v.sentIncludes) : null,
+    sets: typeof v.sets === "boolean" ? v.sets : null,
     extras,
     sketch: v.sketch !== false,
     closing: str(v.closing, 200),
@@ -334,6 +339,7 @@ export function layoutSignature(layout: QuoteLayout): string {
     l.extras.map((e) => [e.id, e.label, e.price]),
     l.sketch,
     l.closing,
+    l.sets,
   ]);
 }
 

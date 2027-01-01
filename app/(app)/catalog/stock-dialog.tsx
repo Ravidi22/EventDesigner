@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { PackageCheck } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
-import { formatDimensions } from "@/lib/catalog/format";
+import { formatSize } from "@/lib/catalog/format";
 import { Button } from "@/components/button";
 import { NumberField } from "@/components/number-field";
 import { MODAL_CLASS, ModalFooter, ModalHeader, ModalStatus } from "@/components/modal-frame";
@@ -90,7 +90,7 @@ export function StockDialog({
             tile={<PackageCheck className="h-[18px] w-[18px]" strokeWidth={1.75} />}
             title={product.name}
             titleId="stock-dialog-title"
-            facts={[category?.label, formatDimensions(product.dimensions)].filter(Boolean).join(" · ")}
+            facts={[category?.label, formatSize(product)].filter(Boolean).join(" · ")}
             onClose={onClose}
             closeTabIndex={-1}
           />

@@ -31,7 +31,7 @@ import { tableKits } from "./table-kits";
 import { partsKey, splitComposites, type CountedComposite } from "@/lib/design-document/composites";
 import { compositeParts, compositionDoc, partsDifference, pricedParts, roomless } from "./composites";
 import type { QuoteLookup } from "./quote";
-import { settingLines, type SettingRowInfo } from "@/lib/design-document/setting-count";
+import { settingLines, napkinLines, type QuotedSettings, type SettingRowInfo } from "@/lib/design-document/setting-count";
 
 export type SectionKind = "zone" | "kit" | "floor" | "ceiling" | "settings" | "chairs" | "extras" | "category";
 
@@ -87,9 +87,9 @@ export interface SectionOptions {
   zones?: SectionZone[];
   /** The chair round a table (lib/catalog/chairs.ts) — injected so this file stays catalog-free. */
   chairOf?: (table: DesignTable) => string | undefined;
-  /** The place settings (EVE-132): the saved sets and the pieces' prices. ABSENT = the studio's
-   *  "הצג סט כלי שולחן בהצעת המחיר" is off — no setting line reaches the quote. */
-  settings?: { rowOf: (id: string) => SettingRowInfo | undefined; priceOf: (variantId: string) => number | undefined };
+  /** The place settings (EVE-132): the saved sets and the pieces' prices, and what of them is listed
+   *  (setting-count.ts quotedSettings). ABSENT = nothing — no setting line reaches the quote. */
+  settings?: { rowOf: (id: string) => SettingRowInfo | undefined; priceOf: (variantId: string) => number | undefined; show?: QuotedSettings };
 }
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -555,11 +555,16 @@ export function quoteSections(doc: DesignDocumentContent, opts: SectionOptions):
   // The place settings, one line per distinct setting across the event (spec §The quote, 5a) — the
   // table's, never a composite's (its package price is its own).
   if (opts.settings) {
-    const lines: SectionLine[] = settingLines(loose(doc), opts.settings.rowOf, opts.settings.priceOf).map((l) => ({
+    const { rowOf, priceOf, show = "sets" } = opts.settings;
+    const isNapkin = (v: string) => opts.lookup(v)?.categoryId === "napkins";
+    const sets = show === "napkins" ? [] : settingLines(loose(doc), rowOf, priceOf, undefined, show === "both" ? isNapkin : undefined);
+    const napkins = show === "sets" ? [] : napkinLines(loose(doc), rowOf, isNapkin, show === "both");
+    const lines: SectionLine[] = sets.map((l) => ({
       key: `settings|${l.key}`,
       variantId: l.fromId ?? l.key,
       productId: l.fromId ?? "",
-      label: l.name,
+      // A napkin laid alone is written as the napkin it is, colour and all, also in an older drawing.
+      label: (l.only && isNapkin(l.only) && opts.lookup(l.only)?.label) || l.name,
       quantity: l.seats,
       priceUnit: "unit",
       ...(l.unitPrice > 0 ? { unitPrice: l.unitPrice } : {}),
@@ -569,7 +574,26 @@ export function quoteSections(doc: DesignDocumentContent, opts: SectionOptions):
       categoryId: "place-settings",
       categoryOrder: 0,
     }));
-    if (lines.length) sections.push({ key: "settings", kind: "settings", title: "כלי שולחן", lines });
+    // A napkin is named by its colour ("מפית בד · בורדו"), on a line of its own.
+    for (const n of napkins) {
+      const row = opts.lookup(n.variantId);
+      const price = n.included ? 0 : priceOf(n.variantId);
+      lines.push({
+        key: `settings|napkin:${n.variantId}${n.included ? ":in" : ""}`,
+        variantId: n.variantId,
+        productId: row?.productId ?? "",
+        label: row?.label ?? "מפית",
+        quantity: n.quantity,
+        priceUnit: "unit",
+        ...(price ? { unitPrice: price } : {}),
+        lineTotal: round2((price ?? 0) * n.quantity),
+        priced: n.included || !!price,
+        ...(n.included ? { detail: "כלול במחיר הסט" } : row?.includes ? { includes: row.includes } : {}),
+        categoryId: "napkins",
+        categoryOrder: row?.categoryOrder ?? 0,
+      });
+    }
+    if (lines.length) sections.push({ key: "settings", kind: "settings", title: sets.length ? "כלי שולחן" : "מפיות", lines });
   }
   const chairLines = linesOf("chairs", chairs, opts);
   if (chairLines.length) sections.push({ key: "chairs", kind: "chairs", title: "כסאות", lines: chairLines });

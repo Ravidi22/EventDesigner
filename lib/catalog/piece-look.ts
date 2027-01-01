@@ -9,7 +9,7 @@
 // every row keeps its look until it is edited. Pure: no scene, no React, no suppliers.
 import type { Point } from "../design-document/types";
 import type { Product } from "./types";
-import { resolveFinish } from "./finish";
+import { cleanFinish, resolveFinish, type Finish } from "./finish";
 import { ROOT } from "./part-registry";
 
 export type PieceKind = "plate" | "glass" | "cutlery" | "napkin" | "ring" | "menu" | "placemat";
@@ -44,7 +44,7 @@ export const CUTLERY_LINES = ["classic", "modern", "bistro"] as const;
 export const METALS = ["silver", "gold", "black", "rose-gold"] as const;
 export const SHINES = ["gloss", "matte"] as const;
 export const HEMS = ["plain", "stitched", "fringe"] as const;
-export const WEAVES = ["linen", "cotton", "velvet"] as const;
+export const WEAVES = ["linen", "cotton", "satin", "velvet"] as const;
 export const RING_FORMS = ["band", "beaded", "knot", "leaf"] as const;
 export const MENU_BORDERS = ["none", "gold", "silver"] as const;
 export const MENU_STANDS = ["flat", "standing"] as const;
@@ -273,7 +273,7 @@ function derived(kind: PieceKind, product: Product): PieceDesign {
  * on cutlery it decides the metal (DECIDE 5 — "the gold cutlery" is a shade), over the stored finish.
  * Null for a row that is not a setting piece.
  */
-export function pieceDesignOf(product: Product, swatch?: string): PieceDesign | null {
+export function pieceDesignOf(product: Product, swatch?: string, variantId?: string): PieceDesign | null {
   const kind = pieceKindOf(product.category);
   if (!kind) return null;
   const base = derived(kind, product);
@@ -281,7 +281,25 @@ export function pieceDesignOf(product: Product, swatch?: string): PieceDesign | 
   const out = { ...base, ...stored } as PieceDesign;
   if (out.kind === "cutlery") out.finish = metalOf(swatch) ?? out.finish;
   if (out.kind === "plate" && out.pattern !== "image") delete out.patternImage;
+  // A napkin's shade says its own texture over the row's.
+  if (out.kind === "napkin") out.weave = shadeWeave(product, variantId) ?? out.weave;
   return out;
+}
+
+/** A napkin's texture as its SHADE stores it — a finish, so the room, the crew's card and the packing
+ *  read it where they read any shade's. */
+export const WEAVE_FINISH: Record<Weave, Finish> = {
+  linen: { material: "linen" },
+  cotton: { material: "linen", shine: "matte" },
+  satin: { material: "linen", shine: "satin" },
+  velvet: { material: "velvet" },
+};
+
+/** The texture a shade names for itself; undefined = it says nothing, and the row's stands. */
+function shadeWeave(product: Product, variantId: string | undefined): Weave | undefined {
+  const own = variantId ? cleanFinish(product.appearance?.shadeFinishes?.[variantId]?.[ROOT]) : undefined;
+  if (!own?.material) return undefined;
+  return WEAVES.find((w) => WEAVE_FINISH[w].material === own.material && WEAVE_FINISH[w].shine === own.shine);
 }
 
 // ── side profiles (mm, floor to top and back to the axis) ───────────────────────────────────────────

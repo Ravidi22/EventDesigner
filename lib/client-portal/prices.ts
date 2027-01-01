@@ -34,15 +34,15 @@ export function clientPrices(products: readonly Product[], access: ClientAccess)
   return out;
 }
 
-/** What the quote would list for this drawing. ⚠ Reads the catalog in scope: call it inside `inCatalog`. */
-export function listedSections(doc: DesignDocumentContent, structure: VenueStructure, zones: readonly ZoneSheet[], placeSettings: boolean): QuoteSection[] {
+/** What the quote would list for this drawing, under its own switch for the table sets (QuoteLayout.sets). ⚠ Reads the catalog in scope: call it inside `inCatalog`. */
+export function listedSections(doc: DesignDocumentContent, structure: VenueStructure, zones: readonly ZoneSheet[], placeSettings: boolean, sets: boolean | null = null): QuoteSection[] {
   const fallback = defaultChair();
   return quoteSections(doc, {
     lookup: priceLookup,
     ctx: measureContext(structure, doc),
     zones: zones.flatMap((z) => (z.zone ? [{ id: z.zone.zone.id, name: z.zone.zone.name, doc: z.doc }] : [])),
     chairOf: (t) => chairOf(t, fallback),
-    ...(placeSettings ? { settings: placeSettingQuote } : {}),
+    ...placeSettingQuote(doc, sets, placeSettings),
   });
 }
 
@@ -56,8 +56,9 @@ export interface PriceEstimate {
 
 /** What a proposal would change at list price: before any agreed price or discount, never a total. Counted
  *  as the quote counts, chairs and vases with what brings them. ⚠ Inside `inCatalog`. */
-export function estimatedChange(base: DesignDocumentContent, content: DesignDocumentContent, structure: VenueStructure, opts: { placeSettings: boolean; vatIncluded: boolean }): PriceEstimate {
-  const listed = (doc: DesignDocumentContent) => listedSections(doc, structure, [], opts.placeSettings).flatMap((s) => s.lines);
+export function estimatedChange(base: DesignDocumentContent, content: DesignDocumentContent, structure: VenueStructure, opts: { placeSettings: boolean; sets?: boolean | null; vatIncluded: boolean }): PriceEstimate {
+  // Both under the designer's drawing's rule: what the client drew on it is the same event.
+  const listed = (doc: DesignDocumentContent) => listedSections(base.tables.length ? { ...doc, defaultSets: base.defaultSets } : doc, structure, [], opts.placeSettings, opts.sets).flatMap((s) => s.lines);
   const [before, after] = [listed(base), listed(content)];
   const sum = (lines: typeof before) => lines.reduce((n, l) => n + (l.priced ? l.lineTotal : 0), 0);
   const known = new Map<string, number>();
