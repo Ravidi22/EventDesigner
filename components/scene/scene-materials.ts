@@ -1402,7 +1402,7 @@ const calmSheen: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
 
 /** The warmth of a bulb on the cloth it shines through: the glow is the cloth's colour times this —
  *  never mixed toward it, which turned a black shade brown. */
-const LIT_WARMTH = new Color("#fff0dc");
+const LIT_WARMTH = new Color("#ffebde");
 
 type LitLevel = { glow: number; albedo: number };
 /** A lit shade at a mood's level: its glow, and its colour at the mood's albedo of its own. */
@@ -1495,6 +1495,17 @@ function downFalloff(mat: MeshStandardMaterial): void {
   mat.customProgramCacheKey = () => "lit-down";
 }
 
+/** A lamp that is on fills its glass with light: brightest where one looks through the middle of it, clear at its rim. */
+function bulbHeart(mat: MeshStandardMaterial): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      LIT_FALLOFF_ANCHOR,
+      `${LIT_FALLOFF_ANCHOR}\n  float heart = pow( clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 3.0 );\n  totalEmissiveRadiance += vec3( 1.25, 0.66, 0.24 ) * heart;\n  diffuseColor.a = mix( diffuseColor.a, 0.72, heart );`,
+    );
+  };
+  mat.customProgramCacheKey = () => "bulb-heart";
+}
+
 function emberEdge(shader: { fragmentShader: string }): void {
   shader.fragmentShader = shader.fragmentShader.replace(
     LIT_FALLOFF_ANCHOR,
@@ -1505,10 +1516,12 @@ function emberEdge(shader: { fragmentShader: string }): void {
 /** A lit shade with its bulb showing through (MaterialRef.hot): the falloff, and the cloth warmed round the
  *  bulb's height — a uniform, so every such shade is one program and one draw. */
 const HOT_GAIN = 3.6;
+/** A lamp through cloth is peach at its edge, not lemon: a little green out of it, a little blue in. */
+const HOT_TINT = new Color(1, 0.9, 1.06);
 function litHot(mat: MeshStandardMaterial, hot: NonNullable<MaterialRef["hot"]>, cloth: Color): void {
   const at = { value: new Vector3(hot.zMm / MM_PER_M, Math.max(1, hot.mm) / MM_PER_M, 0.4) };
   mat.userData.hotAt = at.value;
-  const colour = { value: new Color(hot.colour).multiplyScalar(HOT_GAIN) };
+  const colour = { value: new Color(hot.colour).multiply(HOT_TINT).multiplyScalar(HOT_GAIN) };
   // The cloth's own weave shows in its glow: the map over the cloth's plain colour.
   const plain = { value: cloth.clone() };
   mat.onBeforeCompile = (shader) => {
@@ -1570,6 +1583,7 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
     case "crystal":
       // The translucent sheet (./glass-materials.ts sheetGlass).
       sheetGlass(mat, ref, colour);
+      if (ref.kind === "glass" && ref.glass === "bulb") bulbHeart(mat);
       break;
     case "water":
       mat.roughness = 0.08;
