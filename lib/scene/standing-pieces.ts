@@ -179,8 +179,8 @@ const chimney: Recipe = (b, { R, H }) => {
 
 /** A gilt baluster cast all over in leaves: a spread foot, twisted balls, ringed waists, a deep dish (35079). */
 const giltStand: Recipe = (b, { R, H }) => {
-  const m = metalMaterial("#d6a24e");
-  const shade = chased(metalMaterial("#a87434"), R * 0.9);
+  const m = metalMaterial("#dca548");
+  const shade = metalMaterial("#a06a2a");
   const cast = chased(m, R * 1.0);
   const leaf: MaterialRef = { ...m, twoSided: true };
   spin(b, "base", [[0.98, 0], [1, 0.012], [0.94, 0.02], [0.96, 0.03], [0.8, 0.05], [0.58, 0.075], [0.42, 0.095], [0.46, 0.105], [0.36, 0.115]], R, H, cast, { count: 14, depthMm: R * 0.03 });

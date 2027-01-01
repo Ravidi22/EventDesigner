@@ -116,7 +116,7 @@ const edge = (w: number, d: number, z: number, step = 60): Vec3[] => {
 /** Three curtains of fine chrome chain off a rectangular frame, each inside and under the last (46186). */
 const chromeChains: ShadeRecipe = (b, { W, D, H, chainMm }) => {
   const m = metalMaterial("#c9cdd3");
-  const chain: MaterialRef = { colour: "#dfe2e8", kind: "metal", twoSided: true };
+  const chain: MaterialRef = { colour: "#aab0bb", kind: "metal", twoSided: true };
   for (const [k, z, len] of [[0.99, 0.9, 0.4], [0.8, 0.78, 0.5], [0.58, 0.62, 0.56]] as const) {
     // The chains are gathered in bundles, side by side along the frame.
     const line = edge((W / 2) * k, (D / 2) * k, z * H, 16).map((p, i) => {
@@ -126,9 +126,9 @@ const chromeChains: ShadeRecipe = (b, { W, D, H, chainMm }) => {
     });
     b.parts.push(tagged("frame", tubePart(edge((W / 2) * k, (D / 2) * k, z * H, 1e6).slice(0, -1), 8, O, m, { closed: true, radialSegments: 6, tubularSegments: 96 })));
     // Swags along its face, then the fall.
-    fringe(b, line.map((p, i) => vec3(p.x, p.y, p.z - 12 - 20 * Math.sin(((i % 9) / 9) * Math.PI))), len * H, "#e2e5ea", { hankMm: 20, threads: 5, piece: "crystal", seed: 2, material: chain });
-    for (const [s, c] of [[6, "#70757d"], [9, "#f4f5f7"]] as const) fringe(b, line.map((p, i) => vec3(p.x * 1.004, p.y * 1.01, p.z - 20 * Math.sin((((i + s) % 9) / 9) * Math.PI))), len * H * (0.72 + s * 0.03), c, { hankMm: 46, threads: 3, piece: "crystal", seed: s, material: { ...chain, colour: c } });
-    fringe(b, line.map((p) => vec3(p.x * 0.97, p.y * 0.95, p.z)), len * H * 0.82, "#4a4e55", { hankMm: 30, threads: 7, piece: "crystal", seed: 4, material: { colour: "#3a3e46", kind: "metal", twoSided: true } });
+    fringe(b, line.map((p, i) => vec3(p.x, p.y, p.z - 12 - 20 * Math.sin(((i % 9) / 9) * Math.PI))), len * H, "#e2e5ea", { hankMm: 30, threads: 3, piece: "fringe", seed: 2, material: chain });
+    for (const [s, c] of [[6, "#70757d"], [9, "#f4f5f7"]] as const) fringe(b, line.map((p, i) => vec3(p.x * 1.004, p.y * 1.01, p.z - 20 * Math.sin((((i + s) % 9) / 9) * Math.PI))), len * H * (0.72 + s * 0.03), c, { hankMm: 46, threads: 2, piece: "fringe", seed: s, material: { ...chain, colour: c } });
+    fringe(b, line.map((p) => vec3(p.x * 0.97, p.y * 0.95, p.z)), len * H * 0.82, "#4a4e55", { hankMm: 30, threads: 9, piece: "fringe", seed: 4, material: { colour: "#1f2228", kind: "metal", twoSided: true } });
   }
   for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
     b.parts.push(tagged("frame", rod(vec3(x * W * 0.49, y * D * 0.49, H * 0.9), vec3(x * W * 0.3, 0, H), 3, m, 6)), tagged("frame", rod(vec3(x * W * 0.49, y * D * 0.49, H * 0.9), vec3(x * W * 0.29, y * D * 0.29, H * 0.62), 4, m, 6)));

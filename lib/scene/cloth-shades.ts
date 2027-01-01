@@ -135,16 +135,16 @@ const norma: ShadeRecipe = (b, { R, H, chainMm }) => {
 };
 /** A bouclé bell with two black bands and a waved black hem (46330). */
 const terra: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const { hem, line } = gored(b, R, H, { trace: [[0.98, 0.32], [0.95, 0.4], [0.88, 0.5], [0.76, 0.6], [0.55, 0.68], [0.36, 0.76], [0.27, 0.86], [0.23, 0.93], [0.13, 0.985], [0.05, 1]], gores: 12, colours: ["#eedcbc"], scallops: 12, dip: 0.035, bow: -0.012, pattern: { kind: "linen", fine: true } });
+  const { hem, line } = gored(b, R, H, { trace: [[0.98, 0.25], [0.95, 0.35], [0.89, 0.46], [0.77, 0.56], [0.55, 0.65], [0.36, 0.74], [0.27, 0.85], [0.23, 0.925], [0.13, 0.985], [0.05, 1]], gores: 12, colours: ["#eedcbc"], scallops: 12, dip: 0.035, bow: -0.012, pattern: { kind: "linen", fine: true } });
   piping(b, line, 12, R * 0.006, "#a99a80");
   const ring = (z: number, h: number, colour: string, out: number) => b.parts.push(tagged("trim", lathe([z, z + h / 2, z + h].map((q) => ({ r: radiusAt(line, q * H) + out, z: q * H })), ORIGIN, { colour, kind: "matte", twoSided: true, pattern: { kind: "weave", style: "wicker", sizeMm: 7 } }, { segments: 64 })));
-  ring(0.49, 0.05, BLACK, 6);
-  ring(0.535, 0.012, "#efe6d2", 9);
-  fringe(b, round(radiusAt(line, H * 0.49) + 9, () => H * 0.5), H * 0.075, BLACK, { hankMm: 24, seed: 5 });
+  ring(0.44, 0.06, BLACK, 6);
+  ring(0.495, 0.012, "#efe6d2", 9);
+  fringe(b, round(radiusAt(line, H * 0.44) + 9, () => H * 0.45), H * 0.06, BLACK, { hankMm: 24, seed: 5 });
   const r = line[0].r;
   for (const [k, colour] of [BLACK, "#efe6d2", BLACK].entries()) cordRound(b, r * 1.008, (a) => hem(a) + R * (0.05 - k * 0.032), R * 0.017, colour);
-  fringe(b, round(r * 1.012, (a) => hem(a) - R * 0.01), H * 0.27, BLACK, { hankMm: 20, threads: 10, seed: 1 });
-  fringe(b, round(r * 0.985, (a) => hem(a) - R * 0.01), H * 0.255, "#26221f", { hankMm: 24, seed: 2 });
+  fringe(b, round(r * 1.012, (a) => hem(a) - R * 0.01), H * 0.2, BLACK, { hankMm: 20, threads: 10, seed: 1 });
+  fringe(b, round(r * 0.985, (a) => hem(a) - R * 0.01), H * 0.19, "#26221f", { hankMm: 24, seed: 2 });
   lampIn(b, H * 0.7, R * 0.8);
   crown(b, H, R * 0.055, chainMm);
 };
