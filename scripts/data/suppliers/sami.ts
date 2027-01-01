@@ -243,7 +243,7 @@ const AUDIT: Record<number, AuditEntry> = {
   // "שנדליר עומד" — a crystal chandelier on a tall glass baluster, 13 arms each under a small dark-grey
   // cloth shade, in Sami's floor-lighting department: a floor lamp of 13 shaded heads on a crystal
   // stand, never a candlestick (the audit of 2026-11-25 — the user: "check the types").
-  46246: { category: "lamps", style: "empire", layer: "floor", arms: null, material: "crystal", lamp: { heads: 13 }, pieces: { shade: { material: "velvet", colour: "#4A4A4E" }, base: { material: "crystal" } } },
+  46246: { category: "lamps", style: "empire", layer: "floor", arms: null, material: "crystal", lamp: { heads: 13 }, pieces: { shade: { colour: "#4A4A5A" }, base: { material: "crystal" } } },
   // An open black box frame round a frosted cylinder: an open cage (the open frame IS what the eye
   // sees); the box is square. (The crystal-stud dome 15695 is in the hard pass below — closed crystal.)
   46164: { pieces: { shade: { material: "metal", colour: "#1F1F1F", open: true } }, lamp: { sides: 4 } },
@@ -932,7 +932,7 @@ const QA_OVERRIDES: Record<number, AuditEntry> = {
   46016: { chandelier: { tiers: 2, fitting: "brass" }, lamp: { form: "renaissance-basket" }, pieces: { frame: { material: "metal", colour: "#C9A24A" } } },
   15617: { chandelier: { tiers: 3, fitting: "brass" }, lamp: { dense: true } },
   17681: { chandelier: { tiers: 2, fitting: "brass" }, lamp: { dense: true } },
-  15620: { chandelier: { tiers: 3, fitting: "brass" }, lamp: { dense: true, armStyle: "empire-arms" } },
+  15620: { chandelier: { tiers: 3, fitting: "brass" }, lamp: { dense: true } },
   45824: { lamp: { dense: true, noTail: true } },
   46219: { chandelier: { tiers: 6, fitting: "brass" }, lamp: { dense: true, noTail: true, trim: "#C9A24A" }, pieces: { frame: { material: "metal", colour: "#C9A24A" } } },
   46166: { lamp: { dense: true, noTail: true }, pieces: { crystal: { material: "crystal", colour: "#FFD79A" } } },
@@ -979,7 +979,7 @@ function shadeTaper(src: Source | undefined, look: string): number | undefined {
 const MEASURED = new Map<number, LampForm>(
   (
     [
-      ["maria-theresa", [15598, 15601, 15602, 15605, 15606, 15607, 15609, 15612, 15614, 15722, 34947, 34952, 46179, 46180, 46216]],
+      ["maria-theresa", [15801, 38287, 15598, 15601, 15602, 15605, 15606, 15607, 15609, 15612, 15614, 15722, 34947, 34952, 46179, 46180, 46216]],
       ["iron-gold", [15798]],
       ["crystal-candelabrum", [16712, 16713]],
       ["east-candlestick", [16884, 16885, 16886, 16889, 16890]],

@@ -40,6 +40,8 @@ export interface Kit {
   /** The pears', where the strands are another glass than they (pale chains, blue drops): those are the arms' glass,
    *  since the row's crystal colour is the pears'. */
   drop?: MaterialRef;
+  /** The part its stones are, where they are a ring's own; absent = the crystal. */
+  stones?: PartKey;
   /** A strung bead's radius, mm. */
   bead: number;
 }
@@ -80,8 +82,8 @@ export function repeat(k: Kit, piece: PartKey, what: string, p: Part, at: Vec3, 
 }
 const fine = (n: number) => Math.round(n * 100) / 100;
 const O = vec3(0, 0, 0);
-export const bead = (k: Kit, at: Vec3, r = k.bead, leanDeg = 0) => k.b.instanced.push(octagonBead(r, { at, material: k.stone, piece: k.drop ? "arms" : "crystal", leanDeg }));
-export const pear = (k: Kit, at: Vec3, w: number, len: number) => k.b.instanced.push(pearDrop(w, len, { at, material: k.drop ?? k.stone, piece: "crystal" }));
+export const bead = (k: Kit, at: Vec3, r = k.bead, leanDeg = 0) => k.b.instanced.push(octagonBead(r, { at, material: k.stone, piece: k.stones ?? (k.drop ? "arms" : "crystal"), leanDeg }));
+export const pear = (k: Kit, at: Vec3, w: number, len: number) => k.b.instanced.push(pearDrop(w, len, { at, material: k.drop ?? k.stone, piece: k.stones ?? "crystal" }));
 
 /** A strand of stones along a line of (r, z) in mm at one bearing, a pear at its end. */
 export function strand(k: Kit, line: Line, deg: number, drop = 0) {
@@ -120,9 +122,9 @@ export const curl = (cr: number, cz: number, from: number, start: number, turn: 
   });
 
 /** A cut dish, its rim in scallops: outside and in, z 0 at its foot and .3 at its lip. */
-const DISH: Line = [[0.1, 0], [0.42, 0.02], [0.72, 0.09], [0.93, 0.21], [1, 0.3], [0.95, 0.3], [0.8, 0.19], [0.5, 0.09], [0.1, 0.07]];
+export const DISH: Line = [[0.1, 0], [0.42, 0.02], [0.72, 0.09], [0.93, 0.21], [1, 0.3], [0.95, 0.3], [0.8, 0.19], [0.5, 0.09], [0.1, 0.07]];
 /** The turned knob a dish stands on. */
-const KNOB: Line = [[0.02, -0.42], [0.2, -0.36], [0.26, -0.24], [0.13, -0.12], [0.3, 0], [0.12, 0.05]];
+export const KNOB: Line = [[0.02, -0.42], [0.2, -0.36], [0.26, -0.24], [0.13, -0.12], [0.3, 0], [0.12, 0.05]];
 
 /** A candle's place at an arm's end: the knob, the dish, the sleeve. Returns the sleeve's top. */
 export function socket(k: Kit, at: Vec3, r: number, sleeve: { r: number; h: number }, glass: MaterialRef, wax: MaterialRef, pans?: MaterialRef): Vec3 {
@@ -347,6 +349,35 @@ export function mariaTheresa(ctx: ItemContext, look: ArmedLook): ItemBuild {
   return b;
 }
 
+/** נברשת קריסטל בכלוב (BAKARA CAGE, 35091): one ring of cut arms low in a tall round birdcage of thin black bars. */
+export function crystalCage(ctx: ItemContext, look: ArmedLook): ItemBuild {
+  const R = Math.min(ctx.widthMm, ctx.depthMm) / 2;
+  const H = ctx.heightMm > 0 ? ctx.heightMm : 4 * R;
+  const black = look.frame;
+  const inside = mariaTheresa(
+    { ...ctx, widthMm: 1.86 * R, depthMm: 1.86 * R, heightMm: 0.84 * H, chainMm: 0, chandelier: { ...ctx.chandelier, tiers: 1, crystals: "strands" } },
+    { ...look, frame: SILVER, arms: look.part("arms") ?? crystalMaterial() },
+  );
+  const up = (p: Vec3): Vec3 => vec3(p.x, p.y, p.z + 0.09 * H);
+  const b: ItemBuild = {
+    parts: inside.parts.map((p) => ({ ...p, at: up(p.at) })),
+    material: black,
+    instanced: inside.instanced.map((c) => ({ ...c, at: { ...c.at, at: up(c.at.at) } })),
+    emitters: inside.emitters.map((l) => ({ ...l, at: up(l.at) })),
+  };
+  const k: Kit = { b, stone: CRYSTAL, bead: 5 };
+  const wire = Math.max(2.4, R * 0.0055);
+  // Straight bars that turn in over the shoulder to the open ring the cage hangs by.
+  const line: Line = [[0.985, 0], [0.985, 0.3], [0.985, 0.6], [0.985, 0.86], [0.965, 0.915], [0.87, 0.96], [0.68, 0.985], [0.4, 0.997], [0.12, 1]];
+  const path = curveOf(line, 2).map(([q, z]) => vec3(q * R, 0, z * H));
+  for (let i = 0; i < 48; i++) repeat(k, "frame", `cage:${fine(R)}:${fine(H)}`, { shape: "tube", points: path, r: wire, radialSegments: 5, tubularSegments: 24, at: O, material: black }, O, 7.5 * i);
+  for (const z of [0.008, 0.2, 0.41, 0.62, 0.86]) put(k, "frame", { shape: "lathe", profile: [{ r: 0.985 * R - 2, z: 0 }, { r: 0.985 * R + 3, z: 0 }, { r: 0.985 * R + 3, z: H * 0.009 }, { r: 0.985 * R - 2, z: H * 0.009 }, { r: 0.985 * R - 2, z: 0 }], at: vec3(0, 0, z * H - H * 0.0045), segments: 64, material: black });
+  put(k, "crown", { shape: "cylinder", rTop: 0.13 * R, rBottom: 0.13 * R, h: H * 0.008, at: vec3(0, 0, H * 0.992), segments: 24, material: black });
+  put(k, "frame", { shape: "cylinder", rTop: wire, rBottom: wire, h: 0.08 * H, at: vec3(0, 0, 0.915 * H), segments: 6, material: black });
+  if (ctx.chainMm && ctx.chainMm > 0) put(k, "chain", { shape: "cylinder", rTop: 7, rBottom: 7, h: ctx.chainMm, at: vec3(0, 0, H), segments: 8, material: look.part("chain") ?? black });
+  return b;
+}
+
 /** נברשת איירון גולד: two crowns of thick feathered arms on one stem, long strands under the lower. */
 export function ironGold(ctx: ItemContext, look: ArmedLook): ItemBuild {
   const R = Math.min(ctx.widthMm, ctx.depthMm) / 2;
@@ -408,7 +439,8 @@ export function ironGold(ctx: ItemContext, look: ArmedLook): ItemBuild {
     }
   }
   // Under the hub, and the crown's leaves.
-  for (let i = 0; i < 18; i++) strand(k, [[0.13 * R, 0.37 * H], [0.125 * R, 0.2 * H], [0.11 * R, (0.04 + 0.03 * (i % 2)) * H]], 20 * i, H * 0.036);
+  for (let i = 0; i < 9; i++) strand(k, [[0.1 * R, 0.355 * H], [0.1 * R, (0.25 + 0.035 * (i % 2)) * H]], 40 * i, H * 0.034);
+  strand(k, [[0, 0.335 * H], [0, 0.17 * H]], 0, H * 0.05);
   for (let i = 0; i < 8; i++) {
     put(k, "crown", bar(curveOf([[0.03, 0.86], [0.09, 0.875], [0.15, 0.91], [0.16, 0.95], [0.12, 0.965], [0.1, 0.94]], 3).map(([q, z]): [number, number] => [q * R, z * H]), 45 * i, [R * 0.017, R * 0.005], look.part("crown") ?? gold, 7));
     strand(k, [[0.158 * R, 0.93 * H], [0.16 * R, 0.85 * H]], 45 * i, H * 0.028);

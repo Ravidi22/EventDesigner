@@ -284,7 +284,9 @@ assert(chairDrawOf(product("chairs", { chair: { seat: "round" } }))?.round === t
     const { w, d } = BOX(footprint);
     const spec = { form, ...(variant ? { variant } : {}), ...more };
     const ctx = { product: undefined, resolved: undefined, footprint, widthMm: w, depthMm: d, heightMm, tone: "#f4ede0", count: 1, author: false, lamp: spec } as unknown as ItemContext;
-    const built = itemBody("lamp", ctx).parts;
+    const body = itemBody("lamp", ctx);
+    // Its copies too (a basket's stones), each where it is stood.
+    const built = [...body.parts, ...body.instanced.flatMap((r) => r.parts.map((p) => ({ ...p, at: { x: p.at.x + r.at.at.x, y: p.at.y + r.at.at.y, z: p.at.z + r.at.at.z } })))];
     const view = lampFormView(form, variant, more.heads as number | undefined, w, d, footprint.kind === "circle");
     assert(!!view && view.heads.length > 0, `${name}: laid out from above`);
     if (!view) continue;

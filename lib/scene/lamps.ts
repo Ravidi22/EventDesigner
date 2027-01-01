@@ -12,7 +12,10 @@ import { resolveIn, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { ItemBuild } from "./collect";
 import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn, wants, wantsShape } from "./item-context";
+import { DISH, KNOB, cutArm, dishDrops, garland, put, strand, turned as fluted, type Kit } from "./crystal-arms";
 import { curved, studded } from "./crystal-skin";
+import { empireBasket } from "./empire";
+import { curveOf } from "./renaissance";
 import { barDrop, prismDrop } from "./gems";
 import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, glassMaterial, materialRefOf, metalMaterial, lampSurface } from "./materials";
 import { cageParts, rod, wireOf } from "./cage";
@@ -271,6 +274,78 @@ function oneShade(b: ItemBuild, from: number): void {
   for (let i = from; i < b.parts.length; i++) if (b.parts[i].piece === "shade.outside") b.parts[i] = { ...b.parts[i], copy: n };
 }
 
+const CUT: MaterialRef = { ...CRYSTAL_M, glass: "beads" };
+/** שנדליר עומד 13 קנים (46246), off its photograph: a slim column of cut balls on a dish foot, six arms dipping
+ *  low and out, three over them and four arching from the top, each with its dish, its drops and a small dark shade. */
+function standingCrystal(b: ItemBuild, R: number, h: number): ItemBuild {
+  const k: Kit = { b, stone: CUT, stones: "fringe", bead: Math.max(5, R * 0.0135) };
+  const clear = cutArm(CRYSTAL_M);
+  // Thin dark cloth: the lamp shows through it.
+  const dark: MaterialRef = { ...clothMaterial("#4a4a4e"), twoSided: true, opacity: 0.6 };
+  const O = vec3(0, 0, 0);
+  // Cut in flutes, and each a turned body, so the editor can give the foot and the column another outline.
+  const cut = (line: [number, number][], segments: number): Part => ({ shape: "lathe", profile: curveOf(line, 3).map(([q, z]) => ({ r: Math.min(0.4, Math.max(0, q)) * R, z: z * h })), at: O, segments: 56, relief: { kind: "fluted", count: segments, depthMm: R * 0.008 }, material: clear });
+  put(k, "base", cut([[0.02, 0], [0.4, 0], [0.4, 0.008], [0.34, 0.02], [0.2, 0.03], [0.1, 0.045], [0.03, 0.055]], 20));
+  // The column: a baluster, then ball on ball between waists, and a vase where each ring of arms leaves it.
+  const column: [number, number][] = [[0.03, 0.05], [0.05, 0.07], [0.1, 0.1], [0.085, 0.13], [0.04, 0.16], [0.03, 0.19]];
+  for (let i = 0; i < 6; i++) {
+    const z = 0.2 + i * 0.065;
+    const q = i % 2 ? 0.055 : 0.085;
+    column.push([0.03, z], [q * 0.8, z + 0.014], [q, z + 0.03], [q * 0.75, z + 0.046], [0.03, z + 0.058]);
+  }
+  column.push([0.05, 0.6], [0.14, 0.625], [0.15, 0.64], [0.06, 0.665], [0.04, 0.7], [0.075, 0.735], [0.06, 0.765], [0.11, 0.785], [0.05, 0.81], [0.04, 0.84], [0.08, 0.87], [0.1, 0.885], [0.05, 0.905], [0.03, 0.93], [0.05, 0.95], [0.01, 0.975]);
+  put(k, "stem", cut(column, 14));
+  put(k, "trim", cyl(Math.max(5, R * 0.014), h * 0.9, vec3(0, 0, h * 0.03), metalMaterial("#C0C4C8"), undefined, 8));
+  const tiers: readonly { n: number; line: [number, number][]; turn: number }[] = [
+    { n: 6, turn: 0, line: [[0.1, 0.632], [0.2, 0.66], [0.33, 0.655], [0.48, 0.617], [0.63, 0.605], [0.76, 0.622], [0.82, 0.655]] },
+    { n: 3, turn: 30, line: [[0.08, 0.785], [0.16, 0.795], [0.26, 0.772], [0.36, 0.757], [0.45, 0.772], [0.48, 0.795]] },
+    { n: 4, turn: 15, line: [[0.06, 0.885], [0.12, 0.915], [0.22, 0.93], [0.34, 0.9], [0.44, 0.882], [0.51, 0.896], [0.53, 0.915]] },
+  ];
+  const dish = R * 0.1;
+  const shade = { r: R * 0.165, h: Math.min(h * 0.085, R * 0.36) };
+  tiers.forEach((t, j) => {
+    const path = curveOf(t.line, 4);
+    const ends: Vec3[] = [];
+    for (let i = 0; i < t.n; i++) {
+      const id = `${j}:${i}`;
+      const deg = (360 * i) / t.n + t.turn;
+      const on = (q: number, z: number): Vec3 => {
+        const p = polar(q * R, deg);
+        return vec3(p.x, p.y, z * h);
+      };
+      asArm(b, id, () => b.parts.push(tagged("arm", tube(path.map(([q, z]) => on(q, z)), R * 0.016, O, clear, { radialSegments: 8, tubularSegments: 30 }))));
+      const [q, z] = path[path.length - 1];
+      const e = on(q, z + 0.008);
+      ends.push(e);
+      onArm(b, id, () => {
+        b.parts.push(tagged("trim", fluted(KNOB, dish, dish, e, clear, 12)), tagged("trim", fluted(DISH, dish, dish, e, clear, 36, { count: 12, depthMm: dish * 0.07 })));
+        b.parts.push(tagged("trim", cyl(dish * 0.15, shade.h * 0.55, vec3(e.x, e.y, e.z + dish * 0.1), WHITE_WAX, undefined, 10)));
+        const low = e.z + dish * 0.42;
+        b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: shade.r, z: 0 }, { r: shade.r * 0.58, z: shade.h }], at: vec3(e.x, e.y, low), segments: 28, material: dark }));
+        b.parts.push(tagged("bulb", sphere(dish * 0.22, vec3(e.x, e.y, low + shade.h * 0.5), WARM_GLOW_M)));
+        b.emitters.push({ at: vec3(e.x, e.y, low + shade.h * 0.5), radiusMm: shade.r * 0.6, colour: ENVELOPE.bulb, strength: 0.5 });
+      });
+      onArm(b, id, () => {
+        dishDrops(k, e, dish, 6, h * 0.02, deg);
+        // Two strings off the dish's outer side, and pears along the arm.
+        if (j !== 1) for (const s of [-1, 1]) strand(k, [[(q + 0.05) * R, e.z - dish * 0.2], [(q + 0.05) * R, e.z - h * (j ? 0.05 : 0.085)]], deg + s * (j ? 7 : 4), h * 0.028);
+        for (const s of [Math.round(path.length * 0.45), Math.round(path.length * 0.7)]) {
+          const c = on(path[s][0], path[s][1]);
+          strand(k, [[path[s][0] * R, c.z - R * 0.016], [path[s][0] * R, c.z - h * (j ? 0.02 : 0.045)]], deg, h * 0.024);
+        }
+      });
+    }
+    onArm(b, String(j), () => ends.forEach((a, i) => {
+      const c = ends[(i + 1) % ends.length];
+      garland(k, vec3(a.x, a.y, a.z - dish * 0.1), vec3(c.x, c.y, c.z - dish * 0.1), h * (j ? 0.03 : 0.045));
+      garland(k, vec3(a.x * 0.9, a.y * 0.9, a.z), vec3(a.x * 0.1, a.y * 0.1, a.z + h * 0.05), h * 0.02);
+    }));
+  });
+  for (let i = 0; i < 10; i++) strand(k, [[0.13 * R, 0.622 * h], [0.13 * R, (i % 2 ? 0.55 : 0.58) * h]], 36 * i, h * 0.026);
+  return b;
+}
+const WHITE_WAX: MaterialRef = { colour: "#f4efe2", kind: "matte" };
+
 /** Every primitive `build` pushes onto `b` is arm `id` (Part.run): a lamp names each arm it builds, one
  *  run per arm, so the rod pass can draw it another way (plan 2026-12-16 part shapes 7, G7). Never
  *  geometry. */
@@ -289,10 +364,12 @@ function asArm(b: ItemBuild, id: string, build: () => void): void {
 function onArm(b: ItemBuild, id: string, build: () => void, f = 1): void {
   const from = b.parts.length;
   const lit = b.emitters.length;
+  const hung = b.instanced.length;
   build();
   const tie = { piece: "arm", runs: id, f };
   for (let i = from; i < b.parts.length; i++) b.parts[i] = { ...b.parts[i], tie };
   for (let i = lit; i < b.emitters.length; i++) b.emitters[i] = { ...b.emitters[i], tie };
+  for (let i = hung; i < b.instanced.length; i++) b.instanced[i] = { ...b.instanced[i], tie };
 }
 
 /** The fraction of `path`'s length (arc length, as the rod pass reads a run — rod-forms' pointAlong) at
@@ -806,6 +883,31 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
         const barZ = h * 0.94;
         // ONE arm, end to end: a chandelier hangs (drop and all) from each of its ends — f 0 and f 1.
         asArm(b, "0", () => b.parts.push(tagged("arm", tube([vec3(-spanX, 0, barZ - 35), vec3(-spanX * 0.55, 0, barZ + 20), vec3(0, 0, barZ), vec3(spanX * 0.55, 0, barZ + 20), vec3(spanX, 0, barZ - 35)], 9, vec3(0, 0, 0), poleM, { radialSegments: 8, tubularSegments: 24 }))));
+        // The baskets as the real ones are (./empire.ts), hung from hooks at the bar's ends. Their stones are copies,
+        // which no shade's own form or size bends, so a basket reshaped by the designer takes the plain one below.
+        if (!wantsShape(ctx, "lamp", "shade") && !wantsShape(ctx, "lamp", "shade.outside")) {
+          const R = Math.min(w / 2 - spanX, d / 2, spanX * 0.92);
+          const H = Math.min(h * 0.5, R * 3.1);
+          const top = barZ - 70;
+          for (const sx of [-1, 1]) {
+            const at = (p: Vec3): Vec3 => vec3(p.x + sx * spanX, p.y, p.z + top - H);
+            const made = empireBasket({ R, H, tiers: 1, strands: 30, frame: poleM, ring: () => poleM, piece: () => "trim", crystal: "shade.outside", stone: () => ({ ...CUT, colour: "#ffe7c0" }), lamps: 6 });
+            onArm(
+              b,
+              "0",
+              () => {
+                b.parts.push(tagged("arm", cyl(4, 45, vec3(sx * spanX, 0, top), poleM, 4, 6)));
+                const from = b.parts.length;
+                b.parts.push(...made.parts.map((p) => ({ ...p, at: at(p.at), piece: p.piece === "crown" || p.piece === undefined ? ("trim" as const) : p.piece })));
+                oneShade(b, from);
+                b.emitters.push(...made.emitters.map((l) => ({ ...l, at: at(l.at) })));
+              },
+              sx < 0 ? 0 : 1,
+            );
+            b.instanced.push(...made.instanced.map((c) => ({ ...c, at: { ...c.at, at: at(c.at.at) }, tie: { piece: "arm", runs: "0", f: sx < 0 ? 0 : 1 } })));
+          }
+          return b;
+        }
         const chR = Math.min(spanX * 0.68, d * 0.44);
         const chH = Math.min(h * 0.46, chR * 2.5);
         for (const sx of [-1, 1]) {
@@ -1525,54 +1627,7 @@ function lampBuild(ctx: ItemContext, finishes: LampFinishes): ItemBuild {
 
       case "standing-chandelier": {
         // 46246 שנדליר עומד 13 קנים — Tall crystal baluster column + 2 staggered tiers of 13 curved crystal S-arms + dark grey shades + crystal garlands
-        const footR = R * 0.48;
-        b.parts.push(tagged("base", lathe([{ r: footR, z: 0 }, { r: footR, z: 28 }, { r: footR * 0.65, z: 65 }, { r: 36, z: 120 }], vec3(0, 0, 0), CRYSTAL_M)));
-        // Knopped crystal baluster column
-        const colPts = [
-          { r: 36, z: 120 },
-          { r: 62, z: h * 0.22 },
-          { r: 28, z: h * 0.34 },
-          { r: 54, z: h * 0.5 },
-          { r: 26, z: h * 0.62 },
-          { r: 48, z: h * 0.72 },
-          { r: 24, z: h * 0.84 },
-          { r: 38, z: h * 0.92 },
-          { r: 6, z: h },
-        ];
-        b.parts.push(tagged("stem", lathe(colPts, vec3(0, 0, 0), CRYSTAL_M)));
-        const greyShadeM: MaterialRef = { ...clothMaterial("#4a4a4e"), twoSided: true };
-        // Two staggered tiers: 8 lower arms at 0.74 h, 5 upper arms at 0.87 h
-        const tiersCfg = [
-          { count: 8, ringR: R * 0.84, z: h * 0.72, shR: R * 0.17, shH: h * 0.1 },
-          { count: 5, ringR: R * 0.52, z: h * 0.85, shR: R * 0.15, shH: h * 0.09 },
-        ];
-        // Arm i of tier k is run `${k}:${i}`, its head tied to its end; a garland between two arms ends is
-        // tied to its TIER's ends (the prefix `${k}`), so it moves as the two arms it hangs between do.
-        tiersCfg.forEach((t, k) => {
-          for (let i = 0; i < t.count; i++) {
-            const id = `${k}:${i}`;
-            const degA = i * (360 / t.count) + (t.count === 5 ? 36 : 0);
-            const p = polar(t.ringR, degA);
-            const p0 = polar(32, degA);
-            asArm(b, id, () => b.parts.push(sScrollTube(vec3(p0.x, p0.y, t.z - 25), vec3(p.x, p.y, t.z), 8, 55, CRYSTAL_M, "arm")));
-            onArm(b, id, () => {
-              // Scalloped bobeche + drop + dark grey shade
-              b.parts.push(tagged("trim", cyl(t.shR * 0.45, 10, vec3(p.x, p.y, t.z), CRYSTAL_M, t.shR * 0.55, 12)));
-              b.parts.push(tagged("shade.outside", { shape: "lathe", profile: [{ r: t.shR, z: 0 }, { r: t.shR * 0.62, z: t.shH }], at: vec3(p.x, p.y, t.z + 25), segments: 24, material: greyShadeM }));
-              b.parts.push(tagged("fringe", sphere(11, vec3(p.x, p.y, t.z - 28), CRYSTAL_M)));
-            });
-            // Crystal bead garland to next arm
-            const nextP = polar(t.ringR, ((i + 1) % t.count) * (360 / t.count) + (t.count === 5 ? 36 : 0));
-            onArm(b, String(k), () => {
-              for (let g = 1; g <= 5; g++) {
-                const s = g / 6;
-                b.parts.push(tagged("fringe", { shape: "sphere", r: 7, at: vec3(p.x + (nextP.x - p.x) * s, p.y + (nextP.y - p.y) * s, t.z - 55 * Math.sin(Math.PI * s)), segments: 6, material: CRYSTAL_M }));
-              }
-            });
-            onArm(b, id, () => b.emitters.push({ at: vec3(p.x, p.y, t.z + 25 + t.shH * 0.45), radiusMm: t.shR, colour: ENVELOPE.bulb, strength: 0.7 }));
-          }
-        });
-        return b;
+        return standingCrystal(b, R, h);
       }
 
       case "street-post": {

@@ -760,52 +760,6 @@ export function buildSamiPendant(ctx: ItemContext, frame: MaterialRef): ItemBuil
     }
 
 
-    case "bakara-cage": {
-      // 35091 BAKARA CAGE — Tall black vertical-bar birdcage (40 bars, domed top, 3 hoop rings, scalloped bottom) enclosing full Baccarat crystal candle chandelier
-      const cageH = H * 0.92;
-      const domeZ = cageH * 0.72;
-      const botZ = H * 0.05;
-      // 40 vertical black birdcage bars + dome curving to top ring + 4 horizontal hoop rings
-      const nBars = 40;
-      for (let i = 0; i < nBars; i++) {
-        const a = rad(i * (360 / nBars));
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        const pts: Vec3[] = [
-          vec3(R * ca, R * sa, botZ),
-          vec3(R * ca, R * sa, domeZ),
-          vec3(R * 0.88 * ca, R * 0.88 * sa, domeZ + (cageH - domeZ) * 0.45),
-          vec3(R * 0.52 * ca, R * 0.52 * sa, domeZ + (cageH - domeZ) * 0.82),
-          vec3(R * 0.18 * ca, R * 0.18 * sa, cageH),
-        ];
-        b.parts.push(tagged("frame", tubePart(pts, 4.5, vec3(0, 0, 0), BLACK_M, { radialSegments: 5, tubularSegments: 14 })));
-      }
-      for (const zRing of [botZ, botZ + (domeZ - botZ) * 0.35, botZ + (domeZ - botZ) * 0.7, domeZ]) {
-        b.parts.push(tagged("frame", torus(R, 9, vec3(0, 0, zRing), BLACK_M, { segments: 40 })));
-      }
-      b.parts.push(tagged("crown", torus(R * 0.18, 9, vec3(0, 0, cageH), BLACK_M, { segments: 20 })));
-      // Inner full Baccarat crystal chandelier (cut-glass column + curved arms + 15 candles + dense crystal drops + crystal spire & tail)
-      const innerR = R * 0.68;
-      const chZ = botZ + (domeZ - botZ) * 0.56;
-      b.parts.push(tagged("column", lathe([{ r: 16, z: botZ + 120 }, { r: 44, z: chZ - 140 }, { r: 62, z: chZ }, { r: 34, z: chZ + 160 }, { r: 48, z: domeZ - 60 }, { r: 14, z: cageH - 60 }], vec3(0, 0, 0), CRYSTAL, { segments: 18 })));
-      const nArms = Math.max(12, Math.round(ctx.count) || 15);
-      for (let i = 0; i < nArms; i++) {
-        const p = polar(innerR, i * (360 / nArms));
-        addScrollArm(b, vec3(0, 0, chZ - 40), vec3(p.x, p.y, chZ + 20), 6, 90, CRYSTAL);
-        addCandle(b, p.x, p.y, chZ + 20, 11, 88, WHITE_M, CRYSTAL);
-        // Long dense crystal teardrop strands hanging below each arm
-        for (let j = 1; j <= 4; j++) {
-          b.parts.push(tagged("crystal", sphere(12 + j * 2, vec3(p.x * (1 - j * 0.1), p.y * (1 - j * 0.1), chZ - 40 - j * 55), CRYSTAL, 6)));
-        }
-      }
-      // Long central crystal tail descending through lower cage
-      for (let k = 0; k < 6; k++) {
-        b.parts.push(tagged("crystal", sphere(24 - k * 2, vec3(0, 0, chZ - 180 - k * 65), CRYSTAL, 6)));
-      }
-      addChain(b, cageH, ctx.chainMm, BLACK_M, 8);
-      return b;
-    }
-
     case "antler-chandelier": {
       // 15774 קרני צבי ארמאני — deer antlers round a brown hub, a candle standing on every antler.
       // Wave 2 round 2 2026-12-29 (Ravid: "not good enough, start it over. From the photo it seems to have

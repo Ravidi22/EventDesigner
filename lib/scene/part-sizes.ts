@@ -322,7 +322,8 @@ function liftedBySpine(kind: SymbolKind, laid: Laid, s: TurnedStack, kz: number)
   if (lit.some((e, i) => e !== emitters[i])) emitters = lit;
   let instanced = laid.instanced;
   const moved = instanced.map((r) => {
-    const z = lift(r.at.at.z);
+    const dz = r.tie && tiedDz(r.tie);
+    const z = dz !== undefined ? r.at.at.z + dz : lift(r.at.at.z);
     return Math.abs(z - r.at.at.z) <= EPS ? r : { ...r, at: { ...r.at, at: vec3(r.at.at.x, r.at.at.y, z) } };
   });
   if (moved.some((r, i) => r !== instanced[i])) instanced = moved;

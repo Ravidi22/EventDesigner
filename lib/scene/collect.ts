@@ -30,6 +30,8 @@ export interface InstanceRequest {
   fine?: true;
   /** In the frame of the item (or table, or stage) the request belongs to. */
   at: Transform;
+  /** A copy hung on an arm (Part.tie's reading): the rod and size passes move it with its point of that arm. */
+  tie?: Part["tie"];
 }
 
 export interface EmitterRequest {
