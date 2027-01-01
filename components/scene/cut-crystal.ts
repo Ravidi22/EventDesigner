@@ -96,7 +96,7 @@ export function lampMetal(m: MeshStandardMaterial, lit: boolean): void {
   const day = m.userData.dayMetal as { metalness: number; envMapIntensity: number };
   m.envMap = lit ? metalRoom() : null;
   m.metalness = lit ? 1 : day.metalness;
-  m.envMapIntensity = lit ? 1 : day.envMapIntensity;
+  m.envMapIntensity = lit ? ((m.userData.lamps as number | undefined) ?? 1) : day.envMapIntensity;
 }
 
 const VERTEX_ANCHOR = "#include <fog_vertex>";

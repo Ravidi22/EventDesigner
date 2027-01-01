@@ -118,7 +118,7 @@ for (const { key, product } of parityRows().filter((r) => ["maria-theresa", "iro
   const scene = itemScene(product).scene;
   const lamps = scene.nodes.filter((n) => n.kind === "emitter").length;
   const count = (piece: string) => r.nodes.reduce((s, n) => s + n.instances.length * n.parts.filter((q) => q.piece === piece).length, 0);
-  const low = Math.min(...r.nodes.flatMap((n) => n.instances.flatMap((t) => n.parts.map((q) => t.at.z + q.at.z + (q.shape === "lathe" ? Math.min(...q.profile.map((v) => v.z)) : 0)))));
+  const low = Math.min(...r.nodes.flatMap((n) => n.instances.flatMap((t) => n.parts.map((q) => t.at.z + q.at.z + (q.shape === "lathe" ? Math.min(...q.profile.map((v) => v.z)) : q.shape === "tube" ? Math.min(...q.points.map((v) => v.z)) : q.shape === "sheet" ? Math.min(...q.rows.flat().map((v) => v.z)) : 0)))));
   // A chandelier hangs: its own size is measured from its lowest stone.
   const size = r.top - low;
   const candles = Number(product.categoryFields?.arms);

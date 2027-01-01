@@ -12,6 +12,7 @@ import { octagonBead, pearDrop } from "./gems";
 import type { ItemContext } from "./item-context";
 import { ENVELOPE, crystalMaterial, emissiveMaterial, metalMaterial } from "./materials";
 import { BULB, FILAMENT, WARM, curveOf, stonesAlong } from "./renaissance";
+import { tint } from "./pattern";
 import { tagged, vec3, type MaterialRef, type Part, type Vec3 } from "./types";
 
 export type Line = readonly (readonly [number, number])[];
@@ -36,6 +37,9 @@ export function cutArm(m: MaterialRef): MaterialRef {
 export interface Kit {
   b: ItemBuild;
   stone: MaterialRef;
+  /** The pears', where the strands are another glass than they (pale chains, blue drops): those are the arms' glass,
+   *  since the row's crystal colour is the pears'. */
+  drop?: MaterialRef;
   /** A strung bead's radius, mm. */
   bead: number;
 }
@@ -76,8 +80,8 @@ export function repeat(k: Kit, piece: PartKey, what: string, p: Part, at: Vec3, 
 }
 const fine = (n: number) => Math.round(n * 100) / 100;
 const O = vec3(0, 0, 0);
-export const bead = (k: Kit, at: Vec3, r = k.bead, leanDeg = 0) => k.b.instanced.push(octagonBead(r, { at, material: k.stone, piece: "crystal", leanDeg }));
-export const pear = (k: Kit, at: Vec3, w: number, len: number) => k.b.instanced.push(pearDrop(w, len, { at, material: k.stone, piece: "crystal" }));
+export const bead = (k: Kit, at: Vec3, r = k.bead, leanDeg = 0) => k.b.instanced.push(octagonBead(r, { at, material: k.stone, piece: k.drop ? "arms" : "crystal", leanDeg }));
+export const pear = (k: Kit, at: Vec3, w: number, len: number) => k.b.instanced.push(pearDrop(w, len, { at, material: k.drop ?? k.stone, piece: "crystal" }));
 
 /** A strand of stones along a line of (r, z) in mm at one bearing, a pear at its end. */
 export function strand(k: Kit, line: Line, deg: number, drop = 0) {
@@ -135,7 +139,7 @@ export function flame(k: Kit, at: Vec3, h: number, strength: number) {
   const s = h / 0.081;
   const from = (line: Line): Line => line.map(([r, z]) => [r, z - 0.066]);
   repeat(k, "bulb", `bulb:${fine(h)}`, turned(from(BULB), s, s, O, ENVELOPE_GLASS, 8), at);
-  repeat(k, "bulb", `filament:${fine(h)}`, turned(from(FILAMENT), s, s, O, FILAMENT_LIT, 6), at);
+  repeat(k, "bulb", `filament:${fine(h)}`, turned(from(FILAMENT), s * 1.9, s * 1.08, O, FILAMENT_LIT, 8), at);
   k.b.emitters.push({ at: vec3(at.x, at.y, at.z + h * 0.45), radiusMm: h * 0.6, colour: ENVELOPE.bulb, strength });
 }
 
@@ -168,51 +172,95 @@ const TIERS: Record<number, readonly (readonly [number, number, number])[]> = {
   3: [[0.87, 0.505, 0.44], [0.6, 0.6, 0.33], [0.36, 0.69, 0.23]],
   4: [[0.87, 0.48, 0.38], [0.64, 0.575, 0.28], [0.42, 0.67, 0.2], [0.23, 0.77, 0.14]],
 };
+/** A great one, far taller than it is wide, traced from the blue one's photograph (46216): every ring of arms on its own
+ *  curve, the third rising beside the column and arching out. Each line in shares of the radius and the height, and
+ *  its share of the arms. */
+const TALL: readonly (readonly [Line, number])[] = [
+  [[[0.05, 0.235], [0.22, 0.222], [0.48, 0.226], [0.72, 0.262], [0.86, 0.308], [0.93, 0.348]], 0.38],
+  [[[0.05, 0.25], [0.2, 0.25], [0.36, 0.276], [0.5, 0.33], [0.6, 0.392], [0.69, 0.448]], 0.24],
+  [[[0.05, 0.262], [0.2, 0.28], [0.33, 0.345], [0.36, 0.43], [0.28, 0.505], [0.24, 0.55], [0.34, 0.573], [0.48, 0.578], [0.57, 0.608]], 0.2],
+  [[[0.03, 0.655], [0.1, 0.66], [0.19, 0.685], [0.27, 0.728], [0.33, 0.778]], 0.18],
+];
 /** The column from the hub up: cut balls and waists. */
 const COLUMN: Line = [[0.02, 0.34], [0.045, 0.35], [0.07, 0.375], [0.06, 0.4], [0.028, 0.415], [0.022, 0.44], [0.05, 0.47], [0.058, 0.49], [0.026, 0.52], [0.02, 0.56], [0.036, 0.6], [0.052, 0.63], [0.024, 0.655], [0.02, 0.7], [0.042, 0.735], [0.046, 0.755], [0.02, 0.785], [0.018, 0.84], [0.034, 0.87], [0.036, 0.885], [0.014, 0.91], [0.012, 0.96], [0.026, 0.975], [0.02, 0.992], [0.004, 1]];
 
 /** נברשת מריה תרזה: tiers of cut arms from one hub, a dish and a candle on each, garlands from dish to
- *  dish, a crown of six scrolls, and under the hub rings of strands closing in to a point. */
+ *  dish, a crown of six scrolls, and strands off the lowest arms themselves, longest in the middle. */
 export function mariaTheresa(ctx: ItemContext, look: ArmedLook): ItemBuild {
   const R = Math.min(ctx.widthMm, ctx.depthMm) / 2;
-  const H = ctx.heightMm > 0 ? ctx.heightMm : 2 * R;
   const spec = ctx.chandelier;
+  const cut = cutArm(look.arms);
+  const tinted = cut.glass === "tinted";
+  const stands = ctx.heightMm > 0 ? ctx.heightMm : 2 * R;
+  const tall = (spec?.tiers ?? 2) >= 4 && stands > 3 * R;
+  // How long the strands under the arms are: a coloured one wears few and short, a clear one a whole skirt. What they
+  // leave empty the arms take, so the piece keeps its height: it is built taller and lowered (`down`).
+  const few = cut.glass !== "clear-solid" || (spec?.crystals === "garlands" && (spec?.tiers ?? 2) < 3);
+  // The great one's coloured glass is clearer: light runs through it.
+  const glass: MaterialRef = tall && tinted ? { ...cut, colour: tint(cut.colour, "#7fc0ff", 0.4), opacity: 0.6 } : cut;
+  const full = tall ? 1 : spec?.tiers === 1 ? 0.3 : few ? 0.5 : 0.85;
+  const down = tall ? 0 : 0.34 * (1 - full);
+  const H = stands / (1 - down);
   // Every arm the row states: the count a picture draws stops at 24, and these go to 45.
   const stated = Math.round(Number(ctx.product?.categoryFields?.arms));
   const n = Math.min(ITEM_COPIES_MAX, Math.max(3, stated > ctx.count ? stated : Math.round(ctx.count)));
   const tiers = TIERS[Math.min(4, Math.max(1, spec?.tiers ?? 2))];
-  const glass = cutArm(look.arms);
   const metal = look.frame.kind === "metal" ? look.frame : glass.kind === "metal" ? glass : SILVER;
-  const core = look.part("column") ?? (look.frame.kind === "metal" ? glass : cutArm(look.frame));
+  const hub = tall ? 0.225 : 0.395;
+  const core = look.part("column") ?? (tall && tinted ? { ...crystalMaterial(tint(look.arms.colour, "#d2e8ff", 0.5)), opacity: 0.6, glass: "tinted" } : look.frame.kind === "metal" ? glass : cutArm(look.frame));
   const b: ItemBuild = { parts: [], material: metal, instanced: [], emitters: [] };
-  const k: Kit = { b, stone: look.stone("crystal", CRYSTAL), bead: Math.max(5, R * 0.0098) };
-  const counts = tiers.map(([, , share]) => Math.max(3, Math.round(n * share)));
+  const pale: MaterialRef | null = tinted ? { ...crystalMaterial(tint(look.arms.colour, "#ffffff", tall ? 0.58 : 0.22)), opacity: 0.7, noShadow: true, glass: "tinted" } : null;
+  const stone = look.stone("crystal", CRYSTAL);
+  const k: Kit = { b, stone: tall && tinted ? { ...stone, colour: tint(look.arms.colour, "#d8ecff", 0.72) } : stone, drop: tall && tinted ? stone : undefined, bead: Math.max(5, R * (tall ? 0.0085 : 0.0098)) };
+  const shares = tall ? TALL.map(([, share]) => share) : tiers.map(([, , share]) => share);
+  const counts = shares.map((share) => Math.max(3, Math.round(n * share)));
   counts[0] = Math.max(3, n - counts.slice(1).reduce((a, c) => a + c, 0));
 
-  put(k, "column", { shape: "cylinder", rTop: R * 0.005, rBottom: R * 0.005, h: H * 0.66, at: vec3(0, 0, H * 0.33), segments: 8, material: metal });
-  put(k, "column", turned(curveOf(COLUMN, 3), R * 1.15, H, vec3(0, 0, 0), core, 24, { count: 12, depthMm: R * 0.006 }));
+  put(k, "column", { shape: "cylinder", rTop: R * 0.005, rBottom: R * 0.005, h: H * (0.985 - hub), at: vec3(0, 0, H * hub), segments: 8, material: metal });
+  put(k, "column", turned(curveOf(tall ? COLUMN.map(([q, z]): [number, number] => [q * 0.95, 0.2 + ((z - 0.34) / 0.66) * 0.8]) : COLUMN, 3), R * 1.15, H, vec3(0, 0, 0), core, 24, { count: 12, depthMm: R * 0.006 }));
   // The hub every arm is held in.
-  put(k, "column", turned([[0.02, -0.03], [0.1, -0.026], [0.125, -0.008], [0.125, 0.012], [0.1, 0.022], [0.03, 0.026]], R, H, vec3(0, 0, H * 0.395), metal, 40));
+  put(k, "column", turned([[0.02, -0.03], [0.1, -0.026], [0.125, -0.008], [0.125, 0.012], [0.1, 0.022], [0.03, 0.026]], R, H, vec3(0, 0, H * hub), tinted ? glass : metal, 40));
 
-  const dish = R * Math.min(0.125, (2.5 * tiers[0][0]) / counts[0]);
-  const wax = { r: R * 0.0165, h: H * 0.052 };
+  const dish = R * (tall ? 0.075 : Math.min(0.125, (2.5 * tiers[0][0]) / counts[0]));
+  // The great one's cups are clear, and its sleeves dark.
+  const cups = look.part("bobeches") ?? (tall && tinted ? { ...CRYSTAL, opacity: 0.4 } : undefined);
+  const sleeve: MaterialRef = tall && !look.part("candles") ? { colour: "#22252c", kind: "gloss" } : look.candles;
+  let low: Line = [];
+  const wax = { r: R * (tall ? 0.012 : 0.0165), h: H * (tall ? 0.026 : 0.052) };
   const lamp = Math.min(0.7, 16 / n);
-  tiers.forEach(([tr, tz], t) => {
+  const rings = tall ? TALL.map(([line]): readonly [number, number] => [line[line.length - 1][0], line[line.length - 1][1] + 0.012]) : tiers;
+  rings.forEach(([tr, tz], t) => {
     const r = tr * R - (tr > 0.8 ? Math.max(0, tr * R + dish - R) : 0);
     const h = 0.4 + 0.035 * t;
     const up = tz - h;
-    const line: Line = [[0.05, h], [0.17 * tr, h + 0.028], [0.34 * tr, h + 0.02], [0.55 * tr, h - 0.025 + up * 0.1], [0.77 * tr, h - 0.022 + up * 0.36], [0.94 * tr, h + up * 0.74], [r / R, tz - 0.012]];
+    const line: Line = tall ? TALL[t][0] : [[0.05, h], [0.17 * tr, h + 0.028], [0.34 * tr, h + 0.02], [0.55 * tr, h - 0.025 + up * 0.1], [0.77 * tr, h - 0.022 + up * 0.36], [0.94 * tr, h + up * 0.74], [r / R, tz - 0.012]];
     const path = curveOf(line, 4);
+    if (!t) low = path;
     const m = counts[t];
     const turn = (180 / m) * (t % 2) + 7 * t;
     const len = Math.min(dish * 0.6, H * 0.036);
     const at: Vec3[] = [];
     for (let i = 0; i < m; i++) {
       const deg = (360 * i) / m + turn;
-      repeat(k, "arms", `arm:${fine(R)}:${fine(H)}:${tiers.length}:${t}:${m}`, { shape: "tube", points: path.map(([q, z]) => vec3(q * R, 0, z * H)), r: R * 0.0125, radialSegments: 7, tubularSegments: 26, at: O, material: glass }, O, deg);
+      repeat(k, "arms", `arm:${fine(R)}:${fine(H)}:${tiers.length}:${t}:${m}`, { shape: "tube", points: path.map(([q, z]) => vec3(q * R, 0, z * H)), r: R * 0.0125, radialSegments: 7, tubularSegments: tall ? 36 : 26, at: O, material: glass }, O, deg);
+      // Coloured glass is drawn in a twist: a paler thread winds round it, and collars join its lengths.
+      if (pale) {
+        const winds = Math.round(path.length * 1.6);
+        const thread = Array.from({ length: winds * 6 + 1 }, (_, j) => {
+          const u = (j / (winds * 6)) * (path.length - 1);
+          const from = Math.min(path.length - 2, Math.floor(u));
+          const [[q0, z0], [q1, z1]] = [path[from], path[from + 1]];
+          const [dx, dz] = [(q1 - q0) * R, (z1 - z0) * H];
+          const long = Math.hypot(dx, dz) || 1;
+          const [side, out] = [Math.cos((j / 6) * 2 * Math.PI) * R * 0.0115, Math.sin((j / 6) * 2 * Math.PI) * R * 0.0115];
+          return vec3(q0 * R + dx * (u - from) - (dz / long) * out, side, z0 * H + dz * (u - from) + (dx / long) * out);
+        });
+        repeat(k, "arms", `twist:${fine(R)}:${fine(H)}:${tiers.length}:${t}:${m}`, { shape: "tube", points: thread, r: R * 0.0042, radialSegments: 4, tubularSegments: winds * 6, at: O, material: pale }, O, deg);
+        for (let j = 3; j < path.length - 1; j += 4) repeat(k, "arms", `collar:${fine(R)}`, { shape: "sphere", r: R * 0.019, at: O, segments: 10, material: { ...glass, colour: tint(look.arms.colour, "#08104a", 0.35), opacity: 0.85 } } as Part, polar(path[j][0] * R, deg, path[j][1] * H));
+      }
       const p = polar(r, deg, tz * H + dish * 0.3);
       at.push(p);
-      const top = socket(k, p, dish, wax, glass, look.candles, look.part("bobeches"));
+      const top = socket(k, p, dish, wax, glass, sleeve, cups);
       if (spec?.armShades === "tube") {
         put(k, "armShades", turned([[1, 0], [1, 1]], dish * 0.44, H * 0.115, vec3(p.x, p.y, p.z + dish * 0.12), look.armShade("tube"), 20));
         b.emitters.push({ at: vec3(top.x, top.y, top.z), radiusMm: dish * 0.5, colour: ENVELOPE.bulb, strength: lamp });
@@ -220,7 +268,7 @@ export function mariaTheresa(ctx: ItemContext, look: ArmedLook): ItemBuild {
       if (spec?.armShades === true) put(k, "armShades", turned([[1, 0], [0.56, 1]], dish * 0.92, H * 0.085, vec3(p.x, p.y, top.z - H * 0.024), look.armShade(true), 28));
       dishDrops(k, p, dish, n > 24 ? 5 : 6, len, deg);
       // Pears along the arm's underside.
-      for (const s of n > 24 ? [12, 19] : [9, 15, 20]) {
+      for (const s of full > 0.6 && !t ? [] : n > 24 ? [12, 19] : [9, 15, 20]) {
         const [q, z] = path[Math.min(path.length - 1, s)];
         const c = polar(q * R, deg, z * H - R * 0.0125 - k.bead);
         bead(k, c);
@@ -232,7 +280,7 @@ export function mariaTheresa(ctx: ItemContext, look: ArmedLook): ItemBuild {
       const [a, c] = [at[i], at[(i + 1) % m]];
       const gap = Math.hypot(a.x - c.x, a.y - c.y);
       garland(k, vec3(a.x, a.y, a.z - dish * 0.1), vec3(c.x, c.y, c.z - dish * 0.1), Math.min(gap * 0.28, H * 0.07));
-      const next = tiers[t + 1];
+      const next = rings[t + 1];
       const inner = polar(next ? next[0] * R * 0.6 : R * 0.05, (360 * i) / m + turn, H * (next ? next[1] + 0.03 : 0.8));
       if (m <= 12 || i % 2 === 0) garland(k, inner, vec3(a.x * 0.9, a.y * 0.9, a.z + dish * 0.2), H * 0.035);
     }
@@ -253,29 +301,49 @@ export function mariaTheresa(ctx: ItemContext, look: ArmedLook): ItemBuild {
     garland(k, polar(0.02 * R, deg, 0.985 * H), vec3(tip.x * 0.92, tip.y * 0.92, tip.z + H * 0.055), H * 0.02);
   }
 
-  // The fringe under the hub, ring inside ring, each ring's strands lower than the last.
-  const dense = spec?.crystals === "drops" || !spec?.crystals ? 0.72 : 1;
-  const lowest = H * 0.045;
-  for (const [q, count, foot] of [[0.62, 40, 0.235], [0.5, 34, 0.175], [0.38, 26, 0.12], [0.26, 18, 0.07], [0.14, 10, 0.03]] as const) {
-    const top = 0.352 + (0.62 - q) * 0.05;
-    put(k, "frame", { shape: "tube", points: Array.from({ length: 49 }, (_, i) => polar(q * R, 7.5 * i, top * H)), r: R * 0.0022, radialSegments: 4, tubularSegments: 48, at: O, material: { ...metal, noShadow: true } });
-    const m = Math.max(6, Math.round(count * dense));
-    // The outermost ring is a string of stones itself, in small swags between the arms.
-    if (q > 0.6) {
-      const p = (i: number) => polar(q * R * 1.01, 30 * i, (top + 0.004) * H);
-      for (let i = 0; i < 12; i++) {
-        garland(k, p(i), p(i + 1), 0);
-        garland(k, p(i), p(i + 1), H * 0.03);
+  // The strands: each off an arm of the lowest ring, or off a string of stones drawn from arm to arm, so nothing hangs
+  // on a ring of its own. Their feet lie in a bowl: lowest under the hub, rising to the dishes.
+  const lows = counts[0];
+  const step = 360 / lows;
+  const armAt = (q: number) => {
+    const past = low.findIndex(([x]) => x >= q);
+    if (past < 1) return low[past < 0 ? low.length - 1 : 0][1];
+    const [[x0, z0], [x1, z1]] = [low[past - 1], low[past]];
+    return z0 + ((z1 - z0) * (q - x0)) / (x1 - x0 || 1);
+  };
+  const foot = down + 0.045;
+  const edge = low[low.length - 1][0];
+  const deep = (armAt(edge * 0.2) - foot) * H * 1.06;
+  for (const [s, between] of [[0.14, 1], [0.28, 1], [0.43, 1], [0.58, 2], [0.74, 2], [0.89, 3], [1, 0]] as const) {
+    const q = edge * s;
+    const gap = (2 * Math.PI * q * R) / lows;
+    const top = armAt(q) * H - R * 0.0125 - k.bead;
+    const sag = Math.min(gap * 0.16, H * 0.022);
+    // No more of them than hang clear of each other.
+    const room = between ? Math.max(1, Math.min(between + 1, Math.floor(gap / (k.bead * (n > 30 ? 11 : 6))))) : 1;
+    const close = gap < k.bead * (n > 30 ? 11 : 5);
+    for (let i = 0; i < lows; i += close ? 2 : 1) {
+      if (between && !close) garland(k, polar(q * R, step * i, top), polar(q * R, step * (i + 1), top), sag);
+      for (let j = 0; j < room; j++) {
+        const u = j / room;
+        const z = top - sag * 4 * u * (1 - u);
+        const long = deep * (1 - 0.7 * s) * ((i * 3 + j) % 3 === 1 ? 0.86 : 1) * (full < 0.6 && j ? 0.7 : 1);
+        const drop = H * ((i + j) % 2 ? 0.03 : 0.038) * (tall ? 0.6 : 1);
+        if (long > drop) strand(k, [[q * R, z - k.bead], [q * R, z - long + drop]], step * (i + u), drop);
       }
     }
-    for (let i = 0; i < m; i++) strand(k, [[q * R, top * H - k.bead], [q * R * 0.985, ((top + foot) / 2) * H], [q * R * 0.96, foot * H + (foot > 0.2 ? 0.02 * H * (i % 2) : 0) + lowest]], (360 * i) / m + q * 40, H * (i % 2 ? 0.034 : 0.042));
   }
-  for (let i = 0; i < 6; i++) put(k, "frame", { shape: "tube", points: [polar(0.03 * R, 60 * i, 0.385 * H), polar(0.62 * R, 60 * i, 0.352 * H)], r: R * 0.002, radialSegments: 5, tubularSegments: 1, at: vec3(0, 0, 0), material: metal });
-  strand(k, [[0, 0.35 * H], [0, 0.2 * H], [0, 0.075 * H]], 0);
-  bead(k, vec3(0, 0, 0.068 * H), k.bead * 1.6);
-  pear(k, vec3(0, 0, 0.056 * H), H * 0.03, H * 0.056);
+  strand(k, [[0, (hub - 0.035) * H], [0, (foot + 0.03) * H]], 0);
+  bead(k, vec3(0, 0, (foot + 0.023) * H), k.bead * 1.6);
+  pear(k, vec3(0, 0, (foot + 0.011) * H), H * 0.03, H * 0.056);
 
   if (ctx.chainMm && ctx.chainMm > 0) put(k, "chain", { shape: "cylinder", rTop: 7, rBottom: 7, h: ctx.chainMm, at: vec3(0, 0, H), segments: 8, material: look.part("chain") ?? metal });
+  if (down) {
+    const lower = (p: Vec3): Vec3 => vec3(p.x, p.y, p.z - down * H);
+    b.parts = b.parts.map((p) => ({ ...p, at: lower(p.at) }));
+    b.instanced = b.instanced.map((c) => ({ ...c, at: { ...c.at, at: lower(c.at.at) } }));
+    b.emitters = b.emitters.map((l) => ({ ...l, at: lower(l.at) }));
+  }
   return b;
 }
 

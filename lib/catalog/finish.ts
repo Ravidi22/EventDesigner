@@ -86,7 +86,10 @@ export type DrawnPattern =
  *  - `pleats` (קפלים): knife pleats `sizeMm` wide, up a turned part; `soft`: gathered cloth, each fold its own width;
  *  - `chased` (תבליט): worked in relief — `scrolls` cast or chased leaves and curls, their grooves dark with age;
  *    `hammered` a hammer's dents; `rough` a hewn stone;
- *  - `grain` (עץ טבעי): one turned piece of wood, its growth rings running round its knots. */
+ *  - `grain` (עץ טבעי): one turned piece of wood, its growth rings running round its knots;
+ *  - `marbled` (זכוכית נוזלית): a film of metal on glass blown out of shape: the room and the lamp inside run through it
+ *    in ribbons; `hot` is the lamp's own colour in them;
+ *  - `plume` (נוצות): one feather to a repeat, its barbs cut out, the quill up its middle. */
 export type CraftPattern =
   | { kind: "weave"; style: WeaveStyle; sizeMm: number; colour?: PatternColour }
   | { kind: "openwork"; motif: OpenworkMotif; sizeMm: number; glow?: string }
@@ -95,7 +98,9 @@ export type CraftPattern =
   | { kind: "worn"; sizeMm: number; colour: PatternColour; colours?: string[] }
   | { kind: "pleats"; sizeMm: number; soft?: true }
   | { kind: "chased"; style: ChasedStyle; sizeMm: number }
-  | { kind: "grain"; sizeMm: number };
+  | { kind: "grain"; sizeMm: number }
+  | { kind: "marbled"; sizeMm: number; hot?: string }
+  | { kind: "plume"; sizeMm: number };
 export const CHASED_STYLES = ["scrolls", "hammered", "rough"] as const;
 export type ChasedStyle = (typeof CHASED_STYLES)[number];
 /** The most glazes that run together on one worn pot. */
@@ -116,6 +121,8 @@ export const CRAFT_MM: Record<CraftPattern["kind"], { min: number; max: number; 
   pleats: { min: 4, max: 120, usual: 16 },
   chased: { min: 20, max: 600, usual: 90 },
   grain: { min: 60, max: 1500, usual: 260 },
+  marbled: { min: 60, max: 3000, usual: 500 },
+  plume: { min: 20, max: 400, usual: 60 },
 };
 const CRAFTS = Object.keys(CRAFT_MM) as CraftPattern["kind"][];
 export const isCraft = (p: { kind: string } | undefined): p is CraftPattern => !!p && (CRAFTS as string[]).includes(p.kind);
@@ -235,7 +242,9 @@ export function cleanPattern(raw: unknown): Pattern | undefined {
     case "worn":
     case "pleats":
     case "chased":
-    case "grain": {
+    case "grain":
+    case "marbled":
+    case "plume": {
       const { min, max, usual } = CRAFT_MM[r.kind];
       const sizeMm = num(r.sizeMm, min, max, usual);
       if (r.kind === "weave") {
@@ -256,7 +265,11 @@ export function cleanPattern(raw: unknown): Pattern | undefined {
         return { kind: "worn", sizeMm, colour: patternColourOf(r.colour) ?? PATTERN_DARKER, ...(colours.length ? { colours } : {}) };
       }
       if (r.kind === "chased") return { kind: "chased", style: CHASED_STYLES.find((c) => c === r.style) ?? "scrolls", sizeMm };
-      if (r.kind === "grain") return { kind: "grain", sizeMm };
+      if (r.kind === "grain" || r.kind === "plume") return { kind: r.kind, sizeMm };
+      if (r.kind === "marbled") {
+        const hot = hexOf(r.hot);
+        return { kind: "marbled", sizeMm, ...(hot ? { hot } : {}) };
+      }
       return { kind: "pleats", sizeMm, ...(r.soft === true ? { soft: true as const } : {}) };
     }
     default:

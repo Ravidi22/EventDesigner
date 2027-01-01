@@ -13,7 +13,7 @@ import {
   CanvasTexture,
   ClampToEdgeWrapping,
   Color,
-  CustomBlending,
+  CustomBlending, NormalBlending,
   DataTexture,
   DoubleSide,
   MeshBasicMaterial,
@@ -113,6 +113,8 @@ function piercedGlowTexture(p: Extract<PatternIn, { kind: "pierced" }>, glow: st
 const PIERCED_GLOW = 0.8;
 /** …and a leaded lamp's glass, its bulb on. */
 const VITRAGE_GLOW = 0.42;
+/** …and the lamp in the ribbons of mirrored glass. */
+const MARBLED_GLOW = 2.3;
 
 /** A surface SEEN THROUGH — woven in CANE or PIERCED metal (MaterialRef.pattern kind "cane",
  *  "pierced"): drawn with clear holes and cut out. */
@@ -1402,7 +1404,7 @@ const calmSheen: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
 
 /** The warmth of a bulb on the cloth it shines through: the glow is the cloth's colour times this —
  *  never mixed toward it, which turned a black shade brown. */
-const LIT_WARMTH = new Color("#fff0dc");
+const LIT_WARMTH = new Color("#ffebde");
 
 type LitLevel = { glow: number; albedo: number };
 /** A lit shade at a mood's level: its glow, and its colour at the mood's albedo of its own. */
@@ -1487,6 +1489,25 @@ function litFalloff(shader: { fragmentShader: string }): void {
   shader.fragmentShader = patched;
 }
 
+/** Down has no face: light goes through a feather whichever way it lies, so it only dims a little as it turns. */
+function downFalloff(mat: MeshStandardMaterial): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(LIT_FALLOFF_ANCHOR, `${LIT_FALLOFF_ANCHOR}\n  totalEmissiveRadiance *= 0.64 + 0.42 * abs( dot( normal, normalize( vViewPosition ) ) );`);
+  };
+  mat.customProgramCacheKey = () => "lit-down";
+}
+
+/** A lamp that is on fills its glass with light: brightest where one looks through the middle of it, clear at its rim. */
+function bulbHeart(mat: MeshStandardMaterial): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      LIT_FALLOFF_ANCHOR,
+      `${LIT_FALLOFF_ANCHOR}\n  float heart = pow( clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 ), 3.0 );\n  totalEmissiveRadiance += vec3( 1.25, 0.66, 0.24 ) * heart;\n  diffuseColor.a = mix( diffuseColor.a, 0.72, heart );`,
+    );
+  };
+  mat.customProgramCacheKey = () => "bulb-heart";
+}
+
 function emberEdge(shader: { fragmentShader: string }): void {
   shader.fragmentShader = shader.fragmentShader.replace(
     LIT_FALLOFF_ANCHOR,
@@ -1497,10 +1518,12 @@ function emberEdge(shader: { fragmentShader: string }): void {
 /** A lit shade with its bulb showing through (MaterialRef.hot): the falloff, and the cloth warmed round the
  *  bulb's height — a uniform, so every such shade is one program and one draw. */
 const HOT_GAIN = 3.6;
+/** A lamp through cloth is peach at its edge, not lemon: a little green out of it, a little blue in. */
+const HOT_TINT = new Color(1, 0.9, 1.06);
 function litHot(mat: MeshStandardMaterial, hot: NonNullable<MaterialRef["hot"]>, cloth: Color): void {
   const at = { value: new Vector3(hot.zMm / MM_PER_M, Math.max(1, hot.mm) / MM_PER_M, 0.4) };
   mat.userData.hotAt = at.value;
-  const colour = { value: new Color(hot.colour).multiplyScalar(HOT_GAIN) };
+  const colour = { value: new Color(hot.colour).multiply(HOT_TINT).multiplyScalar(HOT_GAIN) };
   // The cloth's own weave shows in its glow: the map over the cloth's plain colour.
   const plain = { value: cloth.clone() };
   mat.onBeforeCompile = (shader) => {
@@ -1556,12 +1579,13 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       // A film of metal on blown glass: the lamp inside glows out through it.
       if ((ref.opacity ?? 1) < 0.7) mat.depthWrite = false;
       // Relief turns half its faces to the dark between the lamps: struck metal is duller and takes more of them.
-      if (ref.pattern?.kind === "chased") Object.assign(mat, { roughness: 0.36, metalness: 0.8, envMapIntensity: 2.3 });
+      if (ref.pattern?.kind === "chased") Object.assign(mat, { roughness: 0.3, metalness: 0.8, envMapIntensity: 2.3, userData: { lamps: 1.15 } });
       break;
     case "glass":
     case "crystal":
       // The translucent sheet (./glass-materials.ts sheetGlass).
       sheetGlass(mat, ref, colour);
+      if (ref.kind === "glass" && ref.glass === "bulb") bulbHeart(mat);
       break;
     case "water":
       mat.roughness = 0.08;
@@ -1617,7 +1641,8 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.roughness = 0.85;
       mat.emissive = colour.clone().multiply(LIT_WARMTH);
       mat.emissiveIntensity = 0.4;
-      mat.onBeforeCompile = litFalloff;
+      if (ref.pattern?.kind === "plume") downFalloff(mat);
+      else mat.onBeforeCompile = litFalloff;
       mat.customProgramCacheKey = () => "lit";
       if (ref.hot) litHot(mat, ref.hot, colour);
       break;
@@ -2294,10 +2319,13 @@ export class MaterialCache {
         mat.bumpScale = craft.bump;
       }
       if (craft.cut) cutOut(mat);
+      // Down is finer than a pixel: it is laid over what is behind it, thinning out, with no edge of its own. White on
+      // white, so the order it is laid in does not show.
+      if (ref.pattern?.kind === "plume") Object.assign(mat, { alphaTest: 0.03, alphaToCoverage: false, blending: NormalBlending, transparent: true, depthWrite: false });
       if (craft.glow) {
         mat.emissive.set("#ffffff");
         mat.emissiveMap = craft.glow;
-        mat.emissiveIntensity = ref.pattern?.kind === "vitrage" ? VITRAGE_GLOW : PIERCED_GLOW;
+        mat.emissiveIntensity = ref.pattern?.kind === "vitrage" ? VITRAGE_GLOW : ref.pattern?.kind === "marbled" ? MARBLED_GLOW : PIERCED_GLOW;
       }
     }
     // Pierced metal's holes glow in the light behind them (PiercedPattern.glow).
@@ -2320,7 +2348,7 @@ export class MaterialCache {
       // and 210's crinkle: under a flat glow they vanished), and so does a glowing fringe's every strand.
       // The map is already tinted, so the glow is the map times the bulb's warmth. Only these prints:
       // every other lit shade keeps its flat glow.
-      if (map && ((ref.hot && ref.pattern?.kind !== "velvet") || ref.pattern?.kind === "pleats" || ref.pattern?.kind === "weave" || ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe" || ref.pattern?.kind === "vines" || ref.pattern?.kind === "stripes")) {
+      if (map && ((ref.hot && ref.pattern?.kind !== "velvet") || ref.pattern?.kind === "pleats" || ref.pattern?.kind === "plume" || ref.pattern?.kind === "weave" || ref.pattern?.kind === "crinkle" || ref.pattern?.kind === "fringe" || ref.pattern?.kind === "vines" || ref.pattern?.kind === "stripes")) {
         mat.emissiveMap = map;
         mat.emissive = LIT_WARMTH.clone();
       }

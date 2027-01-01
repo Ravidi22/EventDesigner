@@ -78,10 +78,10 @@ const wisteriaDome: ShadeRecipe = (b, { R, H, chainMm }) => {
   const rnd = seededBy(16687);
   const s = R * 0.034;
   const reds = ["#b3142c", "#cf2340", "#8e1024", "#d8506a", "#e08a80"].flatMap((c, i) => [cluster(s, s * 1.7, 9, c, i), cluster(s * 0.85, s * 1.6, 8, c, i + 20)]);
-  const low = ["#c23a68", "#b04a90", "#9a62b4"].map((c, i) => cluster(s * 0.8, s * 1.6, 8, c, i + 40));
-  const tips = ["#a878c8", "#c08ad0", "#8a5cb0"].map((c, i) => cluster(s * 0.62, s * 2.2, 8, c, i + 60, true));
+  const low = ["#c02848", "#d04a70", "#a83a7c"].map((c, i) => cluster(s * 0.8, s * 1.6, 8, c, i + 40));
+  const tips = ["#c8749c", "#d88aa8", "#a06ab4"].map((c, i) => cluster(s * 0.62, s * 2.2, 8, c, i + 60, true));
   const leaves = ["#3c5a2c", "#4d6b34"].map((c) => ivyLeaf(R * 0.075, c));
-  const n = 230;
+  const n = 190;
   for (let i = 0; i < n; i++) {
     const t = Math.sqrt((i + 0.5) / n);
     const a = i * 137.508;
@@ -89,7 +89,7 @@ const wisteriaDome: ShadeRecipe = (b, { R, H, chainMm }) => {
     const top = H * (0.62 + 0.36 * Math.sqrt(1 - t * t * 0.96));
     const len = (top - H * (0.02 + 0.3 * t ** 2.6)) * (0.84 + rnd() * 0.16);
     const p = polar(r, a);
-    const out = polar(r + R * 0.06 * t, a);
+    const out = polar(r + R * 0.1 * t, a);
     const mid = vec3((p.x + out.x) / 2, (p.y + out.y) / 2, top - len * 0.74);
     const foot = vec3(out.x, out.y, Math.max(s * 2, top - len));
     strand(b, [vec3(p.x, p.y, top), mid], reds, reds[i % reds.length], s * 1.45, i);

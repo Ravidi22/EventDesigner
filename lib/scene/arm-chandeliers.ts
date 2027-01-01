@@ -59,7 +59,7 @@ function coneShade(b: ItemBuild, at: Vec3, r0: number, r1: number, h: number, m:
   const wall = (dr: number, material: MaterialRef) => fittedPart(tagged("armShades", lathe([{ r: r0 - dr, z: 0 }, { r: (r0 + r1) / 2 - dr, z: h / 2 }, { r: r1 - dr, z: h }], O, material, { segments: 28 })));
   const parts = [wall(0, m.kind === "lit" ? { ...cloth, hot: { colour: "#fff3dc", zMm: Math.round(h * 0.3), mm: Math.round(h * 0.55) } } : cloth), ...(inside ? [wall(2.5, inside)] : [])];
   for (const p of parts) b.instanced.push({ key: `armed:shade:${hashOf(JSON.stringify(p))}`, parts: [p], material: p.material!, tag: { type: "item" }, fine: true, at: { at, rotationDeg: 0 } });
-  b.emitters.push({ at: vec3(at.x, at.y, at.z + h * 0.4), radiusMm: r0, colour: ENVELOPE.bulb, strength: 0.4 });
+  b.emitters.push({ at: vec3(at.x, at.y, at.z + h * 0.4), radiusMm: r0, colour: ENVELOPE.bulb, strength: inside ? 0.06 : 0.4 });
 }
 
 const WHITE: MaterialRef = { colour: "#dcd8d0", kind: "gloss" };
@@ -70,12 +70,12 @@ const LINEN_LIT: MaterialRef = { colour: "#fffaf3", kind: "lit", twoSided: true 
 const ringsOfShades = (tiers: readonly (readonly [number, number, number])[], white: boolean): ShadeRecipe => (b, { R, H, chainMm, tone }) => {
   // The black one's other shade is white cones on the same frame.
   const pale = parseInt(tone.slice(3, 5), 16) > 0xb0;
-  const [r0, r1, sh] = white ? [R * 0.118, R * 0.082, H * 0.165] : [R * 0.125, R * 0.086, H * 0.24];
+  const [r0, r1, sh] = white ? [R * 0.118, R * 0.082, H * 0.165] : [R * 0.122, R * 0.084, H * 0.2];
   const cut: MaterialRef = { ...crystalMaterial("#fff3dd"), glass: "clear-solid", opacity: 0.75 };
   const frameM = white ? WHITE : { colour: "#ddd2bb", kind: "gloss" } as MaterialRef;
   const cupM = white ? WHITE : cut;
   const cup: Line = [[0.01, -1.15], [0.1, -1.1], [0.13, -0.62], [0.3, -0.5], [0.62, -0.34], [0.74, -0.16], [0.6, 0], [0.3, 0.05], [0.42, 0.13], [0.6, 0.24], [0.5, 0.36], [0.24, 0.42]];
-  const cupR = r0 * 0.62;
+  const cupR = r0 * (white ? 0.62 : 0.84);
   const inner: MaterialRef = { colour: "#e6b468", kind: "lit", side: "back" };
   const at0 = R * 0.875;
   tiers.forEach(([tr, tz, n], t) => {
@@ -107,8 +107,8 @@ const ringsOfShades = (tiers: readonly (readonly [number, number, number])[], wh
 
 /** Thin scrolled iron, small pleated shades in tiers, amber bead strings under them (15629). */
 const pleatedShades: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const m = metalMaterial("#6d5638");
-  const amber: MaterialRef = { ...crystalMaterial("#e6cfa4"), glass: "beads", opacity: 0.75 };
+  const m = metalMaterial("#54452f");
+  const amber: MaterialRef = { ...crystalMaterial("#fff0dc"), glass: "beads", opacity: 0.75 };
   const k = kit(b, R, amber, 0.0085);
   const [r0, r1, sh] = [R * 0.175, R * 0.075, H * 0.13];
   column(b, [[0.005, 0.12], [0.03, 0.14], [0.02, 0.17], [0.07, 0.2], [0.1, 0.24], [0.05, 0.28], [0.03, 0.33], [0.055, 0.38], [0.035, 0.42], [0.028, 0.55], [0.06, 0.6], [0.03, 0.64], [0.025, 0.8], [0.05, 0.84], [0.02, 0.88], [0.015, 0.99]], R, H, m);
@@ -154,7 +154,7 @@ const scrolledWhite = (s: Scrolled): ShadeRecipe => (b, { R, H, chainMm }) => {
   const pan = R * (s.shades ? 0.062 : 0.078);
   for (const t of s.tiers) {
     const { r, z, from, dip, rise } = t;
-    const line: Line = [[0.07, from], [0.13, from + rise * 0.95], [0.1 + r * 0.2, from + rise * 1.3], [r * 0.48, from + rise * 0.75], [r * 0.7, from - dip * 0.5], [r * 0.85, from - dip * 1.1], [r * 0.965, from - dip * 0.1], [r, from + (z - from) * 0.55], [r, z - 0.012]];
+    const line: Line = [[0.07, from], [0.13, from + rise * 0.95], [0.1 + r * 0.2, from + rise * 1.3], [r * 0.48, from + rise * 0.75], [r * 0.68, from - dip * 0.6], [r * 0.82, from - dip], [r * 0.93, from + (z - from) * 0.16], [r * 0.985, from + (z - from) * 0.5], [r, z - 0.012]];
     around(b, t.n, t.turn, [arm(line, R, H, [R * s.thick * 1.15, R * s.thick * 0.72], m, 9)]);
     const path = curveOf(mm(line, R, H), 4);
     for (let i = 0; i < t.n; i++) {
@@ -381,8 +381,8 @@ const blackScroll: ShadeRecipe = (b, { R, H, chainMm }) => {
 
 /** Cream lacquer and gold in great open C arms, their ends in ribbed gold, green ceramic at the heart (16688). */
 const greenCeramic: ShadeRecipe = (b, { R, H, chainMm, count }) => {
-  const gold = metalMaterial("#a98b5a");
-  const cream: MaterialRef = { colour: "#c9bda4", kind: "gloss" };
+  const gold = metalMaterial("#c79a4c");
+  const cream: MaterialRef = { colour: "#b59c76", kind: "gloss" };
   const green: MaterialRef = { colour: "#a9a548", kind: "gloss" };
   const silver = metalMaterial("#9d9c98");
   const leaf: MaterialRef = { ...gold, twoSided: true };
@@ -404,7 +404,7 @@ const greenCeramic: ShadeRecipe = (b, { R, H, chainMm, count }) => {
     const root = 0.4 + (1 - t.s) * 0.12;
     const line: Line = [[0.12, root], [0.12 + 0.13 * t.s, root + 0.06], [t.r * 0.5, root - 0.06 * t.s], [t.r * 0.66, root - 0.21 * t.s], [t.r * 0.84, root - 0.24 * t.s], [t.r * 0.98, root - 0.1 * t.s], [t.r, t.z - 0.07]];
     const c = curveOf(mm(line, R, H), 4);
-    const w = R * 0.036 * (0.7 + t.s * 0.3);
+    const w = R * 0.03 * (0.7 + t.s * 0.3);
     // The lacquered arm, a gold bead run down its back.
     const parts = [arm(line, R, H, [w, w * 0.95], cream, 10), tagged("arms", bar(c.slice(1).map(([q, z]) => [q, z + w * 0.98] as [number, number]), 0, [w * 0.24, w * 0.2], gold, 6))];
     // Its end: gold shells one over another.
@@ -429,34 +429,63 @@ const greenCeramic: ShadeRecipe = (b, { R, H, chainMm, count }) => {
   addChain(b, H, chainMm, silver, 6);
 };
 
+/** A leaf forged of iron: lobed, hollow along its middle, its rib standing on it. */
+function ironLeaf(r: number, z: number, dir: number, len: number, half: number, curlDeg: number, m: MaterialRef, piece: PartKey = "frame", faceDeg = 55): Part {
+  let a = (dir * Math.PI) / 180;
+  const n = 18;
+  const face = (faceDeg * Math.PI) / 180;
+  const rows: Vec3[][] = [];
+  let p = { r, z };
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    // Lobes with their points forward, each side its own; hollow either side of a rib that stands.
+    const saw = (t * 5.5) % 1;
+    const w = Math.max(0.5, half * (0.62 + 0.38 * Math.sin(Math.PI * saw ** 0.7)) * Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.9)) ** 0.65);
+    rows.push([-1, -0.66, -0.3, 0, 0.3, 0.66, 1].map((u) => {
+      const cup = w * (u === 0 ? 0.1 : -0.3 * Math.abs(u) + 0.55 * u * u);
+      const flat = u * w;
+      const [nr, nz] = [-Math.sin(a), Math.cos(a)];
+      const inPlane = flat * Math.sin(face) + cup * Math.cos(face);
+      return vec3(p.r + nr * inPlane, flat * Math.cos(face) - cup * Math.sin(face), p.z + nz * inPlane);
+    }));
+    a += ((curlDeg / n) * (0.3 + t * 1.4) * Math.PI) / 180;
+    p = { r: p.r + (Math.cos(a) * len) / n, z: p.z + (Math.sin(a) * len) / n };
+  }
+  return tagged(piece, { shape: "sheet", facing: "own", rows, at: O, material: m } as Part);
+}
+
 /** A tall iron egg grown with leaves: S scrolls end in curls, three stages of candles on bundled stems (16684). */
 const ironVine: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const m = metalMaterial("#7d5236");
-  const leaf: MaterialRef = { ...m, twoSided: true };
-  const b1 = R * 0.032;
-  const lower: Line = [[0.05, 0.05], [0.16, 0.1], [0.38, 0.17], [0.72, 0.25], [0.93, 0.36], [0.97, 0.46], [0.84, 0.53], [0.7, 0.49], [0.74, 0.44]];
-  const upper: Line = [[0.92, 0.44], [0.9, 0.52], [0.66, 0.6], [0.4, 0.67], [0.27, 0.75], [0.36, 0.83], [0.52, 0.84], [0.56, 0.79], [0.46, 0.775]];
-  const turnsOut = [[0.86, 0.3, 0.13, 3.4, -5.2], [0.74, 0.58, 0.15, -1.2, 5.4], [0.44, 0.13, 0.15, 3, -5]] as const;
-  const parts = [...turnsOut.map(([r, z, q, s, t]) => tagged("frame", bar(curl(r * R, z * H, R * q, s, t), 0, [b1 * 0.65, b1 * 0.35], m, 6))), tagged("frame", bar(curveOf(mm(lower, R, H), 4), 0, [b1, b1 * 0.6], m, 7)), tagged("frame", bar(curveOf(mm(upper, R, H), 4), 0, [b1, b1 * 0.5], m, 7))];
-  parts.push(tagged("frame", bar(curl(0.5 * R, 0.235 * H, R * 0.2, 0.4, -5.2), 0, [b1 * 0.7, b1 * 0.4], m, 6)));
-  parts.push(tagged("frame", bar(curl(0.56 * R, 0.655 * H, R * 0.16, -2.4, 5.4), 0, [b1 * 0.7, b1 * 0.4], m, 6)));
-  parts.push(tagged("frame", bar(curl(0.27 * R, 0.07 * H, R * 0.18, 2.6, -5), 0, [b1 * 0.7, b1 * 0.4], m, 6)));
-  for (const [r, z, d, l, c] of [[0.66, 0.235, 60, 0.36, 60], [0.9, 0.33, 130, 0.4, -50], [0.97, 0.44, 100, 0.34, -80], [0.86, 0.53, 160, 0.42, -40], [0.62, 0.61, 120, 0.36, 70], [0.34, 0.7, 70, 0.3, -60], [0.4, 0.84, 60, 0.26, -120], [0.36, 0.165, 100, 0.3, -70], [0.86, 0.5, 60, 0.26, 60]] as const) parts.push(armLeaf(r * R, z * H, d, l * R * 1.1, R * 0.15, c, leaf, "frame"));
+  const m: MaterialRef = metalMaterial("#6b432a");
+  const leaf: MaterialRef = { ...metalMaterial("#7d5233"), twoSided: true };
+  const t1 = R * 0.036;
+  const stem = (line: Line, a = t1, e = t1 * 0.55) => tagged("frame", bar(curveOf(mm(line, R, H), 5), 0, [a, e], m, 9));
+  const leaves = (list: readonly (readonly [number, number, number, number, number, number, number?])[], piece: PartKey = "frame") => list.map(([r, z, d, l, w, c, f]) => ironLeaf(r * R, z * H, d, l * R, w * R, c, leaf, piece, f));
+  // Three scrolls one over another, each an open S: the foot's, the great bow, the shoulder's.
+  const parts = [
+    stem([[0.05, 0.07], [0.14, 0.12], [0.32, 0.165], [0.55, 0.19], [0.71, 0.24], [0.73, 0.3], [0.6, 0.34], [0.45, 0.325], [0.42, 0.29], [0.5, 0.275], [0.53, 0.295]]),
+    stem([[0.78, 0.39], [0.7, 0.375], [0.63, 0.355], [0.68, 0.33], [0.84, 0.35], [0.97, 0.42], [0.99, 0.5], [0.87, 0.58], [0.62, 0.645], [0.42, 0.7], [0.33, 0.77], [0.27, 0.85], [0.12, 0.9]], t1 * 1.1, t1 * 0.9),
+    stem([[0.1, 0.9], [0.26, 0.885], [0.5, 0.855], [0.66, 0.79], [0.64, 0.735], [0.5, 0.715], [0.42, 0.74], [0.47, 0.765], [0.53, 0.755]]),
+    stem([[0.5, 0.67], [0.56, 0.715], [0.68, 0.72], [0.75, 0.69], [0.7, 0.66], [0.62, 0.67], [0.64, 0.69]], t1 * 0.85, t1 * 0.5),
+    stem([[0.1, 0.08], [0.3, 0.1], [0.44, 0.08], [0.42, 0.04], [0.28, 0.035], [0.25, 0.06], [0.33, 0.07]], t1 * 0.9, t1 * 0.5),
+    stem([[0.12, 0.13], [0.34, 0.22], [0.5, 0.33], [0.55, 0.42]], t1 * 0.9, t1 * 0.5),
+    ...leaves([[0.5, 0.18, 25, 0.34, 0.075, 30], [0.3, 0.16, 50, 0.24, 0.05, -30], [0.56, 0.37, 105, 0.62, 0.11, -35, 78], [0.92, 0.55, 118, 0.3, 0.085, -20], [0.56, 0.66, 140, 0.28, 0.08, -50], [0.5, 0.86, -20, 0.26, 0.075, 60], [0.66, 0.34, 150, 0.22, 0.05, 40], [0.36, 0.76, 100, 0.26, 0.07, 50]]),
+  ];
   around(b, 6, 0, parts);
-  // The knot at its head and foot.
-  around(b, 6, 30, [tagged("crown", bar(curveOf(mm([[0.05, 0.76], [0.1, 0.86], [0.26, 0.92], [0.4, 0.9], [0.38, 0.87]], R, H), 4), 0, [b1 * 0.8, b1 * 0.4], m, 6)), armLeaf(0.06 * R, 0.88 * H, 62, R * 0.42, R * 0.13, -110, leaf, "crown"), armLeaf(0.05 * R, 0.79 * H, 40, R * 0.3, R * 0.1, 90, leaf, "crown")]);
-  column(b, [[0.004, 0], [0.05, 0.01], [0.03, 0.022], [0.12, 0.035], [0.15, 0.05], [0.06, 0.065], [0.07, 0.09]], R, H, m);
-  column(b, [[0.05, 0.76], [0.09, 0.775], [0.06, 0.79], [0.04, 0.9], [0.06, 0.93], [0.02, 0.95], [0.012, 1]], R, H, m);
-  around(b, 7, 0, [tagged("column", bar(curveOf(mm([[0.05, 0.06], [0.14, 0.17], [0.12, 0.28], [0.07, 0.42], [0.05, 0.6], [0.05, 0.77]], R, H), 4), 0, [b1 * 0.9, b1 * 0.7], m, 6))]);
+  // The knot at its head: small scrolls, over them leaves that stand up and nod over.
+  around(b, 6, 30, [stem([[0.06, 0.88], [0.2, 0.92], [0.36, 0.935], [0.43, 0.9], [0.36, 0.875], [0.28, 0.89], [0.31, 0.905]], t1 * 0.8, t1 * 0.5), ...leaves([[0.08, 0.93, 62, 0.62, 0.12, -125, 40], [0.07, 0.9, 30, 0.42, 0.09, -60, 50]], "crown")]);
+  column(b, [[0.004, 0], [0.05, 0.01], [0.03, 0.022], [0.12, 0.035], [0.16, 0.055], [0.15, 0.065], [0.09, 0.07], [0.1, 0.095]], R, H, m);
+  column(b, [[0.05, 0.8], [0.09, 0.83], [0.06, 0.85], [0.1, 0.875], [0.11, 0.89], [0.06, 0.91], [0.07, 0.94], [0.05, 0.97], [0.02, 0.985], [0.012, 1]], R, H, m);
+  around(b, 5, 0, [tagged("column", bar(curveOf(mm([[0.06, 0.07], [0.15, 0.17], [0.12, 0.28], [0.08, 0.42], [0.06, 0.62], [0.05, 0.83]], R, H), 4), 0, [t1 * 0.8, t1 * 0.7], m, 8))]);
   const k = kit(b, R);
-  for (const [n, turn, r, z] of [[3, 30, 0.2, 0.61], [5, 0, 0.44, 0.44], [4, 20, 0.36, 0.25]] as const) {
-    around(b, n, turn, [arm([[0.06, z - 0.1], [r * 0.5, z - 0.085], [r * 0.95, z - 0.065], [r, z]], R, H, [b1 * 0.8, b1 * 0.6], m, 7), armLeaf(r * 0.6 * R, (z - 0.08) * H, 30, R * 0.2, R * 0.045, 80, leaf)]);
+  for (const [n, turn, r, z] of [[3, 30, 0.2, 0.655], [6, 0, 0.45, 0.47], [3, 20, 0.36, 0.23]] as const) {
+    around(b, n, turn, [arm([[0.06, z - 0.1], [r * 0.5, z - 0.085], [r * 0.95, z - 0.065], [r, z]], R, H, [t1 * 0.85, t1 * 0.7], m, 8)]);
     for (let i = 0; i < n; i++) {
       const p = at3(r * R, (360 * i) / n + turn, z * H);
       const pan = R * 0.13;
-      repeat(k, "bobeches", "vine-pan", turned([[0.12, -0.4], [0.36, -0.2], [0.5, 0], [1, 0.12], [1.05, 0.24], [0.94, 0.22], [0.3, 0.08]], pan, pan, O, m, 26), p);
-      repeat(k, "candles", "vine-sleeve", cyl(pan * 0.36, H * 0.04, O, m, pan * 0.32, 12), p);
-      flame(k, vec3(p.x, p.y, p.z + H * 0.04), H * 0.07, 0.7);
+      repeat(k, "bobeches", "vine-pan", turned(curveOf([[0.2, -0.75], [0.42, -0.6], [0.3, -0.45], [0.5, -0.2], [1, -0.02], [1.06, 0.06], [0.9, 0.1], [0.5, 0.14], [0.62, 0.32], [0.4, 0.44]], 3), pan, pan, O, m, 26), p);
+      repeat(k, "candles", "vine-sleeve", cyl(pan * 0.3, H * 0.055, O, m, pan * 0.27, 14), p);
+      flame(k, vec3(p.x, p.y, p.z + H * 0.055), H * 0.078, 1);
     }
   }
   addChain(b, H, chainMm, m, 6);
@@ -582,7 +611,7 @@ export const ARM_CHANDELIERS: Record<string, ShadeRecipe> = {
   "arm-chandelier/rings-white": ringsOfShades([[1, 0.12, 24], [0.68, 0.43, 16], [0.4, 0.7, 10]], true),
   "arm-chandelier/rings-black": ringsOfShades([[1, 0.14, 24], [0.78, 0.55, 16]], false),
   "arm-chandelier/pleated": pleatedShades,
-  "arm-chandelier/white-scroll": scrolledWhite({ thick: 0.021, glass: WHITE, tiers: [
+  "arm-chandelier/white-scroll": scrolledWhite({ thick: 0.0165, glass: WHITE, tiers: [
     { n: 5, turn: 0, r: 0.91, z: 0.43, from: 0.31, dip: 0.02, rise: 0.06 },
     { n: 5, turn: 36, r: 0.7, z: 0.51, from: 0.35, dip: 0, rise: 0.07 },
     { n: 5, turn: 18, r: 0.44, z: 0.64, from: 0.47, dip: -0.02, rise: 0.05 },

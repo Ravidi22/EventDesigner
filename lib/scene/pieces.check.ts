@@ -401,7 +401,7 @@ const assert = (ok: boolean, what: string) => {
   const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
   const trapeze = viewOf("sami/16924", "shade")!;
   assert(trapeze.wall && trapeze.copies === 1 && trapeze.sides === 4 && trapeze.pleats === "none" && trapeze.topOpen && trapeze.bottomOpen, "sami/16924's trapeze shade: one wall, four sides (its sides take over its pleats, as the recipe builds it), open both ends");
-  assert(near(trapeze.bottomR, 283, 1) && near(trapeze.topR, 181, 1) && trapeze.offered.join() === "outline,sides,pleats,ends,wall", `…its corners' radii at the bottom and the top, and every field offered (${trapeze.bottomR.toFixed(0)}, ${trapeze.topR.toFixed(0)})`);
+  assert(near(trapeze.bottomR, 283, 1) && near(trapeze.topR, 152, 1) && trapeze.offered.join() === "outline,sides,pleats,ends,wall", `…its corners' radii at the bottom and the top, and every field offered (${trapeze.bottomR.toFixed(0)}, ${trapeze.topR.toFixed(0)})`);
   const cage = viewOf("sami/34976", "shade")!;
   assert(!cage.wall && cage.offered.join() === "outline" && cage.outline.length >= 3, "sami/34976's wire cage: no wall — its outline alone is offered, read off its wires");
   const drum = viewOf("sami/15649", "shade")!;

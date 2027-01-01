@@ -7,6 +7,8 @@
 // PURE — no three, no DOM.
 import type { CraftPattern, OpenworkMotif, WeaveStyle } from "@/lib/catalog/finish";
 
+/** A feather's length, in its widths. */
+export const PLUME_LONG = 2.6;
 /** One repeat, mm. `sizeMm` is what a person would measure: a weave's strand to strand, a motif from one to the
  *  next, a pleat's width. */
 export function craftRepeat(p: CraftPattern): { wMm: number; hMm: number } {
@@ -18,7 +20,10 @@ export function craftRepeat(p: CraftPattern): { wMm: number; hMm: number } {
     case "vines":
     case "worn":
     case "chased":
+    case "marbled":
       return { wMm: s, hMm: s };
+    case "plume":
+      return { wMm: s, hMm: s * PLUME_LONG };
     case "grain":
       return { wMm: s, hMm: s * 1.6 };
     case "vitrage":
