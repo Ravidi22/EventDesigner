@@ -21,7 +21,7 @@ import { inCatalog } from "./catalog-scope";
 import { changeDesign, type Planned } from "./design-change";
 import { answer, EVENT_ID, liveProduct, PRODUCT_ID, variantOf, WRITE, zoneOf } from "./design-shared";
 import { readEventScope, type EventScope } from "./event-read";
-import { fitPicture, readTurn } from "./sketch-fit";
+import { fitPicture, pointsTo, readTurn } from "./sketch-fit";
 import { json, refused } from "./tool-kit";
 import { floorBoxes, nextNumbers, tableMaker } from "./tools-design";
 import { NO_EVENT } from "./tools-events";
@@ -49,7 +49,7 @@ export const SKETCH_TOOLS = {
           "Puts on the event's plan the tables you READ off a picture of a hall's layout: a venue's sketch from any program, a scan, a drawing by hand, a photo of a page. You say where things are IN THE PICTURE, in any one unit (pixels, or fractions of its width for both x and y), y down; Eve does the sums into the hall, also for a photo taken at an angle. Do not turn them into centimetres yourself.",
           "First: get_venue, for the zone's corners (outlineCm), its openings and features. search_catalog, for the table rows. get_event_design, for what stands there already.",
           "fit: points you can see in the picture AND know in the zone, 4 or more when the page is photographed at an angle, the farther apart the better. Corners of the walls are best; a door or a stage of get_venue does too. Check the doors and the stage before you pair corners: a sketch may be drawn turned round from Eve's plan, and four corners fit the wrong way round as well.",
-          "tables: for each, productId (by its shape and size, from the sketch's legend, its chairs or its size beside a wall), at = its middle, edge = a round table: a point on its rim; any other: the middle of one of its SHORT sides. From edge Eve reads the table's turn and its size (onSketchCm: across a round one, along any other): when two rows are close, such as a 160 and a 180, compare it with them and send the nearer. number = as written on the sketch, left out when there is none or you cannot read it. seats when the sketch shows them.",
+          "tables: for each, productId (by its shape and size, from the sketch's legend, its chairs or its size beside a wall), at = its middle, edge = a round table: a point on its rim; a table with one pointed or narrow end (a drop, a triangle, a half round): that end; any other: the middle of one of its SHORT sides. From edge Eve reads the table's turn and its size (onSketchCm: across a round one, along any other): when two rows are close, such as a 160 and a 180, compare it with them and send the nearer. number = as written on the sketch, left out when there is none or you cannot read it. seats when the sketch shows them.",
           "ALWAYS call first with check: true. Nothing is drawn, and the answer lists each table as Eve would place it and every problem. Show the person a short list (how many of each table, the numbers, what you were not sure of, what has no match in their catalog) and call again without check once they agree. undo_last_change takes it all back.",
           "A table with no match: ask the person, then use the nearest row (edit_tables can give it its own size where its row allows) or create_products. Not placed here: bars and furniture (place_items, layout at), a dance floor or a passage to keep free of tables (place_items, clearAreas), stages (the person draws them in Eve).",
         ].join(" "),
@@ -141,14 +141,17 @@ export function planSketch(scope: EventScope, input: SketchInput): Planned {
     const shape = tableFootprint(table);
     const box = footprintBounds(shape);
     const round = shape.kind === "circle";
-    const long = Math.max(box.w, box.h) / 10;
+    const outlines = round ? [] : footprintPolygons(shape, { x: 0, y: 0 });
+    const points = outlines.length === 1 ? pointsTo(outlines[0]) : null;
+    const long = (points === null ? Math.max(box.w, box.h) : points % 180 === 0 ? box.w : box.h) / 10;
     let drawn: number | undefined;
     if (edge) {
       drawn = Math.round(2 * Math.hypot(edge.x - at.x, edge.y - at.y));
       if (!round && drawn > 0) {
         // A row whose depth is its longer side lies along y before it is turned.
-        const along = (Math.atan2(edge.y - at.y, edge.x - at.x) * 180) / Math.PI - (box.h > box.w ? 90 : 0);
-        table.rotation = readTurn(along, Math.abs(box.w - box.h) < 20 ? 90 : 180);
+        const along = (Math.atan2(edge.y - at.y, edge.x - at.x) * 180) / Math.PI;
+        if (points !== null) table.rotation = readTurn(along - points, 360);
+        else table.rotation = readTurn(along - (box.h > box.w ? 90 : 0), Math.abs(box.w - box.h) < 20 ? 90 : 180);
       }
     }
     const poly = footprintPolygons(shape, { x: position.x * mmPer, y: position.y * mmPer }, table.rotation, false, TOUCH);

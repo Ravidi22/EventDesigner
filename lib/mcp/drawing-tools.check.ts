@@ -17,7 +17,7 @@ import { planDress, planMove, planPlace, planRemove } from "./tools-design";
 import { planApplyDesign, planArrange } from "./tools-dressing";
 import { planFixtures } from "./tools-fixtures";
 import { planEditItems } from "./tools-items";
-import { fitPicture, readTurn } from "./sketch-fit";
+import { fitPicture, pointsTo, readTurn } from "./sketch-fit";
 import { planSketch, type SketchInput } from "./tools-sketch";
 import { planEditTables, planGroup, planNumbers, planTurn } from "./tools-tables";
 
@@ -240,6 +240,9 @@ const on = (d: DesignDocumentContent, id: string) => d.placements.filter((p) => 
   assert("problem" in mirror && mirror.problem === "mirrored", "corners paired as in a mirror are told");
   assert(readTurn(183, 180) === 0 && readTurn(-87, 180) === 90 && readTurn(133, 180) === 135 && readTurn(92, 90) === 0 && readTurn(177, 180) === 0, "a turn is squared to the room when nearly so, else to the nearest 5");
 
+  const drop = [{ x: 1600, y: -250 }, { x: 1600, y: 250 }, { x: -400, y: 1400 }, { x: -1600, y: 600 }, { x: -1600, y: -600 }, { x: -400, y: -1400 }];
+  assert(pointsTo(drop) === 0 && pointsTo(drop.map((p) => ({ x: -p.x, y: -p.y }))) === 180 && pointsTo([{ x: 0, y: -900 }, { x: 900, y: 0 }, { x: -900, y: 0 }]) === -90 && pointsTo([{ x: 0, y: 0 }, { x: 240, y: 0 }, { x: 240, y: 120 }, { x: 0, y: 120 }]) === null, "a drop and a triangle point one way, a long table neither");
+
   const spot = (x: number, y: number, dx: number, dy: number) => ({ at: seen(x, y), edge: seen(x + dx, y + dy) });
   const empty = { ...DOC, tables: [], groups: [], placements: [] } as DesignDocumentContent;
   const good3: SketchInput = {
@@ -262,6 +265,10 @@ const on = (d: DesignDocumentContent, id: string) => d.placements.filter((p) => 
   good(small, "a table drawn small is placed");
   const [told] = small.answer.tables as { onSketchCm: number; sizeOff?: string }[];
   assert(told.onSketchCm === 120 && !!told.sizeOff, "a table drawn at another size than its row is told");
+  const pointed = { ...by("table-rect"), id: "table-drop", name: "שולחן טיפה", variants: [], dimensions: { widthMm: 3200, depthMm: 2800, heightMm: 750 }, appearance: { shape: "custom", outline: drop, content: "none" } } as unknown as Product;
+  const withDrop = { ...scope(empty), products: [...PRODUCTS, pointed] } as EventScope;
+  const drops = inCatalog(withDrop.products, () => planSketch(withDrop, { ...good3, tables: [{ productId: "table-drop", ...spot(500, 500, 160, 0) }, { productId: "table-drop", ...spot(1200, 500, -160, 0) }, { productId: "table-drop", ...spot(1900, 500, 0, 160) }] }) as never) as Planned;
+  assert(!("error" in drops) && (drops.answer.tables as { degrees?: number }[]).map((t) => t.degrees ?? 0).join() === "0,180,90", "a drop-shaped table points where the sketch points it, never backwards");
   const wrong = inCatalog(PRODUCTS, () => planSketch(scope(empty), { ...good3, tables: [...good3.tables, { productId: "table-round", number: 12, ...spot(620, 720, 90, 0) }, { productId: "chair", number: 9, ...spot(2000, 300, 90, 0) }, { productId: "table-round", number: 8, ...spot(2380, 300, 90, 0) }] }) as never) as Planned;
   assert("error" in wrong && (wrong.problems as string[]).length === 4, "every problem is told at once: a number twice, no such table, outside the zone, one on another");
   refusedWith(run((s) => planSketch(s, { ...good3, tables: [{ productId: "table-round", number: 2, ...spot(1900, 1300, 90, 0) }] })), "a number the plan already has is refused");

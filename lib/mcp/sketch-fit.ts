@@ -94,9 +94,32 @@ export function fitPicture(points: readonly FitPoint[]): Fit | { problem: FitPro
   return { at, error };
 }
 
+/** Which way a one-sided table's outline points (a drop, a triangle, a half round), in degrees before it is
+ *  turned: away from where most of it is. Null for one that looks the same from both ends. Turning such a
+ *  table half way round is a different table, so its `edge` is this end and never "either short side". */
+export function pointsTo(outline: Point[]): number | null {
+  const xs = outline.map((p) => p.x), ys = outline.map((p) => p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  let twice = 0, x = 0, y = 0;
+  outline.forEach((a, i) => {
+    const b = outline[(i + 1) % outline.length];
+    const c = a.x * b.y - b.x * a.y;
+    twice += c;
+    x += (a.x + b.x) * c;
+    y += (a.y + b.y) * c;
+  });
+  if (!twice || maxX === minX || maxY === minY) return null;
+  // How far the middle of its area is from the middle of its box, as a part of the box.
+  const dx = (x / (3 * twice) - (minX + maxX) / 2) / (maxX - minX);
+  const dy = (y / (3 * twice) - (minY + maxY) / 2) / (maxY - minY);
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < ONE_SIDED) return null;
+  return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 180 : 0) : dy > 0 ? -90 : 90;
+}
+const ONE_SIDED = 0.02;
+
 /** A turn read off a picture, in whole degrees: square to the room when nearly so, else to the nearest 5.
- *  `every`: the turn that looks the same again (180 a long table, 90 a square one). */
-export function readTurn(degrees: number, every: 90 | 180): number {
+ *  `every`: the turn that looks the same again (360 a one-sided table, 180 a long one, 90 a square one). */
+export function readTurn(degrees: number, every: 90 | 180 | 360): number {
   const d = ((degrees % every) + every) % every;
   const square = Math.round(d / 90) * 90;
   return (Math.abs(d - square) <= 6 ? square : Math.round(d / 5) * 5) % every;
