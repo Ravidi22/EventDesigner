@@ -13,7 +13,8 @@ import { ENVELOPE } from "./materials";
 import { hedgeParts, potParts, shrubParts, treeParts } from "./plants";
 import { elevationOf } from "./elevation";
 import { DEFAULT_SETTINGS, DOOR_HEIGHT_MM, DOOR_LEAF_MM, GARDEN_WALL_MM, GROUND_MARGIN_MM, KERB_MM, KERB_THICK_MM, WALL_THICK_MM, WATER_DEPTH_MM, type Part } from "./types";
-import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyline, COPING_HIGH_MM, COPING_MATERIAL, COPING_MM, envelopeNodes, FENCE_THICK_MM, FRAME_PROUD_MM, FRAME_TRIM_MM, GLASS_MM, HEAD_DROP_MM, MAX_HEADS, PLANT_FILL, plantInstance, ROOF_SLAB_MM, ROOF_UNDER_MM, tinted, type FloorOf } from "./envelope";
+import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, closedPolyline, COPING_HIGH_MM, COPING_MATERIAL, COPING_MM, envelopeNodes, FENCE_THICK_MM, FRAME_PROUD_MM, FRAME_TRIM_MM, GLASS_MM, HEAD_DROP_MM, PLANT_FILL, plantInstance, ROOF_SLAB_MM, ROOF_UNDER_MM, tinted, type FloorOf } from "./envelope";
+import { BED_SOIL_MM } from "./garden-bed";
 
 // ponytail: self-check. Run: npm run check:envelope
 {
@@ -123,16 +124,10 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   };
   const loopsOf = (pn: Panel, which: "face" | "holes") =>
     (which === "face" ? pn.face : (pn.holes ?? [])).map((o) => o.outline.map((q) => `${Math.round(q.x + pn.widthMm / 2)},${Math.round(pn.faceHeightMm / 2 - q.y)}`).sort().join(" "));
-  // A bed: soil, a run of leafy blobs over it, and heads of several sizes and two tones scattered
-  // on the foliage — none outside the bed.
-  const bedNode = bodies.find((b) => b.id.startsWith("i:plant:flowers:"));
-  assert(!!bedNode, "the bed is an instanced plant body");
-  const bedParts = bedNode!.parts;
-  const blobs = bedParts.filter((p) => p.shape === "blob");
-  const bedHeads = bedParts.filter((p): p is Extract<Part, { shape: "sphere" }> => p.shape === "sphere");
-  assert(blobs.length >= 3 && blobs.every((p) => p.material?.kind === "foliage"), `a 3 m bed carries a run of leafy blobs (${blobs.length})`);
-  assert(bedHeads.length > 50 && new Set(bedHeads.map((p) => Math.round(p.r))).size >= 3 && new Set(bedHeads.map((p) => p.material?.colour)).size === 2, "…and bedHeads of several sizes in two tones");
-  assert(bedHeads.every((p) => Math.abs(p.at.x) <= 1500 && Math.abs(p.at.y) <= 600 && p.at.z > BED_SOIL_MM + 60), "…every head inside the bed, standing on the foliage");
+  // A bed: its soil, and real flowers standing on it (check:garden-bed has the rest).
+  const bedSoil = bodies.find((b) => b.id.startsWith("feature:") && b.parts.some((p) => p.shape === "extrude" && p.material?.texture === "soil"));
+  assert(!!bedSoil, "a bed is a body of soil");
+  assert(bodies.some((b) => b.tag.type === "feature" && b.tag.id === bedSoil!.tag.id && b !== bedSoil && b.instances.length > 1), "…with its flowers on it, under the bed's own tag");
   // The window: the wall round it ONE face with the window a hole through it, from the sill to the
   // head (the wall under the sill and over the head the same face as beside it, EVE-168), a glass
   // pane between, a frame on four sides — and no leaf. w-bot-a runs n3 (6000) → n4 (0): the window,
@@ -294,22 +289,11 @@ import { BASIN_MATERIAL, BASIN_RIM_MM, BASIN_WATER_MM, BED_SOIL_MM, closedPolyli
   const palm = bodies.find((b) => b.id.startsWith("i:plant:palm:"))!;
   assert(!!palm && palm.instances.length === 1 && palm.parts.some((q) => q.shape === "frond"), "the palm is its own shared body, crowned with fronds");
   const hedge = bodies.find((b) => b.id.startsWith("i:plant:hedge:"))!;
-  assert(!!hedge && JSON.stringify(hedge.parts) === JSON.stringify(hedgeParts(4000, 800, 1200)) && hedge.instances[0].rotationDeg === 0, "a hedge is hedgeParts, along the plan's turn");
+  assert(!!hedge && JSON.stringify(hedge.parts) === JSON.stringify(hedgeParts(4000, 800, 1200, PLANT_FILL.hedge)) && hedge.instances[0].rotationDeg === 0, "a hedge is hedgeParts, along the plan's turn");
 
-  const bed = bodies.find((b) => b.id.startsWith("i:plant:flowers:"))!;
-  assert(!!bed, "the bed is its own shared body");
+  const bed = bodies.find((b) => b.id.startsWith("feature:") && b.parts.some((p) => p.material?.texture === "soil"))!;
   const soil = bed.parts.find((p) => p.shape === "extrude");
-  assert(!!soil && soil.h === BED_SOIL_MM && soil.material?.texture === "soil", "a bed has a soil slab BED_SOIL_MM high");
-  const heads = bed.parts.filter((p): p is Extract<Part, { shape: "sphere" }> => p.shape === "sphere");
-  assert(heads.length > 0 && heads.length <= MAX_HEADS, `…and heads, at most MAX_HEADS (got ${heads.length})`);
-  assert(heads.every((p) => Math.abs(p.at.x) <= 1500 && Math.abs(p.at.y) <= 600), "…every head inside the bed's outline");
-  assert(heads.every((p) => p.at.z >= BED_SOIL_MM && p.at.z <= 400), "…between the soil and the bed's top");
-  assert(bed.material.colour === PLANT_FILL.flowers && heads.every((p) => p.material?.colour === PLANT_FILL.flowers || p.material?.colour === tinted(PLANT_FILL.flowers, 0.38)), "…in the bed's own colour and a paler tint of it");
-  const bigBed: StructureFeature = { id: "bed-2", kind: "plant", label: "ערוגה", x: 0, y: 0, widthMm: 12000, depthMm: 3000, heightMm: 400, shape: "rect", rotationDeg: 0, plant: "flowers" };
-  const big = new SceneCollector();
-  plantInstance(bigBed, big);
-  const bigHeads = (big.nodes()[0] as Extract<(typeof nodes)[number], { kind: "body" }>).parts.filter((p) => p.shape === "sphere");
-  assert(bigHeads.length <= MAX_HEADS && bigHeads.length > 300 && bigHeads.some((p) => p.at.x > 5000) && bigHeads.some((p) => p.at.x < -5000), "a long bed thins its grid to MAX_HEADS and still reaches both ends");
+  assert(!!soil && soil.h === BED_SOIL_MM, "a bed's soil is BED_SOIL_MM high");
 
   const shrubbery = new SceneCollector();
   plantInstance({ id: "pot-1", kind: "plant", label: "עציץ", x: 0, y: 0, widthMm: 700, depthMm: 700, heightMm: 900, shape: "circle", rotationDeg: 0, plant: "pot" }, shrubbery);

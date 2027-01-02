@@ -76,6 +76,7 @@ export const followsShape = (footprint: Footprint): boolean => footprint.kind ==
 export function arrangementPatch(prev: ArrangementSpec | undefined, patch: { [K in keyof ArrangementSpec]?: ArrangementSpec[K] | undefined }): ArrangementSpec | undefined {
   const next: ArrangementSpec = { ...prev, ...patch };
   if (next.fullness !== "spec") delete next.fullness;
+  if (next.branches !== "up") delete next.branches;
   if (!next.fall) delete next.fall;
   if (!(next.trailMm && next.trailMm > 0)) delete next.trailMm;
   if (!(next.spiral && next.spiral > 0)) delete next.spiral;
@@ -213,6 +214,7 @@ export function flowerDrawSpecOf(product: Product, footprint: Footprint, shade?:
   // Fullness, a runner's fall, a hung piece's strands, a tall piece's spiral (ArrangementSpec).
   const a = stem ? undefined : product.appearance?.arrangement;
   if (a?.fullness === "spec") spec.sparse = true;
+  if (a?.branches === "up") spec.branchesUp = true;
   if (a?.fall) spec.fall = a.fall;
   if (a?.trailMm && a.trailMm > 0) spec.trailMm = a.trailMm;
   if (a?.spiral && a.spiral > 0) spec.spiral = a.spiral;

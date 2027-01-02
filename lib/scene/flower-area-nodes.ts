@@ -89,7 +89,7 @@ const KEPT_LOOKS = 3;
 
 /** One area as nodes of the room, at `at` (its floor, or its underside). The SAME array while its shape,
  *  its mix, its place and its share are the same. */
-export function areaNodes(view: FlowerAreaView, tag: NodeTag, at: Transform, budget: AreaBudget, hung?: HungArea): BodyNode[] {
+export function areaNodes(view: FlowerAreaView, tag: NodeTag, at: Transform, budget: AreaBudget, hung?: HungArea, /** False where it stands on soil of its own (./garden-bed.ts): no shadow round it on the floor. */ shaded = true): BodyNode[] {
   // The spec holds the mix, the outline, the density and the seed; the rest is here. The cables' own tops
   // are read before the key, so a sloped roof changed over an area that did not move is built again.
   const H = Math.round(view.heightMm);
@@ -102,7 +102,7 @@ export function areaNodes(view: FlowerAreaView, tag: NodeTag, at: Transform, bud
     : [];
   // How much is open above it: its top edge is ragged only where there is room for it.
   const over = hung ? (hung.roofMm === null ? OPEN_MM : Math.min(OPEN_MM, Math.max(0, Math.round(hung.roofMm - top)))) : undefined;
-  const key = JSON.stringify([H, at, budget, tag, over ?? null, held.map((c) => c.long)]);
+  const key = JSON.stringify([H, at, budget, tag, over ?? null, held.map((c) => c.long), shaded]);
   let looks = kept.get(view.spec);
   if (!looks) kept.set(view.spec, (looks = []));
   const have = looks.findIndex((l) => l.key === key);
@@ -116,7 +116,7 @@ export function areaNodes(view: FlowerAreaView, tag: NodeTag, at: Transform, bud
   const upright = areaBuild(view.spec, () => ({ zMm: 0, heightMm: H }), tag, { ...budget, instances: budget.instances - trails.length }, over);
   const build = hung ? flipZ(upright, H) : upright;
   build.instanced.push(...trails);
-  if (!hung) build.instanced.push(...grounded(view.spec));
+  if (!hung && shaded) build.instanced.push(...grounded(view.spec));
   const out = new SceneCollector();
   out.item(tag.id ?? view.name, tag, build, at);
   if (held.length) {

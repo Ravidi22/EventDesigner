@@ -146,7 +146,8 @@ export function wrapPetalInto(m: BloomMesh, p: WrapPetal): void {
       }
       m.positions.push(Math.max(0, rho) * Math.cos(th), Math.max(0, rho) * Math.sin(th), z);
       const s = (p.dark + (p.light - p.dark) * Math.pow(v, 2)) * (1 - 0.05 * e);
-      m.colours.push(Math.pow(s, 0.5), s, Math.pow(s, 1.15));
+      // Its shade is the petal's own colour gone deep, a touch warmer: at a root for the red a white rose was peach.
+      m.colours.push(Math.pow(s, 0.9), s, Math.pow(s, 1.12));
     }
   }
   for (let k = 0; k + 1 < rows; k++) {
