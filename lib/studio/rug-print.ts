@@ -133,13 +133,23 @@ export function cleanPrint(x: unknown): RugPrint | null {
   };
 }
 
-/** A picture's address a print may hold: one of THIS app's own files, and nothing else — the
+/** The prints Eve brings with it: drawn for it, and the same for every studio (public/prints). */
+export const READY_PRINTS = [{ id: "medallion", name: "מדליון מגולף", url: "/prints/medallion.webp", aspect: 1 }] as const;
+export type ReadyPrint = (typeof READY_PRINTS)[number]["id"];
+/** A ready print laid over the whole of a rug's room: it is the rug's own design, not a logo on it. */
+export function readyPrint(id: ReadyPrint, size: { widthMm: number; depthMm: number }): RugPrint {
+  const p = READY_PRINTS.find((x) => x.id === id)!;
+  return { url: p.url, xMm: 0, yMm: 0, widthMm: Math.round(Math.min(PRINT_MAX_MM, size.widthMm, size.depthMm / p.aspect)), aspect: p.aspect, rotation: 0 };
+}
+
+/** A picture's address a print may hold: one of Eve's ready prints or one of THIS app's own files, and nothing else — the
  *  `/api/files/<key>` route exactly, or the file store's public base (keyFromUrl: the current one or a
  *  retired one), the key one this app could have minted (isSafeKey). Never another host: a print is
  *  shown to the client, and a third-party address would be a tracking pixel in their design (and a
  *  CORS failure in 3D). Never a data:, javascript: or protocol-relative URL (`/\\host` included). */
 export function printUrlOk(url: string): boolean {
   if (url.length === 0 || url.length >= 2048) return false;
+  if (READY_PRINTS.some((p) => p.url === url)) return true;
   const key = keyFromUrl(url);
   if (!key || !isSafeKey(key)) return false;
   return url === `/api/files/${key}` || (url.startsWith("https://") && !url.includes("/api/files/"));

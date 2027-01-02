@@ -11,8 +11,10 @@ import type { Product } from "@/lib/catalog/types";
 import type { Action } from "@/lib/design-document/actions";
 import { isAreaMix } from "@/lib/design-document/flower-area";
 import { layStage, mergeStages, missingByShape, stageAreaMm2, stageFromArea, stageHeight, deckTypeOf, type StagePlacement } from "@/lib/design-document/stage";
+import { READY_PRINTS, readyPrint, type ReadyPrint } from "@/lib/studio/rug-print";
 import type { Placement, Point, StageBuild } from "@/lib/design-document/types";
 import { fetchStageRules } from "@/lib/settings/actions";
+import { customShapeBounds } from "@/lib/studio/footprint";
 import { firstVariantId } from "@/lib/studio/catalog-resolver";
 import { AREA_MAX_WORDS, areaFields, areaShapeProblem, ellipseAt, rectangleAt, shapeMm2, zoneShape, type AreaProblem, type AreaShape } from "@/lib/studio/flower-area-shape";
 import { cleanOutline, ellipseArea, halfRoundArea } from "@/lib/studio/stage-draw";
@@ -73,6 +75,7 @@ export interface DrawRugInput {
   shade?: string;
   zone?: string;
   shape: z.infer<typeof RUG_SHAPE>;
+  print?: ReadyPrint;
 }
 /** The stairs' own step, when the studio has said one (StageRules). */
 export type StairModule = { riserMm?: number; treadMm?: number };
@@ -121,7 +124,7 @@ export const STAGE_TOOLS = {
         title: "Lay a carpet or a dance floor",
         description: [
           "Lays one carpet, rug or dance floor (a product of rugs or dance-floors) on the event's plan, to its size: a whole zone, a rectangle, a round or oval one, or any outline. It lies on the floor under everything, or on the stage it is drawn over, and is counted in m².",
-          "Several lie on each other in the order they are laid: the big one first. A stage's own carpet is draw_stage's surfaceId. A picture printed on a rug is added by the person in Eve.",
+          "Several lie on each other in the order they are laid: the big one first. A stage's own carpet is draw_stage's surfaceId. A carved round medallion (leaves, scrolls, a ring of beads, in sand tones) can be printed over it: print \"medallion\", for a round or square one. Any other picture on a rug is added by the person in Eve.",
           "One that leaves the zone, crosses itself or goes through a wall is refused. Change its shade with edit_items, move it with move_items, take it up with remove_items.",
         ].join(" "),
         inputSchema: {
@@ -130,6 +133,7 @@ export const STAGE_TOOLS = {
           shade: z.string().max(80).optional().describe("A shade of it, by name."),
           zone: z.string().max(120).optional().describe("A zone of the event's venue, by name (optional when the event stands in one zone)."),
           shape: RUG_SHAPE.describe("In cm from the zone's top-left corner."),
+          print: z.enum(READY_PRINTS.map((p) => p.id) as [ReadyPrint, ...ReadyPrint[]]).optional().describe("A design of Eve's own printed over the whole of it."),
         },
         annotations: WRITE,
       },
@@ -309,6 +313,11 @@ export function planDrawRug(scope: EventScope, input: DrawRugInput): Planned {
     // A rectangle is a rug's own shape: its corners and sides keep their grips in the studio.
     ...(shape.kind === "rectangle" ? {} : { outline, ...(edgeCurves ? { edgeCurves } : {}) }),
   };
+  if (input.print) {
+    if (product.category !== "rugs") return { error: "הדפס מונח רק על שטיח, לא על רחבת ריקודים." };
+    const around = customShapeBounds(drawn.outline, drawn.edgeCurves);
+    placement.print = readyPrint(input.print, { widthMm: around.w, depthMm: around.h });
+  }
   const actions = seen(scope, placement);
   const areaM2 = Math.round(shapeMm2(drawn) / 1e4) / 100;
   return { actions, what: `״${product.name}״ (${areaM2} מ״ר)`, answer: { itemId: id, zone: zone.name, areaM2 } };
