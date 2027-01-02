@@ -980,6 +980,21 @@ wallWithOpenings("two windows at one sill beside two doors", [win("a", 1500, 140
 wallWithOpenings("three windows at one sill", [win("a", 2500, 1400), win("b", 6000, 1400), win("c", 9500, 1400)]);
 wallWithOpenings("five windows at one sill and head", [1500, 3750, 6000, 8250, 10500].map((at, i) => win(`w${i}`, at, 1400, 1000, 2600)));
 
+// A cut rod is closed: both its ends face OUT along it (drawn one-sided, an end turned in is a hole).
+{
+  const g = partGeometry({ shape: "tube", r: 20, smooth: false, radialSegments: 8, points: [vec3(0, 0, 0), vec3(0, 0, 500)], at: vec3(0, 0, 0) });
+  const pos = g.getAttribute("position");
+  const at = (k: number) => new Vector3().fromBufferAttribute(pos, g.index!.getX(k));
+  let [up, down] = [0, 0];
+  for (let i = 0; i < g.index!.count; i += 3) {
+    const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+    const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    if (Math.min(a.y, b.y, c.y) > 0.499) up += n.y > 0.99 ? 1 : -99;
+    if (Math.max(a.y, b.y, c.y) < 0.001) down += n.y < -0.99 ? 1 : -99;
+  }
+  assert(up === 8 && down === 8, `a tube's two ends face outward (${up}, ${down})`);
+}
+
 if (failed) {
   console.error(`${failed} check(s) failed`);
   process.exit(1);
