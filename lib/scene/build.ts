@@ -388,7 +388,8 @@ function curtain(input: SceneInput, out: SceneCollector, p: Placement, roofAt: R
     // Along the wall itself, a hand off its room face — round the bow on a curved one.
     const path = track.path(line.wall.t0, line.wall.t1, off * sign);
     const topMm = wallCurtainTop(zone?.ceilingHeightMm, wallTypedHeight(input, line.wall.wallId)) ?? (product?.dimensions.heightMm || 3000);
-    out.item(p.id, { type: "item", id: p.id, label: product?.name }, lit(curtainBody(path, topMm, colour, tag, opts), path), transform(vec3(0, 0, 0), 0));
+    const side = sideOf(path, n, sign);
+    out.item(p.id, { type: "item", id: p.id, label: product?.name }, lit(curtainBody(path, topMm, colour, tag, { ...opts, side }), path), transform(vec3(0, 0, 0), 0));
     return;
   }
   // A side's cloth stands a hand off the thing's face, on the side it hangs; a rod's under it.
@@ -398,8 +399,15 @@ function curtain(input: SceneInput, out: SceneCollector, p: Placement, roofAt: R
   const topMm = lineTop && lineTop > 0 ? lineTop : product?.dimensions.heightMm || 3000;
   // Tied on its rod (lib/studio/curtain-tie.ts — a rod, cloth): gathered at its height.
   const tie = curtainTieOf(p, rail, bare);
-  const body = tie ? tiedRodBody(path, topMm, hemMm(topMm, p.dropMm), tie, colour, tag, opts) : curtainBody(path, topMm, colour, tag, opts);
+  const body = tie ? tiedRodBody(path, topMm, hemMm(topMm, p.dropMm), tie, colour, tag, opts) : curtainBody(path, topMm, colour, tag, { ...opts, side: line.hang ? (line.hang > 0 ? 1 : -1) : undefined });
   out.item(p.id, { type: "item", id: p.id, label: product?.name }, lit(body, path), transform(vec3(0, 0, 0), 0));
+}
+
+/** The side of `path` the room is on, a curtain's wall being behind it: `sign` along the wall's normal `n`. */
+function sideOf(path: Point[], n: Point, sign: number): 1 | -1 | undefined {
+  if (!sign) return undefined;
+  const [a, z] = [path[0], path[path.length - 1]];
+  return (-(z.y - a.y) * n.x + (z.x - a.x) * n.y) * sign >= 0 ? 1 : -1;
 }
 
 /** A WALL's own typed height (Wall.heightMm), when it has one. */
@@ -425,8 +433,9 @@ function venueCurtain(input: SceneInput, out: SceneCollector, f: StructureFeatur
   const lit = (b: ItemBuild, path: Point[]) => (input.settings.upLights ? washed(b, path) : b);
   const colour = hexOf(f.style?.fill) ?? CURTAIN_FILL;
   const tag = { type: "feature" as const, id: f.id, label: f.label };
-  const opts = { style: f.curtain?.style, dropMm: f.curtain?.dropMm };
+  const look = { style: f.curtain?.style, dropMm: f.curtain?.dropMm };
   const c = curtainOf(f);
+  const opts = { ...look, side: c?.side };
   if (!c) {
     // On a side or a rod (curtainLines reads the rail against the venue's own features).
     const rail = curtainRail(f);
@@ -436,7 +445,7 @@ function venueCurtain(input: SceneInput, out: SceneCollector, f: StructureFeatur
       const lineTop = rod ? rodTopMm(rod, roofAt) : line.topMm;
       const topMm = lineTop && lineTop > 0 ? lineTop : f.heightMm > 0 ? f.heightMm : 3000;
       const mounts = rod ? { rodMm: rodThickMm(rod), postMm: rodPostMm(rod), brackets: line.brackets, hangers: line.hangers, roofAt } : {};
-      const all = { ...opts, posts: line.posts, ...mounts };
+      const all = { ...look, side: line.hang ? (line.hang > 0 ? (1 as const) : (-1 as const)) : undefined, posts: line.posts, ...mounts };
       const tie = curtainTieOf(f.curtain, rail);
       out.item(`feature:${f.id}:${i}`, tag, lit(tie ? tiedRodBody(path, topMm, hemMm(topMm, opts.dropMm), tie, colour, tag, all) : curtainBody(path, topMm, colour, tag, all), path), transform(vec3(0, 0, 0), 0));
     });

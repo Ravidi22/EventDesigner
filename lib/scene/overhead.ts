@@ -37,7 +37,8 @@ import { fittedIn, fittedRound } from "./pattern";
 import { resolveIn, type Finish } from "@/lib/catalog/finish";
 import { flowerBuild } from "./flowers";
 import { shapedFlowersBody } from "./flower-cover";
-import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, lampSurface, materialRefOf, metalMaterial } from "./materials";
+import { GATHERS, foldedCloth, shadeOf, walk } from "./hanging";
+import { ENVELOPE, airyMaterial, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, hungMaterial, lampSurface, materialRefOf, metalMaterial } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import { type MaterialRef, type NodeTag, type Part, type Vec3, tagRest, tagged, vec3 } from "./types";
 import { TRACED_CRYSTAL, crystalCage, tracedCrystal } from "./crystal-traced";
@@ -116,6 +117,9 @@ export interface CurtainOpts {
    *  roofs it — open sky holds no hanger. */
   hangers?: Point[];
   roofAt?: RoofAt | null;
+  /** A wall behind the cloth: the side of the path the room is on (+1 = its left-hand side), and the folds
+   *  stand out into it. Absent = they hang either side of the line. */
+  side?: 1 | -1;
 }
 /** A hanger's section, and a bracket's plate. */
 const HANGER_R_MM = 4;
@@ -1757,13 +1761,15 @@ export function overheadKindBody(kind: SymbolKind, ctx: ItemContext, finishes?: 
 export function curtainBody(path: Point[], topMm: number, colour: string, tag: NodeTag, opts: CurtainOpts = {}): ItemBuild {
   void tag;
   const h = Math.max(10, topMm);
-  const b = make(clothMaterial(colour));
+  const b = make(hungMaterial(colour, opts.style === "sheer"));
   if (path.length < 2) return b;
   // The style's pleat (the plan's own STYLE_DRAW, lifted — components/curtain-cloth.tsx), and the
   // drop: the cloth hangs from the rail down `dropMm`, the floor when absent or longer.
   const pleat = CURTAIN_PLEATS[opts.style ?? "waves"] ?? CURTAIN_PLEATS.waves;
   const drop = opts.dropMm && opts.dropMm > 0 && opts.dropMm < h ? opts.dropMm : h;
-  if (!opts.bare) b.parts.push({ shape: "ribbon", path, h: drop, at: vec3(0, 0, h - drop), pleatMm: pleat.pleatMm, amplitudeMm: pleat.amplitudeMm });
+  const hung = { ...(opts.style && opts.style !== "waves" ? { style: opts.style } : {}), ...(opts.side ? { side: opts.side } : {}) };
+  if (!opts.bare) b.parts.push({ shape: "ribbon", path, h: drop, at: vec3(0, 0, h - drop), pleatMm: pleat.pleatMm, amplitudeMm: pleat.amplitudeMm, hung });
+  if (!opts.bare && opts.style === "swag") b.parts.push(...swagsOver(path, h, drop, opts.side));
   // The rod's own section and its posts' (a typed thickness — lib/studio/rail.ts), in its shade when
   // it is a bare rod with one.
   const rodR = opts.rodMm && opts.rodMm > 0 ? opts.rodMm / 2 : ROD_R_MM;
@@ -1799,13 +1805,48 @@ export function curtainBody(path: Point[], topMm: number, colour: string, tag: N
   return b;
 }
 
+/** The arcs of cloth over a `swag` curtain: one between every two hanging points, about a metre apart, its
+ *  folds running from point to point and deepest at its middle. */
+export function swagsOver(path: Point[], topMm: number, dropMm: number, side: 1 | -1 = 1, proudMm = SWAG_PROUD_MM): Part[] {
+  const line = walk(path);
+  const n = Math.max(1, Math.round(line.lengthMm / SWAG_EVERY_MM));
+  const each = line.lengthMm / n;
+  const deep = Math.min(each * 0.52, dropMm * 0.3);
+  const [DOWN, ACROSS] = [30, 20];
+  return Array.from({ length: n }, (_, k) => {
+    const [rows, lit, dim]: [Vec3[][], number[][], number[][]] = [[], [], []];
+    for (let j = 0; j <= DOWN; j++) {
+      const v = j / DOWN;
+      const fold = Math.sin(v * Math.PI * 2 * SWAG_PLEATS - 0.6 + 0.5 * Math.sin(v * 5 + k));
+      const row: Vec3[] = [];
+      for (let i = 0; i <= ACROSS; i++) {
+        const u = i / ACROSS;
+        const arc = 1 - Math.pow(Math.abs(2 * u - 1), 2.1);
+        // Gathered at its two points, spread at its middle: every fold sags a little deeper than the one over it.
+        const at = line.at((k + u) * each);
+        const d = side * (proudMm + 40 * v * arc + (12 + 26 * arc) * fold * Math.min(1, v * 6));
+        row.push(vec3(at.p.x + at.n.x * d, at.p.y + at.n.y * d, topMm - v * (deep * (0.16 + 0.84 * arc))));
+      }
+      const shade = 1 - 0.55 * Math.pow((1 - fold) / 2, 1.5) * Math.min(1, v * 6);
+      rows.push(row);
+      lit.push(row.map(() => shade));
+      dim.push(row.map(() => 0.6));
+    }
+    return { shape: "sheet", rows, shade: side === 1 ? { left: lit, right: dim } : { left: dim, right: lit }, at: vec3(0, 0, 0) };
+  });
+}
+const SWAG_EVERY_MM = 1050;
+const SWAG_PLEATS = 5;
+/** How far in front of its curtain's line an arc hangs: clear of the deepest fold. */
+const SWAG_PROUD_MM = 175;
+
 // ── a curtain tied back at an opening (spec 2026-12-21-curtain-at-openings §3) ────────────────────
 
 /** How far the tied cloth stands proud of the line the pieces' own cloth hangs on, mm — in front
  *  of them, never through them. */
 export const TIED_PROUD_MM = 90;
-/** How many folds the tied cloth gathers into, per metre of the half it covers at the rod. */
-const TIED_FOLDS_PER_M = 7;
+/** A tied cloth's folds: a curtain's, a little finer. */
+const TIED_GATHER = { ...GATHERS.waves, pitchMm: 130, deepMm: 36, uneven: 0.45 };
 /** The deepest a fold swings at the tie, where the cloth is gathered tightest. */
 const TIED_FOLD_MAX_MM = 110;
 
@@ -1838,29 +1879,23 @@ function tiedLevels(topMm: number, clearMm: number, tieMm: number, bottomMm: num
   return out.filter((z, k) => k === 0 || Math.abs(z - out[k - 1]) > 0.5);
 }
 
-/** The rows of a gathered cloth (the openings' tie-back and a curtain tied on its rod share it, so
- *  the two never drift): at every level the cloth spans `span(z)` along the path (mm, mapped onto it
- *  by `toPath`), in `folds` folds that keep their count all the way down — so they crowd and deepen
- *  where the cloth narrows, up to TIED_FOLD_MAX_MM. Each point stands `proud` off the line toward
- *  `side`, the fold swinging from `bias − ½` to `bias + ½` of its depth (½: all in front, 0:
- *  either side of the line). */
-function gatheredRows(path: Point[], levels: number[], span: (z: number) => readonly [number, number], widthTop: number, folds: number, side: 1 | -1, proud: number, bias: number, toPath: (u: number) => number = (u) => u): Vec3[][] {
-  const cols = folds * 4;
-  return levels.map((z) => {
-    const [uo, ui] = span(z);
-    const width = ui - uo;
-    // Gathered tighter, deeper folds — up to TIED_FOLD_MAX_MM where the cloth is narrowest.
-    const amp = Math.min(TIED_FOLD_MAX_MM, PLEAT_AMPLITUDE_MM * Math.max(1, widthTop / Math.max(60, width)) ** 0.5);
-    const row: Vec3[] = [];
-    for (let i = 0; i <= cols; i++) {
-      const u = uo + (width * i) / cols;
-      const at = alongPath(path, toPath(u));
-      const n = { x: -at.t.y * side, y: at.t.x * side };
-      const d = proud + amp * (bias + 0.5 * Math.sin((Math.PI * 2 * folds * i) / cols));
-      row.push(vec3(at.p.x + n.x * d, at.p.y + n.y * d, z));
-    }
-    return row;
+/** A gathered cloth (the openings' tie-back and a curtain tied on its rod share it, so the two never
+ *  drift): at every level it spans `span(z)` along the path, in folds that keep their count all the way
+ *  down, so they crowd, deepen and darken where the cloth narrows. */
+function gathered(path: Point[], levels: number[], span: (z: number) => readonly [number, number], lift?: { side: 1 | -1; mm: number }): Part {
+  const [top, foot] = [levels[0], levels[levels.length - 1]];
+  const grid = foldedCloth({
+    path,
+    levels: levels.map((z) => {
+      const [from, to] = span(z);
+      return { t: (top - z) / Math.max(1, top - foot), z, from, to };
+    }),
+    gather: TIED_GATHER,
+    lift,
+    mostMm: TIED_FOLD_MAX_MM / 2,
+    round: 10,
   });
+  return { shape: "sheet", rows: grid.rows, shade: { left: grid.left, right: grid.right }, at: vec3(0, 0, 0) };
 }
 
 /** A curtain TIED BACK at an opening: `path` is the gap along the wall (room mm, the same line the
@@ -1897,15 +1932,16 @@ export function tiedBackBody(path: Point[], side: 1 | -1, topMm: number, clearMm
   // The inner edge: the middle of the gap at the rod, sweeping out to the gap's edge at the clear
   // box's top; on the edge below it.
   const inner = (z: number) => (z > clear && top > clear ? half * Math.sqrt((z - clear) / (top - clear)) : 0);
-  const widthTop = outTop + half;
-  const folds = Math.max(3, Math.round((widthTop / 1000) * TIED_FOLDS_PER_M));
   const levels = tiedLevels(top, Math.max(clear, bottom), tie, bottom);
-  const material = { ...clothMaterial(colour), twoSided: true };
+  const material = hungMaterial(colour, opts.style === "sheer");
   for (const end of [0, 1] as const) {
     // Gathered out onto the piece beside the gap — none where no piece stands (opts.beside).
     const span = (z: number) => [opts.beside?.[end] === false ? 0 : -outer(z), inner(z)] as const;
-    const rows = gatheredRows(path, levels, span, widthTop, folds, side, TIED_PROUD_MM, 0.5, end === 0 ? (u) => u : (u) => L - u);
-    b.parts.push({ shape: "sheet", rows, at: vec3(0, 0, 0), material });
+    const from = (z: number) => {
+      const [out, into] = span(z);
+      return end === 0 ? ([out, into] as const) : ([L - into, L - out] as const);
+    };
+    b.parts.push({ ...gathered(path, levels, from, { side, mm: TIED_PROUD_MM }), material });
     // The holdback: a band round the gathered cloth at the tie, on the cloth's own line.
     if (!held || opts.beside?.[end] === false) continue;
     const mid = alongPath(path, end === 0 ? -outTie / 2 : L + outTie / 2);
@@ -1934,13 +1970,13 @@ const ROPE = "#c8b48a";
 export function tiedRodBody(path: Point[], topMm: number, bottomMm: number, tie: CurtainTie, colour: string, tag: NodeTag, opts: CurtainOpts = {}): ItemBuild {
   const b = curtainBody(path, topMm, colour, tag, { ...opts, bare: true });
   if (path.length < 2 || opts.bare) return b;
-  pushTiedCloth(b, path, topMm, bottomMm, tie, colour);
+  pushTiedCloth(b, path, topMm, bottomMm, tie, colour, opts.style === "sheer");
   return b;
 }
 
 /** The tied cloth itself, on `path` from `topMm` down to `bottomMm`, and what holds each bunch:
  *  a rod's tied curtain (tiedRodBody) and a star's tail (ceilingDrapeBody) are the one hourglass. */
-function pushTiedCloth(b: ItemBuild, path: Point[], topMm: number, bottomMm: number, tie: CurtainTie, colour: string): void {
+function pushTiedCloth(b: ItemBuild, path: Point[], topMm: number, bottomMm: number, tie: CurtainTie, colour: string, sheer = false): void {
   let L = 0;
   for (let i = 1; i < path.length; i++) L += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
   const top = Math.max(10, topMm);
@@ -1951,15 +1987,14 @@ function pushTiedCloth(b: ItemBuild, path: Point[], topMm: number, bottomMm: num
   const run = (from: number, to: number, n: number) => {
     for (let k = 0; k < n; k++) levels.push(from + ((to - from) * k) / n);
   };
-  run(top, H, 12);
+  // Closest together over the tie, where the cloth bends hardest.
+  for (let k = 0; k < 14; k++) levels.push(H + (top - H) * (1 - k / 14) ** 1.8);
   run(H, bottom, 6);
   levels.push(bottom);
-  const material = { ...clothMaterial(colour), twoSided: true };
+  const material = hungMaterial(colour, sheer);
   const W = tieGatherMm(L);
   for (const c of tiedCloths(L, tie.at)) {
-    const widthTop = c.top[1] - c.top[0];
-    const folds = Math.max(3, Math.round((widthTop / 1000) * TIED_FOLDS_PER_M));
-    b.parts.push({ shape: "sheet", rows: gatheredRows(path, levels, (z) => clothSpanAt(c, z, top, H, bottom), widthTop, folds, 1, 0, 0), at: vec3(0, 0, 0), material });
+    b.parts.push({ ...gathered(path, levels, (z) => clothSpanAt(c, z, top, H, bottom)), material });
   }
   // What holds each bunch, round it at the tie.
   const bunch = Math.min(W, L) + 40;
@@ -1976,7 +2011,7 @@ function pushTiedCloth(b: ItemBuild, path: Point[], topMm: number, bottomMm: num
       const n = { x: -at.t.y, y: at.t.x };
       b.parts.push({ shape: "cylinder", rTop: ROPE_MM, rBottom: ROPE_MM * 3.5, h: TASSEL_MM, at: vec3(at.p.x + n.x * r, at.p.y + n.y * r, Math.max(0, H - TASSEL_MM)), segments: 10, material: clothMaterial(ROPE) });
     } else {
-      b.parts.push({ shape: "box", w: bunch, d: deep, h: 80, at: vec3(at.p.x, at.p.y, Math.max(0, H - 40)), rotDeg, material: clothMaterial(darkened(colour, 0.18)) });
+      b.parts.push({ shape: "box", w: bunch, d: deep, h: 80, bevelMm: 24, at: vec3(at.p.x, at.p.y, Math.max(0, H - 40)), rotDeg, material: clothMaterial(darkened(colour, 0.18)) });
     }
   }
 }
@@ -1986,17 +2021,20 @@ function pushTiedCloth(b: ItemBuild, path: Point[], topMm: number, bottomMm: num
 /** The grid a sail's sheet and a swag are stitched from: this many cells a side of a sail, this many
  *  a scallop of a swag, this many across it. */
 export const SAIL_GRID = 12;
-const SWAG_PER_WAVE = 12;
-export const SWAG_ACROSS = 4;
+const SWAG_PER_WAVE = 8;
+export const SWAG_ACROSS = 24;
 /** ONE swag from point to point (2026-11-13) is a long curve seen whole and from below: a finer grid,
  *  a belly across its width as cloth hangs between its two edges, and soft folds along it. */
-export const SWAG_ONE_ALONG = 36;
-export const SWAG_ONE_ACROSS = 16;
+export const SWAG_ONE_ALONG = 24;
+export const SWAG_ONE_ACROSS = 42;
 /** How far the cloth's middle bellies under its edges, as a share of its half-width there. */
 const SWAG_BELLY = 0.22;
 /** Its lengthwise folds: how many across the cloth, and how deep the deepest hangs, mm. */
-const SWAG_FOLDS = 3;
-const SWAG_FOLD_MM = 26;
+const SWAG_FOLDS = 7;
+const SWAG_FOLD_MM = 38;
+/** …and a scalloped run's: deepest where it is gathered, easing out in the middle of every scallop. */
+const RUN_FOLDS = 4;
+const RUN_FOLD_MM = 42;
 /** A sail's post of its own: a pole 4 cm across, from the ground to its tie. */
 const SAIL_POST_R_MM = 40;
 /** A closed star's seam down each arm. */
@@ -2049,7 +2087,7 @@ export function sailGrid(polygon: Point[], heights: number[], sagMm: number, n =
  *  cloth, and a pole under every tie that stands on a post of its own. Built in the ROOM frame, as a
  *  curtain is: the caller places it at `transform(vec3(0, 0, 0), 0)`. */
 export function sailBody(sheet: { polygon: Point[]; heights: number[]; sagMm: number; posts: Point[] }, colour: string): ItemBuild {
-  const b = make(clothMaterial(colour));
+  const b = make(airyMaterial(colour));
   if (sheet.polygon.length < 3) return b;
   b.parts.push({ shape: "sheet", rows: sailGrid(sheet.polygon, sheet.heights, sheet.sagMm), at: vec3(0, 0, 0) });
   for (const q of sheet.posts) {
@@ -2062,12 +2100,15 @@ export function sailBody(sheet: { polygon: Point[]; heights: number[]; sagMm: nu
 
 /** How far ONE swag's cloth hangs under its own curve, `s` along it and `t` (−1…1) across it: the
  *  belly between its two edges and its soft lengthwise folds, both fading to nothing at the two points
- *  it is tied to. Nothing for a scalloped run. The grid and the lights woven in both read it. */
+ *  it is tied to. The grid and the lights woven in both read it. */
 function swagUnder(run: ClothRun, s: number, t: number): number {
-  if (run.waves !== 1) return 0;
+  // A scalloped run's folds hang under its line too, never over it: it may lie right at the ceiling.
+  if (run.waves !== 1) return RUN_FOLD_MM * (1 - 0.62 * Math.abs(Math.sin(Math.PI * run.waves * s))) * Math.sin(Math.PI * RUN_FOLDS * t) ** 2;
   const open = Math.sin(Math.PI * s);
   const belly = SWAG_BELLY * runHalfWidth(run, s) * (1 - t * t) * open;
-  const folds = Math.abs(t) < 1 ? (SWAG_FOLD_MM * open * (1 + Math.cos(Math.PI * SWAG_FOLDS * t))) / 2 : 0;
+  // Folds run on almost to the two points, where the cloth is bunched; no two lie evenly.
+  const lay = t + 0.05 * Math.sin(4.3 * t + 0.9 * s) * (1 - t * t);
+  const folds = Math.abs(t) < 1 ? (SWAG_FOLD_MM * Math.sqrt(open) * (1 + Math.cos(Math.PI * SWAG_FOLDS * lay))) / 2 : 0;
   return belly + folds;
 }
 
@@ -2094,7 +2135,7 @@ export function swagGrid(run: ClothRun): Vec3[][] {
         row.push(vec3(run.a.x + (run.b.x - run.a.x) * s + nrm.x * t * half, run.a.y + (run.b.y - run.a.y) * s + nrm.y * t * half, runTop(run, s) - drop - swagUnder(run, s, t)));
         continue;
       }
-      row.push(vec3(run.a.x + (run.b.x - run.a.x) * s + nrm.x * t * half, run.a.y + (run.b.y - run.a.y) * s + nrm.y * t * half, runTop(run, s) - drop - 0.15 * drop * (1 - t * t)));
+      row.push(vec3(run.a.x + (run.b.x - run.a.x) * s + nrm.x * t * half, run.a.y + (run.b.y - run.a.y) * s + nrm.y * t * half, runTop(run, s) - drop - 0.15 * drop * (1 - t * t) - swagUnder(run, s, t)));
     }
     rows.push(row);
   }
@@ -2118,7 +2159,7 @@ export function ceilingDrapeBody(
   gores?: readonly { polygon: Point[]; heights: number[]; sagMm: number }[],
   tails?: readonly { path: Point[]; topMm: number; tie: CurtainTie }[],
 ): ItemBuild {
-  const b = make(clothMaterial(colour));
+  const b = make(airyMaterial(colour));
   // A star's tails: at every arm's end a strip of its cloth falls to the floor, tied in the middle.
   for (const t of tails ?? []) pushTiedCloth(b, t.path, t.topMm, 0, t.tie, colour);
   // A CLOSED star (lib/studio/ceiling-cloth.ts starGores): a sail's sheet per gore, edge to edge, and
@@ -2148,7 +2189,10 @@ export function ceilingDrapeBody(
   }
   const bulb = emissiveMaterial(FAIRY);
   for (const run of runs) {
-    if (!tent) b.parts.push({ shape: "sheet", rows: swagGrid(run), at: vec3(0, 0, 0) });
+    if (!tent) {
+      const rows = swagGrid(run);
+      b.parts.push({ shape: "sheet", rows, shade: shadeOf(rows, SWAG_FOLD_MM * 0.8, { ways: "down", hollow: 0.26 }), at: vec3(0, 0, 0) });
+    }
     for (const q of runLights(run)) {
       // How far along the run this light is — its line's height there (a swag hung end to end at two
       // heights, ceiling-cloth.ts runTop).

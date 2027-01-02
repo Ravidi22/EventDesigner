@@ -11,6 +11,7 @@
 // is a thing that glows at night; a LABEL is an author-only name floating over a thing. There is
 // no "chair node" or "stage node": a chair is parts, and the proportions that make it a chair live
 // in the builder where `check:scene` can assert them, not in the viewer where nothing can.
+import type { HangOptions } from "./hanging";
 import type { Point } from "@/lib/studio/hall";
 import type { BuiltOutline } from "@/lib/studio/footprint";
 import type { Bounds } from "@/lib/studio/geometry";
@@ -167,6 +168,9 @@ export interface MaterialRef {
   /** Cloth lit by the hall's up-lights (SceneSettings.upLights): the viewer adds the light to the cloth's own
    *  colour, as much as the MOOD says (WASH_BY_MOOD) — no light in the room, so a phone has it too. */
   wash?: ClothWash;
+  /** Every part in it carries its own shade (./hanging.ts): dark in a fold's hollow, where no light of the
+   *  room's can be that fine. */
+  shaded?: true;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
@@ -326,8 +330,10 @@ export type PartShape =
    *  `holes` are cut out (a floor round a recessed pool). */
   | { shape: "plane"; outline: BuiltOutline; holes?: BuiltOutline[]; at: Vec3; side?: "up" | "down" | "both"; rotDeg?: number; material?: MaterialRef }
   /** A vertical strip `h` high standing on `path` (a skirt along a stage edge, a curtain along a
-   *  wall): `pleatMm` is the wavelength of its pleats, absent/0 = flat. */
-  | { shape: "ribbon"; path: Point[]; h: number; at: Vec3; pleatMm?: number; amplitudeMm?: number; scallop?: RibbonScallop; material?: MaterialRef }
+   *  wall): `pleatMm` is the wavelength of its pleats, absent/0 = flat. `hung`: real cloth, in the uneven
+   *  folds of its style (./hanging.ts hangingCloth), each point with its own shade — its material says
+   *  `shaded`; `pleatMm` is then only what the plan calls it. */
+  | { shape: "ribbon"; path: Point[]; h: number; at: Vec3; pleatMm?: number; amplitudeMm?: number; scallop?: RibbonScallop; hung?: HangOptions; material?: MaterialRef }
   /** A cloth hanging from a closed RIM (`outline`, the cloth's edge where it leaves the table, a
    *  flattened polygon about `at`) down `h`: folds every `foldPitchMm` that deepen to `foldDepthMm`
    *  at the hem, the hem flaring `flareMm` out. Smooth-shaded — fabric, not facets. With `foot` (a
@@ -381,8 +387,10 @@ export type PartShape =
    *  row and up from row to row — a woven petal that hangs. `laid` (a closed skin): where each point lies
    *  on the cloth, mm — measured along it by the builder (lib/catalog/soft-shapes.ts); points standing in one
    *  place are then shaded as one, so a cloth may end and another begin with no crease. `only` (a
-   *  closed skin): which cells are drawn, loop by loop — one skin in two cloths is two parts, shaded as one. */
-  | { shape: "sheet"; rows: Vec3[][]; closed?: true; facing?: "front" | "own"; laid?: Point[][]; only?: boolean[][]; at: Vec3; material?: MaterialRef }
+   *  closed skin): which cells are drawn, loop by loop — one skin in two cloths is two parts, shaded as one.
+   *  `shade` (an open sheet in a `shaded` material): how lit each point is, 0–1, on the two faces
+   *  (./hanging.ts ClothGrid). */
+  | { shape: "sheet"; rows: Vec3[][]; shade?: { left: number[][]; right: number[][] }; closed?: true; facing?: "front" | "own"; laid?: Point[][]; only?: boolean[][]; at: Vec3; material?: MaterialRef }
   /** A FRONT shape (lib/element/front.ts): its FACE — `face` outlines in the face's own frame, x
    *  across about its middle, y = −up about its middle, `widthMm` × `faceHeightMm` the face's box —
    *  pushed back `thicknessMm` (the face toward plan +y), bent `bendDeg` along an arc on the plan
