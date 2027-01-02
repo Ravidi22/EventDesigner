@@ -104,7 +104,9 @@ import { ImageField } from "@/components/image-field";
 import { fieldLabelClassName } from "@/components/control";
 import { Swatch, SwatchField } from "@/components/swatch-field";
 import { Segmented } from "@/components/segmented";
-import { MODEL_CATEGORIES } from "@/lib/catalog/item-model";
+import { MODEL_CATEGORIES, storedModel } from "@/lib/catalog/item-model";
+import { modelGroups } from "@/lib/catalog/model-groups";
+import { planSymbolOf } from "@/lib/catalog/model-plan";
 import { AppearancePreview, PlanPreview } from "./appearance-preview";
 import { AppearanceModal } from "./appearance-modal";
 import { CompositeDrawer } from "./composite-drawer";
@@ -636,6 +638,9 @@ const PLACE_NAME_EXAMPLE: Record<string, Partial<Record<Product["layer"], string
  *  "כיסא קרוס־בק" — so what the editor's ציור panel decided reads without opening it. Nothing for an
  *  item drawn as its outline. */
 function pictureLine(p: Product): string | null {
+  // A design made of parts is drawn as itself, never in its category's style.
+  const model = MODEL_CATEGORIES.has(p.category) ? storedModel(p.appearance) : undefined;
+  if (model) return `עיצוב משלו · ${modelGroups(model, p.category).length} חלקים`;
   const kind = symbolOf(p, resolveFootprint(p));
   if (!kind) return null;
   if (kind === "chair") return CHAIR_STYLE_LABEL[chairStyleOf(p) ?? "dining"];
@@ -1244,7 +1249,7 @@ export function ProductDrawer({
   const picLine = measured && !stretch ? pictureLine(draft) : null;
   // What is written inside the outline is said only for an item drawn AS an outline — a chair or an
   // arrangement is drawn as its picture, and the editor hides that question for it too.
-  const drawnAsSymbol = measured && !stretch && symbolOf(draft, resolveFootprint(draft)) !== null;
+  const drawnAsSymbol = measured && !stretch && planSymbolOf(draft, resolveFootprint(draft)) !== null;
   const roundField = ROUND_FIELD[currentShape] ?? { label: "קוטר", factor: 1 };
   const line = currentShape === "line";
   const cm = (mm?: number) => Math.round((mm ?? 0) / 10);

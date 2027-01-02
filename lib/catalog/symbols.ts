@@ -67,7 +67,9 @@ export type SymbolKind =
   | "dance-floor"
   /** A billiard table (lib/catalog/game-tables.ts) — its wooden rails round the cloth, six pockets,
    *  the sights, the head string and the foot spot. */
-  | "billiard";
+  | "billiard"
+  /** A product an AI designed, in a category with no picture (./model-plan.ts planSymbolOf). */
+  | "design";
 
 /** The categories that have a picture, and which one. A category not here draws as it always did. */
 export const SYMBOL_BY_CATEGORY: Record<string, SymbolKind> = {

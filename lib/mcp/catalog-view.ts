@@ -15,6 +15,7 @@ import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, type CategoryDef } from "@
 import { aiCreatable, settableFields } from "./product-input";
 import { fold } from "./names";
 import type { Product } from "@/lib/catalog/types";
+import { HANG_FIELD } from "@/lib/studio/hang";
 
 const GROUP_LABEL = Object.fromEntries(CATEGORY_GROUPS.map((g) => [g.id, g.label]));
 
@@ -97,6 +98,9 @@ export interface ProductSummary {
   sizeCm: { diameter?: number; width?: number; depth?: number; height?: number };
   /** A chair's seat above the floor, as Eve draws it. Absent when its 3D is a design of its own. */
   seatHeightCm?: number;
+  hangHeightCm?: number;
+  clearanceCm?: number;
+  quoteIncludes?: string;
   /** What the CLIENT pays, in shekels, per priceUnit. */
   price?: number;
   priceUnit: "unit" | "m" | "m2";
@@ -137,6 +141,9 @@ export interface SummaryContext {
   supplierName?: (id: string) => string | undefined;
 }
 
+/** The height a hung row hangs at unless a sketch says otherwise (lib/studio/hang.ts), mm. */
+const hangOf = (p: Product): number => (p.layer === "ceiling" ? Number(p.categoryFields?.[HANG_FIELD]) || 0 : 0);
+
 export function summarize(p: Product, ctx: SummaryContext): ProductSummary {
   const seesMoney = ctx.seesMoney;
   const d = p.dimensions;
@@ -155,6 +162,9 @@ export function summarize(p: Product, ctx: SummaryContext): ProductSummary {
       .filter((v) => !v.archived)
       .map((v) => ({ id: v.id, name: v.name, ...(v.swatch ? { colour: v.swatch } : {}), ...(v.unitPrice !== undefined ? { price: v.unitPrice } : {}) })),
     ...(p.spec ? { spec: p.spec } : {}),
+    ...(hangOf(p) ? { hangHeightCm: cm(hangOf(p)) } : {}),
+    ...(p.clearanceMm ? { clearanceCm: cm(p.clearanceMm) } : {}),
+    ...(p.quoteIncludes ? { quoteIncludes: p.quoteIncludes } : {}),
     hasImage: !!p.imageUrl || p.variants.some((v) => !!v.imageUrl),
     ...(isAreaMix(p) ? { flowerMix: true as const } : {}),
     ...(p.composition ? (isTableSet(p.composition) ? { tableDesign: true as const } : { composite: true as const }) : {}),
@@ -182,7 +192,7 @@ function countFields(p: Product): { fields?: Record<string, number> } {
 export function detail(p: Product, ctx: SummaryContext): ProductDetail {
   const s = summarize(p, ctx);
   const images = new Map(p.variants.map((v) => [v.id, v.imageUrl]));
-  const design3d = modelAsShown(p.appearance, p.category);
+  const design3d = modelAsShown(p.appearance, p.category, p.variants);
   return {
     ...s,
     ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),

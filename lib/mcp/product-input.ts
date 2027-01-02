@@ -18,8 +18,9 @@ import { COMPOSITE_CATEGORY } from "@/lib/catalog/composition";
 import { MAX_SIZE_MM, productProblem } from "@/lib/catalog/product-values";
 import { fold, supplierNameTaken } from "./names";
 import { isAreaMix } from "@/lib/design-document/flower-area";
+import { HANG_FIELD, HANG_MAX_MM } from "@/lib/studio/hang";
 import { defaultShapeOf, recategorized } from "@/lib/catalog/product-rules";
-import { FRONT_THICK_MM, usesDiameter, type MapAppearance, type MapShape, type PriceUnit, type Product, type StockKind, type Variant } from "@/lib/catalog/types";
+import { FRONT_THICK_MM, QUOTE_INCLUDES_MAX, usesDiameter, type MapAppearance, type MapShape, type PriceUnit, type Product, type StockKind, type Variant } from "@/lib/catalog/types";
 
 /** Sizes as a person types them: centimetres. */
 export interface SizeCm {
@@ -45,6 +46,9 @@ export interface ProductInput {
   seatHeightCm?: number;
   fields?: Record<string, number>;
   spec?: string;
+  hangHeightCm?: number;
+  clearanceCm?: number;
+  quoteIncludes?: string;
   price?: number;
   priceUnit?: PriceUnit;
   costPrice?: number;
@@ -63,6 +67,9 @@ export interface ProductChanges {
   seatHeightCm?: number;
   fields?: Record<string, number>;
   spec?: string | null;
+  hangHeightCm?: number | null;
+  clearanceCm?: number | null;
+  quoteIncludes?: string | null;
   price?: number | null;
   priceUnit?: PriceUnit;
   costPrice?: number | null;
@@ -273,7 +280,9 @@ export function newProductFrom(input: ProductInput, ctx: InputContext): Built {
     appearance: c.front ? { shape: "rect", content: "none", plane: "front" } : { shape, content: "none" },
     visibility: "private",
   };
-  const sized = checked(product, c);
+  const placed = withPlacing(product, input, c);
+  if ("error" in placed) return placed;
+  const sized = checked(placed.product, c);
   return "error" in sized || input.seatHeightCm === undefined ? sized : withSeat(product, input.seatHeightCm);
 }
 
@@ -356,6 +365,9 @@ export function changedProduct(existing: Product, changes: ProductChanges, ctx: 
   if (fieldProblem) return { error: fieldProblem };
   if (changes.fields) p.categoryFields = { ...p.categoryFields, ...changes.fields };
 
+  const placed = withPlacing(p, changes, c);
+  if ("error" in placed) return placed;
+  p = placed.product;
   if (changes.spec !== undefined) p.spec = changes.spec?.trim() || undefined;
   if (changes.price !== undefined) p.unitPrice = changes.price ?? undefined;
   // An area mix (EVE-211) is priced per m² whatever is asked: said, not written over in silence.
@@ -379,6 +391,28 @@ export function changedProduct(existing: Product, changes: ProductChanges, ctx: 
     p.variants = mergedShades(p.variants, changes.shades, ctx.newId);
   }
   return checked(p, c);
+}
+
+/** `p` with what the drawer asks of an item's place and its quote line: how high a hung one hangs, the clear
+ *  room it needs, what the client reads it includes. Not named = as it is; null clears. */
+function withPlacing(p: Product, given: Pick<ProductChanges, "hangHeightCm" | "clearanceCm" | "quoteIncludes">, c: CategoryDef): Built {
+  let next = p;
+  if (given.hangHeightCm !== undefined) {
+    const { [HANG_FIELD]: _was, ...rest } = p.categoryFields;
+    void _was;
+    if (given.hangHeightCm !== null) {
+      if (p.layer !== "ceiling" || c.anchor === "wall") return { error: `"${p.name}" לא נתלה מהתקרה, ולכן אין לו גובה תלייה.` };
+      if (!(given.hangHeightCm > 0 && given.hangHeightCm * 10 <= HANG_MAX_MM)) return { error: `גובה התלייה צריך להיות בין 1 ל־${HANG_MAX_MM / 10} ס״מ.` };
+    }
+    next = { ...next, categoryFields: given.hangHeightCm === null ? rest : { ...rest, [HANG_FIELD]: Math.round(given.hangHeightCm * 10) } };
+  }
+  if (given.clearanceCm !== undefined) next = { ...next, clearanceMm: given.clearanceCm ? Math.round(given.clearanceCm * 10) : undefined };
+  if (given.quoteIncludes !== undefined) {
+    const text = given.quoteIncludes?.trim();
+    if (text && text.length > QUOTE_INCLUDES_MAX) return { error: `"מה כולל" ארוך מדי - עד ${QUOTE_INCLUDES_MAX} תווים.` };
+    next = { ...next, quoteIncludes: text || undefined };
+  }
+  return { product: next };
 }
 
 /** `p` with its seat at `cm` above the floor (MapAppearance.chair, as the drawer's גובה המושב writes it), or
