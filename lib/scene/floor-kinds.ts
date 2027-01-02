@@ -35,9 +35,11 @@ import { evenInset } from "@/lib/studio/footprint";
 import { hexOf } from "./materials";
 import { flatRing, signedDistance } from "@/lib/studio/label-anchor";
 import type { ChuppahFinish, Product, RevolvePoint } from "@/lib/catalog/types";
-import type { ArchStyle, SofaStyle, SymbolKind } from "@/lib/catalog/symbols";
+import type { ArchStyle, ColumnStyle, FountainStyle, SofaStyle, SymbolKind, TreeStyle } from "@/lib/catalog/symbols";
 import { type FlowerDrawSpec, type FlowerForm, defaultMix, seedOf } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
+import { COUNTER_TONE, counterMaterialOf, frontStyleOf } from "@/lib/catalog/front-style";
+import { frontRelief, laidOn } from "./front-relief";
 import { BOTTLE_PITCH_MM, MITRE_LIMIT, type Strip, barDrawing, bottleRadiusMm, counterShelfMm, counterTopMm } from "@/lib/catalog/bar-draw";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { type BenchBlock, type BenchLayout, benchLayout } from "@/lib/design-document/bench";
@@ -53,6 +55,7 @@ import { chairParts, chairRequest, darkened, pale } from "./items";
 import { flowerBuild } from "./flowers";
 import { archBuild, gateParts } from "./entrance";
 import { ledTree } from "./lit-pieces";
+import { columnOfStyle, fountainOfStyle, treeOfStyle } from "./standing-forms";
 import { treeEnvelopeParts, treeParts } from "./plants";
 import { applyTransform, compose, turn } from "./frame";
 import { turnSweep } from "./sweep";
@@ -75,9 +78,6 @@ const BENCH_CHAIR_TONE = "#f4f2f9";
 const BENCH_CHAIR = { widthMm: 420, depthMm: 340, heightMm: 900 };
 /** A banquette sofa side's backrest rises this much above its seat. */
 const SOFA_BACKREST_MM = 400;
-/** A fountain's basin and the water in it (spec §3.4). */
-const BASIN_MM = 350;
-const BASIN_WATER_MM = 300;
 const STONE = "#cfc9bd";
 const SPOUT = "#d3e7f0";
 /** An arch's span bar and how far up its feet carry it (spec §3.4: feet to 0.9 h). */
@@ -93,6 +93,12 @@ const bevelled = (p: Part): Part => (p.shape === "box" || p.shape === "extrude" 
 const COUNTER_PROUD_MM = 50;
 const SHELF_MM = 30;
 const BACK_BAR_MM = 1500;
+/** A bar's plinth, its shadow gap under the counter, and how far both stand back from its faces. */
+const BAR_KICK_MM = 90;
+const ROUND_BAR_SIDES = 96;
+const BAR_GAP_MM = 18;
+const BAR_INSET_MM = 40;
+const BAR_SHADOW: MaterialRef = { colour: "#2b2724", kind: "matte" };
 const BOTTLE_MM = 300;
 const BOTTLE_GLASS = "#7fa6b8";
 /** A chuppah's canopy sags this much between its poles; its posies hang at 2/3 of its height. */
@@ -117,9 +123,8 @@ const RAMP_LANDING_MM = 200;
 const RUG_MM = 12;
 /** A contour's or the weave's band, on the slab — what a rug's print lies above (./rug-print.ts). */
 export const RUG_BAND_MM = 2;
-const RUG_FRINGE_MAX = 20;
-const RUG_FRINGE_PITCH_MM = 45;
-const RUG_FRINGE_W_MM = 3;
+const RUG_FRINGE_MAX = 72;
+const RUG_FRINGE_PITCH_MM = 26;
 
 // ── part constructors (as ./items.ts has them; private there) ───────────────────────────────────
 
@@ -140,18 +145,10 @@ const cyl = (r: number, h: number, at: Vec3, material?: MaterialRef, rTop = r, s
   if (segments) p.segments = segments;
   return p;
 };
-const lathe = (profile: { r: number; z: number }[], at: Vec3, material?: MaterialRef): Part => (material ? { shape: "lathe", profile, at, material } : { shape: "lathe", profile, at });
 const torus = (r: number, tube: number, at: Vec3, material?: MaterialRef): Part => (material ? { shape: "torus", r, tube, at, material } : { shape: "torus", r, tube, at });
 const extrude = (outline: BuiltOutline, h: number, at: Vec3, material?: MaterialRef, holes?: BuiltOutline[]): Part => {
   const p: Part = { shape: "extrude", outline, h, at };
   if (material) p.material = material;
-  if (holes?.length) p.holes = holes;
-  return p;
-};
-const plane = (outline: BuiltOutline, at: Vec3, material?: MaterialRef, side?: "up" | "down" | "both", holes?: BuiltOutline[]): Part => {
-  const p: Part = { shape: "plane", outline, at };
-  if (material) p.material = material;
-  if (side) p.side = side;
   if (holes?.length) p.holes = holes;
   return p;
 };
@@ -478,7 +475,6 @@ function benchBody(ctx: ItemContext): ItemBuild {
  *  from the shaft back out to R over the top 0.12 h. Glossy stone in its tone. */
 function columnBody(ctx: ItemContext): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
-  const R = Math.min(w, d) / 2;
   // In its own stone — or its metal, when the row says metal (a gilded Roman flower stand came out
   // matte yellow: the supplier audit of 2026-11-25).
   const stone = ctx.material === "metal" ? metalMaterial(tone) : glossMaterial(tone);
@@ -492,18 +488,7 @@ function columnBody(ctx: ItemContext): ItemBuild {
     turnedColumn.parts.push(turnedPart(ctx, ctx.profile, stone));
     return turnedColumn;
   }
-  const reed = glossMaterial(darkened(tone, 0.08));
-  const b = make(stone);
-  const plinth = h * 0.12;
-  const capital = h * 0.88;
-  for (const outline of footprintOutlines(ctx.footprint)) b.parts.push(extrude(outline, plinth, vec3(0, 0, 0), stone));
-  b.parts.push(cyl(R * 0.74, capital - plinth, vec3(0, 0, plinth), stone));
-  for (let i = 0; i < 16; i++) {
-    const p = polar(R * 0.7, i * 22.5);
-    b.parts.push(cyl(R * 0.08, capital - plinth, vec3(p.x, p.y, plinth), reed, R * 0.08, 6));
-  }
-  b.parts.push(lathe([{ r: R * 0.74, z: capital }, { r: R * 0.8, z: h * 0.94 }, { r: R, z: h * 0.985 }, { r: R, z: h }], vec3(0, 0, 0), stone));
-  return b;
+  return { ...make(stone), parts: columnOfStyle(ctx.drawStyle as ColumnStyle | undefined, w, d, h, isRound(ctx.footprint), stone) };
 }
 
 /** How much of a profiled fountain's height its stone takes — the jet has the rest. */
@@ -539,7 +524,6 @@ export function profileBowls(profile: readonly { r: number; z: number }[]): { r:
 function fountainBody(ctx: ItemContext): ItemBuild {
   const { widthMm: w, depthMm: d, heightMm: h, tone } = ctx;
   const R = Math.min(w, d) / 2;
-  const H = Math.max(h, BASIN_MM + 100);
   const stone = matte(STONE);
   const water: MaterialRef = tone === DEFAULT_TONE.fountain.toLowerCase() ? waterMaterial() : { ...waterMaterial(), colour: tone };
   const b = make(stone);
@@ -556,19 +540,9 @@ function fountainBody(ctx: ItemContext): ItemBuild {
     return b;
   }
   const inset = Math.max(60, R * 0.08);
-  for (const outline of footprintOutlines(ctx.footprint)) {
-    const inner = scaleOutline(outline, (w / 2 - inset) / (w / 2), (d / 2 - inset) / (d / 2));
-    b.parts.push(extrude(outline, BASIN_MM, vec3(0, 0, 0), stone, [inner]));
-    b.parts.push(extrude(inner, 20, vec3(0, 0, 0), stone));
-    b.parts.push(plane(inner, vec3(0, 0, BASIN_WATER_MM), water));
-  }
-  const stemTop = H * 0.7;
-  b.parts.push(cyl(R * 0.1, stemTop - BASIN_WATER_MM, vec3(0, 0, BASIN_WATER_MM), stone));
-  b.parts.push(lathe([{ r: R * 0.12, z: H * 0.56 }, { r: R * 0.3, z: H * 0.585 }, { r: R * 0.42, z: H * 0.62 }, { r: R * 0.42, z: H * 0.635 }, { r: R * 0.38, z: H * 0.635 }, { r: R * 0.14, z: H * 0.6 }], vec3(0, 0, 0), stone));
-  b.parts.push(cyl(R * 0.38, 6, vec3(0, 0, H * 0.63), water));
-  b.parts.push(cyl(R * 0.03, Math.max(10, H - stemTop), vec3(0, 0, stemTop), { colour: SPOUT, kind: "water", opacity: 0.7 }));
-  b.emitters.push({ at: vec3(0, 0, H), radiusMm: R * 0.1, colour: SPOUT, strength: 0.6 });
-  return b;
+  const outline = footprintOutlines(ctx.footprint).map(flatRing);
+  const inner = outline.map((ring) => ring.map((p) => ({ x: p.x * (1 - inset / (w / 2)), y: p.y * (1 - inset / (d / 2)) })));
+  return fountainOfStyle(ctx.drawStyle as FountainStyle | undefined, { w, d, h, round: isRound(ctx.footprint), outline, inner, stone, tone: tone === DEFAULT_TONE.fountain.toLowerCase() ? undefined : tone });
 }
 
 // ── arch (item-symbol.tsx:996) ──────────────────────────────────────────────────────────────────
@@ -610,6 +584,8 @@ function treeBody(ctx: ItemContext): ItemBuild {
   const H = Math.max(h, ((rx + ry) / 2) * 1.4);
   if (ctx.lamp?.form === "led-tree") return ledTree(Math.min(rx, ry), H, tone);
   const b = make(foliageMaterial(tone));
+  const styled = ctx.profile ? null : treeOfStyle(ctx.drawStyle as TreeStyle | undefined, rx, ry, H, tone.toLowerCase() === DEFAULT_TONE.tree.toLowerCase() ? undefined : tone);
+  if (styled) return { ...b, parts: styled };
   // A crown of its OWN shape (ItemContext.profile, the editor's ״צורת הצמרת״): leaves inside the
   // envelope, trunk where it is thin — a ball on a stem, a cypress, a two-ball topiary.
   b.parts.push(...(ctx.profile && isRound(ctx.footprint) ? treeEnvelopeParts(rx, ry, H, tone, ctx.profile) : treeParts(rx, ry, H, tone)));
@@ -619,11 +595,29 @@ function treeBody(ctx: ItemContext): ItemBuild {
 // ── bar (item-symbol.tsx:1110 roundBar, :1130 bar, :1157 shapedBar; lib/catalog/bar-draw.ts) ─
 
 /** The bottle every bar shares: a glass cylinder of its radius, 300 high, instanced per radius. */
-function bottle(x: number, y: number, z: number, r: number, tag: NodeTag): InstanceRequest {
-  const glass: MaterialRef = { colour: BOTTLE_GLASS, kind: "glass", opacity: 0.6 };
+/** The bottles of a back bar, three kinds of them side by side: a wine with its shoulder and its foil, a
+ *  spirit's straight sides and short neck, a tall clear one. Shares of the radius and of BOTTLE_MM. */
+const BOTTLES: readonly { glass: MaterialRef; line: readonly [number, number][]; label: [number, number]; paper: string; cap: string }[] = [
+  { glass: { colour: "#1f3324", kind: "gloss" }, line: [[0, 0], [0.9, 0], [1, 0.02], [1, 0.58], [0.92, 0.65], [0.5, 0.74], [0.38, 0.8], [0.36, 1], [0, 1]], label: [0.18, 0.46], paper: "#efe8d8", cap: "#8c2f2f" },
+  { glass: { colour: "#a8642a", kind: "glass", opacity: 0.82 }, line: [[0, 0], [1.1, 0], [1.16, 0.02], [1.16, 0.5], [1.06, 0.57], [0.46, 0.63], [0.4, 0.67], [0.4, 0.8], [0, 0.8]], label: [0.14, 0.4], paper: "#2d2a28", cap: "#c9a45c" },
+  { glass: { colour: BOTTLE_GLASS, kind: "glass", opacity: 0.6 }, line: [[0, 0], [0.84, 0], [0.9, 0.02], [0.9, 0.66], [0.8, 0.73], [0.42, 0.81], [0.36, 0.86], [0.36, 0.95], [0, 0.95]], label: [0.24, 0.5], paper: "#f6f4ee", cap: "#b9bec4" },
+];
+
+/** One bottle standing at (x, y, z), the `i`-th along its shelf. */
+function bottle(x: number, y: number, z: number, r: number, tag: NodeTag, i: number): InstanceRequest {
+  // A few of one kind, then a few of the next, as a bar is set.
+  const k = (Math.floor(i / 2) + Math.floor(i / 5)) % BOTTLES.length;
+  const { glass, line, label, paper, cap } = BOTTLES[k];
+  const tall = line[line.length - 1][1];
+  const body = Math.max(...line.map(([q]) => q));
+  const turnedPart = (pts: readonly [number, number][], material: MaterialRef): Part => ({ shape: "lathe", profile: pts.map(([q, v]) => ({ r: q * r, z: v * BOTTLE_MM })), at: vec3(0, 0, 0), segments: 12, material });
   return {
-    key: `bottle:${Math.round(r)}`,
-    parts: [cyl(r, BOTTLE_MM * 0.72, vec3(0, 0, 0), glass, r, 10), cyl(r * 0.6, BOTTLE_MM * 0.28, vec3(0, 0, BOTTLE_MM * 0.72), glass, r * 0.35, 8)],
+    key: `bottle:${k}:${Math.round(r)}`,
+    parts: [
+      turnedPart(line, glass),
+      turnedPart([[body * 1.02, label[0]], [body * 1.02, label[1]]], { colour: paper, kind: "matte", twoSided: true }),
+      turnedPart([[0.44, tall - 0.1], [0.44, tall + 0.01], [0, tall + 0.012]], { colour: cap, kind: "gloss" }),
+    ],
     material: glass,
     tag,
     at: transform(vec3(x, y, z)),
@@ -635,7 +629,8 @@ function barMaterials(ctx: ItemContext): { body: MaterialRef; counter: MaterialR
   // A bar the row says is made of something (marble, wood, metal…) is built in it (§4).
   const body = ctx.material ? materialRefOf(ctx.material, ctx.tone) : swatchMaterial(ctx.resolved, ctx.product, ctx.tone, "matte", true);
   if (!ctx.material && !body.texture && !body.image) body.colour = ctx.tone;
-  const counter = glossMaterial(pale(ctx.tone) ? darkened(ctx.tone, 0.12) : darkened(ctx.tone, 0.2));
+  const top = counterMaterialOf(ctx.product);
+  const counter = top ? { ...materialRefOf(top, COUNTER_TONE[top]), ...(top === "wood" ? { texture: "timber" as const } : {}) } : glossMaterial(pale(ctx.tone) ? darkened(ctx.tone, 0.12) : darkened(ctx.tone, 0.2));
   return { body, counter };
 }
 
@@ -662,11 +657,25 @@ function straightBar(ctx: ItemContext, L: number, D: number, h: number): ItemBui
   const n = Math.max(0, Math.floor((L - back) / BOTTLE_PITCH_MM));
   const shelfZ = h * SHELF_SHARE;
   const b = make(body);
-  b.parts.push(box(L, D - back, h, vec3(0, back / 2, 0), body));
-  b.parts.push(box(L, back, shelfZ, vec3(0, -D / 2 + back / 2, 0), body));
+  // It stands on a dark plinth set back under it, and a shadow gap parts its front from the counter.
+  const kick = Math.min(BAR_KICK_MM, h * 0.12);
+  b.parts.push(bevelled(box(L, D - back, h - kick - BAR_GAP_MM, vec3(0, back / 2, kick), body)));
+  b.parts.push(box(L - 2 * BAR_INSET_MM, D - back - BAR_INSET_MM, BAR_GAP_MM, vec3(0, (back - BAR_INSET_MM) / 2, h - BAR_GAP_MM), BAR_SHADOW));
+  b.parts.push(box(L, back, shelfZ - kick, vec3(0, -D / 2 + back / 2, kick), body));
+  b.parts.push(box(L - 2 * BAR_INSET_MM, D - 2 * BAR_INSET_MM, kick, vec3(0, 0, 0), BAR_SHADOW));
+  const style = frontStyleOf(ctx.product);
+  if (style) {
+    const plain: MaterialRef = body.image ? { colour: body.colour, kind: body.kind } : body;
+    const high = h - kick - BAR_GAP_MM;
+    for (const [deg, across, proud] of [[0, L, D / 2], [90, D, L / 2], [-90, D, L / 2]] as const) {
+      // The ends stop at the shelf behind the bar.
+      const wide = deg ? across - back : across;
+      b.parts.push(...frontRelief(style, { widthMm: wide, heightMm: high, bar: true }, plain).map((p) => laidOn({ ...p, at: vec3(p.at.x + (deg ? Math.sign(deg) * back / 2 : 0), p.at.y, p.at.z + kick) } as Part, proud, transform(vec3(0, 0, 0), deg), deg)));
+    }
+  }
   b.parts.push(bevelled(box(L, top + COUNTER_PROUD_MM, COUNTER_MM, vec3(0, D / 2 - top / 2 + COUNTER_PROUD_MM / 2, h), counter)));
   const tag = tagOf(ctx, "item");
-  for (let i = 0; i < n; i++) b.instanced.push(bottle(-L / 2 + back / 2 + ((i + 0.5) * (L - back)) / n, -D / 2 + back / 2, shelfZ, r, tag));
+  for (let i = 0; i < n; i++) b.instanced.push(bottle(-L / 2 + back / 2 + ((i + 0.5) * (L - back)) / n, -D / 2 + back / 2, shelfZ, r, tag, i));
   return b;
 }
 
@@ -679,12 +688,16 @@ function roundBar(ctx: ItemContext, h: number): ItemBuild {
   const { body, counter } = barMaterials(ctx);
   const R = Math.min(w, d) / 2;
   const top = Math.min(R * 0.4, 600);
-  const outline = footprintOutlines(ctx.footprint)[0];
+  // Its faces narrow enough that none of them reads: a bar three metres across is a round one.
+  const outline: BuiltOutline = { outline: Array.from({ length: ROUND_BAR_SIDES }, (_, i) => ({ x: (w / 2) * Math.cos((2 * Math.PI * i) / ROUND_BAR_SIDES), y: (d / 2) * Math.sin((2 * Math.PI * i) / ROUND_BAR_SIDES) })) };
   const rx = w / 2;
   const ry = d / 2;
   const well = scaleOutline(outline, (rx - top) / rx, (ry - top) / ry);
   const b = make(body);
-  b.parts.push(extrude(outline, h, vec3(0, 0, 0), body, [well]));
+  const kick = Math.min(BAR_KICK_MM, h * 0.12);
+  const set = (by: number) => scaleOutline(outline, (rx - by) / rx, (ry - by) / ry);
+  b.parts.push(extrude(outline, h - kick - BAR_GAP_MM, vec3(0, 0, kick), body, [well]));
+  for (const [z, high] of [[0, kick], [h - BAR_GAP_MM, BAR_GAP_MM]]) b.parts.push(extrude(set(BAR_INSET_MM), high, vec3(0, 0, z), BAR_SHADOW, [well]));
   b.parts.push(bevelled(extrude(scaleOutline(outline, (rx + COUNTER_PROUD_MM) / rx, (ry + COUNTER_PROUD_MM) / ry), COUNTER_MM, vec3(0, 0, h), counter, [well])));
   const n = Math.max(6, Math.round((2 * Math.PI * R * 0.3) / 220));
   const r = Math.min(R * 0.05, 45);
@@ -694,7 +707,7 @@ function roundBar(ctx: ItemContext, h: number): ItemBuild {
   const tag = tagOf(ctx, "item");
   for (let i = 0; i < n; i++) {
     const p = polar(R * 0.3, (i * 360) / n);
-    b.instanced.push(bottle(p.x * k, p.y, shelfZ, r, tag));
+    b.instanced.push(bottle(p.x * k, p.y, shelfZ, r, tag, i));
   }
   return b;
 }
@@ -901,14 +914,14 @@ function shapedBar(ctx: ItemContext, h: number): ItemBuild {
   }
 
   const tag = tagOf(ctx, "item");
-  for (const o of d.bottles) {
+  for (const [i, o] of d.bottles.entries()) {
     const onBack = backRings.findIndex((ring) => signedDistance(o.x, o.y, ring) > 0);
     if (onBack >= 0) {
-      b.instanced.push(bottle(o.x, o.y, backTops[onBack], o.r, tag));
+      b.instanced.push(bottle(o.x, o.y, backTops[onBack], o.r, tag, i));
       continue;
     }
     if (!shelves.length) {
-      b.instanced.push(bottle(o.x, o.y, h, o.r, tag));
+      b.instanced.push(bottle(o.x, o.y, h, o.r, tag, i));
       continue;
     }
     let q: Point = o;
@@ -921,7 +934,7 @@ function shapedBar(ctx: ItemContext, h: number): ItemBuild {
         q = n;
       }
     }
-    b.instanced.push(bottle(2 * q.x - o.x, 2 * q.y - o.y, shelfZ, o.r, tag));
+    b.instanced.push(bottle(2 * q.x - o.x, 2 * q.y - o.y, shelfZ, o.r, tag, i));
   }
   return b;
 }
@@ -1213,12 +1226,11 @@ function rampBody(ctx: ItemContext): ItemBuild {
 /** A rug: a 12 mm slab in its swatch (its texture or picture when the row has one), the woven
  *  border — the band between the plan's two border lines, min(0.07 m, 160) and min(0.12 m, 260)
  *  in from the edge (item-symbol.tsx:1293–1294) — as four thin strips a shade darker on top, and
- *  the fringe min(70, 0.05 m) (:1295) off the two SHORT ends (:1300) as small boxes, at most
- *  twenty an end so the part count stays modest. */
+ *  the fringe min(70, 0.05 m) (:1295) off the two SHORT ends (:1300), one sheet (fringeSheet). */
 /** AN AISLE's runner (lib/catalog/aisle.ts): a strip of cloth down its walk, in the aisle's own frame
  *  — length along x, centred on (0, y) — a rug thick, with a hem a shade darker along each long edge. */
 export function aisleRunnerBody(runner: { widthMm: number; lengthMm: number; y: number; colour: string }): ItemBuild {
-  const cloth: MaterialRef = { colour: runner.colour, kind: "fabric" };
+  const cloth: MaterialRef = { colour: runner.colour, kind: "fabric", pile: true };
   const hemTone: MaterialRef = { colour: darkened(runner.colour, 0.12), kind: "fabric" };
   const b = make(cloth);
   b.parts.push(box(runner.lengthMm, runner.widthMm, RUG_MM, vec3(0, runner.y, 0), cloth));
@@ -1229,8 +1241,8 @@ export function aisleRunnerBody(runner: { widthMm: number; lengthMm: number; y: 
 
 export function rugBody(ctx: ItemContext): ItemBuild {
   const { widthMm: w, depthMm: d, tone } = ctx;
-  const fabric = swatchMaterial(ctx.resolved, ctx.product, tone, "fabric", true);
-  const weave: MaterialRef = { colour: darkened(tone, 0.2), kind: "fabric" };
+  const fabric: MaterialRef = { ...swatchMaterial(ctx.resolved, ctx.product, tone, "fabric", true), pile: true };
+  const weave: MaterialRef = { colour: darkened(tone, 0.2), kind: "fabric", pile: true };
   const b = make(fabric);
   const m = Math.min(w, d);
   const b1 = Math.min(m * 0.07, 160);
@@ -1240,22 +1252,42 @@ export function rugBody(ctx: ItemContext): ItemBuild {
   if (ctx.carpet) return outlineRugBody(ctx, b, weave, { m, b1, b2 });
   if (ctx.border) return borderedRugBody(ctx, b, fabric, ctx.border);
   if (ctx.rug) return curvedRugBody(ctx, b, weave, { m, b1, b2 });
-  b.parts.push(box(w, d, RUG_MM, vec3(0, 0, 0), fabric));
+  b.parts.push(rugSlab(w, d, fabric));
   if (band > 2 && m > b2 * 3) {
     for (const sy of [-1, 1]) b.parts.push(box(w - b1 * 2, band, RUG_BAND_MM, vec3(0, sy * (d / 2 - b1 - band / 2), RUG_MM), weave));
     for (const sx of [-1, 1]) b.parts.push(box(band, d - b2 * 2, RUG_BAND_MM, vec3(sx * (w / 2 - b1 - band / 2), 0, RUG_MM), weave));
   }
-  const fringe = Math.min(70, m * 0.05);
-  const short = Math.min(w, d);
-  const n = Math.min(RUG_FRINGE_MAX, Math.floor(short / RUG_FRINGE_PITCH_MM));
-  for (let i = 0; i < n; i++) {
-    const along = -short / 2 + ((i + 0.5) * short) / n;
-    for (const s of [-1, 1]) {
-      if (w >= d) b.parts.push(box(fringe, RUG_FRINGE_W_MM, RUG_FRINGE_W_MM, vec3(s * (w / 2 + fringe / 2), along, 0), weave));
-      else b.parts.push(box(RUG_FRINGE_W_MM, fringe, RUG_FRINGE_W_MM, vec3(along, s * (d / 2 + fringe / 2), 0), weave));
-    }
-  }
+  const strands = fringeSheet(rugFringe(w, d, undefined, RUG_FRINGE_PITCH_MM, RUG_FRINGE_MAX), Math.min(70, m * 0.05), weave);
+  if (strands) b.parts.push(strands);
   return b;
+}
+
+/** A plain rug's slab, its edge worn soft; a printed one keeps its square edge, which its picture is laid by. */
+const rugSlab = (w: number, d: number, fabric: MaterialRef): Part => {
+  const slab = box(w, d, RUG_MM, vec3(0, 0, 0), fabric);
+  return fabric.image ? slab : ({ ...slab, bevelMm: 4 } as Part);
+};
+
+/** A rug's fringe: knotted tassels, each a hand wider at its end than at its knot, no two lying quite alike,
+ *  falling from the pile to the floor. Both ends are ONE sheet: between two tassels its columns fold onto
+ *  the root, so nothing is drawn there. */
+function fringeSheet(strands: readonly { x: number; y: number; nx: number; ny: number }[], longMm: number, material: MaterialRef): Part | null {
+  if (!strands.length || longMm < 4) return null;
+  const rows: Vec3[][] = [[], [], []];
+  strands.forEach((t, i) => {
+    // Its own lean and length, the same every time it is built.
+    const own = Math.sin(i * 12.9898) * 43758.5453;
+    const u = own - Math.floor(own);
+    const long = longMm * (0.84 + 0.16 * u);
+    const lean = (u - 0.5) * longMm * 0.24;
+    const at = (along: number, side: number, z: number) => vec3(t.x + t.nx * along - t.ny * side, t.y + t.ny * along + t.nx * side, z);
+    for (const e of [-1, 1]) {
+      const column = [at(-1, e * 3, RUG_MM * 0.7), at(long * 0.25, e * 4.5 + lean * 0.2, RUG_MM * 0.55), at(long, e * 8 + lean, 2)];
+      const shut = [column[0], column[0], column[0]];
+      for (const c of e < 0 ? [shut, column] : [column, shut]) c.forEach((q, k) => rows[k].push(q));
+    }
+  });
+  return { shape: "sheet", rows, at: vec3(0, 0, 0), material };
 }
 
 /** A rug with curved sides or rounded corners (lib/studio/rug-shape.ts): the slab is the shaped
@@ -1280,12 +1312,8 @@ function curvedRugBody(ctx: ItemContext, b: ItemBuild, weave: MaterialRef, k: { 
       material: weave,
     });
   }
-  const fringe = Math.min(70, k.m * 0.05);
-  for (const t of rugFringe(w, d, rug, RUG_FRINGE_PITCH_MM, RUG_FRINGE_MAX)) {
-    const deg = (Math.atan2(t.ny, t.nx) * 180) / Math.PI;
-    // A box turned about its own centre: put the centre half a strand out along the normal.
-    b.parts.push(box(fringe, RUG_FRINGE_W_MM, RUG_FRINGE_W_MM, vec3(t.x + (t.nx * fringe) / 2, t.y + (t.ny * fringe) / 2, 0), weave, deg));
-  }
+  const strands = fringeSheet(rugFringe(w, d, rug, RUG_FRINGE_PITCH_MM, RUG_FRINGE_MAX), Math.min(70, k.m * 0.05), weave);
+  if (strands) b.parts.push(strands);
   return b;
 }
 
@@ -1329,7 +1357,7 @@ function joinedRugBody(ctx: ItemContext, b: ItemBuild, fabric: MaterialRef, weav
   } else if (rug) {
     const slab = rugOutline(w, d, rug);
     b.parts.push({ shape: "extrude", outline: { outline: slab.outline, edgeCurves: slab.edgeCurves }, h: RUG_MM, at: vec3(0, 0, 0) });
-  } else b.parts.push(box(w, d, RUG_MM, vec3(0, 0, 0), fabric));
+  } else b.parts.push(rugSlab(w, d, fabric));
   if (!joined?.lead || !joined.outline || joined.outline.length < 3) return b;
   const union: BuiltOutline = { outline: joined.outline };
   if (joined.border) {
@@ -1377,7 +1405,7 @@ function borderedRugBody(ctx: ItemContext, b: ItemBuild, fabric: MaterialRef, bo
   if (rug) {
     const slab = rugOutline(w, d, rug);
     b.parts.push({ shape: "extrude", outline: { outline: slab.outline, edgeCurves: slab.edgeCurves }, h: RUG_MM, at: vec3(0, 0, 0) });
-  } else b.parts.push(box(w, d, RUG_MM, vec3(0, 0, 0), fabric));
+  } else b.parts.push(rugSlab(w, d, fabric));
   for (const band of rugBorderBands(w, d, rug, border)) {
     b.parts.push({
       shape: "extrude",
@@ -1391,11 +1419,8 @@ function borderedRugBody(ctx: ItemContext, b: ItemBuild, fabric: MaterialRef, bo
   const fr = fringeOf(border, "rugs");
   if (fr.on) {
     const strand = clothMaterial(hexOf(fr.colour) ?? darkened(tone, 0.2));
-    const fringe = Math.min(70, Math.min(w, d) * 0.05);
-    for (const t of rugFringe(w, d, rug, RUG_FRINGE_PITCH_MM, RUG_FRINGE_MAX)) {
-      const deg = (Math.atan2(t.ny, t.nx) * 180) / Math.PI;
-      b.parts.push(box(fringe, RUG_FRINGE_W_MM, RUG_FRINGE_W_MM, vec3(t.x + (t.nx * fringe) / 2, t.y + (t.ny * fringe) / 2, 0), strand, deg));
-    }
+    const strands = fringeSheet(rugFringe(w, d, rug, RUG_FRINGE_PITCH_MM, RUG_FRINGE_MAX), Math.min(70, Math.min(w, d) * 0.05), strand);
+    if (strands) b.parts.push(strands);
   }
   return b;
 }

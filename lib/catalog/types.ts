@@ -557,6 +557,10 @@ export interface MapAppearance {
   /** A fire trough's stones, body and guard (lib/catalog/fire.ts FireSpec) — the candlestick style
    *  "fire". Absent = its defaults (white stones round the burner, a 12 cm body). */
   fire?: Record<string, unknown>;
+  /** How a wall's or a straight bar's front is made (lib/catalog/front-style.ts FrontStyle). Absent = plain. */
+  frontStyle?: string;
+  /** What a bar's counter top is made of (lib/catalog/front-style.ts COUNTER_TONE). Absent = its own colour, darker. */
+  counterMaterial?: string;
   /** A קאנט's drop (lib/catalog/kant.ts KantSpec) — absent = 15 cm. */
   kant?: Record<string, unknown>;
   /** The PIECES of a picture in their own colour and material (lib/catalog/pieces.ts — a chair's
