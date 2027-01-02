@@ -30,12 +30,12 @@ export const ITEM_ID = "shape-editor-item";
 export const ITEM_SCENE_SETTINGS: SceneSettings = { ...DEFAULT_SETTINGS, mood: "day" };
 
 /** The pane's photo studio (the supplier gaps round 2): the suppliers photograph glass on black, and a
- *  cream floor in daylight swallows clear glass — so the "studio" mood (a charcoal sweep, a strong key
+ *  cream floor in daylight swallows clear glass — so the "studio" mood (a midnight-blue sweep, a strong key
  *  light) over a near-black floor. */
 export const ITEM_STUDIO_SETTINGS: SceneSettings = { ...DEFAULT_SETTINGS, mood: "studio" };
-export const STUDIO_FLOOR = "#452a13";
+export const STUDIO_FLOOR = "#1b2d4b";
 
-/** The room with its ground laid in the studio's near-black — nothing else changes. */
+/** The room with its ground laid in the studio's midnight blue (`RIGS.studio`'s sweep, light-rig.ts) — nothing else changes. */
 export function withStudioFloor(scene: Scene): Scene {
   return { ...scene, nodes: scene.nodes.map((n) => (n.kind === "body" && n.tag.type === "ground" ? { ...n, material: { colour: STUDIO_FLOOR, kind: "matte" } } : n)) };
 }
