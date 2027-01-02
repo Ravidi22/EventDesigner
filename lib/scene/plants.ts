@@ -174,9 +174,9 @@ const CORE_SHADE = "#1c2a16";
 const CORE_DARK = 0.5;
 
 /** The core of a crown — its clumps, darker (the shade inside it) — and the leaf cards over them,
- *  in the crown's own green. */
-export function crownOf(core: Blob[], R: number, colour: string, seed: number, centreZ: number, cardMm: number = cardSizeOf(R), proud?: number): Part[] {
-  const shaded = foliageMaterial(mix(colour, CORE_SHADE, CORE_DARK));
+ *  in the crown's own green. `shade`: a crown of blossom is dark pink inside, never green. */
+export function crownOf(core: Blob[], R: number, colour: string, seed: number, centreZ: number, cardMm: number = cardSizeOf(R), proud?: number, shade: { colour: string; by: number } = { colour: CORE_SHADE, by: CORE_DARK }): Part[] {
+  const shaded = foliageMaterial(mix(colour, shade.colour, shade.by));
   return [
     ...core.map((b) => ({ ...b, material: shaded })),
     { shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, centreZ), cards: leafCards(core, cardMm, seed, proud), material: { colour, kind: "leaves" } },

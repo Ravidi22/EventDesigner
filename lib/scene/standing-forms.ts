@@ -42,7 +42,7 @@ const CHERRY_BARK: MaterialRef = { colour: "#5b463b", kind: "matte" };
 const limb = (a: Vec3, m: Vec3, b: Vec3, r0: number, r1: number, material: MaterialRef): Part => ({ shape: "tube", points: [a, m, b], r: r0, radii: [r0, (r0 + r1) / 2, r1], radialSegments: 9, tubularSegments: 14, smooth: true, at: O, material });
 
 /** An open crown: clumps standing apart, each at the end of a limb, the sky between them. */
-function openTree(rx: number, ry: number, h: number, leaf: string, bark: MaterialRef, o: { clumps: number; size: number; trunks: number; fork: number; seed: number }): Part[] {
+function openTree(rx: number, ry: number, h: number, leaf: string, bark: MaterialRef, o: { clumps: number; size: number; trunks: number; fork: number; seed: number; shade?: { colour: string; by: number } }): Part[] {
   const R = Math.min(rx, ry);
   const rnd = seeded(o.seed);
   const parts: Part[] = [];
@@ -75,7 +75,7 @@ function openTree(rx: number, ry: number, h: number, leaf: string, bark: Materia
     const from = heads[(i / 2) % heads.length];
     parts.push(limb(from, vec3((from.x + at.x) * 0.42, (from.y + at.y) * 0.42, from.z + (at.z - from.z) * 0.62), at, base * 0.42, base * 0.12, bark));
   }
-  parts.push(...crownOf(core, R, leaf, o.seed, (fork + h) / 2));
+  parts.push(...crownOf(core, R, leaf, o.seed, (fork + h) / 2, undefined, undefined, o.shade));
   return parts;
 }
 
@@ -96,7 +96,7 @@ export function treeOfStyle(style: TreeStyle | undefined, rx: number, ry: number
     case "olive":
       return openTree(rx, ry, h, leaf, BARK, { clumps: 13, size: 0.34, trunks: 3, fork: 0.36, seed: 17 });
     case "blossom":
-      return openTree(rx, ry, h, leaf, CHERRY_BARK, { clumps: 17, size: 0.36, trunks: 1, fork: 0.34, seed: 29 });
+      return openTree(rx, ry, h, leaf, CHERRY_BARK, { clumps: 17, size: 0.36, trunks: 1, fork: 0.34, seed: 29, shade: { colour: "#a98088", by: 0.22 } });
     case "palm":
       return palmParts(rx, ry, h, leaf);
     case "cypress":
