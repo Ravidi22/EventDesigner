@@ -17,6 +17,9 @@ paths:
   - "app/*/catalog/{shade-picker,scene-pane,product-viewer}.tsx"
   - "app/*/catalog/editor/{view-tabs,shade-switcher}.tsx"
   - "components/segmented.tsx"
+  - "components/scene/{scene-rules,studio-glow,scene-nodes}*"
+  - "lib/scene/{front-relief,standing-forms,cloth-trim,item-scene,lamp-details,photo-lamps,photo-pendants,crystal-traced,empire}*.ts"
+  - "lib/catalog/{front-style,soft-shapes}*.ts"
 ---
 
 # Chairs, cloths, floors, glass vessels and moving pictures in 3D
