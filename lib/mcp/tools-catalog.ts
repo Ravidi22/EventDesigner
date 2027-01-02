@@ -13,7 +13,8 @@ import { appNameOf } from "@/lib/ai-connections/audit";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { auditText } from "@/lib/audit/render";
 import { isAreaMix } from "@/lib/catalog/area-mix";
-import type { Product } from "@/lib/catalog/types";
+import { QUOTE_INCLUDES_MAX, type Product } from "@/lib/catalog/types";
+import { HANG_MAX_MM } from "@/lib/studio/hang";
 import { UNPRICED_NOTE, unpricedMix } from "@/lib/studio/flower-area";
 import type { Supplier } from "@/lib/suppliers/types";
 import { readLiveNames, readLiveProducts, readProduct } from "./catalog-read";
@@ -46,6 +47,8 @@ const SIZE = z
   })
   .describe("Centimetres. Which ones a category needs is its measuredBy (list_categories); a height in whole cm.");
 const SEAT = z.number().min(20).max(100).optional().describe("Chairs only: the seat's height above the floor, whole cm (a dining chair 45, a bar stool 75). The chair's own height is sizeCm.height.");
+const HANG = z.number().int().min(1).max(HANG_MAX_MM / 10);
+const CLEAR = z.number().int().min(0).max(10_000);
 const SHADE = z.object({
   name: z.string().min(1).max(60).describe("The shade or version, in Hebrew (\"זהב\", \"לבן\")."),
   colour: z.string().max(7).optional().describe("Hex colour of the shade, e.g. #c8a24a."),
@@ -58,6 +61,9 @@ export const PRODUCT_FIELDS = {
   seatHeightCm: SEAT,
   fields: z.record(z.string().max(40), z.number().int().min(0).max(10_000)).optional().describe("The category's count fields by key (list_categories), e.g. {\"seats\": 10}."),
   spec: z.string().max(2000).optional().describe("Free specification text (materials, what is included)."),
+  hangHeightCm: HANG.optional().describe("Items hung from the ceiling only (a chandelier): how high its bottom hangs above the floor, whole cm. Never only in spec."),
+  clearanceCm: CLEAR.optional().describe("Clear room the item needs around it, whole cm: the sketch warns when something stands closer."),
+  quoteIncludes: z.string().max(QUOTE_INCLUDES_MAX).optional().describe("What the item includes, as the CLIENT reads it under its name in the quote. No internal facts."),
   price: money.optional().describe("What the CLIENT pays, in ₪, per priceUnit."),
   priceUnit: z.enum(["unit", "m", "m2"]).optional().describe("What the price is per; default: the category's."),
   costPrice: money.optional().describe("What the BUSINESS pays, in ₪, per priceUnit."),
@@ -74,6 +80,9 @@ export const CHANGE_FIELDS = {
   seatHeightCm: SEAT,
   fields: PRODUCT_FIELDS.fields,
   spec: z.string().max(2000).nullable().optional().describe("New specification text; null clears it."),
+  hangHeightCm: HANG.nullable().optional().describe("New hanging height (see create_products); null clears it."),
+  clearanceCm: CLEAR.nullable().optional().describe("New clear room around it, whole cm; null clears it."),
+  quoteIncludes: z.string().max(QUOTE_INCLUDES_MAX).nullable().optional().describe("New text of what it includes, read by the client in the quote; null clears it."),
   price: money.nullable().optional().describe("New client price in ₪; null clears it."),
   priceUnit: PRODUCT_FIELDS.priceUnit,
   costPrice: money.nullable().optional().describe("New cost in ₪; null clears it."),

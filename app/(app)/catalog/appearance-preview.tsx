@@ -6,6 +6,7 @@ import { useId, type ReactNode } from "react";
 import type { Product } from "@/lib/catalog/types";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
+import { planDesignOf, planSymbolOf } from "@/lib/catalog/model-plan";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { resolveFootprint, resolveContent, footprintBounds, type ResolvedContent } from "@/lib/studio/footprint";
 import { labelAnchor } from "@/lib/studio/label-anchor";
@@ -19,7 +20,7 @@ import { anySurface } from "@/lib/catalog/textures";
 import { materialLook } from "@/lib/catalog/material-look";
 import { CATEGORY_BY_ID, anchorOf } from "@/lib/catalog/categories";
 import { seatsAround, seatTransform, CHAIR_D_MM, CHAIR_W_MM } from "@/lib/studio/seating";
-import { chairStyleOf, curtainStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
+import { chairStyleOf, curtainStyleOf, drawStyleOf, symbolCount } from "@/lib/catalog/symbols";
 import { pergolaPostOf } from "@/lib/venues/pergola";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { climbRise } from "@/lib/studio/climb-item";
@@ -153,7 +154,7 @@ function planArt(product: Product): { art: ReactNode; w: number; h: number; reac
       round: false,
     };
   }
-  const symbol = symbolOf(product, f);
+  const symbol = planSymbolOf(product, f);
   // What it is made of, as the plan draws it (lib/catalog/material-look.ts) — never a stage's.
   const look = symbol || product.category === "stages" || product.layer === "ceiling" ? undefined : materialLook(product.appearance, product.id, product.appearance?.style?.fill ?? swatch);
   const surfaced = anySurface(look);
@@ -200,6 +201,7 @@ function planArt(product: Product): { art: ReactNode; w: number; h: number; reac
           chairStyle={chairStyleOf(product)}
           chair={chairDrawOf(product, shadeId)}
           lamp={lampDrawOf(product, shadeId)}
+          design={planDesignOf(product, shadeId)}
           drawStyle={drawStyleOf(product)}
           chandelier={chandelierDrawOf(product.appearance, product.variants)} chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)}
           postMm={pergolaPostOf(product)}

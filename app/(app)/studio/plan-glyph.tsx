@@ -5,6 +5,7 @@ import { fireSpecOf } from "@/lib/catalog/fire";
 import { createElement } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
+import { planDesignOf, planSymbolOf } from "@/lib/catalog/model-plan";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { Product } from "@/lib/catalog/types";
 import { ICON_BY_NAME } from "@/lib/catalog/map-icons";
@@ -18,7 +19,7 @@ import { anchorOf } from "@/lib/catalog/categories";
 import { ItemSurface, edgeFootprint } from "@/components/surface-fill";
 import { anySurface } from "@/lib/catalog/textures";
 import { materialLook } from "@/lib/catalog/material-look";
-import { chairStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
+import { chairStyleOf, drawStyleOf, symbolCount } from "@/lib/catalog/symbols";
 import { pergolaPostOf } from "@/lib/venues/pergola";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { climbRise } from "@/lib/studio/climb-item";
@@ -59,7 +60,7 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
   // The category's picture when it has one (lib/catalog/symbols.ts) — the same one it lands as.
   // An aisle is carried as its lining (lib/catalog/aisle.ts), the way it lands.
   const aisle = aisleViewOf(product);
-  const symbol = aisle ? null : symbolOf(product, footprint);
+  const symbol = aisle ? null : planSymbolOf(product, footprint);
   const content = symbol || aisle ? { mode: "none" as const, name: product.name } : resolveContent(product);
   const b = footprintBounds(footprint);
   const { w, h } = glyphSize(product, mmPerPx);
@@ -112,6 +113,7 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
           chairStyle={chairStyleOf(product)}
           chair={chairDrawOf(product, shadeId)}
           lamp={lampDrawOf(product, shadeId)}
+          design={planDesignOf(product, shadeId)}
           drawStyle={drawStyleOf(product)}
           chandelier={chandelierDrawOf(product.appearance, product.variants)} chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)}
           postMm={pergolaPostOf(product)}

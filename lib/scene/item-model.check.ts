@@ -48,6 +48,18 @@ wrong([drum(73), { shape: "ball" }], /חלק 2/, "a part that lacks its measure 
 wrong([drum(73), { shape: "ball", radius: 1, at: [0, 0, 30], repeat: [{ count: 200, around: true }, { count: 10, step: [0, 0, 1] }] }], new RegExp(String(MODEL_SOLIDS_MAX)), "too many copies are refused");
 wrong([drum(73), { shape: "ball", radius: 5, at: [0, 0, 30], repeat: [{ count: 30, around: true }] }], new RegExp(String(MODEL_TRIANGLES_MAX)), "too many triangles are refused");
 
+// ── measured by its diameter: what stands in it need not be round ──
+{
+  const say = (parts: unknown[], round: boolean) => { const r = modelFrom(parts, { width: 40, depth: 40, height: 60 }, undefined, round); return "error" in r ? r.error : ""; };
+  const arm = (count: number, r = 19) => [{ shape: "turned", profile: [[4, 0], [4, 60]] }, { shape: "rod", points: [[0, 0, 20], [r, 0, 40]], thickness: 2, repeat: [{ count, around: true }] }];
+  for (const n of [2, 3, 5]) assert(!say(arm(n), true), `${n} arms reach the diameter without filling its square: ${say(arm(n), true)}`);
+  const oblong = modelFrom(arm(3), { width: 31, depth: 35, height: 60 });
+  assert(!say(arm(3), false) && "error" in oblong && /פעמיים המרחק/.test(oblong.error), "a row as wide as it is deep is reached the same way, and a refusal says so");
+  assert(say(arm(2), false) === "" && /העומק/.test((modelFrom(arm(2), { width: 40, depth: 30, height: 60 }) as { error: string }).error), "…and another is held to both its sides");
+  assert(/הקוטר בעיצוב 30 ס״מ ובקטלוג 40/.test(say(arm(2, 14), true)), `arms too short are refused by the diameter: ${say(arm(2, 14), true)}`);
+  assert(/הקוטר/.test(say(arm(2, 25), true)), "…and too long");
+}
+
 // ── what is stored is never trusted ──
 assert(!cleanPart({ shape: "ball", radius: Number.NaN }) && !cleanPart({ shape: "ball", radius: 1, colour: "url(x)" }) && !cleanPart({ shape: "mesh", url: "https://x" }) && !cleanPart({ shape: "ball", radius: 1, material: "gold" }), "a part that is not one is none");
 assert(cleanModel({ sizeCm, parts: "x" }) === undefined && cleanModel(null) === undefined && cleanModel({ sizeCm, parts: [] }) === undefined, "a model that is not one is none");
