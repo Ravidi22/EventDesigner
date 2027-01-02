@@ -3,7 +3,7 @@
 import { memo, useMemo } from "react";
 import type { Placement } from "@/lib/design-document/types";
 import { resolveFootprint, type Footprint } from "@/lib/studio/footprint";
-import { symbolOf } from "@/lib/catalog/symbols";
+import { planSymbolOf } from "@/lib/catalog/model-plan";
 import type { Product } from "@/lib/catalog/types";
 import { itemProductOf, itemVariantId } from "@/lib/venues/item";
 import type { StructureFeature } from "@/lib/venues/structure";
@@ -38,7 +38,7 @@ export function itemDrawingOf(f: StructureFeature): ItemDrawing | null {
 /** Whether the item draws a picture of its own (else it is its outline, and the plan names it). */
 export function itemHasPicture(f: StructureFeature): boolean {
   const d = itemDrawingOf(f);
-  return !!d && !!symbolOf(d.product, d.footprint);
+  return !!d && !!planSymbolOf(d.product, d.footprint);
 }
 
 export const VenueItemGlyph = memo(function VenueItemGlyph({

@@ -351,6 +351,13 @@
       "when": 1798849120955,
       "tag": "0049_absurd_rawhide_kid",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798886123457,
+      "tag": "0050_orange_mentallo",
+      "breakpoints": true
     }
   ]
 }

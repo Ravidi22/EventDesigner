@@ -86,6 +86,7 @@ export function importRows(rows: readonly PreviewRow[]): ImportRow[] {
         side: placed ? r.side || null : null,
         meal: r.meal,
         note: r.note,
+        phone: r.phone.trim(),
         update,
         ...(r.act === "add" && r.existing ? { again: true as const } : {}),
       };

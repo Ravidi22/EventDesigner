@@ -122,10 +122,10 @@ assert(/design_product/.test(serverInstructions(toolsFor(allScopes, "supplier"))
     revision: 1, sideLabels: ["צד הכלה"], lockedAt: null,
     groups: [{ id: "f", name: "משפחה", side: 1, position: 0 }, { id: "w", name: "עבודה", side: null, position: 1 }],
     guests: [
-      { id: "a", groupId: "f", name: "דני כהן", count: 2, seatAt: "t1", meal: "vegan", note: "", position: 0 },
-      { id: "b", groupId: "f", name: "ד״ר דני כהן", count: 3, seatAt: null, meal: null, note: "", position: 1 },
-      { id: "c", groupId: "f", name: "רותי לוי", count: 1, seatAt: "gone", meal: null, note: "", position: 2 },
-      { id: "d", groupId: "w", name: "יוסי", count: 1, seatAt: "t1", meal: null, note: "", position: 3 },
+      { id: "a", groupId: "f", name: "דני כהן", count: 2, seatAt: "t1", meal: "vegan", note: "", phone: "", position: 0 },
+      { id: "b", groupId: "f", name: "ד״ר דני כהן", count: 3, seatAt: null, meal: null, note: "", phone: "", position: 1 },
+      { id: "c", groupId: "f", name: "רותי לוי", count: 1, seatAt: "gone", meal: null, note: "", phone: "", position: 2 },
+      { id: "d", groupId: "w", name: "יוסי", count: 1, seatAt: "t1", meal: null, note: "", phone: "", position: 3 },
     ],
   };
   const twoDanis = partyNamed(list, "דני כהן");
@@ -270,6 +270,12 @@ assert(cloth.dimensions.heightMm === 0, "a category that asks no height takes no
 {
   const stool = made(newProductFrom({ name: "כיסא בר", category: "chairs", sizeCm: { width: 40, depth: 40, height: 105 }, seatHeightCm: 75 }, ctx()));
   assert(stool.appearance?.chair?.seatMm === 750 && summarize(stool, { seesMoney: false }).seatHeightCm === 75, "a chair's seat height is written and read back");
+  // What the drawer asks of a hung item's height, the room round it and the quote's line (2027-01-02).
+  const hung = made(newProductFrom({ name: "אהיל", category: "chandeliers", sizeCm: { diameter: 95, height: 54 }, hangHeightCm: 180, clearanceCm: 40, quoteIncludes: "אהיל, כבל ונורה" }, ctx()));
+  const readBack = summarize(hung, { seesMoney: false });
+  assert(hung.categoryFields.hangHeightMm === 1800 && readBack.hangHeightCm === 180 && readBack.clearanceCm === 40 && readBack.quoteIncludes === "אהיל, כבל ונורה", "the hanging height, the clear room and what it includes are written and read back");
+  assert(made(changedProduct(hung, { hangHeightCm: null }, ctx())).categoryFields.hangHeightMm === undefined && made(changedProduct(hung, { price: 5 }, ctx())).categoryFields.hangHeightMm === 1800, "…null clears it, not naming it keeps it");
+  assert(/לא נתלה/.test(why(changedProduct(stool, { hangHeightCm: 180 }, ctx()))), "…a hung item's alone");
   const lower = made(changedProduct(stool, { seatHeightCm: 65 }, ctx()));
   assert(lower.appearance?.chair?.seatMm === 650 && lower.dimensions.heightMm === 1050, "…changed, the chair as tall as it was");
   assert(/בין 20 ל־93/.test(why(changedProduct(stool, { seatHeightCm: 100 }, ctx()))), "…never so high that no back is left");

@@ -24,6 +24,7 @@ import { standingPiece } from "./standing-pieces";
 import { crystalCandelabrum, eastCandlestick } from "./crystal-arms";
 import { crystalCandleBall } from "./lit-pieces";
 import { ricoCandelabrum } from "./rico";
+import { modelVesselOf } from "@/lib/catalog/model-vessel";
 import type { Footprint } from "@/lib/studio/footprint";
 import { footprintOutlines } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
@@ -2168,6 +2169,8 @@ export const VESSEL_PROFILES: Record<VesselForm, { outer: [number, number][]; in
  *  (./tables.ts) and a floor arrangement (./build.ts) both raise the flowers by. */
 export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | Product | undefined, variantId?: string): number {
   if (!vessel) return 0;
+  const own = "appearance" in vessel ? modelVesselOf(vessel, variantId) : undefined;
+  if (own) return own.rim;
   const d = vessel.dimensions;
   const w = d.diameterMm ?? d.widthMm ?? 0;
   if (vesselForm(vessel.name, w, d.diameterMm ?? d.depthMm ?? w, d.heightMm ?? 0) === "plinth") return 1;
@@ -2190,6 +2193,14 @@ export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | Pr
 export function vesselInsideOf(vctx: ItemContext): VesselInside | undefined {
   const { widthMm: w, depthMm: d, heightMm: h } = vctx;
   if (!(h > 0) || !(w > 0)) return undefined;
+  const made = modelVesselOf(vctx.product, vctx.resolved?.variant?.id);
+  if (made) {
+    const { inner, rim, glass } = made;
+    if (!inner) return undefined;
+    const floor = inner[inner.length - 1][1];
+    const rAt = (z: number) => (inner.find((_, i) => i + 1 === inner.length || inner[i + 1][1] <= z) ?? inner[0])[0] * (w / 2);
+    return { depthMm: Math.max(0, (rim - floor) * h), floorR: rAt(Math.min(rim, floor + 0.04)), waterZ: (0.6 - rim) * h, waterR: rAt(0.6), glass };
+  }
   const form = vesselFormOf(vctx.drawStyle, vctx.product?.name, w, d, h);
   if (form === "plinth") return undefined;
   // In the shade the vase is built in, as the room cut its foot (vesselGlassOf — PR #74 review #2).
@@ -2342,6 +2353,8 @@ function smoothRadius(pts: readonly (readonly [number, number])[], steps: number
 /** How wide a vessel stands, as a share of its widest: what its contact shadow lies under (./contact.ts) — a
  *  trumpet's shadow as wide as its mouth read as a stain round a slim foot. */
 export function vesselBaseShare(product: Product | undefined, w: number, d: number, h: number): number {
+  const made = modelVesselOf(product);
+  if (made) return made.base;
   const own = product?.appearance?.revolve;
   if (own && own.length >= 2) {
     const line = revolveProfileMm(own, 1, 1);

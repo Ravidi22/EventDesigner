@@ -2,14 +2,8 @@
 // The tables as cards (EVE-213, spec §4.2), in number order: what a phone gets in place of a plan too
 // small to press, and anyone may choose. A card takes guests the way its table on the plan does.
 import { useMemo } from "react";
-import { Armchair, UserMinus } from "lucide-react";
-import { Button } from "@/components/button";
-import { IconButton } from "@/components/icon-button";
-import { SPECIAL_MEAL_LABEL } from "@/lib/hosting/types";
 import type { Guest } from "@/lib/seating/types";
 import { unitOf, type SeatingUnit } from "@/lib/seating/units";
-import { Hint } from "./fields";
-import { SeatingDialog } from "./seating-dialog";
 import { useIsOver, type OverUnit } from "./use-seat-drag";
 
 const SHOWN = 4;
@@ -83,50 +77,5 @@ function UnitCard({ unit, here, people, over, choosing, onUnit }: { unit: Seatin
       {here.length > SHOWN && <span className="nums text-xs text-muted">ועוד {here.length - SHOWN}</span>}
       {here.length === 0 && <span className="text-[13px] text-muted">פנוי</span>}
     </button>
-  );
-}
-
-/** Who sits at one unit, opened by a press on it. */
-export function UnitDialog({ unit, guests, people, canEdit, onUnseat, onClose }: { unit: SeatingUnit; guests: readonly Guest[]; people: number; canEdit: boolean; onUnseat: (ids: string[]) => void; onClose: () => void }) {
-  return (
-    <SeatingDialog
-      icon={Armchair}
-      title={unit.label}
-      facts={`${people} מתוך ${unit.seats} מקומות`}
-      onClose={onClose}
-      footer={
-        canEdit && guests.length > 0 ? (
-          <Button size="sm" variant="outline" onClick={() => onUnseat(guests.map((g) => g.id))} icon={<UserMinus className="h-4 w-4" strokeWidth={1.75} />}>
-            {unit.kind === "bench" ? "פינוי הבנקט" : "פינוי השולחן"}
-          </Button>
-        ) : (
-          <Button size="sm" onClick={onClose}>
-            סגירה
-          </Button>
-        )
-      }
-    >
-      {people > unit.seats && <p className="text-[13px] font-semibold text-alert-ink">יושבים כאן {people - unit.seats} יותר ממספר המקומות</p>}
-      {guests.length === 0 ? (
-        <p className="text-sm text-ink-soft">{canEdit ? "עוד לא יושב כאן אף אחד. גוררים לכאן מהרשימה, או מסמנים אורחים ובוחרים בשיבוץ לשולחן." : "עוד לא יושב כאן אף אחד."}</p>
-      ) : (
-        <ul className="flex flex-col">
-          {guests.map((g) => (
-            <li key={g.id} className="flex min-h-11 items-center gap-2 border-b border-border text-sm last:border-0">
-              <bdi className="min-w-0 truncate font-medium text-ink">{g.name}</bdi>
-              {g.count > 1 && <span className="nums shrink-0 text-[13px] text-ink-soft">×{g.count}</span>}
-              {g.meal && <Hint tone="plain">{SPECIAL_MEAL_LABEL[g.meal]}</Hint>}
-              {canEdit && (
-                <span className="ms-auto">
-                  <IconButton label={`הסרה של ${g.name} ${unit.kind === "bench" ? "מהבנקט" : "מהשולחן"}`} onClick={() => onUnseat([g.id])}>
-                    <UserMinus className="h-4 w-4" strokeWidth={1.75} />
-                  </IconButton>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </SeatingDialog>
   );
 }

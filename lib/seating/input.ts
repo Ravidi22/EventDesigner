@@ -4,7 +4,7 @@
 // PURE.
 import { SPECIAL_MEALS, type SpecialMeal } from "@/lib/hosting/types";
 import { isUuid } from "./ids";
-import { withoutContacts } from "./contacts";
+import { normalPhone, withoutContacts } from "./contacts";
 import { cleanText } from "./parse";
 import { MAX_COUNT, MAX_GROUP_NAME, MAX_GUESTS, MAX_NAME, MAX_NOTE, MAX_SIDE_NAME, type SideNo } from "./types";
 
@@ -31,6 +31,12 @@ export function checked<T extends object>(read: () => T): T | { error: string } 
     throw err;
   }
 }
+
+const MAX_PHONE_RAW = 60;
+export const BAD_PHONE = "מספר הטלפון לא תקין";
+/** What was typed in a phone field, as it is stored; null when it is no phone. Words beside it are refused,
+ *  not dropped: whoever typed them should see it. */
+export const phoneTyped = (value: string): string | null => (/\p{L}/u.test(value) ? null : normalPhone(value));
 
 /** The longest text any field is read from. Far above what every one of them keeps. */
 export const MAX_RAW = 1000;
@@ -71,6 +77,17 @@ export function noteOf(value: unknown): string {
   return note;
 }
 
+/** "" = none. Written one way, whoever sent it. */
+export function phoneOf(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value !== "string") throw new Error("phone must be text");
+  if (value.length > MAX_PHONE_RAW) throw new Refused(BAD_PHONE);
+  if (!value.trim()) return "";
+  const phone = phoneTyped(value);
+  if (!phone) throw new Refused(BAD_PHONE);
+  return phone;
+}
+
 export function mealOf(value: unknown): SpecialMeal | null {
   if (value === null || value === undefined || value === "") return null;
   if (!SPECIAL_MEALS.includes(value as SpecialMeal)) throw new Error("meal is not one of the four");
@@ -103,6 +120,8 @@ export interface ImportRow {
   side: string | null;
   meal: SpecialMeal | null;
   note: string;
+  /** "" = the line has none. */
+  phone: string;
   /** Take this line's facts into the party on the list with this id, instead of adding one. */
   update: string | null;
   /** The list has this name and the person asked for another. Without it such a line is not added:
@@ -125,6 +144,7 @@ export function importRowsOf(value: unknown): ImportRow[] {
       side: cut(line(r.side), MAX_SIDE_NAME) || null,
       meal: mealOf(r.meal),
       note: cut(line(r.note), MAX_NOTE),
+      phone: phoneOf(r.phone),
       update,
       ...(r.again === true ? { again: true as const } : {}),
     };
