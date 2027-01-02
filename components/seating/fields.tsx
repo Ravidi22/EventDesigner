@@ -1,9 +1,12 @@
 "use client";
 // The few fields the seating's windows share.
 import { Check, Minus } from "lucide-react";
+import { ComboField } from "@/components/combo-field";
+import { fieldLabelClassName } from "@/components/control";
 import { Select } from "@/components/select";
 import { SPECIAL_MEALS, SPECIAL_MEAL_LABEL, type SpecialMeal } from "@/lib/hosting/types";
-import { sideName, type SideNo } from "@/lib/seating/types";
+import { matchesSearch } from "@/lib/seating/sort";
+import { sideName, type Guest, type GuestGroup, type SideNo } from "@/lib/seating/types";
 
 const NONE = "none";
 
@@ -32,6 +35,34 @@ export function SideSelect({ labels, value, onChange, className = "w-full" }: { 
         { value: NONE, label: "משותף" },
       ]}
     />
+  );
+}
+
+/** A category by its name: one of the list's, or a new one typed here. Empty = none. */
+export function GroupField({ groups, value, onChange }: { groups: readonly GuestGroup[]; value: string; onChange: (name: string) => void }) {
+  return (
+    <div>
+      <label htmlFor="guest-group" className={fieldLabelClassName}>
+        קבוצה
+      </label>
+      <ComboField id="guest-group" value={value} onChange={onChange} options={groups.map((g) => ({ value: g.name }))} placeholder="משפחה, חברים מהעבודה" maxItems={6} />
+    </div>
+  );
+}
+
+/** Whether a guest answers what was typed: by name, or by the digits of their phone. */
+export function guestFinder(query: string): (g: Pick<Guest, "name" | "phone">) => boolean {
+  const digits = /^[\d\s+()-]{3,}$/.test(query.trim()) ? query.replace(/\D/g, "") : "";
+  return (g) => matchesSearch(g.name, query) || (!!digits && g.phone.replace(/\D/g, "").includes(digits));
+}
+
+/** A guest's number, a press away from calling. Nothing for none. */
+export function PhoneLink({ phone, name }: { phone: string; name: string }) {
+  if (!phone) return null;
+  return (
+    <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} dir="ltr" aria-label={`חיוג אל ${name}, ${phone}`} className="nums shrink-0 text-xs text-muted hover:text-accent-hover hover:underline">
+      {phone}
+    </a>
   );
 }
 

@@ -1,6 +1,7 @@
-// Phone numbers and mail addresses, found in what people type and paste about guests, and taken out
-// (EVE-213, spec §2.3): nothing here stores the contact details of someone who never signed up.
-// `check:guest-parse`.
+// Phone numbers and mail addresses, found in what people type and paste about guests, and taken out of the
+// words (EVE-213, spec §2.3): a name, a note and a category are read by more people than a phone is. The
+// first phone found is handed back beside the text, for the party's own phone field and nowhere else
+// (2027-01-02); a mail address is kept nowhere. `check:guest-parse`.
 //
 // ONE matcher, run by the paste (./parse.ts), by the server on every name, note, category and side
 // (./input.ts), so by the AI tools too, and by the screen before it draws a write.
@@ -50,8 +51,27 @@ const isPhone = (run: string): boolean => {
   return d.length >= 9 || (d.length === 8 && (d[0] === "0" || /^[([\s]*\+/.test(run)));
 };
 
+/** An Israeli number at the head of a run of digits: two phones in one cell are read as one run. */
+const FIRST_NUMBER = /^(?:(?:00)?972)?0?(?:[57]\d{8}|[23489]\d{7})/;
+
+/** A phone as it is stored and shown: "050-1234567", "03-1234567", "+447911123456". Null for what is none.
+ *  A spreadsheet keeps 0501234567 as a number and drops its zero, so 9 digits from a mobile's 5 get it back. */
+export function normalPhone(text: string): string | null {
+  let digits = digitsOf(text.slice(0, 60));
+  if (digits.length > 15 && NUMBERS.test(digits)) digits = FIRST_NUMBER.exec(digits)?.[0] ?? digits;
+  if (digits.length < 7 || digits.length > 15) return null;
+  const abroad = /^[\s([]*\+/.test(text) || digits.startsWith("00");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  const local = /^972(0?[57]\d{8}|0?[23489]\d{7})$/.exec(digits)?.[1] ?? (abroad ? null : /^(?:0?[57]\d{8}|0?[23489]\d{7})$/.exec(digits)?.[0]);
+  if (local) {
+    const full = local.startsWith("0") ? local : `0${local}`;
+    return full.length === 10 ? `${full.slice(0, 3)}-${full.slice(3)}` : `${full.slice(0, 2)}-${full.slice(2)}`;
+  }
+  return abroad || (digits.length > 10 && digits[0] !== "0") ? `+${digits}` : digits;
+}
+
 /** A run that holds a phone → what of it is not the phone: "(3)" after it, "1. " before it. */
-function leftOf(run: string): string {
+function leftOf(run: string, found: (phone: string) => void): string {
   if (!isPhone(run)) return run;
   let phone = run;
   let before = "";
@@ -71,21 +91,28 @@ function leftOf(run: string): string {
     // "1 700 123 456" has no whole number inside it: all of it is the phone.
     if (/^[+(]?(?:0|972)/.test(rest) && whole(digitsOf(rest))) before = head[0];
   }
+  found(before ? phone.slice(before.length) : phone);
   // A bracket the run took from the words around it goes back: "(050-1234567, אחות)".
   const open = (phone.match(/[([]/g)?.length ?? 0) - (phone.match(/[)\]]/g)?.length ?? 0);
   return `${before} ${open > 0 ? "(" : open < 0 ? ")" : ""}${after}`;
 }
 
-export function dropContacts(text: string): { text: string; found: boolean } {
+export function dropContacts(text: string): { text: string; found: boolean; phone?: string; mail?: true } {
   let out = text;
-  for (const re of [...EMAILS, COMMA_PHONE]) out = out.replace(re, " ");
+  for (const re of EMAILS) out = out.replace(re, " ");
+  const mail = out !== text;
+  let first: string | undefined;
+  const keep = (phone: string) => {
+    first ??= phone;
+  };
+  out = out.replace(COMMA_PHONE, (phone) => (keep(phone), " "));
   // Dates and hours sit out the search (a private-use letter each) and come back as they were.
   const dates: string[] = [];
   out = out.replace(DATE, (d) => {
     dates.push(d);
     return "\uE000";
   });
-  out = out.replace(RUN, leftOf).replace(/\uE000/g, () => dates.shift() ?? "");
+  out = out.replace(RUN, (run) => leftOf(run, keep)).replace(/\uE000/g, () => dates.shift() ?? "");
   if (out === text) return { text, found: false };
   // What stood around the number goes with it: "דני - 050…", "דני (050…)", "דני, טל׳ 050…".
   out = out
@@ -95,7 +122,8 @@ export function dropContacts(text: string): { text: string; found: boolean } {
     .replace(/\s{2,}/g, " ")
     .replace(/([,;])(?:\s?[,;])+/g, "$1")
     .replace(/^[\s\-\u2010-\u2015,:;|/]+|(?<![\s\-\u2010-\u2015,:;|/])[\s\-\u2010-\u2015,:;|/]+$/g, "");
-  return { text: out, found: true };
+  const phone = first === undefined ? null : normalPhone(first);
+  return { text: out, found: true, ...(phone ? { phone } : {}), ...(mail ? { mail: true as const } : {}) };
 }
 
 export const withoutContacts = (text: string): string => dropContacts(text).text;

@@ -230,7 +230,7 @@ import { SceneToggleButton } from "@/components/scene-toggle-button";
 import { HoldWhileDragging } from "./hold-while-dragging";
 import { EndPanel, FactRow, openEndPanel, PanelGroups, PanelList, PanelListFolded, PanelListHeading, PanelListRow, type PanelGroup } from "@/components/end-panel";
 import { Note } from "@/components/inspector-bar";
-import { useRoleCan } from "@/components/studio-role-context";
+import { useRoleCan, useStudioRole } from "@/components/studio-role-context";
 import { listCrumb, planListRows, type PlanListRow } from "@/lib/studio/plan-list";
 import { groupMemory } from "@/lib/studio/panel-groups";
 import { clearanceRows, keepOutRows, missingRows, type CheckRow } from "@/lib/studio/plan-checks";
@@ -675,6 +675,7 @@ export function StudioScreen({
     [mode, catalog],
   );
   // An event with a guest list (EVE-213) prints ITS people on the tables, not the typed numbers.
+  const crew = useStudioRole() === "crew";
   const people = useSeated(workspace?.event?.id ?? null, doc, seatLookups.benchOf);
   const canvasDoc = useMemo(() => {
     const shown = mode === "hall" ? { ...doc, placements: doc.placements.filter(shownInPass) } : doc;
@@ -6634,6 +6635,8 @@ export function StudioScreen({
     onRenumberGroup: (groupId, number) => act({ type: "renumberGroup", groupId, number }),
     onSeats: (id, seats) => act({ type: "setTableSeats", id, seats }),
     listed: people?.byUnit,
+    // Names are not a crew's, and a meeting stays on its sketch.
+    guestsAt: mode === "full" && !crew && workspace?.event ? (id) => `/seating?event=${workspace.event?.id}&table=${encodeURIComponent(id)}` : undefined,
     onSeated: (id, seated) => act({ type: "setTableSeated", id, seated }),
     onBlockedSides: (id, sides) => act({ type: "setTableBlockedSides", id, sides }),
     // One number for the block, laid back over the tables it is made of — one history
