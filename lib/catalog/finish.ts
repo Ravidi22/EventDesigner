@@ -85,7 +85,8 @@ export type DrawnPattern =
  *    `colours`: glazes run into one another in broad stains first, as raku is;
  *  - `pleats` (קפלים): knife pleats `sizeMm` wide, up a turned part; `soft`: gathered cloth, each fold its own width;
  *  - `chased` (תבליט): worked in relief — `scrolls` cast or chased leaves and curls, their grooves dark with age;
- *    `hammered` a hammer's dents; `rough` a hewn stone; `polished`: its grooves as bright as the rest;
+ *    `hammered` a hammer's dents; `rough` a hewn stone; `pitted` a pale stone full of small dark holes, as travertine is; `cast` garden stone, worn: fine pores, soft stains, paler where it is rubbed;
+ *    `acanthus` a running scroll of leaves carved in stone or plaster, a frieze one repeat high; `masks` bearded faces with a garland hung between them, one repeat high; `polished`: its grooves as bright as the rest;
  *  - `grain` (עץ טבעי): one turned piece of wood, its growth rings running round its knots; `across`: lying round the piece;
  *  - `marbled` (זכוכית נוזלית): a film of metal on glass blown out of shape: the room and the lamp inside run through it
  *    in ribbons; `hot` is the lamp's own colour in them;
@@ -108,7 +109,7 @@ export type CraftPattern =
   | { kind: "brushed"; sizeMm: number };
 export const QUILT_STYLES = ["diamonds", "squares", "channels"] as const;
 export type QuiltStyle = (typeof QUILT_STYLES)[number];
-export const CHASED_STYLES = ["scrolls", "hammered", "rough"] as const;
+export const CHASED_STYLES = ["scrolls", "hammered", "rough", "pitted", "cast", "acanthus", "masks"] as const;
 export type ChasedStyle = (typeof CHASED_STYLES)[number];
 /** The most glazes that run together on one worn pot. */
 export const WORN_COLOURS_MAX = 4;

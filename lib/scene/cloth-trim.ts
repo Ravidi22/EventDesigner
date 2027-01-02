@@ -9,7 +9,7 @@ import type { Point } from "@/lib/design-document/types";
 import { type MaterialRef, type Part, type Vec3, vec3 } from "./types";
 
 /** A fold's width where it meets the edge, mm (uneven about it). */
-const FOLD_MM = 30;
+const FOLD_MM = 34;
 /** How high a hollow and a crest stand over the cloth's own turn at the edge, which would show through
  *  the hollows; a crest stays under a plate's foot. */
 const HOLLOW_MM = 0.6;
@@ -17,7 +17,7 @@ const CREST_MM = 2;
 /** A wedge's width at the edge, mm (uneven about it). */
 const WEDGE_MM = 560;
 /** How far out each row of a fold stands, 0 the middle … 1 the edge. */
-const ROWS = [0, 0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.83, 0.93, 1];
+const ROWS = [0, 0.14, 0.26, 0.36, 0.45, 0.53, 0.61, 0.69, 0.77, 0.85, 0.93, 1];
 /** The cord over a fringe. */
 export const FRINGE_CORD_MM = 5;
 /** How far outside the cloth's edge the fringe hangs, its two layers apart. */
@@ -28,6 +28,15 @@ const LAYER_MM = 5;
 const chance = (i: number, k: number): number => {
   const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
   return s - Math.floor(s);
+};
+
+/** A steady 0…1 that changes gently with `x` and with `k`: neighbours are alike, and far ones are not. */
+const drift = (x: number, k: number, seed: number): number => {
+  const [i, j] = [Math.floor(x), Math.floor(k)];
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const [u, v] = [ease(x - i), ease(k - j)];
+  const at = (a: number, b: number) => chance(a * 57 + b, seed);
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
 };
 
 /** The line a top is gathered to: a point for a square or a round one, else along its longer side. */
@@ -85,10 +94,15 @@ export function gatheredTop(rim: readonly Point[], z: number): { first: Part[]; 
   };
   // An even number of wedges, each a whole number of folds, so a colour changes in a hollow.
   const wedges = Math.max(4, 2 * Math.round(walk.length / WEDGE_MM / 2));
-  const folds = Array.from({ length: wedges }, (_, w) => Math.max(4, Math.round((walk.length / wedges / FOLD_MM) * (0.7 + chance(w, 1) * 0.6))));
-  const widths = folds.map((n, w) => Array.from({ length: n }, (_, i) => 0.3 + 1.5 * chance(w * 64 + i, 2) ** 2));
+  const folds = Array.from({ length: wedges }, (_, w) => Math.max(4, Math.round((walk.length / wedges / FOLD_MM) * (0.55 + chance(w, 1) * 0.9))));
+  const widths = folds.map((n, w) => Array.from({ length: n }, (_, i) => 0.36 + 2.4 * chance(w * 64 + i, 2) ** 3));
   // Along a long table the two sides answer each other: what lies across the line from a wedge is its own tone.
   if (long) for (let w = 1; w < wedges / 2; w++) widths[wedges - w] = [...widths[w]].reverse();
+  // Whole turns round the rim, so the cloth meets itself where it began.
+  const sway = (at: number, t: number) => {
+    const turn = (at / walk.length) * Math.PI * 2;
+    return 0.6 * Math.sin(turn * Math.round(walk.length / 900) + t * 4) + 0.4 * Math.sin(turn * Math.round(walk.length / 410) - t * 6 + 1);
+  };
   const total = widths.flat().reduce((s, v) => s + v, 0);
   const out = { first: [] as Part[], second: [] as Part[] };
   let s = 0;
@@ -107,15 +121,16 @@ export function gatheredTop(rim: readonly Point[], z: number): { first: Part[]; 
       const q = inner(p);
       const from = chance(id, 3) * 0.55;
       ROWS.forEach((t, j) => {
-        // Each fold opens where it begins, and no two are as deep all the way.
-        const open = Math.min(1, Math.max(0, (t - from) / 0.2 + 0.35)) * (0.7 + 0.3 * chance(id * 8 + j, 4));
-        // A crease wanders a little on its way: crushed cloth, not a pressed fan.
-        const wander = Math.sin(t * Math.PI) * (chance(id * 16 + j, 7) - 0.5) * 6;
+        // Each fold opens where it begins, and comes and goes on its way: a few run to the edge, most are streaks.
+        const streak = drift(id * 0.8, t * 5, 4);
+        const open = Math.min(1, Math.max(0, (t - from) / 0.2 + 0.35)) * (0.25 + 0.95 * streak);
+        // Neighbours lean the same way for a hand's width and then part: crushed cloth, not a pressed fan.
+        const wander = Math.sin(t * Math.PI) * (sway(at, t) * 42 + (chance(id * 16 + j, 7) - 0.5) * 7) * Math.min(1, t * 2);
         const far = Math.hypot(p.x - q.x, p.y - q.y) || 1;
         rows[j].push(vec3(q.x + (p.x - q.x) * t - ((p.y - q.y) / far) * wander, q.y + (p.y - q.y) * t + ((p.x - q.x) / far) * wander, HOLLOW_MM + ((up + 1) / 2) * (CREST_MM - HOLLOW_MM) * open));
         // The pile lies this way and that: patches a hand wide, lighter and darker, over the folds.
-        const pile = Math.sin(id * 0.9 + t * 7) * Math.sin(id * 0.37 - t * 11 + 2);
-        lit[j].push(Math.max(0.3, 0.8 + up * 0.36 * open + pile * 0.13 + (chance(id * 16 + j, 5) - 0.5) * 0.26));
+        const pile = drift(id * 0.35, t * 9, 5) + drift(id * 0.11, t * 4, 8) - 1;
+        lit[j].push(Math.max(0.3, 0.84 + up * 0.4 * open + pile * 0.42 + (chance(id * 16 + j, 5) - 0.5) * 0.14));
       });
     };
     run.forEach((width, i) => {

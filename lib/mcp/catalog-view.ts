@@ -15,6 +15,7 @@ import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, type CategoryDef } from "@
 import { aiCreatable, settableFields } from "./product-input";
 import { fold } from "./names";
 import type { Product } from "@/lib/catalog/types";
+import { arcSpecOf } from "@/lib/studio/footprint";
 import { HANG_FIELD } from "@/lib/studio/hang";
 
 const GROUP_LABEL = Object.fromEntries(CATEGORY_GROUPS.map((g) => [g.id, g.label]));
@@ -48,7 +49,7 @@ export interface CategoryInfo {
 }
 
 const measuredBy = (c: CategoryDef): CategoryInfo["measuredBy"] =>
-  c.front ? "width-height" : c.sizing === "stretch" ? "height-only" : c.dims === "round" ? "diameter" : c.dims === "box" ? "width-depth" : "diameter-or-width-depth";
+  c.front ? "width-height" : c.sizing === "stretch" ? "height-only" : c.dims === "round" && !c.oblong ? "diameter" : c.dims === "box" ? "width-depth" : "diameter-or-width-depth";
 
 /** Where a product of a category stands — DERIVED from its layer, anchor and sizing, never typed per
  *  category (a hand-written line per category would drift from what the plan does with it). */
@@ -96,6 +97,8 @@ export interface ProductSummary {
   category: string;
   categoryLabel: string;
   sizeCm: { diameter?: number; width?: number; depth?: number; height?: number };
+  /** A curved piece of a ring (a "banana"): how much of the circle it is, and how deep its band. Its diameter is the circle's. */
+  arc?: { sweepDegrees: number; bandCm: number };
   /** A chair's seat above the floor, as Eve draws it. Absent when its 3D is a design of its own. */
   seatHeightCm?: number;
   hangHeightCm?: number;
@@ -154,6 +157,7 @@ export function summarize(p: Product, ctx: SummaryContext): ProductSummary {
     category: p.category,
     categoryLabel: CATEGORY_BY_ID[p.category]?.label ?? p.category,
     sizeCm: Object.fromEntries(Object.entries(size).filter(([, v]) => v !== undefined)),
+    ...arcView(p),
     ...(p.category === "chairs" && !p.appearance?.model ? { seatHeightCm: cm(seatHeightOf(p)) } : {}),
     ...(p.unitPrice !== undefined ? { price: p.unitPrice } : {}),
     priceUnit: p.priceUnit ?? "unit",
@@ -175,6 +179,12 @@ export function summarize(p: Product, ctx: SummaryContext): ProductSummary {
     ...(p.styleTags.length ? { styleTags: [...p.styleTags] } : {}),
     ...(seesMoney && p.supplierId && ctx.supplierName?.(p.supplierId) ? { supplier: ctx.supplierName(p.supplierId) } : {}),
   };
+}
+
+function arcView(p: Product): Pick<ProductSummary, "arc"> {
+  if (p.appearance?.shape !== "arc" || !p.dimensions.diameterMm) return {};
+  const { sweepDeg, bandMm } = arcSpecOf(p.dimensions.diameterMm, p.appearance.arc);
+  return { arc: { sweepDegrees: Math.round(sweepDeg), bandCm: cm(bandMm)! } };
 }
 
 /** The category's settable count fields that hold a number on this row. */

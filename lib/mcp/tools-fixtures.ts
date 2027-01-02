@@ -16,7 +16,7 @@ import { answer, EVENT_ID, WRITE, zoneOf } from "./design-shared";
 import { layoutPoints } from "./design-input";
 import { fixtureViews, staysPut, zoneAt, zoneBoxes } from "./event-view";
 import type { EventScope } from "./event-read";
-import { floorBoxes } from "./tools-design";
+import { floorBoxes, inTheWay } from "./tools-design";
 
 type Register = (server: McpServer) => void;
 
@@ -102,7 +102,7 @@ export function planFixtures(scope: EventScope, input: FixturesInput): Planned {
         gapMm: 0,
         marginMm: 0,
         // Tables stand ON a stage; anything else keeps clear of what is on the floor.
-        occupied: f.kind === "stage" ? [] : floorBoxes(scope),
+        occupied: f.kind === "stage" ? [] : inTheWay(floorBoxes(scope), true),
       });
       if ("error" in laid) return { error: laid.error };
       position = { x: laid.points[0].x / unit, y: laid.points[0].y / unit };

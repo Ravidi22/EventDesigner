@@ -39,14 +39,14 @@ const why = (reason: Reason, note: string): Coverage => ({ why: reason, note });
 
 // ── The drawing ─────────────────────────────────────────────────────────────────────────────────
 
-const STAGE = "Part of a stage, which the person draws (round 2, D4).";
-const RUG = "Part of a rug or a dance floor, which the person draws (round 2, D4).";
+const STAGE = "A stage is drawn whole by draw_stage; its sides, seats and later changes are the person's.";
+const RUG = "A rug is laid to its shape by draw_rug; bending it, its print and a cover are the person's.";
 const CURTAIN = "Part of a curtain or a rod, which the person draws (round 2, D4).";
 
 export const REDUCER_COVERAGE: Record<Action["type"], Coverage> = {
   // Sent by a tool.
   addTable: tools(["place_items", "place_sketch_tables"]),
-  addPlacement: tools(["place_items", "draw_flower_area"]),
+  addPlacement: tools(["place_items", "draw_flower_area", "draw_stage", "draw_rug"]),
   removeTable: tools(["remove_items"]),
   removePlacement: tools(["remove_items", "dress_tables"]),
   moveMany: tools(["move_items"]),

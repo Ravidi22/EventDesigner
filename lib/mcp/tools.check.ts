@@ -3,7 +3,7 @@
 // someone's AI connection.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
+import { CATEGORY_BY_ID, standingLayer } from "@/lib/catalog/categories";
 import type { Product } from "@/lib/catalog/types";
 import { AI_SCOPES } from "@/lib/auth/oauth";
 import { MODEL_CATEGORIES } from "@/lib/catalog/item-model";
@@ -15,6 +15,7 @@ import { inCatalog } from "./catalog-scope";
 import { EDITOR_ONLY_CATEGORIES, categoryFor, changedKeys, changedProduct, editRefusal, meaningfulChanges, newProductFrom, simpleLook, type Built, type InputContext } from "./product-input";
 import { limitKey, spendInOrder } from "./rate-limit";
 import { designView, polygonAreaMm2, zoneBoxes } from "./event-view";
+
 import { dressPlacement, floorBoxes, spreadLimit, nextNumbers, planMeasures, planPlace, planRemove, type MeasuresInput } from "./tools-design";
 import { apply } from "@/lib/design-document/actions";
 import { applied } from "./design-change";
@@ -708,6 +709,7 @@ assert(strays.length === 0, `nothing else does (${strays.join(", ") || "none"})`
   const seen = designView(doc, { zones: [room], all: [room], mmPerUnit: 1 }, { label: () => "גינה", category: () => "flower-arrangements", chairOf: () => undefined, product: () => row }).items[0] as unknown as { flowerArea?: { surface: string; areaM2: number; density: string } };
   assert(seen.flowerArea?.surface === "floor" && seen.flowerArea.areaM2 === 12 && seen.flowerArea.density === "dense", "get_event_design says what an area is");
   assert(floorBoxes(scope([garden])).length === 0 && floorBoxes(scope([{ ...garden, variantId: "v-vase", flowerArea: undefined, outline: undefined, sizeMm: undefined }])).length === 1, "tables may be placed in a garden, and not on a vase");
+  assert(standingLayer("lamps", "table", 2600) === "floor" && standingLayer("lamps", "table", 850) === "table" && standingLayer("candlesticks", "table", 1300) === "table", "a floor lamp stands on the floor, a table lamp and a tall candelabra on their table");
   const design = readFileSync(join(process.cwd(), "lib/mcp/tools-design.ts"), "utf8");
   assert((design.match(/MIX_REFUSAL\(/g) ?? []).length === 2, "place_items and dress_tables send a mix to draw_flower_area");
 }

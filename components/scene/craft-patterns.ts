@@ -3,8 +3,10 @@
 // branches, a cloth's knife pleats. Each is drawn twice in the same strokes — in its colour, and as a height map in
 // grey — so a strand that goes over another also stands over it in the light.
 // Long form: docs/decisions/scene-3d.md "A surface has a craft".
+import { maskDetail, maskLight } from "./craft-mask";
+import { scrollField } from "./craft-scroll";
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
-import type { CraftPattern, QuiltStyle } from "@/lib/catalog/finish";
+import type { ChasedStyle, CraftPattern, QuiltStyle } from "@/lib/catalog/finish";
 import { craftRepeat, isOpenWeave, openworkHoles, puffAt, QUILT_TALL, seededBy, vines, vitragePanes, type Hole } from "@/lib/scene/craft";
 import { patternColour, tint } from "@/lib/scene/pattern";
 
@@ -25,7 +27,7 @@ export interface CraftTextures {
 }
 
 /** Canvas side, px: a motif the size of a hand needs more than a weave of a few strands. */
-const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, worn: 1024, pleats: 512, chased: 512, grain: 512, marbled: 512, plume: 384, quilted: 1024, brushed: 512 };
+const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, worn: 1024, pleats: 512, chased: 1024, grain: 512, marbled: 512, plume: 384, quilted: 1024, brushed: 512 };
 
 interface Pen {
   c: CanvasRenderingContext2D;
@@ -395,8 +397,86 @@ function drawGathers(pen: Pen, base: string): void {
   }
 }
 
+/** What years leave on cast stone, as light and dark over its own colour: a grain everywhere, a few stains, small pits. */
+function weathering(n: number, pitted: number): Float32Array {
+  const rnd = seededBy(5077), out = new Float32Array(n * n);
+  for (let k = 0; k < out.length; k++) out[k] = (rnd() - 0.5) * 0.09;
+  for (let i = 0; i < 1500 * pitted + 26; i++) {
+    const stain = i < 26;
+    const [cx, cy, r, deep] = [rnd() * n, rnd() * n, n * (stain ? 0.03 + rnd() * 0.09 : 0.0012 + rnd() * 0.0028), stain ? (rnd() - 0.62) * 0.12 : -0.18 - rnd() * 0.3];
+    for (let j = Math.floor(cy - r); j <= cy + r; j++)
+      for (let k = Math.floor(cx - r); k <= cx + r; k++) {
+        const q = 1 - ((k - cx) ** 2 + (j - cy) ** 2) / (r * r);
+        if (q > 0) out[((j + n) % n) * n + ((k + n) % n)] += deep * q;
+      }
+  }
+  return out;
+}
+
+/** A carving painted from its field of heights (./craft-mask.ts, ./craft-scroll.ts) in the stone's own colour: its
+ *  shadows warm, never grey. `ground`: how much darker the stone lies behind what stands out of it. */
+function drawField(pen: Pen, base: string, carve: (n: number) => Float32Array, deep: number, ground = 0, pitted = 0.5): void {
+  const { width: W, height: H } = pen.c.canvas;
+  const n = Math.min(W, 1024);
+  const field = carve(n), light = maskLight(field, n, deep);
+  const age = weathering(n, pitted);
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [mid, dark, high] = [base, tint(base, "#3a2210", 0.62), tint(base, "#fffaf0", 0.55)].map(rgb);
+  const [colour, height] = [pen.c.createImageData(W, H), pen.h.createImageData(W, H)];
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const k = Math.floor((y * n) / H) * n + Math.floor((x * n) / W), o = (y * W + x) * 4;
+      const t = light[k] - ground * Math.max(0, 1 - field[k] / 0.3) + age[k];
+      for (let q = 0; q < 3; q++) {
+        colour.data[o + q] = t < 0.5 ? mid[q] + (dark[q] - mid[q]) * Math.min(1, 1 - t * 2) : mid[q] + (high[q] - mid[q]) * (t * 2 - 1);
+        height.data[o + q] = Math.min(255, field[k] * 255);
+      }
+      colour.data[o + 3] = height.data[o + 3] = 255;
+    }
+  pen.c.putImageData(colour, 0, 0);
+  pen.h.putImageData(height, 0, 0);
+}
+
+const PLAIN = { n: 1, fine: new Float32Array(1), open: new Float32Array(1) };
+/** Cast garden stone, weathered; `carved`: with faces on it. The mesh already holds their shape (./scene-geometry.ts), so the surface adds only what is
+ *  finer, as the way it faces; its colour is the stone's own, a little darker where it is closed in and paler where hands
+ *  and weather have worn it, with soft stains, fine pores and a few dark specks. No light is painted. */
+function drawCast(pen: Pen, base: string, carved = false): void {
+  const { width: W, height: H } = pen.c.canvas, { n, fine, open } = carved ? maskDetail() : PLAIN, cm = pen.w / 10 / W;
+  const [colour, relief] = [pen.c.createImageData(W, H), pen.h.createImageData(W, H)];
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [mid, earth, pale] = [base, tint(base, "#5a3a22", 0.55), tint(base, "#fffaf2", 0.5)].map(rgb);
+  const [broad, patch, mottle, grain, pore] = [clothNoise(4, 11), clothNoise(11, 19), clothNoise(37, 23), clothNoise(310, 37), clothNoise(190, 41)];
+  const read = (f: Float32Array, x: number, y: number) => {
+    if (!carved) return 0;
+    const [px, py] = [(((x % W) + W) % W) * (n / W), Math.min(n - 1.001, Math.max(0, y * (n / H)))], [i, j] = [Math.floor(px), Math.floor(py)], [u, v] = [px - i, py - j], i1 = (i + 1) % n;
+    return (f[j * n + i] * (1 - u) + f[j * n + i1] * u) * (1 - v) + (f[(j + 1) * n + i] * (1 - u) + f[(j + 1) * n + i1] * u) * v;
+  };
+  const rough = new Float32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const [u, v] = [x / W, y / H], hole = Math.max(0, pore(u, v) * 0.7 + mottle(v, u) * 0.3 - 0.45);
+      rough[y * W + x] = grain(u, v) * 0.0035 - hole * 0.055;
+    }
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const k = y * W + x, o = k * 4, [u, v] = [x / W, y / H];
+      const own = (a: number, b: number) => rough[Math.min(H - 1, Math.max(0, b)) * W + ((a + W) % W)] + read(fine, a, b);
+      const [sx, sy] = [(own(x + 1, y) - own(x - 1, y)) / (2 * cm), (own(x, y + 1) - own(x, y - 1)) / (2 * cm)], l = Math.hypot(sx, sy, 1);
+      relief.data[o] = 127.5 - (127.5 * sx) / l;
+      relief.data[o + 1] = 127.5 + (127.5 * sy) / l;
+      relief.data[o + 2] = 127.5 + 127.5 / l;
+      const shut = read(open, x, y), stain = Math.max(0, broad(u, v) * 0.5 + patch(u, v) * 0.35 + mottle(u, v) * 0.3 - 0.04);
+      const dark = Math.min(0.62, Math.max(0, -shut) * 0.24 + stain * 0.46 + Math.max(0, -rough[k] - 0.006) * 9), light = Math.min(0.5, Math.max(0, shut) * 0.3 + Math.max(0, -patch(v, u)) * 0.22);
+      for (let q = 0; q < 3; q++) colour.data[o + q] = (mid[q] + (earth[q] - mid[q]) * dark + (pale[q] - mid[q]) * light * (1 - dark)) * (1 + grain(u, v) * 0.035);
+      colour.data[o + 3] = relief.data[o + 3] = 255;
+    }
+  pen.c.putImageData(colour, 0, 0);
+  pen.h.putImageData(relief, 0, 0);
+}
+
 /** Worked in relief. */
-function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: string, polished = false): void {
+function drawChased(pen: Pen, style: ChasedStyle, base: string, polished = false): void {
   const s = pen.w;
   const { c, h } = pen;
   const rnd = seededBy(35079);
@@ -437,6 +517,53 @@ function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: str
           ctx.globalAlpha = 1;
         }
     });
+    return;
+  }
+  if (style === "pitted") {
+    // A pale stone: soft clouds of its own colour, a fine grain, and holes of every size, dark to the bottom.
+    c.fillStyle = base;
+    c.fillRect(0, 0, s, s);
+    h.fillStyle = grey(0.85);
+    h.fillRect(0, 0, s, s);
+    const clouds = Array.from({ length: 46 }, () => ({ x: rnd() * s, y: rnd() * s, r: s * (0.06 + rnd() * 0.16), up: rnd() }));
+    const pits = Array.from({ length: 2600 }, (_, i) => ({ x: rnd() * s, y: rnd() * s, r: s * (i < 330 ? 0.005 + rnd() * 0.0075 : 0.0016 + rnd() * 0.0034), turn: rnd() * Math.PI, deep: 0.45 + rnd() * 0.5 }));
+    const grains = Array.from({ length: 9000 }, () => ({ x: rnd() * s, y: rnd() * s, r: s * (0.0015 + rnd() * 0.0045), up: rnd(), turn: rnd() * Math.PI }));
+    for (const d of grains)
+      for (const [ctx, tone] of [[h, grey(0.55 + d.up * 0.45)], [c, d.up > 0.5 ? `rgba(255,250,240,${0.05 + 0.16 * (d.up - 0.5)})` : `rgba(60,42,28,${0.06 + 0.26 * (0.5 - d.up)})`]] as const) {
+        ctx.fillStyle = tone;
+        ctx.beginPath();
+        ctx.ellipse(d.x, d.y, d.r, d.r * 0.7, d.turn, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    tiled(pen, () => {
+      for (const d of clouds) {
+        const g = c.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r);
+        const tone = d.up > 0.5 ? "255,250,240" : "70,48,30";
+        g.addColorStop(0, `rgba(${tone},${0.03 + 0.06 * Math.abs(d.up - 0.5)})`);
+        g.addColorStop(1, `rgba(${tone},0)`);
+        c.fillStyle = g;
+        c.fillRect(d.x - d.r, d.y - d.r, d.r * 2, d.r * 2);
+      }
+      for (const d of pits)
+        for (const [ctx, tone, k] of [[h, grey(0.85 - d.deep * 0.8), 1.25], [c, tint(base, "#2a1a10", d.deep), 1]] as const) {
+          ctx.fillStyle = tone;
+          ctx.beginPath();
+          ctx.ellipse(d.x, d.y, d.r * k, d.r * 0.62 * k, d.turn, 0, Math.PI * 2);
+          ctx.fill();
+        }
+    });
+    return;
+  }
+  if (style === "acanthus") {
+    drawField(pen, base, scrollField, 0.06, 0.05, 2);
+    return;
+  }
+  if (style === "cast") {
+    drawCast(pen, base);
+    return;
+  }
+  if (style === "masks") {
+    drawCast(pen, base, true);
     return;
   }
   // Scrolls: the ground sunk and dark with age; on it curls that throw leaves, each raised round like a cast one.
@@ -730,8 +857,9 @@ export function craftTextures(p: CraftPattern, base: string, anisotropy: number)
   if (typeof document === "undefined") return null;
   const { wMm: w, hMm: d } = craftRepeat(p);
   if (!(w > 0 && d > 0)) return null;
-  const side = SIDE[p.kind];
-  const pxH = Math.max(64, Math.min(1024, 2 ** Math.round(Math.log2((side * d) / w))));
+  const masks = p.kind === "chased" && p.style === "masks";
+  const side = masks ? 2048 : SIDE[p.kind];
+  const pxH = Math.max(64, Math.min(masks ? 2048 : 1024, 2 ** Math.round(Math.log2((side * d) / w))));
   const sheet = () => {
     const canvas = document.createElement("canvas");
     canvas.width = side;
@@ -802,7 +930,8 @@ export function craftTextures(p: CraftPattern, base: string, anisotropy: number)
       return { map: finish(c, true), height: finish(h, false), bump: 1.6, cut: false };
     case "chased":
       drawChased(pen, p.style, base, p.polished);
-      return { map: finish(c, true), height: finish(h, false), bump: p.style === "scrolls" ? 3 : p.style === "hammered" ? 1.5 : 2.6, cut: false };
+      if (masks || p.style === "cast") return { map: finish(c, true), normal: finish(h, false), bump: 0, cut: false };
+      return { map: finish(c, true), height: finish(h, false), bump: p.style === "scrolls" ? 3 : p.style === "hammered" ? 1.5 : p.style === "pitted" ? 1.4 : 2.6, cut: false };
     case "grain":
       drawGrain(pen, base, p.across);
       return { map: finish(c, true), bump: 0, cut: false };

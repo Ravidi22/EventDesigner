@@ -1,6 +1,6 @@
 # AI connections — decisions in full
 
-The long form of `.claude/rules/ai-connections.md`. Each entry has the same bold title as its rule.
+The long form of `.claude/rules/ai-connections.md`. Each entry has the same bold title as its rule. Spec: docs/superpowers/specs/2026-12-15-ai-connections-mcp-design.md.
 
 ## **The OAuth server is Better Auth's `@better-auth/oauth-provider`, configured in lib/auth/oauth.ts (2026-12-15, EVE-117 step 2).**
 
@@ -369,3 +369,36 @@ Right already: the marketplace's copy and a duplicate carry the design, a resize
 **What Eve does.** The `initialize` answer names the server "Eve", its address and its icon, as the MCP specification has it: a 96 px PNG inline, then the 192 px one by its address. Claude's documentation (claude.com/docs/connectors/building/mcp-apps/design-guidelines, "Declare an app icon for Claude") takes only an inline PNG or JPEG of 64 to 128 px under 10 KB, one of them, in a `serverInfo` under about 16,000 characters; past that it drops all of it. `check:mcp-tools` holds those limits.
 
 **What it does not do.** That documentation promises the icon for MCP Apps (screens inside a chat), not for the connector list. No Anthropic page says where the list's icon comes from. People who build connectors report (github.com/anthropics/claude-ai-mcp/issues/152) that Claude asks Google's favicon service for the LAST TWO LABELS of the connector's host, and that a `.com.br` or `.co.uk` address therefore gets the placeholder. For `evestudio.co.il` that would be `co.il`, which is nobody's site. If that is right, no favicon or header of ours changes it; it changes when Claude fixes it, when Eve is listed in Claude's directory (a listing has its own logo), or if the connector's address moves to a domain with a one-part ending such as `.com`, which means every connected app connects again.
+
+## **Stages and carpets by an AI (lib/mcp/tools-stages.ts, 2027-01-02).**
+
+**Where it came from.** Alik asked for a real event to be rebuilt in Eve from its hall sketch, its stage plan and its photos, through the connection alone, and for everything that could not be made to be listed and fixed. What stopped it:
+
+- **A stage.** `draw_stage` takes the stage as its parts (rectangles, ellipses, half rounds, outlines), each with its own height. The lowest is the base and the rest its levels (`mergeStages`), and the decks are laid as the studio lays them (`layStage`). Parts that do not touch are two stages and are refused. Stairs, railings and benches on its sides stay the person's.
+- **A carpet or a dance floor.** `draw_rug`: a whole zone, a rectangle, an ellipse or an outline, in a shade. `print: "medallion"` lays Eve's ready carved medallion over it (lib/studio/rug-print.ts `READY_PRINTS`, public/prints), `onStage` puts it on a stage; a picture of the person's own stays theirs to print.
+- **One table made of several.** Pieces sent to `place_sketch_tables` with one number are joined when they touch (`JOIN_MAX_MM`), and told apart as a mistake when they do not.
+- **A curved table's sweep.** A row named "1/8" was a quarter of its ring. Product answers now carry `arc`.
+- **A chair's shade.** `chairShade` beside `chair` in `dress_tables` and `place_items`; before, every table got the chair's first shade.
+- **Whatever stands on a carpet.** `floorBoxes` counted a carpet as an obstacle, so a room carpeted wall to wall refused every item after it. `inTheWay` leaves carpets out always, and a stage when the call names the point: tables stand on stages. A layout Eve makes still goes round a stage.
+
+- **A table on a stage was drawn under it.** What is placed or moved through the connection now lands as the studio lands it (`onTop`, `settled`: `landOnTop` and `autoStack`), whichever of the two came first.
+
+**A tall chandelier stays under the ceiling (lib/scene/overhead.ts `ceilingUndersideMm`).** With no hang height of its own an item hung 120 cm below the ceiling whatever its height, so a 190 cm one went through it. One taller than that clearance now hangs its own height below.
+
+**Levels that overlap (lib/design-document/stage.ts `layFresh`).** A level lying over part of a lower one used to leave the lower one's decks under it, counted twice. The higher one is now an obstacle for the lower.
+
+**A floor lamp stands on the floor (lib/catalog/categories.ts `standingLayer`).** The lamps category's place is the table, so a 260 cm lamp could only be dropped on one, in the studio as through the connection. A lamp of 120 cm or more is read as a floor item wherever a row is read. Candlesticks are not: 130 cm candelabras stand on tables.
+
+**A design wider one way (`modelFrom`, `byDiameter`).** Vases, lamps and chandeliers are measured by one diameter, and a design had to fill it both ways, so an urn with two handles or a lamp on an arm was refused. Such a row's design is held to its diameter by its longer side. The plan's symbol stays round.
+
+**What the photographs asked of a design's parts (lib/catalog/item-model.ts, lib/scene/model-body.ts).** Beside its photographs the first rebuilding was smooth where the pieces were worked. Parts now take:
+
+- **`relief`**, a worked surface: `masks` is a bearded head hung with a ribbon and a garland, truly raised on a turned body (components/scene/craft-mask.ts). The mesh carries the soft shape and a normal map what is finer than its columns; the lathe's own `tangent` keeps the map from showing its rows on a steep wall. The features of the face were first written as formulas, and eight readers saw another man each time. Its heights are now measured (craft-mask-head.ts, one half, a byte a point): a piece lit cool from above and warm from below tells by its colour which way the stone leans, and those slopes add up to depths. They are depths, never a picture. `cast` is worn garden stone without the carving, `acanthus` a scroll of leaves (craft-scroll.ts), `pitted` cast stone. A carved body has an allowance of triangles of its own (`CARVED_MAX`), and `turn` chooses where its face looks.
+- **`woven: "cane"`**, seen through from any distance: from across a room its holes average out, so its coverage is its alpha and nothing is cut off by a threshold. With the threshold it turned into a solid disc.
+- **`curtain`**, one cloth in folds, tied to a side and falling open; `sheer` for voile.
+- **`flame`** in something that glows, and `repeat.about`: copies round any upright line, so an arm carries its own ring of crystals.
+- **Wood** narrower than 60 cm is one timber with its grain along it. Boards, which a leg and a seat used to be drawn with, belong to a wide top.
+
+**A round body's seam (components/scene/scene-geometry.ts `closedRound`).** A lathe's first and last columns are one line, and each had the normal of its own side only: a flute that stood there was drawn flat, as a smear. They share one now.
+
+**Checks.** `check:mcp-drawing`, `check:mcp-tools`, `check:item-model`, `check:scene-stage`, `check:rug-print`, `check:cloth-trim`.

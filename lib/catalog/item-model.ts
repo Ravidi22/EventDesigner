@@ -11,15 +11,16 @@
 // Whatever is stored is read only through `cleanModel` — on save (product-write.ts) and on read.
 // Pure. Run: npm run check:item-model
 import { MATERIALS, type Material } from "./material";
-import { CRAFT_MM, QUILT_STYLES, SHINES, type CraftPattern, type QuiltStyle, type Shine } from "./finish";
+import { CRAFT_MM, CHASED_STYLES, QUILT_STYLES, SHINES, type ChasedStyle, type CraftPattern, type QuiltStyle, type Shine } from "./finish";
 import { pipingOf, softGrid, softTriangles } from "./soft-shapes";
 import type { MapAppearance } from "./types";
 
 export type P2 = [number, number];
 export type P3 = [number, number, number];
 
-/** Copies of a part: `count` in a row, each `step` further — or `around` the item's middle, evenly. */
-export type ModelRepeat = { count: number; step: P3 } | { count: number; around: true };
+/** Copies of a part: `count` in a row, each `step` further — or `around` the item's middle, or the upright
+ *  line at `about`, evenly. */
+export type ModelRepeat = { count: number; step: P3 } | { count: number; around: true; about?: P2 };
 
 interface ModelPartBase {
   /** What the designer calls it ("אהיל"): solids of one name are one part in the item editor (model-groups.ts). */
@@ -33,8 +34,15 @@ interface ModelPartBase {
   quilt?: { size: number; style?: QuiltStyle; border?: number };
   /** A worn, mottled velvet. */
   brushed?: true;
+  /** Its surface worked in relief or rough by nature (finish.ts ChasedStyle); `size`: one repeat of it, cm. */
+  relief?: { style: ChasedStyle; size?: number };
+  /** Woven open and seen through: a cane back, a cane seat. */
+  woven?: "cane";
   /** Lit from inside: a lamp's shade, a bulb. */
   glows?: true;
+  /** Where in a glowing part its flame or bulb is: brightest at height `z` (cm, the item's), in `colour`, fading
+   *  to the part's own over `reach`. */
+  flame?: { z: number; reach: number; colour?: string };
   /** Where its middle stands, z its bottom (a ball's and a ring's: its centre). Absent = 0,0,0. */
   at?: P3;
   /** Turned on the plan, degrees. */
@@ -57,6 +65,9 @@ export type ModelPart = ModelPartBase &
     | { shape: "shell"; rows: P3[][]; thickness: number; crown?: number; piping?: number }
     /** Strands hanging `length` down from a line round a circle (or `sides` flat ones, as a turned body's) or an outline. */
     | { shape: "fringe"; length: number; radius?: number; sides?: number; outline?: P2[] }
+    /** A cloth hanging in folds from the line `from`→`to`, `height` down to `at`'s z. Held back: `tie.width` cm wide,
+     *  its middle `along` cm from `from`, at height `z`; then falling open to `foot`, from and to along the line. */
+    | { shape: "curtain"; from: P2; to: P2; height: number; tie?: { z: number; along: number; width: number }; foot?: P2; sheer?: true }
   );
 export interface ItemModel {
   sizeCm: { width: number; depth: number; height: number };
@@ -70,6 +81,9 @@ export const MODEL_PARTS_MAX = 150;
 /** What one item may cost the room, its copies counted: solids, and triangles as `trianglesOf` counts. */
 export const MODEL_SOLIDS_MAX = 800;
 export const MODEL_TRIANGLES_MAX = 30_000;
+/** Cut stones - a chandelier's prisms and beads - are one shape drawn many times (lib/scene/gems.ts), so they are counted
+ *  by themselves. */
+export const MODEL_STONES_MAX = 2400;
 /** A chair stands in the room by the hundred. */
 export const CHAIR_TRIANGLES_MAX = 12_000;
 export const modelTrianglesMax = (category: string): number => (category === "chairs" ? CHAIR_TRIANGLES_MAX : MODEL_TRIANGLES_MAX);
@@ -109,7 +123,9 @@ function cleanRepeat(v: unknown): ModelRepeat[] | null {
     if (!r || count === null) return null;
     const step = r.around === true ? null : tuple(r.step, 3);
     if (r.around !== true && !step) return null;
-    out.push(step ? { count: Math.round(count), step: step as P3 } : { count: Math.round(count), around: true });
+    const about = step || r.about === undefined ? undefined : tuple(r.about, 2);
+    if (about === null) return null;
+    out.push(step ? { count: Math.round(count), step: step as P3 } : { count: Math.round(count), around: true, ...(about && (about[0] || about[1]) ? { about: about as P2 } : {}) });
   }
   return out;
 }
@@ -144,8 +160,25 @@ export function cleanPart(raw: unknown): ModelPart | null {
     if (size === null || border === null || (q?.style !== undefined && !style)) return null;
     base.quilt = { size, ...(style ? { style } : {}), ...(border ? { border } : {}) };
   }
+  if (p.relief !== undefined) {
+    const r = obj(p.relief);
+    const style = CHASED_STYLES.find((x) => x === r?.style);
+    const size = maybe(r?.size, CRAFT_MM.chased.min / 10, CRAFT_MM.chased.max / 10);
+    if (!style || size === null) return null;
+    base.relief = { style, ...(size ? { size } : {}) };
+  }
+  if (p.woven !== undefined) {
+    if (p.woven !== "cane") return null;
+    base.woven = "cane";
+  }
   if (p.brushed === true) base.brushed = true;
   if (p.glows === true) base.glows = true;
+  if (p.flame !== undefined) {
+    const f = obj(p.flame);
+    const [z, reach] = [num(f?.z, -REACH_CM, REACH_CM), num(f?.reach, 0.5, REACH_CM)];
+    if (z === null || reach === null || (f?.colour !== undefined && (typeof f.colour !== "string" || !HEX.test(f.colour)))) return null;
+    if (base.glows) base.flame = { z, reach, ...(typeof f?.colour === "string" ? { colour: f.colour.toLowerCase() } : {}) };
+  }
   if (p.at !== undefined) {
     const at = tuple(p.at, 3);
     if (!at) return null;
@@ -226,10 +259,37 @@ export function cleanPart(raw: unknown): ModelPart | null {
       if (length === null || radius === null || sides === null || outline === null || !radius === !outline) return null;
       return { ...base, shape: "fringe", length, ...(radius ? { radius, ...(sides ? { sides: Math.round(sides) } : {}) } : { outline: outline as P2[] }) };
     }
+    case "curtain": {
+      const [from, to] = [tuple(p.from, 2), tuple(p.to, 2)];
+      const height = num(p.height, 5, REACH_CM);
+      const foot = p.foot === undefined ? undefined : tuple(p.foot, 2);
+      const t = p.tie === undefined ? undefined : obj(p.tie);
+      const tie = t ? { z: num(t.z, 0, REACH_CM), along: num(t.along, -REACH_CM, REACH_CM), width: num(t.width, 1, 200) } : undefined;
+      if (!from || !to || height === null || foot === null || t === null || Math.hypot(to[0] - from[0], to[1] - from[1]) < 5) return null;
+      if (foot && foot[1] - foot[0] < 1) return null;
+      if (tie && (tie.z === null || tie.along === null || tie.width === null || tie.z >= height)) return null;
+      return { ...base, shape: "curtain", from: from as P2, to: to as P2, height, ...(tie ? { tie: tie as { z: number; along: number; width: number } } : {}), ...(foot ? { foot: foot as P2 } : {}), ...(p.sheer === true ? { sheer: true as const } : {}) };
+    }
     default:
       return null;
   }
 }
+
+/** A hanging cloth cut at its heights, top first: how high, and from where to where it reaches along its line, cm. */
+export function curtainLevels(p: Extract<ModelPart, { shape: "curtain" }>): { z: number; from: number; to: number }[] {
+  const wide = Math.hypot(p.to[0] - p.from[0], p.to[1] - p.from[1]);
+  const foot = p.foot ?? [0, wide];
+  if (!p.tie) return [0, 0.05, 0.16, 0.4, 0.7, 1].map((t) => ({ z: p.height * (1 - t), from: foot[0] * t, to: wide + (foot[1] - wide) * t }));
+  const { z, along, width } = p.tie;
+  const held = [along - width / 2, along + width / 2];
+  const at = (h: number, q: number, a: readonly number[]) => ({ z: h, from: held[0] + (a[0] - held[0]) * q, to: held[1] + (a[1] - held[1]) * q });
+  return [
+    ...[1, 0.94, 0.84, 0.7, 0.55, 0.4, 0.26, 0.14, 0.06, 0.02].map((q) => at(z + (p.height - z) * q, q ** 1.3, [0, wide])),
+    ...[0, 0.06, 0.18, 0.4, 0.7, 1].map((q) => at(z * (1 - q), q ** 0.7, foot)),
+  ];
+}
+/** Folds of a hanging cloth, cm, and points round one (lib/scene/hanging.ts). */
+export const CURTAIN_FOLD = 14;
 
 /** The line a fringe hangs from, closed: its first point is its last. */
 export function fringeLine(p: Extract<ModelPart, { shape: "fringe" }>): P2[] {
@@ -245,9 +305,11 @@ export function fringeLine(p: Extract<ModelPart, { shape: "fringe" }>): P2[] {
 /** A fold of a fringe, cm: its strands stand in soft waves. */
 export const FRINGE_FOLD = 4.4;
 
-/** What a part's cloth is worked in, when it says: its quilting, its worn pile. */
-export const clothOf = (p: ModelPart): CraftPattern | undefined =>
-  p.quilt ? { kind: "quilted", style: p.quilt.style ?? "diamonds", sizeMm: p.quilt.size * 10, ...(p.brushed ? { brushed: true } : {}) } : p.brushed ? { kind: "brushed", sizeMm: CRAFT_MM.brushed.usual } : undefined;
+/** One repeat of a relief that names none, cm: a leaf is the size of a hand, a stone's holes are small. */
+const RELIEF_CM: Record<ChasedStyle, number> = { scrolls: CRAFT_MM.chased.usual / 10, hammered: 12, rough: 20, pitted: 24, cast: 60, acanthus: 30, masks: 70 };
+/** What a part's surface is worked in, when it says: its weave, its relief, its quilting, its worn pile. */
+export const workedIn = (p: ModelPart): CraftPattern | { kind: "cane" } | undefined =>
+  p.woven ? { kind: p.woven } : p.relief ? { kind: "chased", style: p.relief.style, sizeMm: (p.relief.size ?? RELIEF_CM[p.relief.style]) * 10 } : p.quilt ? { kind: "quilted", style: p.quilt.style ?? "diamonds", sizeMm: p.quilt.size * 10, ...(p.brushed ? { brushed: true } : {}) } : p.brushed ? { kind: "brushed", sizeMm: CRAFT_MM.brushed.usual } : undefined;
 
 // ── what it costs ──
 /** Steps round a turned body, a ball, a rod's section: enough for its size to read as round. */
@@ -262,12 +324,34 @@ const FRINGE_FOLD_STEPS = 5;
 /** Steps round a fluted body (scene-geometry.ts reliefLathe): ten a flute, at most 320. */
 const fluteSteps = (count: number): number => Math.min(320, Math.max(24, count * 10));
 
+/** One carved face and its garland (components/scene/craft-mask.ts MASK_COLS × MASK_ROWS), at most. */
+const CARVED_TRIANGLES = 2 * 186 * 155;
+/** What carved faces may cost beside the rest of the item: one body of two heads, which no few-pointed part could stand in for. */
+const CARVED_MAX = 2 * CARVED_TRIANGLES;
+
+const STONE_CM = 4;
+/** A small piece of cut crystal: a thin upright box is a prism hanging in a chandelier, a small ball a bead. */
+export const stoneOf = (p: ModelPart): "prism" | "bead" | "drop" | undefined => {
+  if (p.material !== "crystal" || p.glows || p.relief) return undefined;
+  if (p.shape === "ball") return p.radius * 2 <= STONE_CM ? "bead" : undefined;
+  if (p.shape === "box") return Math.max(p.size[0], p.size[1]) <= STONE_CM && p.size[2] >= 2 * Math.max(p.size[0], p.size[1]) ? "prism" : undefined;
+  if (p.shape !== "turned") return undefined;
+  // A pear drop: a small turned stone that comes to a point at both its ends.
+  const wide = 2 * Math.max(...p.profile.map(([r]) => r)), zs = p.profile.map(([, z]) => z);
+  return wide <= STONE_CM && Math.max(...zs) - Math.min(...zs) >= 1.5 * wide && p.profile[0][0] === 0 && p.profile[p.profile.length - 1][0] === 0 ? "drop" : undefined;
+};
+
 export const copiesOf = (p: ModelPart): number => (p.repeat ?? []).reduce((n, r) => n * r.count, 1);
 
+const carved = (p: ModelPart): boolean => p.shape === "turned" && p.relief?.style === "masks";
+/** An item's triangles against its cap: carved faces have an allowance of their own. */
+const weightOf = (parts: readonly ModelPart[]): number => total(parts.filter((p) => !carved(p)), trianglesOf) + Math.max(0, total(parts.filter(carved), trianglesOf) - CARVED_MAX);
 export function trianglesOf(p: ModelPart): number {
+  if (stoneOf(p)) return 0;
   const one = (() => {
     switch (p.shape) {
       case "turned":
+        if (p.relief?.style === "masks") return CARVED_TRIANGLES * Math.max(1, Math.round((2 * Math.PI * Math.max(...p.profile.map(([r]) => r))) / (p.relief.size ?? RELIEF_CM.masks)));
         return 2 * (p.profile.length - 1) * (p.flutes ? fluteSteps(p.flutes.count) : (p.sides ?? roundSteps(Math.max(...p.profile.map(([r]) => r)))));
       case "box":
         return p.rounded ? 108 : 12;
@@ -287,11 +371,17 @@ export function trianglesOf(p: ModelPart): number {
         const run = line.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - line[i][0], y - line[i][1]), 0);
         return Math.round((run / FRINGE_FOLD) * FRINGE_FOLD_STEPS * 4);
       }
+      case "curtain": {
+        const wide = Math.max(Math.hypot(p.to[0] - p.from[0], p.to[1] - p.from[1]), p.foot ? p.foot[1] - p.foot[0] : 0);
+        return 2 * 10 * Math.max(2, Math.round(wide / CURTAIN_FOLD)) * (p.tie ? 15 : 5);
+      }
     }
   })();
   return one * copiesOf(p);
 }
 
+const stones = (parts: readonly ModelPart[]): number => total(parts.filter(stoneOf), copiesOf);
+const solidsOf = (parts: readonly ModelPart[]): number => total(parts.filter((p) => !stoneOf(p)), copiesOf);
 const total = (parts: readonly ModelPart[], of: (p: ModelPart) => number): number => parts.reduce((n, p) => n + of(p), 0);
 
 /** A stored model, or undefined when it is not one: a part that does not read is left out, and a model
@@ -303,7 +393,7 @@ export function cleanModel(raw: unknown): ItemModel | undefined {
   const [width, depth, height] = [s.width, s.depth, s.height].map((v) => num(v, 0.1, REACH_CM));
   if (!width || !depth || !height) return undefined;
   const parts = m.parts.map(cleanPart).filter((p): p is ModelPart => !!p);
-  if (!parts.length || total(parts, copiesOf) > MODEL_SOLIDS_MAX || total(parts, trianglesOf) > MODEL_TRIANGLES_MAX) return undefined;
+  if (!parts.length || solidsOf(parts) > MODEL_SOLIDS_MAX || stones(parts) > MODEL_STONES_MAX || weightOf(parts) > MODEL_TRIANGLES_MAX) return undefined;
   return { sizeCm: { width, depth, height }, ...(typeof m.shade === "string" && HEX.test(m.shade) ? { shade: m.shade.toLowerCase() } : {}), parts };
 }
 
@@ -334,7 +424,9 @@ export function copyPlaces(p: ModelPart): Copy[] {
       out.map((c) => {
         if ("step" in r) return { turn: c.turn, move: [c.move[0] + r.step[0] * i, c.move[1] + r.step[1] * i, c.move[2] + r.step[2] * i] as P3 };
         const deg = (360 / r.count) * i;
-        return { turn: c.turn + deg, move: spun(c.move, deg) };
+        const [ax, ay] = r.about ?? [0, 0];
+        const [mx, my, mz] = spun([c.move[0] - ax, c.move[1] - ay, c.move[2]], deg);
+        return { turn: c.turn + deg, move: [mx + ax, my + ay, mz] as P3 };
       }),
     );
   return out;
@@ -378,6 +470,10 @@ function hull(p: ModelPart): { points: P3[]; offXY: number; offZ: number } {
     case "cushion":
     case "shell":
       return { points: softHull(p), offXY: 0, offZ: 0 };
+    case "curtain": {
+      const wide = Math.hypot(p.to[0] - p.from[0], p.to[1] - p.from[1]), [ux, uy] = [(p.to[0] - p.from[0]) / wide, (p.to[1] - p.from[1]) / wide];
+      return { points: curtainLevels(p).flatMap(({ z, from, to }) => [from, to].map((s): P3 => [p.from[0] + ux * s, p.from[1] + uy * s, z])), offXY: 0, offZ: 0 };
+    }
     case "fringe":
       return { points: fringeLine(p).flatMap(([x, y]): P3[] => [[x, y, 0], [x, y, -p.length]]), offXY: 0, offZ: 0 };
   }
@@ -445,9 +541,10 @@ export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"], 
     if (!p) return { error: `חלק ${i + 1} לא תקין: חסר בו שדה, או שמידה בו מחוץ לתחום.` };
     parts.push(p);
   }
-  const solids = total(parts, copiesOf);
-  const triangles = total(parts, trianglesOf);
+  const solids = solidsOf(parts);
+  const triangles = weightOf(parts);
   if (solids > MODEL_SOLIDS_MAX) return { error: `העיצוב כבד מדי: ${solids} גופים עם העותקים, מתוך ${MODEL_SOLIDS_MAX}. צמצמו חזרות.` };
+  if (stones(parts) > MODEL_STONES_MAX) return { error: `יותר מדי גבישים: ${stones(parts)} עם העותקים, מתוך ${MODEL_STONES_MAX}.` };
   if (triangles > trianglesMax) return { error: `העיצוב כבד מדי: ${triangles} משולשים מתוך ${trianglesMax}. פחות נקודות בקווים ובפרופילים, או פחות עותקים.` };
   // What the designer sewed on hangs past the item, as Eve's own fringe does.
   const bare = parts.filter((p) => !p.on);

@@ -159,7 +159,7 @@ function sizeInputProblem(size: SizeCm | undefined, c: CategoryDef): string | nu
   if (hasRound && hasBox) return "מידה עגולה (קוטר) או רוחב ועומק - לא שניהם.";
   if (c.front && hasRound) return `"${c.label}" נמדדת ברוחב ובגובה, בלי קוטר.`;
   if (c.sizing === "stretch" && (hasRound || hasBox)) return `"${c.label}" נמתחת לפי המקום בתוכנית - יש לה רק גובה.`;
-  if (c.dims === "round" && hasBox) return `"${c.label}" נמדדת בקוטר, לא ברוחב ועומק.`;
+  if (c.dims === "round" && !c.oblong && hasBox) return `"${c.label}" נמדדת בקוטר, לא ברוחב ועומק.`;
   if (c.dims === "box" && hasRound) return `"${c.label}" נמדדת ברוחב ועומק, לא בקוטר.`;
   return null;
 }

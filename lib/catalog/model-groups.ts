@@ -9,7 +9,7 @@
 // shading, one material) that touches; and named by where they stand.
 //
 // Pure. Run: npm run check:model-groups
-import { clothOf, copyPlaces, modelBox, placed, storedModel, type ItemModel, type ModelPart } from "./item-model";
+import { workedIn, copyPlaces, modelBox, placed, storedModel, type ItemModel, type ModelPart } from "./item-model";
 import { cleanFinish, statedFinish, type Finish } from "./finish";
 import type { FinishField } from "./part-fields";
 import type { MapAppearance, Product } from "./types";
@@ -82,7 +82,7 @@ function spanOf(p: ModelPart, itemR: number): Span {
   }
   if (p.shape === "rod") {
     const rs = p.points.map((q) => Math.hypot(q[0] + x, q[1] + y));
-    if (!p.repeat || p.repeat.every((r) => "around" in r)) return { ...base, r0: Math.max(0, Math.min(...rs) - p.thickness / 2), r1: Math.max(...rs) + p.thickness / 2, shell: false };
+    if (!p.repeat || p.repeat.every((r) => "around" in r && !r.about)) return { ...base, r0: Math.max(0, Math.min(...rs) - p.thickness / 2), r1: Math.max(...rs) + p.thickness / 2, shell: false };
   }
   const { min: a, max: b } = modelBox([{ ...p, at: undefined, repeat: undefined }]);
   const half = Math.min(b[0] - a[0], b[1] - a[1]) / 2;
@@ -196,7 +196,7 @@ export const designFinish = (g: ModelGroup): Finish => ({
   ...(g.lead.colour ? { colour: g.lead.colour } : {}),
   ...(g.lead.material ? { material: g.lead.material } : {}),
   ...(g.lead.shine ? { shine: g.lead.shine } : {}),
-  ...(clothOf(g.lead) ? { pattern: clothOf(g.lead) } : {}),
+  ...(workedIn(g.lead) ? { pattern: workedIn(g.lead) } : {}),
 });
 
 /** What the card offers on the group, finished as `f`: only what its surface shows. */
@@ -206,7 +206,8 @@ export function modelFields(g: ModelGroup, f: Finish): FinishField[] {
   if (g.lead.glows) return ["colour", "pattern"];
   const m = f.material;
   // Clear glass, crystal and a mirror keep their own look whatever the colour (materials.ts materialRefOf).
-  if (m === "glass-clear" || m === "crystal" || m === "mirror") return m === "crystal" ? ["material"] : ["material", "shine"];
+  if (m === "glass-clear" || m === "crystal") return ["colour", "material"];
+  if (m === "mirror") return ["material", "shine"];
   if (m === "acrylic") return ["colour", "material"];
   return m?.startsWith("glass") ? ["colour", "material", "shine"] : ["colour", "material", "shine", "pattern"];
 }
@@ -308,7 +309,7 @@ export function cleanModelFinishes(appearance: MapAppearance, category: string):
  *  in the design already (`modelAsShown`); kept here as well, it would hide what the AI changed. */
 export function carriedFinishes(before: MapAppearance | undefined, after: MapAppearance, category: string, variants: Product["variants"] = []): MapAppearance {
   const [was, now] = [storedModel(before), storedModel(after)];
-  const surface = (f: Finish, lead: ModelPart) => `${f.colour}|${f.material}|${JSON.stringify(clothOf(lead))}`;
+  const surface = (f: Finish, lead: ModelPart) => `${f.colour}|${f.material}|${JSON.stringify(workedIn(lead))}`;
   const old = new Map(was ? modelGroups(was, category).map((g) => [g.key, surface({ ...designFinish(g), ...modelFinish({ appearance: before, variants }, was, g) }, finishedPart(g.lead, g, statedFinish(before, g.key)))]) : []);
   const next = new Map(now ? modelGroups(now, category).map((g) => [g.key, surface(designFinish(g), g.lead)]) : []);
   return withFinishesOf(after, (key, f, shade) => {

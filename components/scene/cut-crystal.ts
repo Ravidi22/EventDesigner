@@ -237,9 +237,11 @@ const VESSEL_FRAGMENT = `
   float gemW = mix( 1.0, 0.06 + 0.75 * pow( 1.0 - gemC, 2.2 ), gemThin );
   // …and only so much of it: at a cut wall's evening level forty drinking glasses are forty lamps.
   float gemQ = mix( 1.0, min( 1.0, 0.5 / max( 0.01, gemLamps ) ), gemThin );
-  gemS *= gemLamps * gemW * gemQ;
+  // Far off, a whole rib falls within one pixel: it is then as bright as its average, never as its brightest line.
+  float gemFar = 1.0 - 0.72 * smoothstep( 0.3, 1.1, length( fwidth( vGemN ) ) );
+  gemS *= gemLamps * gemW * gemQ * gemFar;
   float gemR = smoothstep( 0.25, 1.0, 1.0 - gemC );
-  float gemB = 0.02 + 0.4 * gemR * gemR * gemR;
+  float gemB = 0.02 + 0.4 * gemR * gemR * gemR * gemFar;
   outgoingLight = diffuseColor.rgb * ( gemS + gemAir * gemQ * gemB );
   // Where a rib shows the dark between two lamps it hides a little of what is behind it.
   diffuseColor.a = clamp( gemB * 0.8 + dot( gemS, vec3( 0.3 ) ) + gemShade * mix( 1.0, 0.55, gemThin ) * ( 1.0 - gemC ) * ( 1.0 - min( 1.0, gemI.g * 2.0 ) ), 0.0, 0.96 );

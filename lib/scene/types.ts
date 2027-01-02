@@ -61,7 +61,9 @@ export interface Transform {
  *  scalloped or waved. Built in the geometry, never a texture: clear glass shows its relief by the
  *  light it catches. */
 export interface LatheRelief {
-  kind?: "ribbed" | "fluted" | "cut" | "hobnail" | "swirl";
+  /** `carved`: the surface stands out in the carved faces and garlands of its own pattern
+   *  (components/scene/craft-mask.ts), `count` of them round it. */
+  kind?: "ribbed" | "fluted" | "cut" | "hobnail" | "swirl" | "carved";
   count: number;
   depthMm: number;
   rim?: "scalloped" | "wavy";

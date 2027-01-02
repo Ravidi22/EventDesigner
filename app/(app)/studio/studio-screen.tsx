@@ -33,7 +33,7 @@ import { productById } from "@/lib/catalog/storage";
 import type { Composition, Product, SaveProductOptions } from "@/lib/catalog/types";
 import { productCopy } from "@/lib/catalog/product-copy";
 import { useCatalog } from "@/lib/catalog/use-catalog";
-import { CATEGORIES, CATEGORY_BY_ID, DESIGN_PASS_GROUPS, anchorOf, categoryInPass, isRunner, isSettingPiece, passGroups, placesOnce, type CategoryGroupId } from "@/lib/catalog/categories";
+import { CATEGORIES, CATEGORY_BY_ID, DESIGN_PASS_GROUPS, STAGE_PIECE_CATEGORIES, anchorOf, categoryInPass, isRunner, isSettingPiece, passGroups, placesOnce, type CategoryGroupId } from "@/lib/catalog/categories";
 import { builtInRug } from "@/lib/catalog/built-in";
 import { doorOpenings, nearestWall } from "@/lib/studio/anchor";
 import { hiredInPlace } from "@/lib/venues/curtain";
@@ -285,9 +285,6 @@ const RAIL: Record<StudioMode, { groups?: CategoryGroupId[]; hint?: string }> = 
   hall: { groups: passGroups("hall"), hint: "לחצו על שולחן, כיסא, במה, בר או שטיח ואז על התוכנית - או גררו. העיצוב עצמו - בשלב הבא." },
   design: { groups: DESIGN_PASS_GROUPS, hint: "לחצו על פריט עיצוב ואז על התוכנית - או גררו. פריטי שולחן - על שולחן; רצפה ותקרה - לכל נקודה." },
 };
-
-/** The catalog categories a stage may be built from (see deckTypes in the screen below). */
-const STAGE_PIECE_CATEGORIES = ["stages", "stage-decks"];
 
 /** Which catalog row a table is, for "every one like this" — its product, or for a table drawn
  *  before tables came from the catalog, the name it was given. */

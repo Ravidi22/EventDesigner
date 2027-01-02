@@ -18,7 +18,7 @@ paths:
 
 # AI (MCP)
 
-Claude, ChatGPT or Gemini connects to Eve through OAuth and acts AS the person who approved it, at `/api/mcp` only. Spec: …/specs/2026-12-15-ai-connections-mcp-design.md; long form: docs/decisions/ai-connections.md.
+An AI app acts AS the person who approved it, at `/api/mcp` only. Long form: docs/decisions/ai-connections.md.
 
 - **Every action has a row in lib/mcp/coverage.ts (EVE-211, `check:mcp-coverage`):** a tool, a reason or a keyed gap.
 
@@ -45,6 +45,8 @@ Claude, ChatGPT or Gemini connects to Eve through OAuth and acts AS the person w
 - **What an AI may write is a fixed shape, in the person's units (lib/mcp/product-input.ts, `PRODUCT_FIELDS`/`CHANGE_FIELDS` in tools.ts).** Sizes in cm, a supplier by NAME, a category by id, label or a part only one label has. Never an id, visibility (always private), the look (a 3D design is a tool of its own, below), a composite, a flower spec or a stem count. Not creatable: built-ins, a studio's supplier categories, composites and aisles (`aiCreatable`). `create_products` is all or none, refusals by index in Hebrew. An edit changes only what it names: shades are matched by name and never removed; a hand-drawn or front-panel row keeps its sizes (`simpleLook`); archived and composite rows, and a built-in's category, are Eve's alone. Cost and supplier need `money`.
 
 - **An AI builds a product's 3D from parts, never from a file (lib/mcp/tools-models.ts `design_product`, 2026-12-31).** Solids in cm, cleaned by `modelFrom` (lib/catalog/item-model.ts; categories: `takes3d`) into `appearance.model`; again on every save (`ownedAppearance`). Apps cache the tool list for hours: ANSWERS name a new tool (`designNote`).
+
+- **Stages and carpets by an AI (lib/mcp/tools-stages.ts, 2027-01-02).** A carpet blocks nothing.
 
 - **One connection: 60 calls a minute, 10 `create_products` (lib/mcp/rate-limit.ts).** Also 10 `create_event`, 15 designs, 20 drawing changes. Per person AND app; `auth_rate_limits` under `mcp:<kind>:<digest>` (no person id in a key). Over it: 429 + Retry-After; the others: a refusal.
 

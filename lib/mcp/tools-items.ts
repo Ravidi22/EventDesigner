@@ -4,7 +4,7 @@
 // (app/(app)/studio/moves.ts). An item's height and size are set_item_measures' (./tools-design.ts), a
 // flower area's everything set_flower_area's (./tools-areas.ts).
 //
-// Not here (D4): stages, rugs' shapes, curtains and their rods, aisles.
+// Not here: stages and rugs (./tools-stages.ts), and curtains, their rods and aisles (D4).
 //
 // ⚠ SERVER ONLY.
 import * as z from "zod";

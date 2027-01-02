@@ -10,6 +10,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { products, productVariants } from "@/lib/db/schema";
 import { QUOTE_INCLUDES_MAX, type Product, type Variant, type PriceUnit, type Visibility, type StockKind } from "./types";
 import type { Layer } from "@/lib/design-document/types";
+import { standingLayer } from "./categories";
 
 export type ProductRow = InferSelectModel<typeof products>;
 export type VariantRow = InferSelectModel<typeof productVariants>;
@@ -41,7 +42,7 @@ export function toProduct(row: ProductRow, variantRows: VariantRow[]): Product {
     name: row.name,
     imageUrl: orUndefined(row.imageUrl),
     category: row.category,
-    layer: row.layer as Layer,
+    layer: standingLayer(row.category, row.layer as Layer, row.heightMm),
     dimensions: {
       diameterMm: orUndefined(row.diameterMm),
       widthMm: orUndefined(row.widthMm),

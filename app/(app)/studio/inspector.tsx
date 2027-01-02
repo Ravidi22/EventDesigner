@@ -124,6 +124,7 @@ import { colourWrites, type PlanWrites } from "@/lib/colour/live-writes";
 import { aisleWrite, borderWrite, type DesignEdit } from "@/lib/studio/colour-writes";
 import { Swatch, SwatchPicker } from "@/components/swatch-field";
 import { Segmented } from "@/components/segmented";
+import { READY_PRINTS, readyPrint } from "@/lib/studio/rug-print";
 import { RUG_FORM_LABEL, RUG_FORMS, rugFormOf, type RugForm } from "@/lib/studio/rug-shape";
 import { Select } from "@/components/select";
 import { TextField } from "@/components/text-field";
@@ -2718,7 +2719,7 @@ export function Inspector({
             ImageUp,
             "הדפס",
             p.print ? ltr(`${cm(p.print.widthMm)}×${cm(p.print.widthMm * p.print.aspect)}`) : "אין",
-            <RugPrintFields print={p.print} onUpload={(file) => onRugPrintUpload(p.id, file)} onPrint={(print) => onRugPrint(p.id, print)} />,
+            <RugPrintFields print={p.print} size={rugSize} onUpload={(file) => onRugPrintUpload(p.id, file)} onPrint={(print) => onRugPrint(p.id, print)} />,
           ),
         // How high it hangs — the bar's number, with the row's height back and what the room does
         // when neither says.
@@ -5222,7 +5223,7 @@ function CoverFields({
 /** A rug's ״הדפס״ group (EVE-129): a picture uploaded onto it (or replaced — the new one lies where the
  *  old one did), its width on the floor (its depth follows the picture), its turn, back to the middle,
  *  and off again. Moved on the plan by the grip at its middle. */
-function RugPrintFields({ print, onUpload, onPrint }: { print?: RugPrint; onUpload: (file: File) => Promise<string | null>; onPrint: (print: RugPrint | null) => void }) {
+function RugPrintFields({ print, size, onUpload, onPrint }: { print?: RugPrint; size: { widthMm: number; depthMm: number }; onUpload: (file: File) => Promise<string | null>; onPrint: (print: RugPrint | null) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -5274,6 +5275,12 @@ function RugPrintFields({ print, onUpload, onPrint }: { print?: RugPrint; onUplo
             <ImageUp className="h-3.5 w-3.5" strokeWidth={2} />
             {busy ? "מעלה…" : "העלאת תמונה להדפסה"}
           </Button>
+          {READY_PRINTS.map((r) => (
+            <Button key={r.id} size="sm" variant="outline" className="w-full" disabled={busy} onClick={() => onPrint(readyPrint(r.id, size))}>
+              <span aria-hidden className="h-5 w-5 rounded-full bg-cover" style={{ backgroundImage: `url(${r.url})` }} />
+              {`הדפס מוכן: ${r.name}`}
+            </Button>
+          ))}
           <Note>לוגו, מונוגרמה או עיצוב מודפס - תמונה אחת לשטיח (JPG, PNG, WebP, AVIF). קו דק מחצי ס״מ על השטיח עלול להיעלם בתלת־ממד במבט מרחוק.</Note>
         </>
       )}

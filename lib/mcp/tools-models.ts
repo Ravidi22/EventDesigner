@@ -10,8 +10,8 @@ import { appNameOf } from "@/lib/ai-connections/audit";
 import { auditText } from "@/lib/audit/render";
 import { peopleOf, recordAudit } from "@/lib/audit/write";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
-import { MODEL_CATEGORIES, MODEL_NAME_MAX, MODEL_PARTS_MAX, MODEL_POINTS_MAX, MODEL_SOLIDS_MAX, MODEL_TRIANGLES_MAX, CHAIR_TRIANGLES_MAX, SHELL_ACROSS_MAX, SHELL_ROWS_MAX, modelFrom, modelTrianglesMax, type ItemModel } from "@/lib/catalog/item-model";
-import { CRAFT_MM, QUILT_STYLES, SHINES } from "@/lib/catalog/finish";
+import { MODEL_CATEGORIES, MODEL_NAME_MAX, MODEL_PARTS_MAX, MODEL_POINTS_MAX, MODEL_SOLIDS_MAX, MODEL_STONES_MAX, MODEL_TRIANGLES_MAX, CHAIR_TRIANGLES_MAX, SHELL_ACROSS_MAX, SHELL_ROWS_MAX, modelFrom, modelTrianglesMax, type ItemModel } from "@/lib/catalog/item-model";
+import { CHASED_STYLES, CRAFT_MM, QUILT_STYLES, SHINES } from "@/lib/catalog/finish";
 import { MATERIALS } from "@/lib/catalog/material";
 import { carriedFinishes, modelGroups, takesShade } from "@/lib/catalog/model-groups";
 import { writeProduct } from "@/lib/catalog/product-write";
@@ -36,6 +36,15 @@ const COMMON = {
     .optional()
     .describe("Stitched upholstery: sunken seams with the padding swelling between them. Never draw seams as rods."),
   brushed: z.literal(true).optional().describe("A worn, mottled velvet or suede: pale veins and darker clouds in the part's colour. With material velvet."),
+  woven: z.literal("cane").optional().describe("Woven cane, seen through its holes: a chair's cane back or seat, a screen. On a thin plate, shell or cushion in the straw's colour. Never draw the weave with rods."),
+  relief: z
+    .object({ style: z.enum(CHASED_STYLES), size: z.number().min(CRAFT_MM.chased.min / 10).max(CRAFT_MM.chased.max / 10).optional().describe("One repeat, cm.") })
+    .optional()
+    .describe("The surface is worked or rough by nature: pitted = a pale stone full of small dark holes (travertine); cast = weathered garden stone with fine pores and soft stains; rough = hewn stone or raw clay; acanthus = a running scroll of leaves carved in plaster or stone, a frieze `size` cm high (give the part that height); scrolls = chased metal; hammered. Never draw these with rods."),
+  flame: z
+    .object({ z: n.describe("Its height, cm."), reach: z.number().min(0.5).max(3000).describe("How far its light fades into the part, cm."), colour: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() })
+    .optional()
+    .describe("With glows: where inside it the light is. A lit pillar candle = its wax colour below, glows, flame at its top in orange."),
   glows: z.literal(true).optional().describe("Lit from inside (a lamp's shade, a bulb)."),
   at: P3.optional().describe("[x, y, z] of its middle, z its BOTTOM (a ball's and a ring's z is their centre). Omit = 0,0,0."),
   turn: z.number().min(-360).max(360).optional().describe("Degrees about its own upright axis."),
@@ -44,10 +53,10 @@ const COMMON = {
     .optional()
     .describe("Written by Eve's own editor on a contour or a fringe the person sewed to the part of that name. Never write it yourself; when you send a design you read with get_product, keep these parts as they are (move them with their part if you move its edge)."),
   repeat: z
-    .array(z.union([z.object({ count: z.number().int().min(1).max(200), step: P3 }), z.object({ count: z.number().int().min(1).max(200), around: z.literal(true) })]))
+    .array(z.union([z.object({ count: z.number().int().min(1).max(200), step: P3 }), z.object({ count: z.number().int().min(1).max(200), around: z.literal(true), about: P2.optional() })]))
     .max(2)
     .optional()
-    .describe("Copies: {count, step} = in a row; {count, around: true} = evenly round the item's upright axis. Two = the first row repeated by the second."),
+    .describe("Copies: {count, step} = in a row; {count, around: true} = evenly round the item's upright axis, or round the upright line at about: [x, y] (one of several chandeliers in a row). Two = the first row repeated by the second."),
 };
 const SOFT = {
   crown: z.number().min(-20).max(50).optional().describe("How far its middle swells over its edge, cm (a seat: 1.5-3; below 0 = dished)."),
@@ -103,6 +112,16 @@ export const MODEL_PART = z.discriminatedUnion("shape", [
     ...COMMON,
   }),
   z.object({
+    shape: z.literal("curtain"),
+    from: P2.describe("[x, y] where its top edge begins."),
+    to: P2.describe("[x, y] where its top edge ends."),
+    height: size.describe("Of the cloth, cm: it falls to the z of `at` (the floor when omitted)."),
+    sheer: z.literal(true).optional().describe("A voile or chiffon that is seen through. Omit = closed cloth."),
+    tie: z.object({ z: n.describe("Height of the tie, cm."), along: n.describe("Where the gathered cloth is held: cm from `from` along its line, past either end too."), width: z.number().min(1).max(200).describe("How wide it is there, usually 8-16.") }).optional().describe("Swept to one side and held, as at a chuppah's column. Omit = it hangs straight."),
+    foot: P2.optional().describe("How far the cloth spreads on the floor: [from, to], cm along the same line."),
+    ...COMMON,
+  }).describe("A cloth hanging in soft folds: a chuppah's or an arch's curtain. Never build one from shells or rods."),
+  z.object({
     shape: z.literal("fringe"),
     length: z.number().min(0.5).max(200).describe("How far the strands hang down from `at`, cm."),
     radius: size.min(0.5).optional().describe("Round a circle: a round shade's hem."),
@@ -150,7 +169,7 @@ export const MODEL_TOOLS = {
           "Build a product's 3D in Eve from simple solids and upholstered shapes, so it stands in the 3D room looking like the real thing - from a photo in this chat, a description, or a model you already made. This is how a 3D design reaches Eve: it takes no 3D file (.glb, .obj). Create the product first (create_products) with its real sizes. " +
           "Centimetres, in the item's own frame: x to the right, y toward the front, z up; the middle at x=0, y=0 and the bottom at z=0. The whole design must measure what the product measures (it is checked, and refused with both numbers); one measured by its diameter is that wide at its widest - a vase with two handles may be less deep. Arms round a stem (a candlestick of three): the stem is the middle, and the product's diameter, or its equal width and depth, is twice the reach of an arm. " +
           "Look at the photo closely and work from the bottom up: read each height and width as a share of the whole, one part for each thing you can see - foot, steps, rings, neck, body, shade, trims. A round body is `turned` with its true outline; grooves are `flutes`; a square stepped foot is `turned` with sides 4; beads are a ball with repeat; a printed or embroidered pattern on a band is thin rods or balls just off its surface, with repeat around. A padded seat is a `cushion` and a curved padded back a `shell` - never a plate, a ball or a tube round an edge; stitching is `quilt`, mottled velvet `brushed`. Look at where the back meets the seat: a back that wraps the seat is WIDER than the seat there, its ends come forward along the seat's sides and run down to its underside, and the seat narrows to sit inside it; a thick back is two shells, the pad and behind it the outer back with its `piping`. Name every part: solids with one name are ONE part in Eve's editor, where the person picks it and changes its colour, material, shine and pattern - so give one name to what is one surface (a body and its grooves), and another to what has another colour (a band, its print). Give each part its colour from the photo as it would look in plain daylight, not under coloured light. A part that comes in the product's shades gets NO colour (or exactly its first shade's): it then follows the shade chosen in Eve; any other colour stays the same in every shade. " +
-          `At most ${MODEL_PARTS_MAX} parts, ${MODEL_SOLIDS_MAX} solids with their copies and about ${MODEL_TRIANGLES_MAX} triangles: small repeated things need few points. A chair: at most ${CHAIR_TRIANGLES_MAX} triangles, for it is drawn again at every seat round the tables; its back stands at y below 0 and the sitter faces +y. ` +
+          `At most ${MODEL_PARTS_MAX} parts, ${MODEL_SOLIDS_MAX} solids with their copies and about ${MODEL_TRIANGLES_MAX} triangles: small repeated things need few points. Hanging crystals are thin upright boxes of material crystal (up to 4 cm wide) and beads are crystal balls: Eve draws them as cut stones, up to ${MODEL_STONES_MAX} beside that limit, so hang hundreds, in tiers, round a glowing core. Crystal arms, feet and vases are seen through; a glass chimney or cylinder is a turned part of glass-clear with the candle inside. A chair: at most ${CHAIR_TRIANGLES_MAX} triangles, for it is drawn again at every seat round the tables; its back stands at y below 0 and the sitter faces +y. ` +
           "A call replaces the whole design; get_product returns it as design3d with what the person changed in Eve since: to change a part, read it first, and send it all again with the same names. Outline bands and fringes the person sewed on in Eve come back marked `on`: send them back as they are. parts: null removes it and brings back Eve's own picture. The 2D plan is drawn from the same parts, seen from above. For chairs, lamps, candlesticks, vases, chandeliers, columns, fountains, arches, gates, sofas, bars, chuppahs, backdrops, trees, centrepieces, game tables and other items (takes3d in list_categories). You cannot see the result: tell the person to open the product's 3D in Eve and say what to correct.",
         inputSchema: {
           productId: z.string().uuid().describe("The product's id from search_catalog."),

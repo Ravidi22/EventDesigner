@@ -24,6 +24,7 @@ import { BARRIER_HEIGHT_MM, benchParts, DECK_TOP_MM, RAIL_HEIGHT_MM, rampParts, 
 
   primeCatalog([
     { id: "deck-244x122", name: "פלטה 244×122", category: "stage-decks", layer: "floor", dimensions: { widthMm: 2440, depthMm: 1220, heightMm: 600 }, categoryFields: {}, styleTags: [], variants: [] },
+    { id: "rug", name: "שטיח", category: "rugs", layer: "floor", dimensions: { widthMm: 3000, depthMm: 2000, heightMm: 10 }, categoryFields: {}, styleTags: [], variants: [{ id: "v-rug", name: "שמנת", swatch: "#e6d8cc" }] },
     { id: "skirt", name: "חצאית", category: "stage-skirts", layer: "floor", dimensions: { widthMm: 1000, depthMm: 10, heightMm: 600 }, categoryFields: {}, styleTags: [], variants: [{ id: "v-skirt-black", name: "שחור", swatch: "#111111" }] },
   ]);
   const chair: StageChair = { style: "chiavari", widthMm: 420, depthMm: 340, heightMm: 900, tone: "#f7f6fc" };
@@ -141,6 +142,18 @@ import { BARRIER_HEIGHT_MM, benchParts, DECK_TOP_MM, RAIL_HEIGHT_MM, rampParts, 
   assert(skirt[0].parts.every((q) => q.shape === "ribbon" && q.at.z === 0 && q.h === 600 && q.pleatMm === SKIRT_PLEAT_MM), "…each from the floor to the deck, pleated");
   assert(skirt[0].material.colour === "#111111" && skirt[0].material.kind === "fabric", "…in the skirt row's shade");
   assert(ofType("railing").length === 0, "no railing while the studio has no rule");
+
+  // A carpeted stage: its high outer edge keeps its skirt, a low one and a level's step wear the carpet, flat.
+  const sidesOf = (heightMm: number, surfaceVariant?: string) => {
+    const o = new SceneCollector();
+    stageNodes({ ...p, id: "s9", stage: { outline: rectOutline(6000, 4000), front: 0, decks: ["deck-244x122"], heightMm, ...(surfaceVariant ? { surfaceVariant } : {}) } }, o, opts);
+    const b = o.nodes().filter((n) => n.kind === "body");
+    return { wrap: b.find((n) => n.id === "s9:wrap"), skirt: b.find((n) => n.id === "s9:skirt") };
+  };
+  assert(!sidesOf(600, "v-rug").wrap && !!sidesOf(600, "v-rug").skirt, "a carpeted stage at 60 cm is skirted");
+  const wrapped = sidesOf(200, "v-rug");
+  assert(!!wrapped.wrap && !wrapped.skirt && wrapped.wrap.parts.every((q) => q.shape === "ribbon" && !q.pleatMm && q.h === 200), "…at 20 cm it is wrapped in its carpet, flat");
+  assert(!sidesOf(200).wrap && !!sidesOf(200).skirt, "…and a bare one is skirted at any height");
 
   // Railings when the rule asks: posts and a rail along the open drop that is not the front.
   const railed = new SceneCollector();

@@ -1,7 +1,8 @@
 // npm run check:rug-print — the self-check of ./rug-print.ts (EVE-129).
 import { emptyDocument, type Placement } from "@/lib/design-document/types";
 import { apply as applyAction } from "@/lib/design-document/actions";
-import { cleanPrint, holdOnRug, newPrint, printClip, printCorners, printDepthMm, printUrlOk, rugLocalOutline } from "./rug-print";
+import { existsSync } from "node:fs";
+import { READY_PRINTS, readyPrint, cleanPrint, holdOnRug, newPrint, printClip, printCorners, printDepthMm, printUrlOk, rugLocalOutline } from "./rug-print";
 import { ellipseOutline } from "./rug-shape";
 import { rugInRoom } from "./rug-join";
 import { printBody } from "@/lib/scene/rug-print";
@@ -57,6 +58,8 @@ assert(holdOnRug(on, box3x2) === on, "a print on the rug is the same object");
 
 // Only a picture this app serves, numbers finite, a turn folded into (−180, 180].
 assert(printUrlOk(OWN) && printUrlOk(`https://media.example.com/${KEY}`), "our own route and our own file store");
+assert(READY_PRINTS.every((p) => printUrlOk(p.url) && existsSync(`public${p.url}`)) && !printUrlOk("/prints/other.webp") && !printUrlOk("/prints/medallion.webp?x=1"), "Eve's own prints, and no other path of the site");
+assert(readyPrint("medallion", { widthMm: 6400, depthMm: 5000 }).widthMm === 5000 && !!cleanPrint(readyPrint("medallion", { widthMm: 6400, depthMm: 5000 })), "a ready print covers the rug");
 assert(!printUrlOk("javascript:alert(1)") && !printUrlOk("data:image/png;base64,AA") && !printUrlOk("//evil/x.png") && !printUrlOk("http://x/y.png"), "never script, data, protocol-relative or http");
 // PR #83 review: a backslash is a slash to a browser; and no host but ours, however it is dressed.
 assert(!printUrlOk("/\\evil.com/x.png") && !printUrlOk(`/\\evil.com/api/files/${KEY}`), "never /\\host (protocol-relative to a browser)");
