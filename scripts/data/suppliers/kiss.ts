@@ -22,7 +22,7 @@ const C = {
   glossBlack: "#161616",
   gold: "#D9B04A",
   /** The gilt paint of the chiavari and the gold Napoleon: older and browner than polished gold. */
-  gilt: "#C2A275",
+  gilt: "#C19A5B",
   /** The brushed tube of the Vegas, and the pale polished one of the Belmond. */
   brushedGold: "#CDA872",
   paleGold: "#FFD092",
