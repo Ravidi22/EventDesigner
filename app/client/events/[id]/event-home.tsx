@@ -74,7 +74,7 @@ export function EventHome({ sketch, status, mode, onOpen }: { sketch: ClientSket
 
   const far = event.date ? howFar(daysTo(event.date)) : "";
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-4 lg:grid-cols-3">
+    <div className="grid w-full gap-4 lg:grid-cols-3">
       <section className="hero-card flex flex-col justify-between gap-8 rounded-lg p-6 text-on-hero max-md:p-5 lg:col-span-2">
         <div>
           <h2 className="font-display text-[2.25rem] leading-[1.1] font-extrabold text-balance max-md:text-[1.75rem]">{event.venueName ?? "המתחם טרם נבחר"}</h2>
@@ -101,7 +101,7 @@ export function EventHome({ sketch, status, mode, onOpen }: { sketch: ClientSket
       </section>
 
       <section className="card flex flex-col rounded-lg p-5">
-        <h2 className="text-base font-bold text-ink">מה מחכה לכם</h2>
+        <h2 className="font-display text-h2 text-ink">מה מחכה לכם</h2>
         {steps.length > 0 ? (
           <ul className="mt-2 flex flex-col">
             {steps.map((s) => (
@@ -130,7 +130,7 @@ export function EventHome({ sketch, status, mode, onOpen }: { sketch: ClientSket
         )}
       </Card>
       <div className="flex flex-col gap-4">
-      <Card
+        <Card
         icon={Armchair}
         title="הושבה"
         onOpen={() => onOpen("seating")}
@@ -166,7 +166,7 @@ function Card({ icon: Icon, title, line, note, onOpen, href, className: outer = 
         <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent-wash text-accent-deep">
           <Icon className="h-5 w-5" strokeWidth={1.6} />
         </span>
-        <span className="min-w-0 flex-1 text-base font-bold text-ink">{title}</span>
+        <span className="min-w-0 flex-1 font-display text-h2 text-ink">{title}</span>
         <ChevronLeft className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:-translate-x-0.5" strokeWidth={1.75} aria-hidden />
       </span>
       {children && <span className={"block w-full" + (outer ? " relative min-h-44 flex-1" : "")}>{children}</span>}

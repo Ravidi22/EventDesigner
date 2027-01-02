@@ -1,7 +1,7 @@
 "use client";
 
 import type { MouseEvent } from "react";
-import { ArticleList } from "@/components/help/articles";
+import { HelpArticles } from "@/components/help/articles";
 import { Contact } from "@/components/help/contact-card";
 import { ShortcutTable } from "@/components/help/shortcut-table";
 import { FirstStepsCard } from "@/components/first-steps";
@@ -37,12 +37,7 @@ export function HelpSection({ help, go }: { help: HelpData; go: (id: string) => 
   return (
     <div className="flex flex-col gap-3" onClickCapture={stay}>
       {firstSteps && <FirstStepsCard steps={firstSteps} narrow />}
-      <section aria-labelledby="help-articles" className="overflow-hidden rounded-lg card">
-        <h2 id="help-articles" className="px-6 py-5 font-display text-h2 text-ink">
-          איך עושים
-        </h2>
-        <ArticleList kind={kind} inset="px-6" />
-      </section>
+      <HelpArticles kind={kind} />
       <Panel title="כתבו לנו">
         <Contact support={support} email={email} />
       </Panel>

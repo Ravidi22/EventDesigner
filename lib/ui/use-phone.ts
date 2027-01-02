@@ -18,6 +18,17 @@ export function usePhone(): boolean | undefined {
   return useSyncExternalStore<boolean | undefined>(subscribe, () => window.matchMedia(PHONE_QUERY).matches, () => undefined);
 }
 
+/** A tablet, or a small window: a drawing between the side menu and its two panels would have no room left. */
+const TIGHT_QUERY = "(min-width: 768px) and (max-width: 1179.98px)";
+export const isTight = () => window.matchMedia(TIGHT_QUERY).matches;
+const subscribeTight = (onChange: () => void) => {
+  const mq = window.matchMedia(TIGHT_QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+};
+/** False on the server and while hydrating. */
+export const useTight = () => useSyncExternalStore(subscribeTight, isTight, () => false);
+
 const TYPES_NOTHING = new Set(["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image"]);
 const typing = () => {
   const at = document.activeElement;

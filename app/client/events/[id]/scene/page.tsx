@@ -4,10 +4,11 @@ import { requireClient } from "@/lib/auth/guard";
 import { fetchClientScene, fetchClientStatus, fetchMyEvents } from "@/lib/client-portal/actions";
 import { StudioClosed, closedStudioEvent } from "../../../studio-closed";
 import { hasPasswordLogin } from "@/lib/auth/logins";
-import { PageTabs } from "@/components/page-tabs";
 import { ClientSceneView } from "@/components/scene/client-scene-view";
+import { SURFACE_FRAME } from "@/components/page-gutter";
 import { NO_INDEX } from "@/lib/seo/site";
 import { EventShell } from "../event-shell";
+import { SceneStrip } from "./scene-strip";
 
 // A token page: whoever holds the link reads it, and no search engine lists it (EVE-48).
 export const metadata: Metadata = { title: "My Event in 3D", robots: NO_INDEX };
@@ -30,7 +31,7 @@ export default async function ClientScenePage({ params, searchParams }: { params
   if (!scene || !status) {
     // A studio that closed its business answers as for an unknown event; say why (EVE-22).
     const gone = await closedStudioEvent(id);
-    if (gone) return <StudioClosed studioName={gone.studioName} />;
+    if (gone) return <StudioClosed person={{ name: session.name, email: session.email, needsPassword }} studioName={gone.studioName} />;
     notFound();
   }
   const { event, studio, shows } = scene;
@@ -42,21 +43,10 @@ export default async function ClientScenePage({ params, searchParams }: { params
       status={status}
       here="scene"
     >
-      <div className="flex h-full min-h-0 flex-col gap-3">
-        {/* Only while they have a proposal open: the designer's room, or theirs. */}
-        {shows && (
-          <PageTabs
-            label="מה רואים בתלת-ממד"
-            value={shows}
-            options={[
-              { id: "studio", label: "הסקיצה של המעצב", href: `/client/events/${event.id}/scene` },
-              { id: "mine", label: "ההצעה שלכם", href: `/client/events/${event.id}/scene?mine=1` },
-            ]}
-          />
-        )}
-        <div className="min-h-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-card">
+      <div className={SURFACE_FRAME}>
+        <div className="phone-canvas h-full">
           {/* A room of its own for each: its catalog is primed once, as it mounts. */}
-          <ClientSceneView key={shows ?? "studio"} scene={scene} />
+          <ClientSceneView key={shows ?? "studio"} scene={scene} strip={<SceneStrip eventId={event.id} shows={shows} />} />
         </div>
       </div>
     </EventShell>
