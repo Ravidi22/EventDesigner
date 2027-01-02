@@ -39,7 +39,7 @@ const built = flowerBuild(mixed, 600, tag);
 const plumes = built.instanced.filter((r) => r.key.startsWith("plume:"));
 const cords = built.instanced.filter((r) => r.key.startsWith("flower:amaranthus:"));
 assert(plumes.length === 24 && plumes.every((r) => r.at.at.z > 300 && (r.at.tiltDeg ?? 0) < 50), "the grasses rise from its upper half");
-assert(cords.length === 3 && cords.every((r) => r.at.at.z < 300) && cords.every((r) => Math.hypot(r.at.at.x, r.at.at.y) > 120), "a few bunches of cords hang at its rim, from its lower half");
+assert(cords.length === 5 && cords.every((r) => r.at.at.z < 300) && cords.every((r) => Math.hypot(r.at.at.x, r.at.at.y) > 120), "a few bunches of cords hang at its rim, from its lower half");
 assert(built.parts.every((p) => p.material?.kind !== "leaves" || p.material.colour !== "#7a5563") && built.material.colour !== "#7a5563", "its leaves are its leaves' green, not the grass's purple");
 
 // What falls: out over the edge, down, and along the floor, looking up, out and up again.

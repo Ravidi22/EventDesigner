@@ -173,8 +173,9 @@ for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as V3[
 // the rose keeps its heart shut and lays its outer petals back, and the orchid's lip is deeper than its petals.
 // And again (compared by two reviewers who had not seen it): the rose is a closed dome of a heart in broad pointed petals, the
 // chrysanthemum curls in, the amaranthus is many thin tufted tails.
+// A third time that day: warmer rose hearts, mottled hydrangeas, the spotted orchid, thicker amaranthus.
 {
-  const FROZEN_1_2 = "507f10e682175dce9990c257a08c54ae21d83d12cfe94d131b46de317eb3442a";
+  const FROZEN_1_2 = "80fe2ceafca04f181b2e8f8287614ae3491c53af9e9e315e8c5aced0d7f00fe0";
   const h = createHash("sha256");
   const feed = (m: BloomMesh | null | undefined) => {
     if (!m) return void h.update("-|");

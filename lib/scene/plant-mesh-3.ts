@@ -777,14 +777,30 @@ const sorghumSprig: SprigBuilder = (m, o0, dir, up, len, rnd, a) => {
   }
 };
 
-/** Fountain grass (זיף נוצה): a fine bare stalk to a long slim soft tail, nodding. */
+/** Fountain grass (זיף נוצה): a hair of a stalk to a long slim soft tail that nods, thickest at its middle and
+ *  running out to nothing, and one fine blade bending away beside it. */
 const pennisetumSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => {
-  const stalk = arc(o0, dir, up, len * 0.97, 0.08, 0.55, 14);
-  tubeInto(m, stalk, Math.max(0.7, len * 0.003), Math.max(0.5, len * 0.0022), 0.5, 4);
-  const tail = resample(stalk.slice(Math.round(0.62 * 14)), 14);
-  const R = len * 0.015;
-  const shape = (t: number) => Math.sin(Math.PI * Math.min(1, 0.12 + 0.88 * t)) ** 0.6;
-  brushAlong(m, tail, 380, { len: (t) => R * shape(t) + 0.5, lean: 0.6, w: Math.max(0.5, len * 0.003), r0: (t) => R * 0.15 * shape(t), dark: 0.7, light: 1 }, rnd);
+  const stalk = arc(o0, dir, up, len * 0.97, 0.05, 0.75, 18);
+  tubeInto(m, stalk, Math.max(0.6, len * 0.0022), Math.max(0.35, len * 0.0012), 0.55, 3);
+  const tail = resample(stalk.slice(Math.round(0.56 * 18)), 16);
+  const R = len * 0.0095;
+  const shape = (t: number) => Math.sin(Math.PI * Math.min(1, 0.06 + 0.94 * t) ** 0.8) ** 0.7;
+  // The soft body of it, and the hairs over that: along it more than out of it.
+  tubeVarInto(m, tail, (t) => Math.max(0.3, R * 0.42 * shape(t)), 0.72, 4);
+  brushAlong(m, tail, 420, { len: (t) => R * 2.6 * shape(t) + 1, lean: 0.9, w: Math.max(0.35, len * 0.0016), r0: (t) => R * 0.4 * shape(t), dark: 0.72, light: 1 }, rnd);
+  const [, side] = across(unit(dir), up);
+  bladeInto(m, o0, unit(add(unit(dir), mul(side, 0.3 * (rnd() < 0.5 ? 1 : -1)))), up, len * 0.72, (t) => len * 0.0045 * (1 - 0.85 * t), { rows: 12, cols: 3, fold: 0.3, droop: 1.3, dark: 0.45, light: 0.8, rib: 0.9 });
+};
+
+/** Two of them from one foot, all arching the same way (+y, as a bent stem does), each its own amount. */
+const fountain: StemBuilder = (len, rnd) => {
+  const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
+  const none = emptyMesh();
+  for (const [k, side] of [0.1, -0.3].entries()) {
+    const out: V3 = unit([side * 1.6, 1, 0]);
+    pennisetumSprig(st.green, [side * 20, 0, 0], unit([side * 0.5, 0.04, 1]), mul(out, -1), len * (1 - 0.13 * k), rnd, none);
+  }
+  return st;
 };
 
 /** Setaria (זיפן): a thin grass stalk, one blade, a bristly cylindrical head nodding at its top. */
@@ -1560,7 +1576,7 @@ export const STEMS_3: Readonly<Record<string, StemBuilder>> = {
   equisetum: reedBundle(equisetumSprig, 3),
   sorghum: upright(sorghumSprig, { lean: 0.03 }),
   setaria: reedBundle(setariaSprig, 2),
-  pennisetum: reedBundle(pennisetumSprig, 3),
+  pennisetum: fountain,
   pittosporum: upright(pittosporumSprig, { sides: 2 }),
   myrtle: upright(myrtleSprig, { sides: 2 }),
   olive: upright(oliveSprig, { sides: 1 }),

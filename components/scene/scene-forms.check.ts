@@ -370,11 +370,11 @@ function count(bodies: BodyNode[], m: number): number {
 // machine draws while it moves (motion-quality.ts) 45 % less than before both. Raised by 2.5 % on 2027-01-02,
 // when a full arrangement became packed flowers with no bare green (lib/scene/flower-pack.ts). Later that day the rose
 // was made anew with half the triangles: a table close is a fifth lighter (its limit came down), and one far off 6 to 7 %
-// heavier, since a rose of few broad petals has less to leave out.
+// heavier, since a rose of few broad petals has less to leave out. The rose of the third round, its petals folded to a point, is up to 4 % heavier again.
 const said: string[] = [];
 for (const [name, bodies, budget] of [
-  ["the drawn setting", table(null), { close: 235_000, near: 165_000, far: 67_000 }],
-  ["a classic setting", classic, { close: 355_000, near: 216_000, far: 83_000 }],
+  ["the drawn setting", table(null), { close: 235_000, near: 167_000, far: 70_000 }],
+  ["a classic setting", classic, { close: 355_000, near: 220_000, far: 86_500 }],
 ] as const) {
   const got = { close: count(bodies, 0), near: count(bodies, 4), far: count(bodies, 14) };
   for (const k of ["close", "near", "far"] as const) assert(got[k] <= budget[k], `${name}: a table ${k} is ${got[k]} triangles, over its ${budget[k]}`);

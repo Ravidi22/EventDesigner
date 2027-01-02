@@ -84,7 +84,7 @@ function rosePetalInto(m: BloomMesh, p: RosePetal): void {
       m.positions.push(r * Math.cos(th), r * Math.sin(th), z);
       // Deep in the heart its own colour is stronger and warmer, never grey.
       const s = row.s * (1 - 0.06 * e);
-      m.colours.push(Math.pow(s, 0.6), s * (1 - 0.15 * row.deep), s * (1 - 0.16 * row.deep));
+      m.colours.push(Math.pow(s, 0.6), s * (1 - 0.27 * row.deep), s * (1 - 0.2 * row.deep));
     }
   });
   for (let k = 0; k < last; k++)
@@ -111,7 +111,7 @@ function roseSpiral(m: BloomMesh, rnd: () => number, open: number): void {
     }
   for (const q of dome) {
     m.positions.push(...q);
-    m.colours.push(0.86, 0.66, 0.63);
+    m.colours.push(0.9, 0.62, 0.66);
   }
   for (let k = 0; k < UP; k++)
     for (let j = 0; j < ROUND; j++) {
@@ -163,7 +163,7 @@ function roseSpiral(m: BloomMesh, rnd: () => number, open: number): void {
       cols: 6,
       tuck: 0.05,
       fall: 0.2 + 0.1 * s,
-      point: 0.1 + 0.1 * s,
+      point: 0.14 + 0.16 * s,
       wave: 0.025,
     });
     az += GOLDEN + 0.3 * j;
@@ -181,15 +181,15 @@ function roseSpiral(m: BloomMesh, rnd: () => number, open: number): void {
       rows: [
         { r: 0.2, z: -0.58, s: 0.66, deep: 0.1 },
         { r: r, z: top - 0.14, s: 0.72, deep: 0.3 },
-        { r: r + reach * 0.35, z: top, s: 0.88, deep: 0.14 },
+        { r: r + reach * 0.35, z: top + 0.02, s: 0.88, deep: 0.2 },
         { r: r + reach * 0.8, z: top - 0.04, s: 1, deep: 0 },
-        { r: r + reach * 1.02, z: top - 0.14 - 0.06 * open, s: 1, deep: 0 },
+        { r: r + reach * 1.04, z: top - 0.19 - 0.1 * open, s: 1, deep: 0 },
       ],
       cols: 7,
       tuck: 0.05,
       fall: 0.3,
-      point: 0.46,
-      wave: 0.035,
+      point: 0.42,
+      wave: 0.045,
     });
     az += GOLDEN + 0.3 * j;
   }
@@ -325,28 +325,88 @@ function callaSpathe(m: BloomMesh): void {
   }
 }
 
-/** A phalaenopsis (סחלב פלנופסיס): flat — a sepal up, two down and out, two broad round petals across,
- *  the lip curled at the heart. Its top is +y. */
-function phalaenopsis(m: BloomMesh): void {
-  const up = Math.PI / 2;
-  petalInto(m, { az: up, ...P({ base: 0.05, len: 0.62, wid: 0.26, open: 1.45, curl: 0.08, cup: 0.25, point: 0.2, dark: 0.82, light: 1 }) });
-  for (const s of [1, -1]) petalInto(m, { az: up + s * 2.35, ...P({ base: 0.05, len: 0.6, wid: 0.25, open: 1.45, curl: 0.1, cup: 0.25, point: 0.2, dark: 0.8, light: 1 }) });
-  for (const s of [1, -1]) petalInto(m, { az: (s > 0 ? 0 : Math.PI) + s * 0.18, ...P({ base: 0.05, z0: 0.01, len: 0.6, wid: 0.52, open: 1.38, curl: 0.12, cup: 0.18, cols: 7, dark: 0.84, light: 1 }) });
-  // Its lip and the column over it are deeper than its petals, and its petals are veined from the heart.
-  for (let i = 0; i < m.positions.length; i += 3) {
-    const [x, y] = [m.positions[i], m.positions[i + 1]];
-    const near = Math.max(0, 1 - Math.hypot(x, y) / 0.55);
-    const vein = 1 - (0.12 + 0.3 * near) * (0.5 + 0.5 * Math.cos(Math.atan2(y, x) * 22));
-    m.colours[i] *= 0.5 + 0.5 * vein;
-    m.colours[i + 1] *= vein;
-    m.colours[i + 2] *= 0.35 + 0.65 * vein;
+/** Small spots over the last petal laid (`rows` by `cols` of it), most and largest toward the heart, just off its face. */
+function spotsInto(m: BloomMesh, rows: number, cols: number, n: number, rnd: () => number): void {
+  const start = m.positions.length / 3 - rows * cols;
+  const at = (k: number, j: number): V3 => {
+    const i = (start + k * cols + j) * 3;
+    return [m.positions[i], m.positions[i + 1], m.positions[i + 2]];
+  };
+  for (let n0 = 0; n0 < n; n0++) {
+    const v = 0.1 + 0.82 * rnd() ** 1.25;
+    const [kf, jf] = [v * (rows - 1), (0.1 + 0.8 * rnd()) * (cols - 1)];
+    const [k, j] = [Math.min(rows - 2, Math.floor(kf)), Math.min(cols - 2, Math.floor(jf))];
+    const [s, t] = [kf - k, jf - j];
+    const c = add(add(mul(at(k, j), (1 - s) * (1 - t)), mul(at(k, j + 1), (1 - s) * t)), add(mul(at(k + 1, j), s * (1 - t)), mul(at(k + 1, j + 1), s * t)));
+    const r = (0.026 - 0.012 * v) * (0.7 + 0.6 * rnd());
+    const [a, b] = across(unit(cross(sub(at(k + 1, j), at(k, j)), sub(at(k, j + 1), at(k, j)))), [0, 1, 0]);
+    const from = m.positions.length / 3;
+    const spin = rnd() * 6;
+    for (let q = 0; q < 5; q++) {
+      const th = spin + (q * 2 * Math.PI) / 5;
+      m.positions.push(...add(add(c, [0, 0, 0.008]), add(mul(a, r * Math.cos(th)), mul(b, r * 1.25 * Math.sin(th)))));
+      m.colours.push(0.42, 0.1, 0.3);
+    }
+    m.indices.push(from, from + 1, from + 2, from, from + 2, from + 3, from, from + 3, from + 4);
   }
-  const petals = m.colours.length;
-  petalInto(m, { az: -up, ...P({ base: 0.03, z0: 0.04, len: 0.34, wid: 0.2, open: 1.0, curl: 0.95, cup: 1.0, rows: 4, dark: 0.55, light: 0.82 }) });
-  for (const s of [1, -1]) petalInto(m, { az: -up + s * 0.7, ...P({ base: 0.03, z0: 0.05, len: 0.2, wid: 0.11, open: 0.75, curl: 0.6, cup: 0.9, rows: 3, cols: 3, dark: 0.6, light: 0.85 }) });
-  // The column, standing over the lip.
-  petalInto(m, { az: up, ...P({ base: 0, z0: 0.02, len: 0.14, wid: 0.06, open: 0.5, cup: 1, rows: 3, cols: 3, dark: 0.7, light: 0.85 }) });
-  for (let i = petals; i < m.colours.length; i++) m.colours[i] *= [0.8, 0.42, 0.5][i % 3];
+}
+
+/** A phalaenopsis (סחלב פלנופסיס): a sepal up, two down and out, two broad round petals across and over them, and the
+ *  lip standing out of its heart: a tongue with two horns, a lobe up either side, the white column over it. Its top is
+ *  +y. `spotted`: the coloured ones, whose lower sepals are pale with dark spots and whose petals carry a few. */
+function phalaenopsis(m: BloomMesh, rnd: () => number, spotted: boolean): void {
+  const up = Math.PI / 2;
+  /** What was laid since `from`, tinted. */
+  const tint = (from: number, by: V3) => {
+    for (let i = from; i < m.colours.length; i++) m.colours[i] *= by[i % 3];
+  };
+  // Its petals are veined from the heart.
+  const veined = (from: number) => {
+    for (let i = from; i < m.positions.length; i += 3) {
+      const [x, y] = [m.positions[i], m.positions[i + 1]];
+      const near = Math.max(0, 1 - Math.hypot(x, y) / 0.55);
+      const vein = 1 - (0.1 + 0.26 * near) * (0.5 + 0.5 * Math.cos(Math.atan2(y, x) * 22));
+      m.colours[i] *= 0.5 + 0.5 * vein;
+      m.colours[i + 1] *= vein;
+      m.colours[i + 2] *= 0.35 + 0.65 * vein;
+    }
+  };
+  let from = m.colours.length;
+  petalInto(m, { az: up, ...P({ base: 0.05, len: 0.62, wid: 0.26, open: 1.4, curl: -0.25, cup: 0.3, point: 0.2, dark: 0.82, light: 1 }) });
+  veined(from);
+  if (spotted) tint(from, [0.92, 0.72, 0.95]);
+  for (const s of [1, -1]) {
+    from = m.colours.length;
+    petalInto(m, { az: up + s * 2.5, ...P({ base: 0.05, len: 0.62, wid: 0.27, open: 1.3, curl: 0.3, cup: 0.3, point: 0.2, rows: 5, cols: 5, dark: spotted ? 1 : 0.8, light: 1 }) });
+    if (spotted) {
+      // Paler than the petals, and spotted.
+      spotsInto(m, 5, 5, 26, rnd);
+    } else veined(from);
+  }
+  for (const s of [1, -1]) {
+    from = m.colours.length;
+    petalInto(m, { az: (s > 0 ? 0 : Math.PI) + s * 0.2, ...P({ base: 0.05, z0: 0.02, len: 0.62, wid: 0.5, open: 1.28, curl: 0.35, cup: 0.12, wave: 0.05, waves: 2, rows: 5, cols: 7, dark: 0.84, light: 1 }) });
+    veined(from);
+    // The flower's own colour (./flowers.ts SOFTENED) is its palest part's: these are deeper.
+    if (spotted) {
+      tint(from, [0.92, 0.72, 0.95]);
+      spotsInto(m, 5, 7, 9, rnd);
+    }
+  }
+  const lip = m.colours.length;
+  petalInto(m, { az: -up, ...P({ base: 0.02, z0: 0.05, len: 0.44, wid: 0.15, open: 0.5, curl: 1.7, cup: 0.9, point: 0.5, rows: 6, cols: 5, dark: 0.7, light: 0.9 }) });
+  for (const s of [1, -1]) {
+    petalInto(m, { az: -up + s * 1.15, ...P({ base: 0.03, z0: 0.05, len: 0.27, wid: 0.13, open: 0.55, curl: -0.75, cup: -0.7, rows: 4, cols: 3, dark: 0.65, light: 0.95 }) });
+    // A horn at the tongue's end, curling back.
+    tubeInto(m, arc([s * 0.03, -0.3, 0.19], unit([s * 0.5, -0.7, -0.2]), [0, 0, 1], 0.15, 0, 0.9, 3), 0.012, 0.004, 0.8, 3);
+  }
+  tint(lip, [0.78, 0.34, 0.5]);
+  // The column, pale, standing over the lip, and the yellow at the lip's throat.
+  from = m.colours.length;
+  petalInto(m, { az: up, ...P({ base: 0, z0: 0.05, len: 0.17, wid: 0.065, open: 0.35, cup: 1.1, rows: 3, cols: 3, dark: 0.95, light: 1 }) });
+  from = m.colours.length;
+  ballInto(m, [0, -0.05, 0.1], 0.035, 0.03, 1);
+  tint(from, [1, 0.95, 0.3]);
 }
 
 /** A hydrangea's mophead (הורטנזיה): sixty-odd four-sepalled florets over a dome, a dark heart showing
@@ -371,7 +431,9 @@ function hydrangea(m: BloomMesh, rnd: () => number): void {
     const light = 0.8 + 0.2 * rnd();
     // …and where it is ageing, of the green a sepal goes: in patches over the head, never every other one.
     const old = Math.max(0, Math.sin(2 * ph + p2 + 3 * th)) * (0.55 + 0.45 * rnd());
-    const tint = [1 - 0.14 * old, 1, 1 - 0.34 * old];
+    // Others are fresher, and deeper in their own colour.
+    const fresh = Math.max(0, -Math.sin(2 * ph + p2 + 3 * th)) * rnd();
+    const tint = [1 - 0.16 * old - 0.06 * fresh, 1 - 0.2 * fresh, 1 - 0.36 * old];
     f.colours = f.colours.map((c, k) => c * light * tint[k % 3]);
     placeInto(m, f, at, unit(add(n, [(rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.3])), rnd() * 6);
   }
@@ -403,6 +465,8 @@ function gypsCloud(m: BloomMesh, rnd: () => number, count = 30): void {
   for (const p of placed) placeInto(m, pompom(rnd), p, unit(add(p, [0, 0, 0.3])), rnd() * 6, 0.95 + 0.35 * rnd());
 }
 
+/** A coloured phalaenopsis among the heads: not a plant of the library, only how its one is drawn. */
+export const SPOTTED = "phalaenopsis-spotted";
 /** Batch 1's heads. */
 const HEADS_1: Readonly<Record<string, HeadBuilder>> = {
   rose: hybridTea,
@@ -411,7 +475,8 @@ const HEADS_1: Readonly<Record<string, HeadBuilder>> = {
   peony,
   lisianthus,
   calla: (m) => callaSpathe(m),
-  phalaenopsis: (m) => phalaenopsis(m),
+  phalaenopsis: (m, rnd) => phalaenopsis(m, rnd, false),
+  [SPOTTED]: (m, rnd) => phalaenopsis(m, rnd, true),
   hydrangea,
   hypericum,
   gypsophila: (m, rnd) => gypsCloud(m, rnd),
@@ -421,7 +486,7 @@ const HEADS_1: Readonly<Record<string, HeadBuilder>> = {
 const HEADS: Readonly<Record<string, HeadBuilder>> = { ...HEADS_1, ...HEADS_2, ...HEADS_3, ...HEADS_4 };
 
 /** The plants whose head is modelled (batches 1 and 2's flowers, batch 3's seed cloud, batch 4's dried flowers). */
-export const HEADED_PLANTS: ReadonlySet<string> = new Set(Object.keys(HEADS));
+export const HEADED_PLANTS: ReadonlySet<string> = new Set(Object.keys(HEADS).filter((id) => id !== SPOTTED));
 
 /** A modelled plant's head, its widest ring `r`, centred on the middle of its height, opening up +z;
  *  null for a plant not modelled yet (it draws as its kind, as before). */

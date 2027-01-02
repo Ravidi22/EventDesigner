@@ -26,7 +26,7 @@ import { elementOf, elementParts } from "./element-body";
 import { areaBuild } from "./flower-area";
 import { flowersShare, type Sprig, sprigsOver } from "./flower-green";
 import { packedOnce, packSurface, patched, type PackKind, type Spot } from "./flower-pack";
-import { headLook, headMaterial, openR, massColour, plantOfItem, shadedLeaf, stemsOf, SPRIG_UNIT_MM, sprigLook } from "./flowers";
+import { headLook, headMaterial, openR, ORCHID_PROUD, massColour, plantOfItem, shadedLeaf, stemsOf, underLeaf, underMass, SPRIG_UNIT_MM, sprigLook } from "./flowers";
 import type { ItemContext } from "./item-context";
 import { foliageMaterial } from "./materials";
 import { leafCards } from "./plants";
@@ -211,14 +211,17 @@ export function coverBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cov
         return spot(c.x + dx, c.y + dy, q.d - dx * q.nx - dy * q.ny, q.nx, q.ny);
       });
       const stems = stemsOf(spec);
-      for (const k of tally.values()) k.r = openR(plantOfItem(k.src), k.r);
+      for (const k of tally.values()) {
+        k.r = openR(plantOfItem(k.src), k.r);
+        if (k.src.kind === "orchid") k.proud = ORCHID_PROUD;
+      }
       for (const k of tally.values()) k.share = (stems(plantOfItem(k.src), k.src.col) ?? k.share) * (k.src.kind === "orchid" ? SPRAY_BLOOMS : 1);
       packedOnce(spec, `cover:${si}:${S.H}:${piece.zMm}`, () => packSurface(surface, [...tally.values()], spec.seed + si, PACK_MAX, flowersShare(spec))).forEach((p, i) =>
-        pushHead(build, tag, { ...p.src, r: p.r }, p.x, p.y, Math.max(p.z, piece.zMm + p.r * 0.4), p.outRad, p.tiltDeg, i * 2.39996, p.r >= rbar ? rbar : 0),
+        pushHead(build, tag, { ...p.src, r: p.r }, p.x, p.y, Math.max(p.z, piece.zMm + p.r * 0.4), p.outRad, p.tiltDeg, i * 2.39996),
       );
       // What they sit in: their own shade along the middle of the piece, leafy.
-      const half = Math.min(S.H * 0.3, dep * 0.5);
-      const wide = Math.min(dep * 0.52, half * 2);
+      const half = Math.min(S.H * 0.21, dep * 0.38);
+      const wide = Math.min(dep * 0.48, half * 2);
       const deep = field.filter((q) => q.d >= Math.min(dep * 0.85, wide * 1.4));
       let apart = wide * 0.95;
       let mid: FieldCell[] = [];
@@ -227,12 +230,12 @@ export function coverBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cov
         for (const q of deep) if (mid.every((m) => Math.hypot(m.x - q.x, m.y - q.y) >= apart)) mid.push(q);
         apart *= 1.3;
       } while (mid.length > MASSES_MAX);
-      const masses = mid.map((q, k): Extract<Part, { shape: "blob" }> => ({ shape: "blob", r: wide, at: vec3(q.x, q.y, piece.zMm + half * 0.9), seed: spec.seed + (k % 5), squash: half / wide, lumps: 12, rough: 0.2, detail: 2, material: petal(massColour(greenCol)) }));
+      const masses = mid.map((q, k): Extract<Part, { shape: "blob" }> => ({ shape: "blob", r: wide, at: vec3(q.x, q.y, piece.zMm + half * 0.9), seed: spec.seed + (k % 5), squash: half / wide, lumps: 12, rough: 0.2, detail: 2, material: underMass(greenCol) }));
       build.parts.push(...masses);
       // A leafy mix shows more of it, so it wears its leaves twice over.
       const leafy = flowersShare(spec) < 1;
-      const cards = [0, ...(leafy ? [1, 2] : [])].flatMap((n) => leafCards(masses.map((m) => ({ ...m, r: m.r * (1 + 0.14 * n) })), Math.max(45, Math.min(100, wide * 0.65)), spec.seed + si + n * 31));
-      if (cards.length) build.parts.push({ shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, 0), cards, material: { colour: shadedLeaf(greenCol), kind: "leaves" } });
+      const cards = [0, ...(leafy ? [1, 2] : [])].flatMap((n) => leafCards(masses.map((m) => ({ ...m, r: m.r * (1 + 0.14 * n) })), Math.max(60, Math.min(120, wide * 1.1)), spec.seed + si + n * 31));
+      if (cards.length) build.parts.push({ shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, 0), cards, material: underLeaf(greenCol) });
       for (const s of sprigsOver(spec, surface, spec.seed + si)) pushSprig(build, tag, s);
     });
 

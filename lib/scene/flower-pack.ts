@@ -12,6 +12,8 @@ export interface PackKind<T> {
   r: number;
   /** How many of it the mix has, against the others. */
   share: number;
+  /** Stands out of the rest by this much of its radius. */
+  proud?: number;
 }
 export interface Packed<T> {
   src: T;
@@ -39,7 +41,7 @@ const TRIES = 26;
 const SINK = 0.3;
 const RAGGED = 0.34;
 /** A mophead lies deeper than the rest, and they crowd over its edge: it is the ground a florist sets roses in. */
-const MOP_SINK = 0.42;
+const MOP_SINK = 0.26;
 const MOP_ROOM = 0.82;
 /** …and among leaves it stands out of them. */
 const PROUD = 0.1;
@@ -54,6 +56,10 @@ const FEW = 0.25;
 const COVER = 0.74;
 /** Flowers of one kind lie in patches about this wide. */
 const PATCH_MM = 130;
+
+/** The lobes of a piece: how broad and how high, of the root of its area. */
+const LOBE_WIDE = 0.085;
+const LOBE_HIGH = 0.06;
 
 const round = (v: number, by = 100) => Math.round(v * by) / by;
 
@@ -156,13 +162,19 @@ export function patched(cells: readonly (Spot & { mm2: number })[], jitter: numb
   };
 }
 
+/** One step of what falls: `x` out from the middle, `z` up, `y` aside, `w` half wide, `h` standing off. */
+export interface TrailStep { x: number; z: number; y?: number; w: number; h: number }
+
 /** What falls from a table's edge: half a tube down `path` (`x` out from the edge, `z` up; `w` its half width,
- *  `h` how far it stands off), turned `phi` on the plan. Its back lies on the cloth and bears no flower. */
-export function trailing(path: readonly { x: number; z: number; w: number; h: number }[], phi: number): Surface {
+ *  `h` how far it stands off), turned `phi` on the plan. Its back lies on the cloth and bears no flower. It is no tube: it swells
+ *  and sinks a fifth, along it and round it, as bunches laid one by one do. */
+export function trailing(path: readonly TrailStep[], phi: number, seed = 0): Surface {
   const to: number[] = [];
+  const gone = [0];
   let area = 0;
   for (let i = 1; i < path.length; i++) {
     const [a, b] = [path[i - 1], path[i]];
+    gone.push(gone[i - 1] + Math.hypot(b.x - a.x, b.z - a.z));
     const [p, q] = [(a.w + b.w) / 2, (a.h + b.h) / 2];
     area += ((Math.PI * (3 * (p + q) - Math.sqrt((3 * p + q) * (p + 3 * q)))) / 2) * Math.hypot(b.x - a.x, b.z - a.z);
     to.push(area);
@@ -191,8 +203,11 @@ export function trailing(path: readonly { x: number; z: number; w: number; h: nu
       const [mx, mz] = [(p.x + (q.x - p.x) * t) / long, (p.z + (q.z - p.z) * t) / long];
       const [w, h] = [a.w + (b.w - a.w) * t, a.h + (b.h - a.h) * t];
       const f = v * Math.PI;
-      const up = h * Math.sin(f);
-      const [x, y] = [a.x + (b.x - a.x) * t + mx * up, w * Math.cos(f)];
+      const s0 = gone[n] + (gone[n + 1] - gone[n]) * t;
+      const lump = 1 + 0.11 * Math.sin(s0 / 74 + 2.6 * Math.cos(f) + seed) + 0.08 * Math.sin(s0 / 41 - 3.7 * Math.cos(f) + seed * 2.3);
+      const up = h * Math.sin(f) * lump;
+      const aside = (a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * t;
+      const [x, y] = [a.x + (b.x - a.x) * t + mx * up, w * Math.cos(f) * (0.5 + 0.5 * lump) + aside];
       const [ny, no] = [Math.cos(f) / Math.max(1, w), Math.sin(f) / Math.max(1, h)];
       return {
         x: round(x * c - y * s), y: round(x * s + y * c), z: round(a.z + (b.z - a.z) * t + mz * up),
@@ -213,11 +228,31 @@ export function packedOnce<T>(owner: object, key: string, make: () => Packed<T>[
   return hit as Packed<T>[];
 }
 
+/** A surface as a hand makes it, never turned on a lathe: broad lobes stand out to it and hollows lie between, a
+ *  fraction of its own size. Sideways it may pass its own line; its height stays the row's. */
+function lobed({ area, at }: Surface, seed: number): Surface {
+  const size = Math.sqrt(area);
+  const [a, b, c] = [seed % 6.3, (seed * 1.7) % 6.3, (seed * 2.9) % 6.3];
+  const by = size * LOBE_WIDE;
+  const zs = Array.from({ length: 160 }, (_, i) => at((i + 0.5) / 160, (i * 0.618034) % 1).z);
+  const [low, top] = [Math.min(...zs), Math.max(...zs)];
+  return {
+    area,
+    at: (u, v) => {
+      const q = at(u, v);
+      const n = (q.tilt * Math.PI) / 180;
+      const wave = Math.sin(q.x / by + a + 0.8 * Math.sin(q.z / by + c)) + Math.sin(q.y / by + b + 0.8 * Math.sin(q.x / by)) + Math.sin(q.z / by + c);
+      const out = size * LOBE_HIGH * (wave / 3 + 0.15);
+      return { ...q, x: round(q.x + Math.cos(q.th) * Math.sin(n) * out), y: round(q.y + Math.sin(q.th) * Math.sin(n) * out), z: round(Math.min(Math.max(top, q.z), Math.max(Math.min(low, q.z), q.z + Math.cos(n) * out))) };
+    },
+  };
+}
+
 /** At most `max` heads over the surface; `full` under 1 leaves that much less of it to the flowers: the rest is
  *  its leaves' (./flower-green.ts). */
 export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], seed: number, max: number, full = 1): Packed<T>[] {
   const rnd = rng(seed);
-  const { area, at: spot } = surface;
+  const { area, at: spot } = lobed(surface, seed);
   const given = kinds.filter((k) => k.r > 0 && k.share > 0).sort((a, b) => b.r - a.r);
   const stems = given.reduce((n, k) => n + k.share, 0);
   const each = given.reduce((n, k) => n + k.share * Math.PI * k.r * k.r, 0) / Math.max(1, stems);
@@ -247,15 +282,17 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
     grid.set(key, [...(grid.get(key) ?? []), on.length]);
     const mop = k.r > BUD_MOST_MM && mix.length > 1;
     on.push({ x: q.x, y: q.y, z: q.z, r: mop ? k.r * MOP_ROOM : k.r });
-    const tilt = q.tilt + (rnd() - 0.5) * 2 * TURN_DEG;
+    // What stands proud looks out at you, never up at the ceiling.
+    const tilt = Math.max(k.proud ? 58 : 0, q.tilt) + (rnd() - 0.5) * 2 * TURN_DEG;
     const turn = ((rnd() - 0.5) * 2 * TURN_DEG * Math.PI) / 180;
-    const sink = k.r * (mop ? MOP_SINK + (rnd() - 0.5) * RAGGED : full < 1 ? PROUD * 2 * rnd() : SINK + (rnd() - 0.5) * 2 * RAGGED);
+    const sink = k.r * (mop ? MOP_SINK + (rnd() - 0.5) * RAGGED : full < 1 ? PROUD * 2 * rnd() : Math.max(0, SINK + (rnd() - 0.5) * 2 * RAGGED));
     const n = (q.tilt * Math.PI) / 180;
+    const deep = sink - k.r * (k.proud ?? 0);
     out.push({
       src: k.src, r: k.r,
-      x: round(q.x - Math.cos(q.th) * Math.sin(n) * sink),
-      y: round(q.y - Math.sin(q.th) * Math.sin(n) * sink),
-      z: round(q.z - Math.cos(n) * sink),
+      x: round(q.x - Math.cos(q.th) * Math.sin(n) * deep),
+      y: round(q.y - Math.sin(q.th) * Math.sin(n) * deep),
+      z: round(q.z - Math.cos(n) * deep),
       outRad: round(q.th + turn, 1e4),
       tiltDeg: round(tilt, 10),
     });

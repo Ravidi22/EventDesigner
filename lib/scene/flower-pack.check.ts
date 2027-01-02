@@ -15,14 +15,15 @@ const heads = packSurface(ball, kinds, 7, 700);
 const nearest = (all: readonly Packed<string>[]) => Math.min(...all.flatMap((a, i) => all.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / (a.r + b.r))));
 assert(heads.length > 80 && heads.some((h) => h.src === "big") && heads.some((h) => h.src === "small"), `a mix is packed of all it has (${heads.length})`);
 assert(nearest(heads) > 0.45, `no head stands in another (${nearest(heads).toFixed(2)})`);
-assert(heads.every((h) => Math.abs(Math.hypot(h.x, h.y, h.z - 300) - 300) < h.r), "every head is on the surface");
+assert(heads.every((h) => Math.abs(Math.hypot(h.x, h.y, h.z - 300) - 300) < h.r + 75), "every head is on the surface, its lobes at most 7 cm out");
 // No bare green: from every way out, a head is near.
+// Against the ball itself: where a lobe stands out of it, its heads do too.
 let bare = 0;
 for (let i = 0; i < 400; i++) {
   const q = ball.at((i + 0.5) / 400, (i * 0.618034) % 1);
   if (!heads.some((h) => Math.hypot(h.x - q.x, h.y - q.y, h.z - q.z) < h.r * 1.25)) bare++;
 }
-assert(bare / 400 < 0.06, `…and next to nothing of it is bare (${bare} of 400)`);
+assert(bare / 400 < 0.1, `…and next to nothing of it is bare (${bare} of 400)`);
 const top = heads.reduce((a, b) => (b.z > a.z ? b : a));
 const side = heads.reduce((a, b) => (Math.abs(b.z - 300) < Math.abs(a.z - 300) ? b : a));
 assert(top.tiltDeg < 45 && side.tiltDeg > 70 && side.tiltDeg < 110, "a head looks out: up at the top, sideways at the side");

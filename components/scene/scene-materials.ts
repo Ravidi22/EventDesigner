@@ -1323,6 +1323,20 @@ const roundHead: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
   shader.fragmentShader = `varying vec3 vHead;\nvarying float vHeadUp;\n${shaded.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n  normal = normalize( mix( normal, normalize( vHead ), ${HEAD_ROUND.toFixed(2)} ) );`)}`;
 };
 
+/** Leaves and the mass under packed flowers (MaterialRef.under): a grey sheen there reads as a hole with a ball in it. */
+function underFlowers(mat: MeshStandardMaterial): void {
+  const before = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (shader, renderer) => {
+    before.call(mat, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <lights_fragment_end>",
+      "#include <lights_fragment_end>\n  reflectedLight.directSpecular *= 0.0;\n  reflectedLight.indirectSpecular *= 0.0;\n  reflectedLight.directDiffuse *= 0.5;\n  reflectedLight.indirectDiffuse *= 0.5;",
+    );
+  };
+  mat.customProgramCacheKey = () => `under|${key}`;
+}
+
 /** A crown's leaf cards (Part "leaves"): a 2×2 atlas of LEAF CLUSTERS on a transparent ground —
  *  twigs from a cell's foot fanning out, a few dozen pointed leaves along them in lighter and
  *  darker tints of the leaf colour, the gaps between them clear so the sky shows through a crown.
@@ -1740,7 +1754,7 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
         mat.roughness = 0.78;
         mat.onBeforeCompile = roundHead;
         mat.customProgramCacheKey = () => "head";
-      }
+      } else if (ref.under) underFlowers(mat);
       break;
     case "leaves":
       // Cut out of the leaf atlas: no sorting; coverage smooths the cut edges (`cutOut`).
@@ -1748,6 +1762,7 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
       mat.side = DoubleSide;
       mat.vertexColors = true;
       cutOut(mat);
+      if (ref.under) underFlowers(mat);
       break;
     case "emissive":
       mat.emissive = colour.clone();

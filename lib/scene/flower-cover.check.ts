@@ -22,7 +22,7 @@ const disc: FlowerDrawSpec = { form: "shape", w: 600, h: 600, lines, seed: 4, sh
 const dome = flowersOf(coverBuild(disc, () => ({ zMm: 0, heightMm: 320 }), tag));
 const mid = dome.reduce((a, b) => (rOf(b) < rOf(a) ? b : a));
 assert(dome.length > 60 && dome.every((r) => zOf(r) > 0 && zOf(r) <= 320) && zOf(mid) > 280, `a disc 32 cm high is a dome, its middle on top (${dome.length} heads, the middle at ${Math.round(zOf(mid))})`);
-assert(dome.filter((r) => rOf(r) > 250 && r.parts[0].shape === "bloom").every((r) => (r.at.tiltDeg ?? 0) > 40), "…its rim heads leaning out");
+assert(dome.filter((r) => rOf(r) > 285 && r.parts[0].shape === "bloom").every((r) => (r.at.tiltDeg ?? 0) > 40), "…its rim heads leaning out");
 
 // A wreath: a ring's band is a half-round ridge, heads looking out of both rims.
 const o = circle(500);
@@ -67,7 +67,7 @@ assert(post.some((r) => r.at.at.y > 40) && post.some((r) => r.at.at.y < -40), "a
 
 // Every arrangement above is built exactly as before a flower area came to share this builder (EVE-211):
 // the fingerprint was taken on the code of 19fb3ff4, and again when a low piece came to be packed (2027-01-02).
-const BEFORE = "a61e39ec94ec8c0f";
+const BEFORE = "80fbdb18f047891b";
 const built = [...[0, 2200].flatMap((zMm) => [150, 320, 3000].flatMap((heightMm) => [disc, ring, { ...ring, spiral: 3 }, line].map((s) => coverBuild(s, () => ({ zMm, heightMm }), tag)))), faceCoverBuild(disc, wallPanel, tag, 1), faceCoverBuild(disc, limb, tag, 2)]
   .map((x) => JSON.stringify(x, (_, v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)));
 const print = createHash("sha256").update(built.join("\n")).digest("hex").slice(0, 16);

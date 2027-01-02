@@ -26,3 +26,7 @@ Short form; the reasoning is in `docs/decisions/flowers-3d.md` under the same bo
 - **A single flower, close up (2027-01-02).** Judge a flower model beside a photograph at the same size and light. Batches 1 and 2 are hashed (`check:scene-flower-stems`): a deliberate change updates the hash and says why.
 - **A head is lit as one round thing (2027-01-02).** `MaterialRef.head` through `headMaterial` (`lib/scene/flowers.ts`), which also softens a hydrangea's, an orchid's and a pale rose's colour. Never write normals for a two-sided petal: the shader turns them over.
 - **The mix is counted by the stems, in groups (2027-01-02).** `stemsOf`, never the plan's drawn heads.
+- **No lathe, no ball inside (2027-01-02, third round).** `packSurface` packs over `lobed`; what lies under packed flowers wears `MaterialRef.under` (`underMass`, `underLeaf`), or each gap shows a grey ball.
+- **What falls is heaped, not poured through a pipe (2027-01-02).** The path in `flowers.ts`, `trailing` in `flower-pack.ts`.
+- **A coloured phalaenopsis is spotted (2027-01-02).** `SPOTTED` is how it is drawn, never a plant id to save.
+- **Fountain grass arches one way (2027-01-02).** Stems bent by `bendDeg` go toward +y: a bundle must droop that way too.
