@@ -26,7 +26,7 @@ import type { BodyNode, MaterialRef } from "@/lib/scene/types";
 /** The forms, finest first: what `simplify` is held to, and how far off the full shape the result was
  *  measured to stand at most (about half of it; `check:scene-forms`), both in metres. */
 export const FORMS = [
-  { limitM: 0.0015, offM: 0.0009 },
+  { limitM: 0.0015, offM: 0.00095 },
   { limitM: 0.0035, offM: 0.0022 },
   { limitM: 0.009, offM: 0.0049 },
   { limitM: 0.022, offM: 0.0125 },

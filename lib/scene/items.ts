@@ -2694,9 +2694,9 @@ function flowersBody(ctx: ItemContext, plated: boolean): ItemBuild {
   // height (ctx.standMm, ./tables.ts); set down anywhere else — the catalog's own 3D pane, the floor —
   // it is shown at a table's height, so the fall is seen and not buried.
   const afloat = spec.fall && spec.form === "runner" && ctx.standMm === undefined ? FALL_DROP_MM : 0;
-  if (!plated) return afloat ? raise(flowerBuild(spec, h, tag, { dropMm: afloat }), afloat) : flowerBuild(spec, h, tag, { dropMm: ctx.standMm, ...(ctx.vessel ? { vessel: ctx.vessel } : {}) });
+  if (!plated) return afloat ? raise(flowerBuild(spec, h, tag, { dropMm: afloat }), afloat) : flowerBuild(spec, h, tag, { dropMm: ctx.standMm, edges: ctx.edgesMm, ...(ctx.vessel ? { vessel: ctx.vessel } : {}) });
   const plate = make(glossMaterial(PLATE));
   if (isRound(ctx.footprint) && Math.abs(w - d) <= 1) plate.parts.push(cyl(w / 2, PLATE_MM, vec3(0, 0, 0)));
   else for (const outline of footprintOutlines(ctx.footprint)) plate.parts.push({ shape: "extrude", outline, h: PLATE_MM, at: vec3(0, 0, 0) });
-  return merge(plate, raise(flowerBuild(spec, Math.max(40, h - PLATE_MM), tag, { dropMm: ctx.standMm === undefined ? undefined : ctx.standMm + PLATE_MM }), PLATE_MM));
+  return merge(plate, raise(flowerBuild(spec, Math.max(40, h - PLATE_MM), tag, { dropMm: ctx.standMm === undefined ? undefined : ctx.standMm + PLATE_MM, edges: ctx.edgesMm }), PLATE_MM));
 }

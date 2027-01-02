@@ -454,6 +454,7 @@
     "check:plants": "tsx lib/scene/plants.check.ts",
     "check:garden-bed": "tsx lib/scene/garden-bed.check.ts",
     "check:flower-pack": "tsx lib/scene/flower-pack.check.ts",
+    "check:flower-green": "tsx lib/scene/flower-green.check.ts",
     "check:ready-arrangements": "tsx lib/catalog/ready-arrangements.check.ts",
     "check:organic": "tsx lib/scene/organic.check.ts",
     "check:sweep": "tsx lib/scene/sweep.check.ts",

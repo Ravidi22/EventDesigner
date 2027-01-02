@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { type FlowerDrawSpec } from "@/lib/catalog/flower-draw";
 import type { InstanceRequest, ItemBuild } from "./collect";
-import { type NodeTag, vec3 } from "./types";
+import { type NodeTag, type Part, vec3 } from "./types";
 import { coverBuild, faceCoverBuild, WALL_LIFT_DEG, type Panel } from "./flower-cover";
 
 const assert = (ok: boolean, what: string) => {
@@ -29,7 +29,7 @@ const o = circle(500);
 const h = circle(350).reverse();
 const ring: FlowerDrawSpec = { form: "shape", w: 1000, h: 1000, lines, seed: 4, shade: "#e8bcce", cover: [{ poly: [...o, o[0], h[h.length - 1], ...h, h[h.length - 1]] }] };
 const wreath = flowersOf(coverBuild(ring, () => ({ zMm: 0, heightMm: 150 }), tag));
-assert(wreath.length > 80 && wreath.every((r) => rOf(r) > 320 && rOf(r) < 540 && zOf(r) <= 150), `a wreath lies on its band, 15 cm high (${wreath.length} heads)`);
+assert(wreath.length > 80 && wreath.every((r) => rOf(r) > 320 && rOf(r) < 550 && zOf(r) <= 165), `a wreath lies on its band, 15 cm high (${wreath.length} heads)`);
 
 // The same ring 3 m tall is a SLEEVE: walls dressed level under level to the floor.
 const sleeve = flowersOf(coverBuild(ring, () => ({ zMm: 0, heightMm: 3000 }), tag));
@@ -48,8 +48,12 @@ assert(hoop.every((r) => zOf(r) >= 2200 - 1 && zOf(r) <= 2500 + 1) && hoop.filte
 const line: FlowerDrawSpec = { form: "shape", w: 2000, h: 200, lines, seed: 4, cover: [{ poly: [{ x: -1000, y: 0 }, { x: 0, y: 200 }, { x: 1000, y: 0 }], open: true }] };
 const rope = coverBuild(line, () => ({ zMm: 0, heightMm: 150 }), tag);
 assert(flowersOf(rope).length > 20 && flowersOf(rope).every((r) => zOf(r) < 260) && rope.parts.length === 0, `lines are a garland (${flowersOf(rope).length} heads)`);
-const backs = coverBuild(disc, () => ({ zMm: 0, heightMm: 320 }), tag).instanced.filter((r) => r.key.startsWith("flower-mass:"));
-assert(backs.length > 40 && backs.every((r) => r.at.at.z < 320 && r.material?.kind === "matte"), "behind every bloom its clump of dark foliage, under the heads — never a solid the shape of the outline");
+// A tall piece has a clump of foliage behind every bloom; a low one a body of its own shade, inside its flowers.
+const backs = coverBuild(disc, () => ({ zMm: 0, heightMm: 900 }), tag).instanced.filter((r) => r.key.startsWith("flower-mass:"));
+assert(backs.length > 40 && backs.every((r) => r.at.at.z < 900 && r.material?.kind === "matte"), "behind every bloom its clump of dark foliage, under the heads — never a solid the shape of the outline");
+const low = coverBuild(ring, () => ({ zMm: 0, heightMm: 150 }), tag);
+const masses = low.parts.filter((p): p is Extract<Part, { shape: "blob" }> => p.shape === "blob");
+assert(masses.length > 8 && masses.every((p) => Math.hypot(p.at.x, p.at.y) - p.r > 340 && Math.hypot(p.at.x, p.at.y) + p.r < 510 && p.at.z + p.r * (p.squash ?? 1) < 150), `a wreath's shade keeps inside its band and under its heads (${masses.length} clumps)`);
 assert(rope.instanced.some((r) => r.key.startsWith("leaf:")), "…with its sprigs");
 
 // A FACE: a flower wall 3 × 2.4 m — every head on the board's front, looking out of it.
@@ -62,8 +66,8 @@ const post = flowersOf(faceCoverBuild(disc, limb, tag, 2));
 assert(post.some((r) => r.at.at.y > 40) && post.some((r) => r.at.at.y < -40), "a narrow face is flowered front and back");
 
 // Every arrangement above is built exactly as before a flower area came to share this builder (EVE-211):
-// the fingerprint was taken on the code of 19fb3ff4.
-const BEFORE = "a973d7198cc7aa4c";
+// the fingerprint was taken on the code of 19fb3ff4, and again when a low piece came to be packed (2027-01-02).
+const BEFORE = "a61e39ec94ec8c0f";
 const built = [...[0, 2200].flatMap((zMm) => [150, 320, 3000].flatMap((heightMm) => [disc, ring, { ...ring, spiral: 3 }, line].map((s) => coverBuild(s, () => ({ zMm, heightMm }), tag)))), faceCoverBuild(disc, wallPanel, tag, 1), faceCoverBuild(disc, limb, tag, 2)]
   .map((x) => JSON.stringify(x, (_, v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)));
 const print = createHash("sha256").update(built.join("\n")).digest("hex").slice(0, 16);

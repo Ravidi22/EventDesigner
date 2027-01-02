@@ -777,6 +777,16 @@ const sorghumSprig: SprigBuilder = (m, o0, dir, up, len, rnd, a) => {
   }
 };
 
+/** Fountain grass (זיף נוצה): a fine bare stalk to a long slim soft tail, nodding. */
+const pennisetumSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => {
+  const stalk = arc(o0, dir, up, len * 0.97, 0.08, 0.55, 14);
+  tubeInto(m, stalk, Math.max(0.7, len * 0.003), Math.max(0.5, len * 0.0022), 0.5, 4);
+  const tail = resample(stalk.slice(Math.round(0.62 * 14)), 14);
+  const R = len * 0.015;
+  const shape = (t: number) => Math.sin(Math.PI * Math.min(1, 0.12 + 0.88 * t)) ** 0.6;
+  brushAlong(m, tail, 380, { len: (t) => R * shape(t) + 0.5, lean: 0.6, w: Math.max(0.5, len * 0.003), r0: (t) => R * 0.15 * shape(t), dark: 0.7, light: 1 }, rnd);
+};
+
 /** Setaria (זיפן): a thin grass stalk, one blade, a bristly cylindrical head nodding at its top. */
 const setariaSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => {
   const stalk = arc(o0, dir, up, len * 0.97, 0.2, 0.35, 14);
@@ -1473,6 +1483,7 @@ export const SPRIGS_3: Readonly<Record<string, SprigBuilder>> = {
   equisetum: equisetumSprig,
   sorghum: sorghumSprig,
   setaria: setariaSprig,
+  pennisetum: pennisetumSprig,
   pittosporum: pittosporumSprig,
   myrtle: myrtleSprig,
   olive: oliveSprig,
@@ -1549,6 +1560,7 @@ export const STEMS_3: Readonly<Record<string, StemBuilder>> = {
   equisetum: reedBundle(equisetumSprig, 3),
   sorghum: upright(sorghumSprig, { lean: 0.03 }),
   setaria: reedBundle(setariaSprig, 2),
+  pennisetum: reedBundle(pennisetumSprig, 3),
   pittosporum: upright(pittosporumSprig, { sides: 2 }),
   myrtle: upright(myrtleSprig, { sides: 2 }),
   olive: upright(oliveSprig, { sides: 1 }),

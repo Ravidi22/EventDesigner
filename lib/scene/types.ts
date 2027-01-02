@@ -167,6 +167,9 @@ export interface MaterialRef {
   /** Petals hung overhead (`petal`, `florets`), seen from below against the light: they pass some of it on,
    *  as much as the MOOD says (BOUNCE_BY_MOOD), so white ones are white and not the grey of their shade. */
   hung?: true;
+  /** A flower's head, its middle at its body's origin: petals are thin, so light passes from one to the next and
+   *  the whole head is lit as the round thing it is, more than petal by petal (the viewer leans its normals). */
+  head?: true;
   /** Cloth lit by the hall's up-lights (SceneSettings.upLights): the viewer adds the light to the cloth's own
    *  colour, as much as the MOOD says (WASH_BY_MOOD) — no light in the room, so a phone has it too. */
   wash?: ClothWash;
