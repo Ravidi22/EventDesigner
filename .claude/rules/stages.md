@@ -27,7 +27,7 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
   - The outline stays CENTRED on its box — every outline edit goes through `reframeStage`. Edge items are carried by where they stood (`rehomeEdgeItems`), never by side number.
   - A new stage carries NO edge items: no creation path calls `defaultEdgeItems` — the user asked the default off.
   - Railings are `studio_settings.stage_railing_above_mm`, never on the front.
-  - Drawn or laid by hand it is the same stage: `check:stage` builds a 6×4 both ways and asserts they match — keep it passing.
+  - Drawn or laid by hand it is the same stage (`check:stage`).
   - Stairs, skirt and edge items reach the quote through their own rows (`stairsVariant`/`skirtVariant`/`benchVariant`/`barrierVariant`), falling back to the studio's first row of that category.
   - Design items dropped on a banquette carry `Placement.perch`: removing the stage removes them, copying it copies them. Delete with an edge item picked out removes THAT item, not the stage.
   - Stages pushed flush but not merged judge their edges with `besideNeighbours` (a shared side is not open); `trimSeams` removes items on it.
@@ -99,4 +99,4 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
   - A stage's SOFT surface runs down its flights (`surfaceIsCarpet`/`flightCarpeted`/`cornerCarpeted`, lib/design-document/stair-carpet.ts, `check:stair-carpet`): read off the row (no `texture`/`textureImage`), never the category alone. `StageStair.bare` opts out; a corner only when both flights are carpeted. Drawings and the m² (`MeasureContext.isCarpet`) ask the same functions.
   - `Placement.print` (lib/studio/rug-print.ts, `check:rug-print`): one per rug, via `cleanPrint` (our URLs only, `printUrlOk`), held by EVERY size/shape edit (`withPrintHeld`); uploads land by `setPlacementPrintImage`. 3D: every print a film CUT OUT (`imageAlpha`, `cutOut`: alpha test + coverage, alpha OVER an opaque clear or the page shows; opaque pass, never `transparent`: sorts vs glass), clear till in, texels bled (`bleedClear`), no shadow.
 
-- **A stage keeps its own colour, day and night (2027-01-02)**: `stageTone`, never a theme token; marks on it wear `inkClassOn`.
+- **A stage keeps its own colour, day and night (2027-01-02).** `stageTone`, never a theme token; marks on it wear `inkClassOn`.
