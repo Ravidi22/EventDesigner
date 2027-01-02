@@ -8,6 +8,8 @@
 // are catalog rows already.
 //
 // Pure. Run: npm run check:item-scene
+import { fireFlameOf, fireSpecOf } from "@/lib/catalog/fire";
+import { drawStyleOf } from "@/lib/catalog/symbols";
 import { lampSpecOf, mountOf } from "@/lib/catalog/lamp";
 import { ROOT } from "@/lib/catalog/part-registry";
 import type { Product } from "@/lib/catalog/types";
@@ -78,11 +80,26 @@ export const LIGHTING: ReadonlySet<string> = new Set(["chandeliers", "lamps", "c
 /** Does this row's 3D view open on the dark studio backdrop — glass and crystal, and every light? The
  *  device's own choice (scene-pane.tsx useSceneBackdrop) still wins over it. */
 export function opensInStudio(product: Product | undefined): boolean {
-  return isGlassy(product) || isLightPiece(product);
+  return isGlassy(product) || isLightPiece(product) || isCandleTrough(product);
 }
 /** A lighting piece, or a stand built from its own photograph as they are (a gilt column): shown as they are. */
 function isLightPiece(product: Product | undefined): boolean {
   return !!product && (LIGHTING.has(product.category) || lampSpecOf(product.appearance)?.form === "traced");
+}
+
+/** A long trough of stones and candles (lib/catalog/fire.ts). */
+function isCandleTrough(product: Product | undefined): boolean {
+  if (drawStyleOf(product) !== "fire" || !product) return false;
+  const shape = resolveFootprint(product).kind;
+  return fireFlameOf(fireSpecOf(product.appearance), shape === "circle" || shape === "ellipse") === "candles";
+}
+
+/** A long low piece of many small things, seen as a guest at the table's end sees it: from over its near
+ *  end, a little to one side, down its length. Square on, three metres of stones and candles were a white
+ *  line across the pane. `L` its length, along x unless `turned`. */
+function downItsLength(focus: Viewpoint, L: number, turned: boolean): Viewpoint {
+  const at = (along: number, aside: number, z: number) => ({ x: focus.look.x + (turned ? aside : along) * L, y: focus.look.y + (turned ? along : aside) * L, z });
+  return { ...focus, fovDeg: 40, eye: at(-0.72, 0.25, 0.3 * L + 60), look: at(-0.24, 0.015, 40) };
 }
 
 /** The one-item drawing. A table row is a table (its seats round it, as the room seats every
@@ -229,6 +246,7 @@ export function itemScene(draft: Product, variantId?: string, opts: { seams?: bo
     if (!focus || product.category === "tables") return { scene, focus };
     const b = footprintBounds(resolveFootprint(product));
     const high = product.dimensions.heightMm ?? 0;
+    if (isCandleTrough(product)) return { scene, focus: downItsLength(focus, Math.max(b.w, b.h), b.h > b.w) };
     if (isLightPiece(product) && high > 0) {
       const hangs = product.layer === "ceiling";
       // A box is seen from its corner, and so is one arm that stands straight out from a wall.
