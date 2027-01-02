@@ -4796,9 +4796,9 @@ function capacitySizeMm(ctx: CanvasLayerContext, numberMm: number): number {
   return Math.max(ctx.mm(9), numberMm * CAPACITY_STEP);
 }
 /** Where the two lines of a table's label sit: the NUMBER over the COUNT, centred together on the
- *  label's point. 0.78em is about the height of a line of digits, which is what has to be centred —
- *  not the em box, most of which is the descender space digits never use. */
-const LINE = 0.78;
+ *  label's point. A line of digits is about 0.7em high, not the em box, most of which is the descender
+ *  space digits never use; the rest is the gap between the two (at 0.78 they touched on screen). */
+const LINE = 0.95;
 const labelStack = (numberMm: number, capacityMm: number) => ({
   number: -(capacityMm * LINE) / 2,
   capacity: (numberMm * LINE) / 2,
