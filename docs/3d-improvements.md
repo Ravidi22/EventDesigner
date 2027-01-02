@@ -14,13 +14,13 @@ Move the line up to "Live" in the pull request itself, or in the next one after 
 |---|---|---|
 | Flowers, round 3 | Loose, uneven outlines instead of smooth balls; no grey ball seen through the gaps; what falls is heaped and spreads on the floor; spotted orchids; grass that arches | 304 |
 | Parts of a product Claude built | Each part is sized, moved, added and removed by hand in Eve | 300 |
-| Chairs | The 26 supplier chairs measured by laying the 3D over their photographs, then checked close up: thinner legs, finer backrests, crisp rings, new wood, cane, rattan and gold. Sizes and colours also need an update of the live rows | 299 |
 | A real event rebuilt from its photographs | Stages and carpets through Claude, a carved print for a rug, an urn with a carved face, woven chair backs, chandeliers that stay under the ceiling, floor lamps that stand on the floor | 298 |
 
 ## Live
 
 | Date | What | What was wrong | What changed | PR |
 |---|---|---|---|---|
+| 2027-01-02 | Chairs | Thick legs, swollen rings, coarse cane, and some curves and widths off | The 26 supplier chairs measured by laying the 3D over their photographs, then checked close up: thinner legs, finer backrests, crisp rings, new wood, cane, rattan and gold. Their sizes and colours also need an update of the live rows | 299 |
 | 2027-01-02 | Light in a hall | One even warm light on everything, and no shadow on a carpet | Light aimed at the tables with dark ways between, amber candles beside a nearly white light, lit curtains, trusses and lamps on a high ceiling, shadows on every floor. The same on a phone | 305 |
 | 2027-01-02 | Flowers, round 2 | Roses like hollow cups, hydrangeas too strong, amaranthus like beads | New rose, hydrangea and orchid, hanging amaranthus, grasses, a wreath, and a runner that falls over the table's edge | 303 |
 | 2027-01-02 | Tablecloths | Only flat cloths | A top gathered from the middle in two tones, and a corded fringe | 302 |

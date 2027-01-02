@@ -28,7 +28,7 @@ rounds since taught, by kind, is in `docs/decisions/`: lamps, crystal, walls, cl
 | The request | The way |
 |---|---|
 | The category's picture is generic or wrong, or needs new styles | The round below: a layout, styles, spec fields |
-| One item of a supplier does not look like its photograph | Its own recipe, measured off the photograph: a form or variant in `RECIPES` (`lib/scene/sami-pendants.ts`) for what hangs, `traced` (`standing-pieces.ts`, `traced-lamps.ts`, `photo-lamps.ts`) for what stands or is on a wall. Chairs are measured models (`lib/scene/chairs.ts`) |
+| One item of a supplier does not look like its photograph | Its own recipe, measured off the photograph: a form or variant in `RECIPES` (`lib/scene/sami-pendants.ts`) for what hangs, `traced` (`standing-pieces.ts`, `traced-lamps.ts`, `photo-lamps.ts`) for what stands or is on a wall. Chairs are measured models (`lib/scene/chair-models.ts`) |
 | A product a connected Claude builds | Parts through `design_product`: `.claude/rules/ai-connections.md` |
 | Many items share one fault (milky crystal, flat shades, grey light) | The shared material or light, then every approved item compared before and after |
 
