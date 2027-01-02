@@ -559,7 +559,8 @@ export function Quote({
   const issuedOn = issued ? new Date(issued.issuedAt).toLocaleDateString("he-IL") : "";
   const status = statusOf(!!issued, drawingChanged, layoutChanged, issuedOn);
   const working = busy === "issue" ? "מפיק את ההצעה…" : busy === "pdf" ? "מכין PDF…" : busy === "mail" ? "שולח את המייל…" : busy === "print" ? "מכין להדפסה…" : null;
-  const empty = raw.length === 0;
+  // A quote opened from a couple's inquiry holds typed lines and no drawing yet (lib/inquiries): it is one.
+  const empty = allRaw.length === 0;
   const off = !event || !!busy || empty || !loaded;
   const foot: DocParts["foot"] = {
     info: working ?? (loaded ? null : "טוען את ההצעה…") ?? notice?.text ?? status.short,
@@ -595,7 +596,14 @@ export function Quote({
   }
 
   const missing = missingDetails(settings);
+  // A couple's pick that was drawn since: in the drawing's lines and in the typed ones, so charged twice.
+  const drawn = new Set(raw.flatMap((s) => s.lines.map((l) => l.productId)));
+  const twice = new Set(layout.extras.filter((e) => e.productId && drawn.has(e.productId)).map((e) => e.id));
+  // …and one whose catalog row has no price: it stands at 0 until one is typed.
+  const bare = layout.extras.filter((e) => e.productId && !e.price).length;
   const todo: { text: string; href?: string; link: string }[] = [
+    ...(twice.size > 0 ? [{ text: twice.size === 1 ? "פריט אחד גם בשרטוט וגם בתוספות, ומחויב פעמיים" : `${twice.size} פריטים גם בשרטוט וגם בתוספות, ומחויבים פעמיים`, link: "" }] : []),
+    ...(bare > 0 ? [{ text: bare === 1 ? "פריט אחד בתוספות בלי מחיר" : `${bare} פריטים בתוספות בלי מחיר`, link: "" }] : []),
     ...(!event?.eventType ? [{ text: "סוג האירוע לא צוין", href: event && !meeting ? `/dashboard?event=${event.id}` : undefined, link: "לפרטי האירוע" }] : []),
     ...(figures.unpriced > 0 ? [{ text: `${figures.unpriced} פריטים ללא מחיר (או מחיר חלקי)`, href: meeting ? undefined : "/catalog", link: "לקטלוג" }] : []),
     ...(settings && !settings.quoteTerms ? [{ text: "לא הוגדרו תנאי הצעה", href: meeting ? undefined : "/settings#quote", link: "להגדרות ↗" }] : []),
@@ -755,7 +763,7 @@ export function Quote({
       ListPlus,
       "תוספות",
       layout.extras.length ? <span className="nums">{`${layout.extras.length} ${layout.extras.length === 1 ? "שורה" : "שורות"} · ${formatPrice(extrasSum)}`}</span> : "אין",
-      draftControls(<QuoteExtras extras={layout.extras} onChange={(extras) => update({ extras })} />),
+      draftControls(<QuoteExtras extras={layout.extras} twice={twice} onChange={(extras) => update({ extras })} />),
     ),
     ...(hiddenCount > 0
       ? [

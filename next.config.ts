@@ -1,6 +1,6 @@
 import { networkInterfaces } from "node:os";
 import type { NextConfig } from "next";
-import { headerEnvFromProcess, securityHeaders } from "./lib/security/headers";
+import { FRAMED_ROUTE, UNFRAMED_ROUTE, headerEnvFromProcess, securityHeaders } from "./lib/security/headers";
 import { noindexHeaderRules } from "./lib/seo/paths";
 
 /** This machine's own addresses, for `allowedDevOrigins` below. */
@@ -78,7 +78,13 @@ const nextConfig: NextConfig = {
   // …and `X-Robots-Tag: noindex` on the routes a crawler can reach signed out — the invitation, 3D
   // and reset links (lib/seo/paths.ts: a header holds on every response, an error page's too).
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders(headerEnvFromProcess()) }, ...noindexHeaderRules()];
+    const env = headerEnvFromProcess();
+    return [
+      { source: UNFRAMED_ROUTE, headers: securityHeaders(env) },
+      // A studio's inquiry form stands on the studio's own website, in a frame.
+      { source: FRAMED_ROUTE, headers: securityHeaders(env, { embeddable: true }) },
+      ...noindexHeaderRules(),
+    ];
   },
 };
 

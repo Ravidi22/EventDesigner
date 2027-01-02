@@ -53,6 +53,14 @@ export function headerEnvFromProcess(): HeaderEnv {
 
 export const ENFORCED_POLICY = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'";
 
+/** The ONE page another site may frame: a studio's public inquiry form, made to stand on the studio's own
+ *  website (lib/inquiries). It is signed out by nature: no session is read there, so there is nothing behind a
+ *  clickjack. Every other address keeps `frame-ancestors 'none'`. ⚠ next.config.ts must give a response ONE of
+ *  the two rules: two policies on one response are both enforced, and the strict one wins. */
+export const FRAMED_ROUTE = "/inquiry/:path*";
+export const UNFRAMED_ROUTE = "/((?!inquiry/).*)";
+const framed = (policy: string) => policy.replace("frame-ancestors 'none'", "frame-ancestors *");
+
 /** The host a presigned upload is PUT to — the same `<account>.<jurisdiction>.r2.cloudflarestorage.com`
  *  that lib/files/driver.ts builds. */
 export function uploadOrigin(accountId?: string, jurisdiction?: string): string | undefined {
@@ -104,7 +112,8 @@ export function reportOnlyPolicy(env: HeaderEnv): string {
   return directives.filter(Boolean).join("; ");
 }
 
-export function securityHeaders(env: HeaderEnv): { key: string; value: string }[] {
+export function securityHeaders(env: HeaderEnv, { embeddable = false }: { embeddable?: boolean } = {}): { key: string; value: string }[] {
+  const policy = (p: string) => (embeddable ? framed(p) : p);
   return [
     // No includeSubDomains / preload until the domain exists (EVE-15): both are promises about every
     // subdomain, and preload is close to irreversible.
@@ -119,8 +128,8 @@ export function securityHeaders(env: HeaderEnv): { key: string; value: string }[
       value:
         "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=(), fullscreen=(self), web-share=(self)",
     },
-    { key: "X-Frame-Options", value: "DENY" },
-    { key: "Content-Security-Policy", value: ENFORCED_POLICY },
-    { key: "Content-Security-Policy-Report-Only", value: reportOnlyPolicy(env) },
+    ...(embeddable ? [] : [{ key: "X-Frame-Options", value: "DENY" }]),
+    { key: "Content-Security-Policy", value: policy(ENFORCED_POLICY) },
+    { key: "Content-Security-Policy-Report-Only", value: policy(reportOnlyPolicy(env)) },
   ];
 }

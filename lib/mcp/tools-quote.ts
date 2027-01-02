@@ -103,7 +103,7 @@ export function changedDraft(current: QuoteLayout, c: DraftChanges, newId: () =>
       const keep = current.extras.find((x) => x.label === e.label && !used.has(x.id));
       const id = keep?.id ?? newId();
       used.add(id);
-      return { id, label: e.label, price: e.price };
+      return { id, label: e.label, price: e.price, ...(keep?.productId ? { productId: keep.productId } : {}) };
     });
     mark("extras", JSON.stringify(extras) !== JSON.stringify(current.extras));
     next.extras = extras;

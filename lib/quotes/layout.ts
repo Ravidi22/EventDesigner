@@ -36,6 +36,9 @@ export interface QuoteExtra {
   id: string;
   label: string;
   price: number;
+  /** The catalog row it stands for, when it came from a couple's inquiry (lib/inquiries): drawn in the
+   *  sketch as well, it would be charged twice, and the quote's panel says so. */
+  productId?: string;
 }
 
 export const MAX_EXTRAS = 30;
@@ -144,7 +147,8 @@ export function normalizeLayout(value: unknown): QuoteLayout {
           const e = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
           const id = str(e.id, 60);
           const price = typeof e.price === "number" && Number.isFinite(e.price) && e.price >= 0 && e.price < 1e9 ? Math.round(e.price * 100) / 100 : 0;
-          return id ? { id, label: str(e.label, 120), price } : null;
+          const productId = str(e.productId, 60);
+          return id ? { id, label: str(e.label, 120), price, ...(productId ? { productId } : {}) } : null;
         })
         .filter((e): e is QuoteExtra => !!e)
     : [];

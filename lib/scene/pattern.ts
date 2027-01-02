@@ -35,6 +35,9 @@ export const LINEN_THREAD_MM = 1.6;
  *  hem never read as a repeat; its strands are FRINGE_STRAND_MM apart. */
 export const FRINGE_REPEAT_MM = 96;
 export const FRINGE_STRAND_MM = 1.5;
+/** …and of twisted cords (`cords`), each this thick. */
+export const CORD_REPEAT_MM = 210;
+export const CORD_MM = 6;
 
 /** A bistro twill (types.ts TwillPattern): each light strand floats over TWILL_OVER warps and under as
  *  many, stepped one warp a row, so the weave repeats every TWILL_PERIOD rows along v — the photo of
@@ -118,7 +121,7 @@ export function patternRepeat(p: PatternIn): { wMm: number; hMm: number } {
     case "velvet":
       return { wMm: CLOTH_PRINT_REPEAT_MM[p.kind], hMm: CLOTH_PRINT_REPEAT_MM[p.kind] };
     case "fringe":
-      return { wMm: FRINGE_REPEAT_MM, hMm: p.lengthMm > 0 ? p.lengthMm : 100 };
+      return { wMm: p.cords ? CORD_REPEAT_MM : FRINGE_REPEAT_MM, hMm: p.lengthMm > 0 ? p.lengthMm : 100 };
     case "image":
       return { wMm: p.tileMm, hMm: p.tileMm };
     case "weave":
