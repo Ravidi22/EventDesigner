@@ -27,7 +27,7 @@ test("a client joins by the designer's link and sends a proposal back", async ({
   });
 
   const propose = client.getByRole("button", { name: "הצעת שינויים בסקיצה" });
-  const changed = client.getByRole("heading", { name: "מה שיניתם" });
+  const changed = client.getByRole("button", { name: /^מה שיניתם.*שינוי/ });
   const dragTheTable = async () => {
     const table = await client.getByText("0/10").boundingBox();
     if (!table) throw new Error("the table is not on the sketch");
@@ -79,15 +79,13 @@ test("a client joins by the designer's link and sends a proposal back", async ({
     await expect(changed).toBeHidden();
   });
 
-  // Moves a table and does not add one: "שולחן חדש" opens its list above the sketch, under the page's
-  // header, where nobody can press it (found by this flow, reported on its pull request).
   await test.step("moves a table and sends it", async () => {
     await dragTheTable();
     await expect(changed).toBeVisible();
     await client.getByRole("button", { name: "שליחה למעצב" }).click();
     await client.getByRole("textbox", { name: "הודעה למעצב" }).fill(note);
     const send = client.getByRole("button", { name: "שליחה", exact: true });
-    const sent = client.getByRole("heading", { name: "נשלח למעצב" });
+    const sent = client.getByText("נשלח למעצב", { exact: true });
     await expect(send).toBeEnabled(); // saved, so the only answer lost is the sending's
     await failing(() => send.click(), /ההצעה לא נשלחה/);
     await send.click();
@@ -107,7 +105,7 @@ test("a client joins by the designer's link and sends a proposal back", async ({
     await client.getByRole("button", { name: "שליחה למעצב" }).click();
     await client.getByRole("textbox", { name: "הודעה למעצב" }).fill(note);
     await client.getByRole("button", { name: "שליחה", exact: true }).click();
-    await expect(client.getByRole("heading", { name: "נשלח למעצב" })).toBeVisible();
+    await expect(client.getByText("נשלח למעצב", { exact: true })).toBeVisible();
   });
 
   await test.step("the designer finds it waiting on the drawing", async () => {

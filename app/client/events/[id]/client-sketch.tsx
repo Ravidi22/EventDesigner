@@ -15,8 +15,8 @@
 //          studio's flush(), smaller), with the delta drawn over it and the list of changes;
 //   sent — waiting for the designer: the client's copy, read-only, and "משיכת ההצעה".
 import { keepOutBreaches, keepOutWords, meantAreas } from "@/lib/studio/keep-out";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Box, Armchair, Eye, EyeOff, Loader2, Plus, Redo2, RotateCcw, Send, Shapes, Table2, Trash2, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { Armchair, Box, Eye, EyeOff, Loader2, MessageSquareText, PencilLine, Plus, ReceiptText, RotateCcw, Send, Shapes, SlidersHorizontal, Table2, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
 import { initHistory, type Action, type History } from "@/lib/design-document/actions";
 import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
@@ -40,7 +40,15 @@ import { isShortcut, isTypingTarget } from "@/lib/keyboard";
 import { describeRow } from "@/lib/proposals/describe";
 import { deltaMarks } from "@/lib/proposals/marks";
 import { SketchDelta } from "@/components/sketch-delta";
-import { Bar, BarButton, PanelRow, Rotation, ltr } from "@/components/inspector-bar";
+import { Bar, BarButton, Note, PanelRow, Rotation, ltr } from "@/components/inspector-bar";
+import { HintPill, HintRow, SavePill, ViewCluster } from "@/components/canvas-chrome";
+import { CollapsedAction, DockAction, PanelFoot, type FootAction } from "@/components/doc-shell";
+import { EndPanel, FactRow, PanelGroups, panelGroup as G, type PanelGroup } from "@/components/end-panel";
+import { IconButton } from "@/components/icon-button";
+import { SURFACE_FRAME } from "@/components/page-gutter";
+import { SheetDock } from "@/components/panel-sheet";
+import { TextField } from "@/components/text-field";
+import { isTight } from "@/lib/ui/use-phone";
 import { Popover } from "@/components/popover";
 import { Tablecloth } from "@/components/tablecloth-icon";
 import { NumberField } from "@/components/number-field";
@@ -55,11 +63,13 @@ import { discardProposal, saveProposal, startProposal, submitProposal, withdrawP
 import type { ClientSketch, ProposalView } from "@/lib/client-portal/types";
 import { emptyHall, startLayouts, withStartLayout } from "@/lib/client-portal/layouts";
 import { StartChoice, type StartPick } from "./start-choice";
-import { ItemBar, OpenRows, type Pick, PickPopover } from "./open-items";
+import { AddRail } from "./add-rail";
+import { ItemBar, type Pick, PickPopover } from "./open-items";
 
 const NOOP = () => {};
 const NO_CLEARANCE = { subjects: [], issues: [] };
 const SAVE_DEBOUNCE_MS = 700;
+const NOTE_MAX = 2000;
 
 const uid = () => crypto.randomUUID();
 const rowOf = (variantId: string) => resolve(variantId)?.product;
@@ -112,6 +122,14 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
   const [message, setMessage] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
+  // A tablet's side menu and panel fold as the page wakes (client-shell.tsx, end-panel.tsx), and the plan is
+  // fitted once, to the room it finds: it is fitted again when they have folded.
+  const [refit, setRefit] = useState(0);
+  useEffect(() => {
+    if (!isTight()) return;
+    const t = setTimeout(() => setRefit(1), 350);
+    return () => clearTimeout(t);
+  }, []);
   /** "מאיפה להתחיל?" is open. */
   const [choosing, setChoosing] = useState(false);
 
@@ -328,17 +346,22 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
     arm(null);
     if (r.id) setSelected([{ kind: "placement", id: r.id }]);
   };
-  const placeArmed = (at: Point) => {
-    if (!editing || !armed) return;
-    if (armed.category !== "tables") return place(armed, armedShade ?? defaultVariantId(armed), at);
+  const addTable = (product: Product, at: Point) => {
     const id = uid();
-    act({ type: "addTable", table: { id, ...tableFields(armed), number: nextTableNumber(doc), position: at, rotation: 0 } as DesignTable });
+    act({ type: "addTable", table: { id, ...tableFields(product), number: nextTableNumber(doc), position: at, rotation: 0 } as DesignTable });
     arm(null);
     setSelected([{ kind: "table", id }]);
   };
+  const placeArmed = (at: Point) => {
+    if (!editing || !armed) return;
+    if (armed.category === "tables") addTable(armed, at);
+    else place(armed, armedShade ?? defaultVariantId(armed), at);
+  };
   const dropProduct = (productId: string, x: number, y: number) => {
-    const product = placeable.find((p) => p.id === productId);
-    if (editing && product) place(product, defaultVariantId(product), { x, y });
+    const product = [...tableTypes, ...placeable].find((p) => p.id === productId);
+    if (!editing || !product) return;
+    if (product.category === "tables") addTable(product, { x, y });
+    else place(product, defaultVariantId(product), { x, y });
   };
   /** An item, or what its table wears, as another row or shade. */
   const swap = (p: Placement, to: Pick) =>
@@ -454,7 +477,6 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
       }
       setProposal(r);
       revision.current = r.revision;
-      setPanel(false);
       setSelected([]);
     } catch {
       setMessage("ההצעה לא נשלחה - בדקו את החיבור ונסו שוב");
@@ -507,14 +529,126 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
   const closed = new Set(proposal?.dropped.filter((c) => c.reason === "closed").map((c) => c.key)).size;
   const overridden = (proposal?.dropped.length ?? 0) - (proposal?.dropped.filter((c) => c.reason === "closed").length ?? 0);
 
+  const short = sketch.event.guests - seats;
+  const groups: PanelGroup[] = [
+    ...(closed > 0
+      ? [G("closed", TriangleAlert, "לא נשמר", "פריטים שנסגרו", <Note>{closed === 1 ? "שינוי אחד שלכם" : `${closed} שינויים שלכם`} היו בפריטים שהסטודיו סגר מאז, ולכן לא נשמרו.</Note>, true)]
+      : []),
+    ...(proposal && overridden > 0
+      ? [
+          G(
+            "overridden",
+            TriangleAlert,
+            "הסקיצה עודכנה",
+            "על ידי המעצב",
+            <>
+              <Note>{overridden === 1 ? "שינוי אחד שלכם" : `${overridden} שינויים שלכם`} נגעו במה שהמעצב שינה מאז, ולכן לא נשמרו. אפשר לעשות אותם שוב.</Note>
+              {proposal.dropped
+                .filter((c) => c.reason === "copy-changed")
+                .map((c) => (
+                  <Note key={c.key}>{c.number === undefined ? "שולחן חדש" : <>שולחן חדש {ltr(String(c.number))}</>} הוסר: השולחן שהועתק השתנה.</Note>
+                ))}
+            </>,
+            true,
+          ),
+        ]
+      : []),
+    ...(proposal
+      ? [
+          G(
+            "changes",
+            PencilLine,
+            "מה שיניתם",
+            rows.length === 0 ? "עוד לא שיניתם" : rows.length === 1 ? "שינוי אחד" : `${rows.length} שינויים`,
+            <>
+            {rows.length === 0 ? (
+              <Note>גררו שולחן כדי להזיז אותו, ושתי אצבעות כדי להתקרב.{placeable.length > 0 && " לחצו על פריט כדי להחליף או להסיר אותו."}</Note>
+            ) : (
+              <ul className="-mx-1.5 flex flex-col gap-px">
+                {rows.map((row) => {
+                  const c = row.change;
+                  const w = describeRow(row, base, doc, labelOf);
+                  return (
+                    <li
+                      key={c.key}
+                      onPointerEnter={() => setFocused(c.key)}
+                      onPointerLeave={() => setFocused((f) => (f === c.key ? null : f))}
+                      className="flex min-h-11 items-center gap-2.5 rounded-sm px-1.5 transition-colors hover:bg-inset"
+                    >
+                      <span aria-hidden className={"h-2 w-2 shrink-0 rounded-full " + (w.tone === "add" ? "bg-success" : w.tone === "remove" ? "bg-alert" : "bg-accent")} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-ink">{w.title}</span>
+                        <span className="block truncate text-xs text-muted">{w.detail}</span>
+                      </span>
+                      {editing && <BarButton icon={RotateCcw} label="ביטול השינוי" onClick={() => revert(row.keys)} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {editing && (
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirmDiscard(true)} icon={<Undo2 className="h-4 w-4" strokeWidth={1.75} />} className="mt-3 w-full">
+                חזרה לסקיצה של המעצב
+              </Button>
+            )}
+            </>,
+          ),
+        ]
+      : []),
+    ...(mode !== "view" && estimate && rows.length > 0
+      ? [
+          G(
+            "estimate",
+            ReceiptText,
+            "שינוי משוער",
+            ltr(`${estimate.change > 0 ? "+" : estimate.change < 0 ? "−" : ""}${formatPrice(Math.abs(estimate.change))}`),
+            <Note>
+              לפני הנחות, {estimate.vatIncluded ? "כולל מע״מ" : "לפני מע״מ"}.{estimate.partial && " לא כולל פריטים שעוד אין להם מחיר."}
+            </Note>,
+          ),
+        ]
+      : []),
+    ...(mode === "sent" && proposal?.note ? [G("note", MessageSquareText, "ההודעה שלכם", null, <Note>{proposal.note}</Note>)] : []),
+    G(
+      "seating",
+      Armchair,
+      "ישיבה",
+      `${seats} מקומות`,
+      <>
+        <FactRow label="שולחנות" value={tables} />
+        <FactRow label="מקומות ישיבה" value={seats} />
+        {reserve && <FactRow label="רזרבה" value={reserve} />}
+        {sketch.event.guests > 0 && <FactRow label="אורחים" value={sketch.event.guests} />}
+        {sketch.event.guests > 0 && short > 0 && <FactRow label="חסרים מקומות" value={<span className="text-warn-ink">{short}</span>} />}
+      </>,
+      sketch.event.guests > 0 && short > 0,
+    ),
+  ];
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- loaded whole, both ways: a sketch the router kept would be older than what was saved (client-shell.tsx)
+  const room: FootAction = { label: "ההצעה שלכם בתלת-ממד", icon: Box, onClick: () => window.location.assign(`/client/events/${eventId}/scene?mine=1`), disabled: !ready }; // not before the last change is saved: the room is built from what the server holds
+  const foot: ComponentProps<typeof PanelFoot> & { action?: FootAction } =
+    mode === "sent"
+      ? { info: "ממתין לתשובת המעצב", action: room, second: { label: preparing ? "מכינים…" : "משיכת ההצעה להמשך עריכה", icon: Undo2, onClick: () => void withdraw(), disabled: busy } }
+      : mode === "view"
+        ? canEdit
+          ? { info: "מציעים שינויים, והמעצב מאשר", action: { label: preparing ? "מכינים…" : "הצעת שינויים בסקיצה", say: "הצעת שינויים", icon: PencilLine, onClick: () => (sketch.start ? setChoosing(true) : void begin()), disabled: busy } }
+          : { info: "לצפייה בלבד" }
+        : {
+            info: changes.length === 0 ? "עוד אין מה לשלוח" : save === "saved" ? "השינויים נשמרו ועוד לא נשלחו" : save === "saving" ? "שומר…" : "השינויים האחרונים לא נשמרו",
+            warn: save !== "saved" && save !== "saving",
+            action: { label: "שליחה למעצב", icon: Send, onClick: () => setPanel(true), disabled: changes.length === 0 || busy || !ready },
+            extras: changes.length > 0 ? [room] : [],
+          };
+
   return (
-    // One card, as the studio's: the plan, and its panel at the end side.
-    <div className="flex flex-1 flex-col rounded-lg bg-surface shadow-card max-md:mb-10 lg:min-h-0 lg:flex-row lg:overflow-hidden">
-      <div className="relative min-h-[52dvh] min-w-0 flex-1 overflow-hidden max-lg:rounded-t-lg lg:min-h-0">
-        {/* Pinned to the card, not sized by it: below `lg` the card has only a min-height, which the plan's
-            own `h-full` cannot measure, so the svg fell back to a strip 150px tall (EVE-216). */}
-        <div className="absolute inset-0">
+    // The studio's own card (studio-screen.tsx): what can be added, the plan, and the end panel. On a phone
+    // the plan is the card, and the two come up from its foot.
+    <div className={SURFACE_FRAME}>
+    <div className="phone-canvas relative flex h-full min-h-0">
+      {editing && <AddRail tables={tableTypes} items={placeable} armed={armedShade ?? armed?.id ?? null} priceOf={priceOf} onArm={(pick) => (pick ? arm(pick.product, pick.product.category === "tables" ? null : pick.variantId) : arm(null))} />}
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <CanvasStage
+            key={refit}
             doc={drawn}
             plan={plan}
             selection={selected}
@@ -549,75 +683,29 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
             showTableNumbers
             extraOverlay={extraOverlay}
             pressOverlay={comments.on ? pins : undefined}
+            onUndo={editing ? edits.undo : undefined}
+            onRedo={editing ? edits.redo : undefined}
+            canUndo={history.past.length > 0}
+            canRedo={history.future.length > 0}
+            stripExtras={
+              proposal && (
+                <IconButton label={showDelta ? "הסתרת סימון השינויים" : "סימון השינויים"} pressed={showDelta} onClick={() => setShowDelta((on) => !on)}>
+                  {showDelta ? <Eye className="h-4 w-4" strokeWidth={2} /> : <EyeOff className="h-4 w-4" strokeWidth={2} />}
+                </IconButton>
+              )
+            }
           />
-        </div>
 
-        {/* The tools, top start: undo/redo, the delta, adding a table. Under the canvas's own zoom bar on a
-            phone, where the two do not fit side by side and "+" lay on top of it. */}
-        <div className="absolute start-3 top-16 flex flex-wrap items-center gap-1.5 md:top-3">
-          {editing && (
-            <div className="flex items-center gap-0.5 rounded-md border border-border bg-surface p-0.5 shadow-lifted">
-              <BarButton icon={Undo2} label="ביטול · Ctrl+Z" disabled={history.past.length === 0} onClick={edits.undo} />
-              <BarButton icon={Redo2} label="חזרה · Ctrl+Y" disabled={history.future.length === 0} onClick={edits.redo} />
-            </div>
-          )}
-          {proposal && (
-            <button
-              type="button"
-              onClick={() => setShowDelta((on) => !on)}
-              aria-pressed={showDelta}
-              aria-label="סימון השינויים"
-              className="flex h-9 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-[13px] font-semibold text-ink-soft shadow-lifted hover:text-accent"
-            >
-              {showDelta ? <Eye className="h-4 w-4" strokeWidth={1.75} /> : <EyeOff className="h-4 w-4" strokeWidth={1.75} />}
-              {/* On a phone the eye alone: the bar is over the plan, and every row of it hides some. */}
-              <span className="hidden md:inline">{showDelta ? "מסמן את השינויים" : "השינויים מוסתרים"}</span>
-            </button>
-          )}
-          <div className="rounded-md border border-border bg-surface p-0.5 shadow-lifted">
+        {/* On an upright tablet the strip takes the whole line, and this stands under it. */}
+        <div className="contents md:max-lg:[&>.view-cluster]:top-[62px]">
+          <ViewCluster>
             <CommentsButton comments={comments} />
-          </div>
-          {editing && tableTypes.length > 0 && (
-            // Downwards: this bar runs along the canvas's TOP edge, and Popover's default opens up (EVE-216).
-            <div className="rounded-md border border-border bg-surface p-0.5 shadow-lifted">
-              <Popover label="שולחן חדש" icon={Plus} value={armed?.category === "tables" ? armed.name : "שולחן"} side="bottom" panelClassName="w-72">
-                {(close) => (
-                  <TableTypeRows
-                    label="איזה שולחן?"
-                    types={tableTypes}
-                    chosen={armed?.id}
-                    onPick={(p) => {
-                      arm(p);
-                      close();
-                    }}
-                  />
-                )}
-              </Popover>
-            </div>
-          )}
-          {editing && placeable.length > 0 && (
-            // On a wide screen the same rows stand open beside the plan, to be dragged from too.
-            <div className="rounded-md border border-border bg-surface p-0.5 shadow-lifted lg:hidden">
-              <Popover label="פריט חדש" icon={Shapes} value={armed && armed.category !== "tables" ? armed.name : "פריט"} side="bottom" panelClassName="w-80">
-                {(close) => (
-                  <OpenRows
-                    priceOf={priceOf}
-                    products={placeable}
-                    chosen={armedShade ?? undefined}
-                    onPick={(pick) => {
-                      arm(pick.product, pick.variantId);
-                      close();
-                    }}
-                  />
-                )}
-              </Popover>
-            </div>
-          )}
+          </ViewCluster>
         </div>
 
         {/* Over the plan and its tools: a drag made now has no draft to land in, so it cannot start. */}
         {preparing && (
-          <div className="absolute inset-0 z-10 flex cursor-progress touch-none items-center justify-center bg-surface/60 p-3">
+          <div className="absolute inset-0 z-30 flex cursor-progress touch-none items-center justify-center bg-surface/60 p-3">
             <p role="status" className="flex items-center gap-2 rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">
               <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
               מכינים את הסקיצה לעריכה…
@@ -625,17 +713,29 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
           </div>
         )}
 
-        {armed && (
-          <div className="pointer-events-none absolute inset-x-3 top-28 flex justify-center md:top-16">
-            <p className="rounded-pill bg-ink/85 px-4 py-2 text-[13px] text-canvas">{hint ?? (armed.category === "tables" ? "לחצו על התוכנית כדי להניח את השולחן" : armed.layer === "table" ? `לחצו על שולחן כדי להניח: ${armed.name}` : `לחצו על התוכנית כדי להניח: ${armed.name}`)} · Esc לביטול</p>
-          </div>
+        <HintRow>
+          {armed && <HintPill>{hint ?? (armed.category === "tables" ? "לחצו על התוכנית כדי להניח את השולחן" : armed.layer === "table" ? `לחצו על שולחן כדי להניח: ${armed.name}` : `לחצו על התוכנית כדי להניח: ${armed.name}`)} · Esc לביטול</HintPill>}
+          {message && (
+            <HintPill tone="warn" interactive>
+              <span role="alert">{message}</span>
+              {(save === "stale" || save === "trimmed") && (
+                <button type="button" onClick={() => window.location.reload()} className="ms-2 font-bold underline">
+                  טעינה מחדש
+                </button>
+              )}
+            </HintPill>
+          )}
+        </HintRow>
+        {/* A draft another device moved on, or the server sent back, is said above with its way out. */}
+        {(mode === "sent" || !canEdit || (mode === "edit" && save !== "stale" && save !== "trimmed")) && (
+          <SavePill state={mode !== "edit" ? "readonly" : save === "saving" || save === "error" ? save : "saved"} onRetry={() => void flush()} />
         )}
 
         {comments.on && <CommentsCard comments={comments} doc={doc} />}
 
         {/* The selection's bar, bottom centre — the studio's inspector bar, a client's verbs on it. */}
         {editing && item && !armed && (
-          <div className="absolute inset-x-3 bottom-3 flex justify-center">
+          <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
             <ItemBar
               priceOf={priceOf}
               item={item}
@@ -653,7 +753,7 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
           </div>
         )}
         {(sole || block) && (
-          <div className="absolute inset-x-3 bottom-3 flex justify-center">
+          <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
             <TableBar
               doc={doc}
               table={sole ?? selectedTables[0]}
@@ -693,178 +793,42 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
         )}
       </div>
 
-      {/* The side panel: where things stand, what changed, and sending it. Below the plan on a phone. */}
-      <aside aria-label="ההצעה שלכם" className="flex w-full shrink-0 flex-col border-border scroll-slim max-lg:border-t lg:min-h-0 lg:w-[320px] lg:overflow-y-auto lg:border-s">
-        <section className="border-b border-border-soft p-5 last:border-b-0">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-sm font-bold text-ink">{mode === "view" ? "הסקיצה של המעצב" : mode === "sent" ? "נשלח למעצב" : "ההצעה שלכם"}</h2>
-            {mode === "edit" && <SaveLabel state={save} />}
-          </div>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
-            {ltr(String(tables))} שולחנות · {ltr(String(seats))} מקומות
-            {reserve && ` · ${reserve}`}
-            {sketch.event.guests > 0 && (
-              <>
-                {" "}
-                · {ltr(String(sketch.event.guests))} אורחים
-                {seats < sketch.event.guests && <span className="font-semibold text-warn-ink"> · חסרים {ltr(String(sketch.event.guests - seats))} מקומות</span>}
-              </>
-            )}
-          </p>
-
-          {mode !== "view" && estimate && rows.length > 0 && (
-            <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
-              שינוי משוער: <strong className="nums font-bold text-ink">{ltr(`${estimate.change > 0 ? "+" : estimate.change < 0 ? "−" : ""}${formatPrice(Math.abs(estimate.change))}`)}</strong>
-              <span className="text-muted"> (לפני הנחות, {estimate.vatIncluded ? "כולל מע״מ" : "לפני מע״מ"})</span>
-              {estimate.partial && <span className="block text-muted">לא כולל פריטים שעוד אין להם מחיר.</span>}
-            </p>
-          )}
-
-          {mode === "view" && canEdit && (
-            <Button onClick={() => (sketch.start ? setChoosing(true) : void begin())} disabled={busy} className="mt-4 w-full">
-              {preparing ? "מכינים…" : "הצעת שינויים בסקיצה"}
-            </Button>
-          )}
-          {mode === "view" && canEdit && (
-            <p className="mt-3 text-[13px] leading-relaxed text-muted">
-              אפשר להזיז, להוסיף ולהסיר שולחנות{openNames && `, וגם לשנות ${openNames}`}. הסקיצה של המעצב לא משתנה עד שהוא מאשר.
-            </p>
-          )}
-          {mode === "view" && !canEdit && <p className="mt-3 text-[13px] text-muted">אפשר לצפות בסקיצה ולהתקרב אליה. להצעת שינויים - בקשו מהמעצב הרשאת עריכה.</p>}
-
-          {mode === "sent" && (
-            <>
-              <p className="mt-3 text-[13px] leading-relaxed text-ink-soft">
-                {rows.length === 1 ? "השינוי ממתין" : `${rows.length} השינויים ממתינים`} לאישור המעצב. תקבלו התראה כשיענה.
-              </p>
-              {proposal?.note && <p className="mt-2 rounded-sm bg-inset px-3 py-2 text-[13px] text-ink-soft">{proposal.note}</p>}
-              <Button variant="outline" size="sm" onClick={withdraw} disabled={busy} className="mt-3 w-full">
-                {preparing ? "מכינים…" : "משיכת ההצעה להמשך עריכה"}
-              </Button>
-            </>
-          )}
-
-          {editing && (
-            <>
-              <p className="mt-3 text-[13px] leading-relaxed text-muted">
-                גררו שולחן כדי להזיז אותו, ושתי אצבעות כדי להתקרב.{placeable.length > 0 && " לחצו על פריט כדי להחליף או להסיר אותו."} הסקיצה של המעצב לא משתנה עד שהוא מאשר.
-              </p>
-              {!panel ? (
-                <Button onClick={() => setPanel(true)} disabled={changes.length === 0} className="mt-4 w-full">
-                  <Send className="h-4 w-4" strokeWidth={1.75} />
-                  שליחה למעצב
-                </Button>
-              ) : (
-                <div className="mt-4 flex flex-col gap-2">
-                  <label htmlFor="proposal-note" className="text-[13px] font-semibold text-ink">
-                    הודעה למעצב (לא חובה)
-                  </label>
-                  <textarea
-                    id="proposal-note"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    rows={3}
-                    maxLength={2000}
-                    placeholder="למשל: הזזנו את שולחן המשפחה קרוב לרחבה"
-                    className="w-full resize-none rounded-md border border-border bg-canvas px-3 py-2 text-sm text-ink placeholder:text-quiet focus-visible:border-accent focus-visible:outline-none"
-                  />
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={send} disabled={busy || !ready} className="flex-1">
-                      {ready ? "שליחה" : "שומר…"}
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => setPanel(false)}>
-                      ביטול
-                    </Button>
-                  </div>
-                </div>
-              )}
-              <button type="button" onClick={() => setConfirmDiscard(true)} className="mt-3 text-[13px] font-semibold text-muted hover:text-alert-ink">
-                חזרה לסקיצה של המעצב
-              </button>
-            </>
-          )}
-          {message && <p role="alert" className="mt-3 text-[13px] font-semibold text-alert-ink">{message}</p>}
-          {(save === "stale" || save === "trimmed") && (
-            <Button variant="outline" size="sm" onClick={() => window.location.reload()} className="mt-2 w-full">
-              טעינה מחדש
-            </Button>
-          )}
-        </section>
-
-        {closed > 0 && (
-          <section className="mx-5 mt-4 rounded-md bg-warn-tint p-4">
-            <h3 className="text-[13px] font-bold text-warn-ink">חלק מהפריטים כבר לא פתוחים לשינוי</h3>
-            <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">{closed === 1 ? "שינוי אחד שלכם" : `${closed} שינויים שלכם`} היו בפריטים שהסטודיו סגר מאז, ולכן לא נשמרו.</p>
-          </section>
-        )}
-        {editing && placeable.length > 0 && (
-          <section className="hidden border-b border-border-soft p-5 last:border-b-0 lg:block">
-            <h3 className="text-sm font-bold text-ink">הקטלוג שנפתח לכם</h3>
-            <p className="mt-1 mb-3 text-[13px] text-muted">לחצו על פריט ואז על התוכנית, או גררו אותו אליה.</p>
-            <div className="scroll-slim -mx-2 max-h-96 overflow-y-auto px-2">
-              <OpenRows products={placeable} chosen={armedShade ?? undefined} draggable priceOf={priceOf} onPick={(pick) => (armedShade === pick.variantId ? arm(null) : arm(pick.product, pick.variantId))} />
-            </div>
-          </section>
-        )}
-        {proposal && overridden > 0 && (
-          <section className="mx-5 mt-4 rounded-md bg-warn-tint p-4">
-            <h3 className="text-[13px] font-bold text-warn-ink">המעצב עדכן את הסקיצה בינתיים</h3>
-            <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
-              {overridden === 1 ? "שינוי אחד שלכם" : `${overridden} שינויים שלכם`} נגעו במה שהמעצב שינה מאז, ולכן לא נשמרו. אפשר לעשות אותם שוב.
-            </p>
-            {proposal.dropped
-              .filter((c) => c.reason === "copy-changed")
-              .map((c) => (
-                <p key={c.key} className="mt-1 text-[13px] leading-relaxed text-ink-soft">
-                  {c.number === undefined ? "שולחן חדש" : <>שולחן חדש {ltr(String(c.number))}</>} הוסר: השולחן שהועתק השתנה.
-                </p>
-              ))}
-          </section>
-        )}
-
-        {proposal && changes.length > 0 && (
-          <section className="border-b border-border-soft p-5 last:border-b-0">
-            <h3 className="text-sm font-bold text-ink">מה שיניתם</h3>
-            {/* Not before the last change is saved: the room is built from what the server holds. */}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!ready}
-              // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- loaded whole, both ways: a sketch the router kept would be older than what was saved (client-shell.tsx)
-              onClick={() => window.location.assign(`/client/events/${eventId}/scene?mine=1`)}
-              className="mt-2 w-full"
-            >
-              <Box className="h-4 w-4" strokeWidth={1.75} />
-              ההצעה שלכם בתלת-ממד
-            </Button>
-            <ul className="mt-2 flex flex-col">
-              {rows.map((row) => {
-                const c = row.change;
-                const w = describeRow(row, base, doc, labelOf);
-                return (
-                  <li
-                    key={c.key}
-                    onPointerEnter={() => setFocused(c.key)}
-                    onPointerLeave={() => setFocused((f) => (f === c.key ? null : f))}
-                    className="flex items-center gap-2.5 border-b border-border-soft py-2 last:border-b-0"
-                  >
-                    <span
-                      className={
-                        "h-2 w-2 shrink-0 rounded-full " + (w.tone === "add" ? "bg-success" : w.tone === "remove" ? "bg-alert" : "bg-accent")
-                      }
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-semibold text-ink">{w.title}</span>
-                      <span className="block truncate text-xs text-muted">{w.detail}</span>
-                    </span>
-                    {editing && <BarButton icon={RotateCcw} label="ביטול השינוי" onClick={() => revert(row.keys)} />}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-      </aside>
+      <EndPanel
+        screen="client-sketch"
+        title={mode === "view" ? "הסקיצה" : undefined}
+        collapsible
+        foot={<PanelFoot {...foot} />}
+        collapsedFoot={foot.action ? <CollapsedAction action={foot.action} /> : undefined}
+      >
+        <PanelGroups
+          kind={`client-sketch:${mode}`}
+          first
+          title={mode === "view" ? "הסקיצה של המעצב" : mode === "sent" ? "נשלח למעצב" : "ההצעה שלכם"}
+          sub={plan.zones.map((z) => z.zone.name).filter(Boolean).join(" · ") || undefined}
+          note={
+            mode === "sent"
+              ? `${rows.length === 1 ? "השינוי ממתין" : `${rows.length} השינויים ממתינים`} לאישור המעצב. תקבלו התראה כשיענה.`
+              : mode === "edit"
+                ? "הסקיצה של המעצב לא משתנה עד שהוא מאשר."
+                : canEdit
+                  ? `אפשר להזיז, להוסיף ולהסיר שולחנות${openNames && `, וגם לשנות ${openNames}`}. הסקיצה של המעצב לא משתנה עד שהוא מאשר.`
+                  : "אפשר לצפות בסקיצה ולהתקרב אליה. להצעת שינויים - בקשו מהמעצב הרשאת עריכה."
+          }
+          defaultOpen={["closed", "overridden", "changes", "note", ...(mode === "view" ? ["seating"] : [])]}
+          groups={groups}
+        />
+      </EndPanel>
+      {/* Hidden behind another screen it keeps the dock's room, so the plan keeps its size, and hears nothing. */}
+      {active ? (
+        <SheetDock
+          tabs={[...(editing ? [{ id: "rail" as const, label: "הוספה", icon: Plus }] : []), { id: "panel" as const, label: mode === "view" ? "הסקיצה" : "ההצעה", icon: SlidersHorizontal }]}
+          tool={armed?.id ?? null}
+          trailing={foot.action && <DockAction action={foot.action} wide={false} />}
+        />
+      ) : (
+        <div className="sheet-dock border-t border-border md:hidden" />
+      )}
+    </div>
 
       {choosing && sketch.start && (
         <StartChoice offer={sketch.start} plan={plan} base={sketch.designer.content} products={products} busy={busy} error={message} onPick={(pick) => void begin(pick)} onClose={() => setChoosing(false)} />
@@ -878,17 +842,26 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
         onConfirm={() => void discard()}
         onClose={() => setConfirmDiscard(false)}
       />
+      <ConfirmDialog
+        open={panel}
+        tone="neutral"
+        icon={Send}
+        title="לשלוח את השינויים למעצב?"
+        facts={rows.length === 1 ? "שינוי אחד" : `${rows.length} שינויים`}
+        body={<TextField label="הודעה למעצב (לא חובה)" multiline rows={3} value={note} onChange={(v) => setNote(v.slice(0, NOTE_MAX))} placeholder="למשל: הזזנו את שולחן המשפחה קרוב לרחבה" />}
+        confirmLabel="שליחה"
+        confirmIcon={Send}
+        onConfirm={() => {
+          setPanel(false);
+          void send();
+        }}
+        onClose={() => setPanel(false)}
+      />
     </div>
   );
 }
 
-function SaveLabel({ state }: { state: SaveState }) {
-  const text = state === "saved" ? "נשמר" : state === "saving" ? "שומר…" : state === "stale" ? "נשמר ממכשיר אחר" : state === "trimmed" ? "לא נשלח" : "לא נשמר";
-  const ink = state === "saved" ? "text-muted" : state === "saving" ? "text-muted" : "text-alert-ink";
-  return <span className={`text-xs ${ink}`}>{text}</span>;
-}
-
-/** The studio's table types, one row each: what "שולחן חדש" places and what "סוג" swaps to. Rows in the
+/** The studio's table types, one row each: what "סוג" swaps to. Rows in the
  *  panel, never a Select in it: the panel keeps itself inside the canvas and scrolls, while a Select's
  *  list hangs below the panel and is cut off by the canvas's bottom edge (EVE-216). */
 function TableTypeRows({ label, types, chosen, onPick }: { label: string; types: Product[]; chosen?: string; onPick: (type: Product) => void }) {
@@ -1080,4 +1053,3 @@ function TableBar({
   );
 }
 
-/** The back link in the header — exported for the page. */

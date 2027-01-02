@@ -9,6 +9,7 @@ import { Tooltip } from "@/components/tooltip";
 import { groupMemory, orderGroups } from "@/lib/studio/panel-groups";
 import { loadEndPanelOpen, saveEndPanelOpen } from "@/lib/studio/storage";
 import { openSheet } from "@/lib/ui/panel-sheets";
+import { isTight } from "@/lib/ui/use-phone";
 
 // THE END PANEL — the column at the end of a canvas card (2026-11-09, the user's "Studio + Halls"
 // board, built like the shape editor's side panel): what is on the plan (a LIST — the studio's
@@ -123,7 +124,8 @@ export function PanelPuck({
 }
 
 /** What the panel is called, on a phone where it is a sheet with a head and a button. */
-export const SHEET_TITLE = { studio: "הסקיצה", halls: "המקום", outputs: "הגדרות המסמך", scene: "הגדרות התצוגה" } as const;
+export const SHEET_TITLE = { studio: "הסקיצה", halls: "המקום", outputs: "הגדרות המסמך", scene: "הגדרות התצוגה", "client-sketch": "ההצעה שלכם", "client-quote": "פרטי ההצעה" } as const;
+export type PanelScreen = keyof typeof SHEET_TITLE;
 
 export function EndPanel({
   screen,
@@ -135,7 +137,7 @@ export function EndPanel({
   forcedClosed,
   children,
 }: {
-  screen: "studio" | "halls" | "outputs" | "scene";
+  screen: PanelScreen;
   /** The sheet's name on a phone. */
   title?: string;
   collapsible?: boolean;
@@ -155,20 +157,21 @@ export function EndPanel({
   // stored "closed" folds it a frame later rather than flashing it open.
   const stored = useSyncExternalStore(
     subscribePanel,
-    () => (collapsible ? loadEndPanelOpen(screen) : true),
+    // A client's sketch on a tablet keeps the room for the plan until they open the panel.
+    () => (collapsible ? (loadEndPanelOpen(screen) ?? !(screen === "client-sketch" && isTight())) : true),
     () => true,
   );
   const open = !forcedClosed && (!collapsible || stored !== false);
   const toggle = () => (forcedClosed ? forcedClosed.onOpen() : setPanelOpen(screen, !open));
   // Where the open panel's put-away button stands is the SCREEN's, not the caller's: the skeleton and
   // the screen render the same EndPanel, so the button cannot jump when the page loads (EVE-122).
-  const puck: PuckAt = screen === "outputs" ? "top" : "middle";
+  const puck: PuckAt = screen === "outputs" || screen === "client-quote" ? "top" : "middle";
   // Put away, it is a 48px column with a full-size button at its top (2026-11-09, the user: folded
   // to nothing it was a sliver with half a puck — "the compact is too much"). The column is the
   // button's well, so the canvas never loses the panel's edge.
   return (
     <SheetPanel
-      id="panel"
+      id={screen === "client-quote" ? "quote" : "panel"}
       title={title}
       data-end-panel
       data-puck={puck}
@@ -391,6 +394,16 @@ export function PickRow({
       <Popover label={pickerLabel} icon={pickerIcon} variant="picker" trigger="pill" triggerText="החלפה" side="beside">
         {children}
       </Popover>
+    </div>
+  );
+}
+
+/** A read-only figure in an end-panel group: what it is, and how many. */
+export function FactRow({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex min-h-8 items-center justify-between gap-3 text-[13px]">
+      <span className="text-ink-soft">{label}</span>
+      <span className="nums font-semibold text-ink">{value}</span>
     </div>
   );
 }

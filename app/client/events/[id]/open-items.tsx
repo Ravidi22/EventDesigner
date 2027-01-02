@@ -22,7 +22,7 @@ export interface Pick {
 }
 
 /** Past this many rows a list is searched rather than read. */
-const SEARCH_FROM = 12;
+export const SEARCH_FROM = 12;
 
 /** The rows, by category: a photo or the plan's own drawing, the name, the shades. `priceOf`: what the
  *  client pays for one, when the studio shows prices. */
