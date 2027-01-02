@@ -2188,7 +2188,7 @@ export function ceilingDrapeBody(
   for (const run of runs) {
     if (!tent) {
       const rows = swagGrid(run);
-      b.parts.push({ shape: "sheet", rows, shade: shadeOf(rows, SWAG_FOLD_MM * 0.8, { ways: "down" }), at: vec3(0, 0, 0) });
+      b.parts.push({ shape: "sheet", rows, shade: shadeOf(rows, SWAG_FOLD_MM * 0.8, { ways: "down", hollow: 0.26 }), at: vec3(0, 0, 0) });
     }
     for (const q of runLights(run)) {
       // How far along the run this light is — its line's height there (a swag hung end to end at two

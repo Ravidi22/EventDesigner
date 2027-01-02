@@ -12,6 +12,9 @@ paths:
   - "components/scene/craft-*.ts"
   - "lib/scene/{woven-shades,lanterns,wire-cages,hung-flowers,cloth-shades,arm-chandeliers,glass-and-beads,basket-and-box-shades,standing-pieces,traced-lamps,sami-pendants}.ts"
   - "lib/catalog/finish*.ts"
+  - "app/*/catalog/{shade-picker,scene-pane,product-viewer}.tsx"
+  - "app/*/catalog/editor/{view-tabs,shade-switcher}.tsx"
+  - "components/segmented.tsx"
 ---
 
 # Chairs, cloths, floors, glass vessels and moving pictures in 3D
@@ -26,3 +29,4 @@ The long form is in `docs/decisions/scene-3d.md` under the same bold titles.
 - **A lamp that is on glows, in its glass and in the air round it (2027-01-01).** Bloom is the studio's alone (`components/scene/studio-glow.tsx`), and each pixel is capped before it spreads. `bulbHeart` lights every sheet of glass tagged `glass: "bulb"`. `marbled` and `plume` are crafts; a blended texture's clear pixels are white, never black. A row's `pieces.crystal.colour` recolours every part tagged `"crystal"`, over the recipe's own tones. A dense Empire basket is `lib/scene/empire.ts`; stones hung on an arm carry its `tie` (`InstanceRequest.tie`), or a reshaped arm leaves them behind.
 - **A lamp is measured off its photograph (2027-01-01).** Outlines in `photo-lamps.ts`, `photo-pendants.ts` and `crystal-traced.ts` are pixel readings of one photo: do not "tidy" their numbers, and read all of an item's photos in `sami-source.json` before drawing it. Recipes take the row's colours from the seed, never a constant of their own.
 - **A sofa is upholstered, each kind in its own shape (2027-01-02).** `lib/scene/sofas.ts` (`check:scene-sofas`): cushions are `pad`s, measures the plan's (item-symbol.tsx), all six styles built. Long form: docs/decisions/scene-3d.md.
+- **The product studio's backdrop is midnight blue, its light warm (2027-01-02).** Sweep, fog and `STUDIO_FLOOR` change together; never the lamps, which colour the piece. `BackdropSwitch` stands ON the picture, top end, in the dialog as in the item editor. A row floating over a drawing or the 3D is ONE ground (`segmentFloatClass`), never a framed row in a card. The shade looked at is `ShadePicker` (catalog/shade-picker.tsx), in the dialog and the item editor: never a chip per shade.

@@ -299,7 +299,7 @@ export function slungCloth(o: { a: readonly [Point, Point]; b: readonly [Point, 
     level(j / (waves * PER), sagMm * 4 * s * (1 - s), 0, 0, deepMm * (0.3 + 0.7 * Math.sin(Math.PI * s)));
   }
   if (hemMm > 0) for (const k of [...HEM].reverse()) level(1, hemMm * k, outMm, deepMm * 0.9 * (0.4 + 0.6 * k), 0);
-  return { rows, shade: shadeOf(rows, deepMm * 1.3, { reach: 3, ways: "across" }) };
+  return { rows, shade: shadeOf(rows, deepMm * 1.3, { reach: 3, ways: "across", hollow: 0.34 }) };
 }
 
 /** A roof of cloth inside any outline about its own middle: it hangs over the rim by `hemMm`, and sags to
@@ -317,5 +317,5 @@ export function domedCloth(outline: readonly Point[], z: number, sagMm: number, 
     const k = 1 - j / 10;
     at(Math.max(0.01, k), sagMm * (1 - k * k), 24 * Math.min(1, k * 1.6) * Math.min(1, (1 - k) * 4 + 0.25));
   }
-  return { rows, shade: shadeOf(rows, 30, { ways: "across" }) };
+  return { rows, shade: shadeOf(rows, 30, { ways: "across", hollow: 0.34 }) };
 }
