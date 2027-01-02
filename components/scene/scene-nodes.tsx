@@ -489,7 +489,7 @@ const STUDIO_HALO_MAX_PX = 260;
 /** A portrait's glow is amber where it thins out over the dark backdrop, or it reads as grey fog. */
 const warmHalo = (colour: string) => new Color(colour).multiply(new Color(1, 0.5, 0.2));
 /** …and a flame's in a room is amber, not the lemon that adding its yellow to cream made. */
-const hallHalo = (colour: string) => new Color(colour).multiply(new Color(0.9, 0.46, 0.16));
+const hallHalo = (colour: string) => new Color(colour).multiply(new Color(0.55, 0.2, 0.05));
 /** A flame a centimetre wide still glows a hand wide in a dark room; drawn at its own size nobody saw it lit. */
 const FLAME_M = 0.07;
 const clampHalo = (most: number) => (shader: { vertexShader: string }) => {

@@ -40,9 +40,9 @@ const HUNG_M = 2.2;
 const LAMP_NEAR_M2 = 0.35;
 const LAMP_SHARE = 0.07;
 /** Beside a white key a flame is amber: a camera balanced for the key sees it so. */
-const AMBER = [1, 0.66, 0.36] as const;
+const AMBER = [1, 0.62, 0.34] as const;
 /** However many candles stand together, a cloth under them goes no brighter than this. */
-const WARM_MOST = 5;
+const WARM_MOST = 3.6;
 /** A lamp on the wall about every so far, and how far off the wall its light is still on things. */
 const WALL_LAMP_MM = 3200;
 const WALL_DEEP_MM = 1100;
