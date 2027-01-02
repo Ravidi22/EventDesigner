@@ -40,7 +40,7 @@ How the shared components look and behave, against the `@theme` tokens in `app/g
 
 - **A page's frame is `components/page-gutter.ts` (2026-12-03, canvas polish A):** list pages wear `PAGE_GUTTER`, canvas pages `CANVAS_PAGE`; /studio, /outputs and /scene get the same flush box from `EventSurface`'s `SURFACE_FRAME`. A screen and its skeleton import the same constant; `check:page-gutter` holds the pairs — add one with every new page.
 
-- **Tabs are `UnderlineTabs` (`components/underline-tabs.tsx`):** `tabPanelProps` gives the panel its ids, arrows go through `tabKeyTarget` (components/tab-keys.ts). `PageTabs` stays the page toolbar's pill rail and `Segmented` a form control that picks a value — never a `Segmented` for switching what a panel shows. Floating over a drawing or the 3D it is ONE ground (`floating`, `segmentFloatClass`), never a framed row inside a card.
+- **Tabs are `UnderlineTabs` (`components/underline-tabs.tsx`):** `tabPanelProps` gives the panel its ids, arrows go through `tabKeyTarget` (components/tab-keys.ts). `PageTabs` stays the page toolbar's pill rail and `Segmented` a form control that picks a value — never a `Segmented` for switching what a panel shows.
 
 - **Card actions go behind a “…”, never a hover reveal.** `components/menu.tsx` is the shared trigger + panel; the dot is always visible in the card's title row. Destructive rows are `danger: true` and go through `components/confirm-dialog.tsx` (ביטול first, so focus never lands on the destructive button); a surface's deletes share one dialog, owned by the screen. A card whose menu is open is lifted (`z-30`).
 

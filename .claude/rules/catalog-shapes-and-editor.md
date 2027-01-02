@@ -60,7 +60,6 @@ How an item's footprint and body are defined and edited. Reasoning: `docs/decisi
 - **The catalog's item editor (appearance-modal.tsx, the shell in `app/(app)/catalog/editor/`) is ONE WORKSPACE AROUND THE PARTS — direction B (2026-11-30, item editor Plan 2, boards B1 · B2 · B5 · B9). It still has NO main shape (2026-11-01, the user: "main shape cannot be rotated").**
   - ONE list `{ look, shapes }` in ONE `useHistory`; shape-list.ts (`check:shape-list`) is the only seam to storage (`shapesOf` opens, `lookOf` writes the FIRST shape as the base); previews draw `lookOf`.
   - Footer: ביטול, then שמירה at the END. Enter in a field never submits the drawer's form.
-  - Which shade is looked at is `ShadePicker` (`shade-picker.tsx`), here and in the product's 3D dialog: one pill, arrows and a list, never a chip per shade.
   - The 3D view (editor/scene-view.tsx; HIDDEN, never unmounted) builds the SHOWN shade (`shownShadeOf`), the one allowed parity break.
   - `editorTree`/`defaultView`: lib/catalog/editor-tree.ts (`check:editor-tree`). A part's name in a sentence is `definiteOf`, never "ה" by hand.
   - Picking (lib/scene/pieces.ts, `check:picking`): a click, never an orbit drag; an untagged hit selects the root, never throws.
