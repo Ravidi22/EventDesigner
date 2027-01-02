@@ -608,12 +608,12 @@ function viking(K: Kit) {
   const { L, add, lite } = K;
   const F = frameOf(K.w, K.d, K.h, K.seatZ, [574, 558, 760, 440, -58]);
   const S = lite ? 8 : 12;
-  const rear = [F.at(194, -222, 0), F.at(188, -205, 220), F.at(184, -192, 420), F.at(182, -194, 530), F.at(194, -178, 602), F.at(222, -150, 652), F.at(262, -118, 692)];
+  const rear = [F.at(194, -222, 0), F.at(188, -205, 220), F.at(184, -192, 420), F.at(182, -194, 530), F.at(194, -178, 602), F.at(226, -154, 656), F.at(260, -134, 703)];
   const seam = uAtZ(rear, F.z(430));
   for (const sx of SIDES) {
     add("legs", rodAlong([F.at(sx * 212, 202, 0), F.at(sx * 210, 189, 461)], L.legs, { r: [16, 19, 20], steps: 2, sides: S }));
     add("legs", rodAlong(side(rear, sx), L.legs, { r: [15.5, 19, 20], to: seam, steps: 7, sides: S }));
-    add(null, rodAlong(side(rear, sx), L.frame, { r: [20, 19, 17.5, 15], from: seam, steps: 10, sides: S }));
+    add(null, rodAlong(side(rear, sx), L.frame, { r: [20, 19, 17, 11.5], from: seam, steps: 10, sides: S }));
     add(null, bar([F.at(sx * 210, 189, 300), F.at(sx * 188, -200, 322)], 36, 19, L.frame, { round: 0.25, front: vec3(1, 0, 0) }));
   }
   add(null, bar([F.at(-210, 190, 334), F.at(210, 190, 334)], 36, 19, L.frame, { round: 0.25 }), bar([F.at(-187, -203, 292), F.at(187, -203, 292)], 32, 18, L.frame, { round: 0.25 }));
@@ -629,9 +629,9 @@ function viking(K: Kit) {
   }, L.frame, { front: (k) => vec3(-bow[k].x, -60 - bow[k].y, 0) }));
   // The Y: one board, split by a slot with a round foot.
   const ySplat = (z: number) => lerp(-200, -312, (z - 428) / 310);
-  const stem = [428, 480, 530, 580].map((z) => F.at(0, ySplat(z), z));
-  add(null, bar(stem, [52, 58, 68, 80], 11, L.frame, { round: 0.12, n: 1 }));
-  for (const sx of SIDES) add(null, bar([578, 620, 680, 738].map((z, i) => F.at(sx * [25, 29, 37, 46][i], ySplat(z), z)), [31, 29, 27, 26], 11, L.frame, { round: 0.12, n: 1 }));
+  const stem = [428, 480, 530, 578].map((z) => F.at(0, ySplat(z), z));
+  add(null, bar(stem, [52, 58, 67, 78], 11, L.frame, { round: 0.12, n: 1 }));
+  for (const sx of SIDES) add(null, bar([556, 600, 670, 738].map((z, i) => F.at(sx * [22.5, 27.6, 36.5, 46][i], ySplat(z), z)), [30, 29.5, 27, 26], 10.6, L.frame, { round: 0.12, n: 1 }));
   // The seat: cord wound over four rails, its four fields meeting along the envelope's folds.
   const [yf, yb, xf, xb, top] = [206, -204, 228, 190, 440];
   // (Cord, unless the row says another stuff: every cord goes over its rail and in to the fold.)
