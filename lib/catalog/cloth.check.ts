@@ -66,6 +66,17 @@ const row = (appearance: Record<string, unknown> = {}): Product =>
   assert(sameCloth({ top: { colour: "#1", texture: undefined } }, { top: { colour: "#1" } }) && !sameCloth({ top: { colour: "#1" } }, { top: { colour: "#2" } }), "sameCloth: by value, an undefined key is no key");
 }
 
+// Gathered and fringed: off unless said, the plan's word over the row's, one tone until a second is given.
+{
+  const plain = clothViewOf({}, row(), "#ffffff", "#000000");
+  assert(!plain.top.gathered && plain.top.colour2 === "#ffffff" && !plain.fringe.on && plain.fringe.heightMm === 100, "a cloth is flat and has no fringe until turned on");
+  const r = row({ cloth: { top: { gathered: true, colour2: "#7d564c" }, fringe: { on: true, colour: "#c9a24a" } } });
+  const v = clothViewOf({ cloth: { top: { gathered: false }, fringe: { heightMm: 60 } } }, r, "#ffffff", "#000000");
+  assert(!v.top.gathered && v.top.colour2 === "#7d564c" && v.fringe.on && v.fringe.colour === "#c9a24a" && v.fringe.heightMm === 60, "field by field over the row");
+  assert(cleanCloth({ top: { gathered: "yes", colour2: "red" }, fringe: { on: 1, heightMm: 9999, textureImage: pic } }, true)?.fringe?.heightMm === 400, "held to its range");
+  assert(JSON.stringify(cleanCloth({ top: { gathered: "yes", colour2: "red" }, fringe: { on: 1, textureImage: pic } }, true)) === undefined, "…and nothing else gets in, a picture least of all");
+}
+
 // Patching one part: a value sets, null takes the field back, a surface replaces the other kind.
 {
   let s = patchCloth(undefined, "skirt", { insetMm: 600 });

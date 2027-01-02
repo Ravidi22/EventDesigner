@@ -130,6 +130,17 @@ const isLabel = (n: { kind: string }): n is LabelNode => n.kind === "label";
   const roundClear = skirtClears(fall, { x: 5000, y: 5000 }, chairs[0].instances, 500, 450);
   assert(roundClear > 50, `chairs at a ⌀180 slide in under the edge clear of the skirt (${roundClear.toFixed(0)}mm to spare)`);
 
+  // Gathered and fringed (./cloth-trim.ts): bodies of their own, all of them still the cloth's.
+  const worn = (cloth: Placement["cloth"]): string => {
+    const c = new SceneCollector();
+    tableNodes({ doc: { ...doc, placements: [{ ...onTable("p-cloth", "cloth-plum", "t1"), cloth }] }, author: true }, c, () => 0);
+    return c.nodes().filter(isBody).filter((b) => b.tag.type === "cloth").map((b) => b.id.split(":")[0]).join();
+  };
+  const bareCloth = { contour: { on: false }, skirt: { on: false } };
+  assert(worn(bareCloth) === "cloth,cloth-skirt", `a plain cloth has neither folds nor fringe (${worn(bareCloth)})`);
+  const dressed = worn({ ...bareCloth, top: { gathered: true, colour2: "#7d564c" }, fringe: { on: true } });
+  assert(dressed === "cloth-first,cloth-second,cloth-cord,cloth-fringe,cloth-skirt", `a gathered top is its two tones, a fringe its cord and its strands (${dressed})`);
+
   const candles = bodies.filter((b) => b.id === "p-c1" || b.id === "p-c2");
   assert(candles.length === 2, `the two candlesticks are two bodies (got ${candles.length})`);
   for (const c of candles) {

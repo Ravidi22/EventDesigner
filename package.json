@@ -62,6 +62,7 @@
     "check:dance-floor": "tsx lib/catalog/dance-floor.check.ts",
     "check:border": "tsx lib/catalog/border.check.ts",
     "check:cloth": "tsx lib/catalog/cloth.check.ts",
+    "check:cloth-trim": "tsx lib/scene/cloth-trim.check.ts",
     "check:document-files": "tsx lib/design-document/files.check.ts",
     "check:cover": "tsx lib/studio/cover.check.ts",
     "check:shaped-outline": "tsx lib/studio/shaped-outline.check.ts",
