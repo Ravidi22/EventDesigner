@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import Link from "next/link";
 import { Check, Copy, ExternalLink, ImageOff } from "lucide-react";
 import { Button, buttonClass } from "@/components/button";
 import { FadeImg } from "@/components/fade-img";
@@ -12,16 +13,35 @@ import { useViewOnly } from "@/components/view-only";
 import { CATEGORY_BY_ID, CATEGORY_GROUPS } from "@/lib/catalog/categories";
 import { formatPrice } from "@/lib/catalog/format";
 import { useCatalog } from "@/lib/catalog/use-catalog";
-import { saveInquiryForm, type FormView } from "@/lib/inquiries/actions";
+import { fetchInquiryForm, saveInquiryForm, type FormView } from "@/lib/inquiries/actions";
 import { INTRO_MAX, MAX_FORM_ITEMS, type InquiryFormSettings } from "@/lib/inquiries/rules";
 import { holdLeaving } from "@/lib/ui/leave-guard";
+import { Note, Panel, ViewOnlyFlag } from "./ui";
 
-// The form's settings. SAVED BY A BUTTON, unlike the rest of the app: this is a public page, and half a
+// טופס פניות לאתר: the public form (lib/inquiries), and the way to every inquiry it brought. SAVED BY A BUTTON, unlike the rest of the app: this is a public page, and half a
 // change (the prices on, the items not yet chosen) must not be in front of couples while the owner thinks.
 
+const TITLE = "טופס פניות לאתר";
 const UNSAVED = "יש שינויים בטופס שלא נשמרו. לחצו שוב כדי לצאת בלי לשמור.";
 
-export function FormTab({ view, owner, onSaved }: { view: FormView; owner: boolean; onSaved: (f: InquiryFormSettings) => void }) {
+export function InquiryFormSection({ owner }: { owner: boolean }) {
+  const [view, setView] = useState<FormView | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetchInquiryForm().then(
+      (v) => live && setView(v),
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (view) return <FormSettings view={view} owner={owner} onSaved={(form) => setView({ ...view, form })} />;
+  return <Panel title={TITLE}>{failed ? <Note>לא הצלחנו לטעון את הטופס. נסו לרענן את הדף.</Note> : <Skeleton className="h-40 w-full" />}</Panel>;
+}
+
+function FormSettings({ view, owner, onSaved }: { view: FormView; owner: boolean; onSaved: (f: InquiryFormSettings) => void }) {
   const { products, ready, error } = useCatalog();
   const viewOnly = useViewOnly();
   const [draft, setDraft] = useState(view.form);
@@ -68,16 +88,20 @@ export function FormTab({ view, owner, onSaved }: { view: FormView; owner: boole
   const full = chosen.length >= MAX_FORM_ITEMS;
 
   return (
-    <div className="mt-5 flex flex-col gap-4">
-      {view.form.url && <Share url={view.form.url} enabled={view.form.enabled} />}
-
-      <section aria-labelledby={`${heading}-settings`} className="rounded-lg card p-5">
-        <h2 id={`${heading}-settings`} className="font-display text-h2 text-ink">
-          הטופס באתר שלכם
-        </h2>
-        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-soft">זוגות מסמנים פריטים שאהבו ומשאירים פרטים. הפנייה מגיעה לכאן, עם טיוטת מחיר מהקטלוג שלכם.</p>
-        {!owner && <p className="mt-3 text-sm font-semibold text-ink">רק בעלי העסק יכולים לשנות את הטופס.</p>}
-        <fieldset disabled={!owner || busy} className="m-0 mt-4 grid min-w-0 gap-3 border-0 p-0 lg:grid-cols-2">
+    <div className="flex flex-col gap-4">
+      <Panel
+        title={TITLE}
+        hint="זוגות מסמנים באתר שלכם פריטים שאהבו ומשאירים פרטים. הפנייה מופיעה בלוח הבקרה, עם טיוטת מחיר מהקטלוג."
+        action={
+          <div className="flex items-center gap-3">
+            {!owner && <ViewOnlyFlag />}
+            <Link href="/inquiries" className={buttonClass("outline", "sm")}>
+              לכל הפניות
+            </Link>
+          </div>
+        }
+      >
+        <fieldset disabled={!owner || busy} className="m-0 grid min-w-0 gap-3 border-0 p-0 lg:grid-cols-2">
           <SwitchRow checked={draft.enabled} onChange={(enabled) => patch({ enabled })} label="הטופס פעיל" hint="כבוי: מי שפותח את הקישור רואה שהטופס אינו פעיל." />
           <SwitchRow checked={draft.showPrices} onChange={(showPrices) => patch({ showPrices })} label="להציג מחירים לזוגות" hint="מחיר הלקוח שבקטלוג. עלות ומלאי לא מוצגים אף פעם." />
           <TextField
@@ -90,7 +114,9 @@ export function FormTab({ view, owner, onSaved }: { view: FormView; owner: boole
             wrapperClassName="lg:col-span-2"
           />
         </fieldset>
-      </section>
+      </Panel>
+
+      {view.form.url && <Share url={view.form.url} enabled={view.form.enabled} />}
 
       <section aria-labelledby={`${heading}-items`} className="rounded-lg card p-5">
         <div className="flex flex-wrap items-center gap-3">

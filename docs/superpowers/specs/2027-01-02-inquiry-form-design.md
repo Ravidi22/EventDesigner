@@ -4,7 +4,7 @@ Version 1.0 | 2027-01-02 | Built. Ravid said yes to the idea on 2027-01-02. The 
 
 ## What it is
 
-A studio turns on a public page, `/inquiry/<code>`, and links to it from its own website or places it inside a page there. A couple marks items from the studio's catalog and leaves a name and a phone. The inquiry arrives at **פניות**, already counted and priced as a draft. One press opens an event whose quote holds the marked items.
+A studio turns on a public page, `/inquiry/<code>`, and links to it from its own website or places it inside a page there. A couple marks items from the studio's catalog and leaves a name and a phone. The inquiry waits on a card at the top of לוח בקרה (until 2027-01-02 a **פניות** row in the side menu, which was turned down), already counted and priced as a draft. One press opens an event whose quote holds the marked items.
 
 ## DECIDEs
 

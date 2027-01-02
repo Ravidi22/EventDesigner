@@ -14,7 +14,7 @@ import { formatPrice } from "@/lib/catalog/format";
 import { setActiveEventId } from "@/lib/events/storage";
 import { closeInquiry, deleteInquiry, openInquiry } from "@/lib/inquiries/actions";
 import { MAX_QUANTITY, UNIT_LABEL, lineTotal, type Inquiry } from "@/lib/inquiries/rules";
-import { factsOf } from "./inquiries-screen";
+import { factsOf } from "./inquiry-row";
 
 // One inquiry, as the draft it will become: who, what they marked, a quantity Eve suggests from the guest
 // count (the designer's to correct) and today's price. One press opens the event with that as its draft quote.

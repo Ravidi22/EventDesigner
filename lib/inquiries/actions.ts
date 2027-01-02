@@ -3,7 +3,7 @@
 // export is the studio's. An inquiry is a person's name, phone and wishes, and its draft has prices: owners and
 // designers only (moneyActor), and the form itself is the OWNER's to publish.
 import { createHash, randomInt } from "node:crypto";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { headers } from "next/headers";
 import { appOrigin } from "@/lib/app-url";
 import { refuseBots } from "@/lib/bot-check/refuse";
@@ -21,6 +21,7 @@ import { seedEventDocument } from "@/lib/studio/sketch-actions";
 import { moneyActor } from "@/lib/team/role-guard";
 import { readItems } from "./items";
 import { liveForm } from "./public-read";
+import { readInquiries, withLines } from "./reads";
 import {
   CODE_ALPHABET,
   PER_FORM_HOUR,
@@ -30,8 +31,6 @@ import {
   cleanQuantities,
   draftExtras,
   isId,
-  suggestedQuantity,
-  type DraftLine,
   type Inquiry,
   type InquiryField,
   type InquiryFormSettings,
@@ -158,37 +157,9 @@ export async function saveInquiryForm(value: unknown): Promise<InquiryFormSettin
   return readForm(organizationId);
 }
 
-type Row = typeof inquiries.$inferSelect;
-
-/** The rows with each pick as the quote would count it today. */
-async function withLines(organizationId: string, rows: readonly Row[]): Promise<Inquiry[]> {
-  const items = new Map((await readItems(organizationId, [...new Set(rows.flatMap((r) => r.picks.map((p) => p.productId)))])).map((i) => [i.id, i]));
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    phone: r.phone,
-    email: r.email,
-    eventType: r.eventType,
-    date: r.eventDate ?? "",
-    guests: r.guests,
-    place: r.place,
-    message: r.message,
-    createdAt: r.createdAt.toISOString(),
-    eventId: r.eventId,
-    closed: r.closedAt !== null,
-    lines: r.picks.map((p): DraftLine => {
-      const i = items.get(p.productId);
-      return { productId: p.productId, name: p.name, image: i?.image ?? null, price: i?.price ?? null, unit: i?.unit ?? "unit", quantity: i ? suggestedQuantity(i, r.guests) : 1 };
-    }),
-  }));
-}
-
-const LIST_MAX = 300;
-
 export async function fetchInquiries(): Promise<Inquiry[]> {
   const { organizationId } = await studioActor();
-  const rows = await db().select().from(inquiries).where(eq(inquiries.organizationId, organizationId)).orderBy(desc(inquiries.createdAt)).limit(LIST_MAX);
-  return withLines(organizationId, rows);
+  return readInquiries(organizationId);
 }
 
 const ownInquiry = (organizationId: string, id: string) => and(eq(inquiries.id, id), eq(inquiries.organizationId, organizationId));

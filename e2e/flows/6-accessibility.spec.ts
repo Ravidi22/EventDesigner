@@ -42,7 +42,7 @@ test("a studio's screens are accessible, and work without a mouse", async ({ see
   const { studio, event } = await seed("quoted-event");
   const page = await signedIn(studio);
 
-  for (const url of ["/dashboard", "/catalog", "/production", "/settings", "/inquiries", "/inquiries?tab=form", "/outputs", "/studio"]) {
+  for (const url of ["/dashboard", "/catalog", "/production", "/settings", "/settings#inquiries", "/inquiries", "/outputs", "/studio"]) {
     await test.step(url, async () => {
       if (url === "/outputs") {
         await open(page, `/dashboard?event=${event.id}`);

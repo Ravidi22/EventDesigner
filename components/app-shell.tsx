@@ -13,7 +13,6 @@ import {
   Truck,
   ReceiptText,
   Inbox,
-  MailQuestion,
   CalendarHeart,
   UtensilsCrossed,
   ShieldCheck,
@@ -80,7 +79,8 @@ interface NavItem {
 const ADMIN_ROW: NavItem = { href: "/admin", label: "ניהול Eve", icon: ShieldCheck, match: (p) => p.startsWith("/admin") };
 
 const GENERAL: NavItem[] = [
-  { href: "/dashboard", label: "לוח בקרה", icon: LayoutDashboard, for: ["studio", "venue"] },
+  // /inquiries has no row of its own (taken out 2027-01-02): it is the dashboard's card opened out.
+  { href: "/dashboard", label: "לוח בקרה", icon: LayoutDashboard, for: ["studio", "venue"], match: (p) => /^\/(dashboard|inquiries)(\/|$)/.test(p) },
   // A venue's book of evenings — its bookings, not a designer's production runway.
   { href: "/bookings", label: "אירועים", icon: CalendarHeart, for: ["venue"] },
   // הפקה, not אירועים: the screen behind it is a backward-planned deadline list, not a filing
@@ -96,9 +96,6 @@ const GENERAL: NavItem[] = [
   // The marketplace is this row's third tab, גילוי ספקים (2026-12-03, the "Suppliers" board) — a
   // supplier found there becomes one of yours in the same place, so it has no row of its own.
   { href: "/suppliers", label: "ספקים ורכש", icon: Truck, match: (p) => p.startsWith("/suppliers") || p.startsWith("/marketplace"), money: true },
-  // What couples sent from the studio's public form (lib/inquiries), and the form itself. Names, phones and
-  // priced drafts: not crew's.
-  { href: "/inquiries", label: "פניות", icon: MailQuestion, money: true },
   // The income side (lib/billing): orders, invoices, receipts — the studio's own books.
   { href: "/billing", label: "חשבונות", icon: ReceiptText, for: ["studio", "venue"], money: true },
   { href: "/gallery", label: "גלריה ומצגות", icon: Images, for: ["studio", "venue"] },

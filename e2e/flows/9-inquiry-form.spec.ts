@@ -6,7 +6,7 @@ test("a couple marks items on the studio's public form, and it opens as an event
   const items = owner.getByRole("group").getByRole("button", { pressed: false });
 
   const { link, names } = await test.step("the owner picks items and turns the form on", async () => {
-    await owner.goto("/inquiries?tab=form");
+    await owner.goto("/settings#inquiries");
     const names: string[] = [];
     for (const shelf of ["שולחנות", "כיסאות"]) {
       await owner.getByRole("searchbox", { name: "חיפוש בקטלוג" }).fill(shelf);
@@ -43,7 +43,7 @@ test("a couple marks items on the studio's public form, and it opens as an event
   });
 
   await test.step("the studio opens it as an event with its quote", async () => {
-    await owner.goto("/inquiries");
+    await owner.goto("/dashboard");
     await owner.getByRole("button", { name: new RegExp(couple) }).click();
     const drawer = owner.getByRole("dialog", { name: couple });
     await expect(drawer.getByText(names[0])).toBeVisible();
@@ -52,5 +52,15 @@ test("a couple marks items on the studio's public form, and it opens as an event
     await owner.getByRole("button", { name: /^תוספות/ }).click();
     await expect(owner.getByRole("textbox", { name: "תיאור התוספת" }).first()).toHaveValue(`${names[0]} × 20`);
     await expect(owner.getByText("עדיין אין פריטים בעיצוב.")).toBeHidden();
+  });
+
+  await test.step("answered, it leaves the dashboard and stays among all the inquiries", async () => {
+    await owner.goto("/dashboard");
+    await expect(owner.getByRole("heading", { name: "לוח בקרה" }).first()).toBeVisible();
+    await expect(owner.getByRole("button", { name: new RegExp(couple) })).toBeHidden();
+    await owner.goto("/settings#inquiries");
+    await owner.getByRole("link", { name: "לכל הפניות" }).click();
+    await owner.getByRole("button", { name: new RegExp(couple) }).click();
+    await expect(owner.getByRole("dialog", { name: couple }).getByRole("link", { name: "לאירוע שנפתח" })).toBeVisible();
   });
 });
