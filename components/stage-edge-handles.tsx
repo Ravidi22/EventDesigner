@@ -64,6 +64,8 @@ export function EdgeItemsDrawing({
 }) {
   return (
     <g>
+      {/* A stage's pieces keep their own colours at night, as the stage does (lib/studio/stage-tone.ts). */}
+      <g className="on-item">
       {(stage.stairs ?? []).map((st) => {
         const shape = edgeItemShape(stage, st, deckOf);
         if (!shape) return null;
@@ -141,6 +143,7 @@ export function EdgeItemsDrawing({
           ))}
         </g>
       ))}
+      </g>
       {/* What nothing covers yet — an edge somebody can walk off. Only while the stage is selected,
           where the bar offers to finish it. */}
       {(gaps ?? []).map((g, i) => (

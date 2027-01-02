@@ -1,5 +1,6 @@
 "use client";
 
+import { isStageRow, STAGE_TONE } from "@/lib/studio/stage-tone";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { memo } from "react";
@@ -64,7 +65,7 @@ export function PlacedPiece({
   const block = chairBlockOf(p);
   const aisle = block ? null : aisleOf(p);
   const symbol = block || aisle || p.stage ? null : planSymbolOf(product, f);
-  const style = resolveStyle(productStyle(product), print ? "monochrome" : "screen", { fill: "var(--color-surface)", stroke: ink ?? "var(--color-border)", strokeWidth: 1.5 });
+  const style = resolveStyle(productStyle(product), print ? "monochrome" : "screen", { fill: isStageRow(product) ? STAGE_TONE : "var(--color-surface)", stroke: ink ?? "var(--color-border)", strokeWidth: 1.5 });
   const tone = toneOver ?? r?.swatch ?? (productOver ? productOver.variants[0]?.swatch : undefined) ?? product?.appearance?.style?.fill;
   const scale = p.scale || 1;
   // The vase an arrangement stands in, drawn with it (lib/catalog/vessel.ts) as the plan will.
