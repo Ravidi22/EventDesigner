@@ -61,7 +61,7 @@ import { fillFrom, type Finish, resolveFinish } from "@/lib/catalog/finish";
 import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/lib/catalog/finish-migrate";
 import { finishFieldsOf, type FinishField } from "@/lib/catalog/part-fields";
 import { MODEL_CATEGORIES, storedModel } from "@/lib/catalog/item-model";
-import { cleanModelFinishes, designFinish, modelFields, modelGroups } from "@/lib/catalog/model-groups";
+import { cleanModelFinishes, designFinish, modelFields, modelFinish, modelGroups } from "@/lib/catalog/model-groups";
 import { mainPart, modelExtras, withExtras } from "@/lib/catalog/model-extras";
 import { ExtrasCard } from "./editor/extras-card";
 import { definiteOf, formOf, fromTopOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
@@ -386,7 +386,7 @@ export function AppearanceModal({
   // and what shapes Eve's picture — its parts, its style, "+ חלק", drawn shapes — is not offered.
   const model = MODEL_CATEGORIES.has(draft.category) ? storedModel(draft.appearance) : null;
   const designed = model ? modelGroups(model, draft.category) : null;
-  const rowsOpen = (open: ReadonlySet<string>) => (designed ? modelTree({ product: draft, groups: designed, shade: treeShade, open }) : editorTree({ ...treeInput, open }));
+  const rowsOpen = (open: ReadonlySet<string>) => (designed && model ? modelTree({ product: draft, model, groups: designed, shade: treeShade, open }) : editorTree({ ...treeInput, open }));
   const allRows = rowsOpen(ALL_OPEN);
   const treeRows = rowsOpen(treeOpen);
   const isPartRow = (r: TreeRow, key: PartKey) => (r.kind === "part" || r.kind === "slot") && r.key === key;
@@ -495,9 +495,10 @@ export function AppearanceModal({
   /** Part `key` of the AI's design as it is shown, and what is left of it without the level edited. */
   const designedAt = (key: PartKey) => {
     const g = designed?.find((x) => x.key === key);
-    if (!g) return null;
+    if (!g || !model) return null;
+    const ofShade = modelFinish({ variants: draft.variants, appearance: undefined }, model, g, sceneShade ?? undefined);
     const row = treeShade !== null ? finishAt(draft.appearance, key, { shade: null }) : {};
-    const inherited: Finish = { ...designFinish(g), ...row };
+    const inherited: Finish = { ...designFinish(g), ...ofShade, ...row };
     const shown: Finish = { ...inherited, ...finishAt(draft.appearance, key, { shade: sceneShade }), ...finishAt(draft.appearance, key, level) };
     return { inherited, shown, fields: modelFields(g, shown) };
   };

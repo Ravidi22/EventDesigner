@@ -36,7 +36,7 @@ assert.deepEqual([extras(dressed).contour, extras(dressed).fringe], [{ width: 3,
 assert.deepEqual(cleanModel(JSON.parse(JSON.stringify(dressed))), dressed, "what is stored is what is read");
 const labels = modelGroups(dressed, "chandeliers").map((g) => g.label);
 assert.deepEqual(labels.slice(labels.indexOf(S), labels.indexOf(S) + 3).sort(), [S, `פרנזים ${S}`, `קונטור ${S}`].sort(), `sewn parts follow their part: ${labels}`);
-const tree = modelTree({ product: row(dressed), groups: modelGroups(dressed, "chandeliers"), shade: null, open: new Set(["item", ""]) });
+const tree = modelTree({ product: row(dressed), model: dressed, groups: modelGroups(dressed, "chandeliers"), shade: null, open: new Set(["item", ""]) });
 if (tree.length > 1) assert.equal(tree.find((r) => r.label === `קונטור ${S}`)!.depth, 2, "…one step in");
 const built = pieceLooks(itemScene(row(dressed)).scene);
 assert.equal(built.get(`model:פרנזים ${S}`)!.pattern?.kind, "fringe", "the room hangs strands");
@@ -86,4 +86,11 @@ assert.deepEqual(modelExtras(edged, "bars", "דלפק", false)!.contour, { width
 assert.equal(edged.parts.filter((p) => p.on && p.shape === "box").length, 4);
 assert.equal(modelExtras(edged, "bars", "דלפק", false)!.fringe, null, "…and nothing hangs below the floor");
 assert([...builtPieces(itemScene({ ...row(edged), category: "bars", layer: "floor", dimensions: { widthMm: 2000, depthMm: 600, heightMm: 1100 } }).scene)].includes("model:קונטור דלפק"));
+// ── three glasses of one name are three rims; what stands one on another is one ──
+const cup = (x: number, y: number, h: number) => ({ name: "כוסות", shape: "turned", at: [x, y, 2], profile: [[4, 0], [4, h]], material: "glass-clear" });
+const tray = made([{ name: "מגש", shape: "turned", profile: [[20, 0], [20, 2]] }, cup(0, -7, 38), cup(9, 5, 26), cup(-9, 5, 18)], 40, 40, 40);
+const rims = withExtras(tray, "centerpieces", "כוסות", { contour: { width: 1, edges: "top" } }, false)!.parts.filter((p) => p.on);
+assert.deepEqual(rims.map((p) => [p.at![0], modelBox([p]).max[2]]), [[0, 40], [9, 28], [-9, 20]], "a rim on each glass, at its own height");
+const stacked = made([{ name: "גוף", shape: "turned", profile: [[10, 0], [10, 20]] }, { name: "גוף", shape: "turned", profile: [[8, 20], [8, 40]] }], 20, 20, 40);
+assert.equal(withExtras(stacked, "vases", "גוף", { contour: { width: 1, edges: "both" } }, false)!.parts.filter((p) => p.on).length, 2, "a body of two solids has one top and one foot");
 console.log("model-extras: ok");

@@ -352,7 +352,11 @@ Being allowed to ask gives nothing: what an app may do is on its tokens, from a 
 - The drawer's line under the picture named the category's style ("מזרועות") for a thing that has none.
 - `create_products` and `update_product` could not say how high a hung item hangs (an AI wrote it into the specification's text), the clear room round an item, or what the quote says it includes: `hangHeightCm`, `clearanceCm`, `quoteIncludes`, in the drawer's own bounds.
 
-Right already: the marketplace's copy and a duplicate carry the design, a resized item scales it, the quote and the packing list count it as any item, and shades colour what has no colour of its own. Left, as larger than a repair: sizing or adding one part by hand in Eve, a finish per shade from the AI, and designs for tables, stages, cloths and flowers.
+- A product measured by its diameter had to fill its whole circle: a vase with two handles (29 wide, 22 deep), a jug or a stand of three arms was refused, and could not be given a width and a depth, for its category has none. `modelFrom(…, round)` holds the wider side, or twice the reach, to the diameter; a row as wide as it is deep may be reached by its arms in the same way, and the refusal says how.
+- Another shade changed nothing when Claude had coloured every part: docs/decisions/catalog-shapes-and-editor.md "A shade recolours the parts that are in it".
+- Metal with no colour of its own took a fixed metal in the room and the shade on the plan: the shade in both.
+
+Right already: the marketplace's copy and a duplicate carry the design, a resized item scales it, the quote and the packing list count it as any item. Left, as larger than a repair: sizing or adding one part by hand in Eve, a material or a pattern per shade from the AI, and designs for tables, stages, cloths and flowers.
 
 **Upholstery and chairs (2027-01-02).** docs/decisions/scene-3d.md "A design has padding and stitching".
 

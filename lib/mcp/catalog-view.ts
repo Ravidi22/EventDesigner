@@ -192,7 +192,7 @@ function countFields(p: Product): { fields?: Record<string, number> } {
 export function detail(p: Product, ctx: SummaryContext): ProductDetail {
   const s = summarize(p, ctx);
   const images = new Map(p.variants.map((v) => [v.id, v.imageUrl]));
-  const design3d = modelAsShown(p.appearance, p.category);
+  const design3d = modelAsShown(p.appearance, p.category, p.variants);
   return {
     ...s,
     ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),

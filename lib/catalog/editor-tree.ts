@@ -10,12 +10,13 @@ import type { Product, ShapePart } from "./types";
 import { SHAPE_LABEL } from "./types";
 import { MATERIAL_TONE, type Material } from "./material";
 import { CATEGORY_BY_ID } from "./categories";
-import { drawnPattern, ownFinish, resolveFinish, statedFinish, type Finish, type Pattern } from "./finish";
+import { drawnPattern, ownFinish, resolveFinish, type Finish, type Pattern } from "./finish";
 import { differsInShade, shapeFinishAt } from "./finish-edit";
 import { offeredParts } from "./part-fields";
 import { definiteOf, formOf, parentOf, ROOT, type FormKind, type PartKey } from "./part-registry";
 import { formWords } from "./part-forms";
-import { designFinish, type ModelGroup } from "./model-groups";
+import type { ItemModel } from "./item-model";
+import { designFinish, modelFinish, type ModelGroup } from "./model-groups";
 import { treeLevelsWords } from "./arrange";
 import { drawnPieces } from "./shape-list";
 import type { MaterialRef } from "@/lib/scene/types";
@@ -230,8 +231,8 @@ export function editorTree(input: {
 
 /** The tree of a row whose 3D an AI app designed (./model-groups.ts): the item and the design's own
  *  parts — none of its picture's, which that room does not build, and no shapes: they are the plan's. */
-export function modelTree(input: { product: Product; groups: readonly ModelGroup[]; shade: string | null; open: ReadonlySet<string> }): TreeRow[] {
-  const { product, groups, shade, open } = input;
+export function modelTree(input: { product: Product; model: ItemModel; groups: readonly ModelGroup[]; shade: string | null; open: ReadonlySet<string> }): TreeRow[] {
+  const { product, model, groups, shade, open } = input;
   const live = product.variants.filter((v) => !v.archived);
   const lookShade = shade ?? live[0]?.id;
   const tone = live.find((v) => v.id === lookShade)?.swatch ?? product.appearance?.style?.fill;
@@ -247,7 +248,7 @@ export function modelTree(input: { product: Product; groups: readonly ModelGroup
         label: g.label,
         definite: g.label,
         depth: g.sewnTo && groups.some((x) => x.label === g.sewnTo) ? 2 : 1,
-        look: lookOfFinish({ ...designFinish(g), ...statedFinish(product.appearance, g.key, lookShade) }, tone),
+        look: lookOfFinish({ ...designFinish(g), ...modelFinish(product, model, g, lookShade) }, tone),
         ...(shade !== null && differsInShade(product.appearance, g.key, shade) ? { differs: true } : {}),
       }),
     ),

@@ -11,8 +11,7 @@
 //
 // Nothing here is a price or a cost: the client's sketch reads it. Pure. Run: npm run check:model-plan
 import { copyPlaces, MODEL_CATEGORIES, placed, storedModel, type Copy, type ItemModel, type ModelPart, type P2, type P3 } from "./item-model";
-import { finishedPart, modelGroups } from "./model-groups";
-import { statedFinish } from "./finish";
+import { finishedPart, modelFinish, modelGroups } from "./model-groups";
 import { pipingOf } from "./soft-shapes";
 import { symbolOf, type SymbolKind } from "./symbols";
 import type { Footprint } from "../studio/footprint";
@@ -258,12 +257,13 @@ export function planDesignOf(row: Product | undefined, variantId?: string): Plan
   if (!model) return undefined;
   let byShade = drawn.get(appearance);
   if (!byShade) drawn.set(appearance, (byShade = new Map()));
-  const key = `${row.category}|${variantId ?? ""}`;
+  // A shade's colour is the row's, not the appearance's.
+  const key = `${row.category}|${variantId ?? ""}|${row.variants.map((v) => `${v.id}${v.swatch ?? ""}${v.archived ? "-" : ""}`).join()}`;
   const hit = byShade.get(key);
   if (hit) return hit;
   const parts = [...model.parts];
   for (const g of modelGroups(model, row.category)) {
-    const f = statedFinish(appearance, g.key, variantId);
+    const f = modelFinish(row, model, g, variantId);
     for (const i of g.parts) parts[i] = finishedPart(model.parts[i], g, f);
   }
   const made: PlanDesign = { widthCm: model.sizeCm.width, depthCm: model.sizeCm.depth, marks: marksOf(model, parts, row.category === "chairs" ? CHAIR_MARKS_MAX : PLAN_MARKS_MAX) };

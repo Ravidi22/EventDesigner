@@ -109,6 +109,21 @@ function seamOf(parts: readonly ModelPart[], edge: Edge): Seam | null {
   return at.sort((a, b) => (edge === "top" ? b.z - a.z : a.z - b.z) || b.wide - a.wide)[0]?.s ?? null;
 }
 
+/** The same edge of every piece the part is made of: three glasses side by side under one name are three
+ *  rims, where a body written as solids one on another is one. */
+function seamsOf(parts: readonly ModelPart[], edge: Edge): Seam[] {
+  const pieces: { box: { min: P3; max: P3 }; parts: ModelPart[] }[] = [];
+  for (const p of parts.filter((x) => !x.on && edged(x))) {
+    const { min, max } = modelBox([{ ...p, repeat: undefined }]);
+    const over = pieces.filter(({ box }) => [0, 1].every((k) => min[k] < box.max[k] && max[k] > box.min[k]));
+    const all = [{ box: { min, max }, parts: [p] }, ...over];
+    const box = { min: [0, 1, 2].map((k) => Math.min(...all.map((x) => x.box.min[k]))) as P3, max: [0, 1, 2].map((k) => Math.max(...all.map((x) => x.box.max[k]))) as P3 };
+    for (const x of over) pieces.splice(pieces.indexOf(x), 1);
+    pieces.push({ box, parts: all.flatMap((x) => x.parts) });
+  }
+  return pieces.flatMap((x) => seamOf(x.parts, edge) ?? []);
+}
+
 /** What a sewn part takes from the solid it is sewn to: where it stands and its copies. */
 const placeOf = (p: ModelPart, lift = 0): Pick<ModelPart, "at" | "turn" | "repeat"> => ({
   ...(p.at || lift ? { at: [p.at?.[0] ?? 0, p.at?.[1] ?? 0, r3((p.at?.[2] ?? 0) + lift)] as P3 } : {}),
@@ -247,15 +262,14 @@ export function withExtras(given: ItemModel, category: string, part: string, pat
   const added: ModelPart[] = [];
   if (contour)
     for (const edge of contour.edges === "both" ? (["bottom", "top"] as const) : [contour.edges]) {
-      const seam = seamOf(own, edge);
-      if (seam) added.push(...contourOf(seam, edge, contour.width, part, sewn.find((p) => p.shape !== "fringe")));
+      for (const seam of seamsOf(own, edge)) added.push(...contourOf(seam, edge, contour.width, part, sewn.find((p) => p.shape !== "fringe")));
     }
   if (fringe) {
-    const seam = seamOf(own, "bottom");
-    const length = Math.min(fringe.length, fringeRoom(seam, hung));
     const was = sewn.find((p) => p.shape === "fringe");
-    if (seam && length > 0) {
-      const colour = was ? was.colour : g.lead.colour;
+    const colour = was ? was.colour : g.lead.colour;
+    for (const seam of seamsOf(own, "bottom")) {
+      const length = Math.min(fringe.length, fringeRoom(seam, hung));
+      if (length <= 0) continue;
       added.push({
         name: fringeName(part),
         ...(colour ? { colour } : {}),

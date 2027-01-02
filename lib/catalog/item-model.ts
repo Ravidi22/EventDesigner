@@ -60,6 +60,9 @@ export type ModelPart = ModelPartBase &
   );
 export interface ItemModel {
   sizeCm: { width: number; depth: number; height: number };
+  /** #rrggbb: the product's first shade when it was designed. The parts in this colour ARE the shade, and
+   *  take the one the item is shown in (model-groups.ts modelFinish). */
+  shade?: string;
   parts: ModelPart[];
 }
 
@@ -301,7 +304,7 @@ export function cleanModel(raw: unknown): ItemModel | undefined {
   if (!width || !depth || !height) return undefined;
   const parts = m.parts.map(cleanPart).filter((p): p is ModelPart => !!p);
   if (!parts.length || total(parts, copiesOf) > MODEL_SOLIDS_MAX || total(parts, trianglesOf) > MODEL_TRIANGLES_MAX) return undefined;
-  return { sizeCm: { width, depth, height }, parts };
+  return { sizeCm: { width, depth, height }, ...(typeof m.shade === "string" && HEX.test(m.shade) ? { shade: m.shade.toLowerCase() } : {}), parts };
 }
 
 /** Cleaned once a stored model, not once a placement. */
@@ -391,11 +394,14 @@ function softHull(p: Extract<ModelPart, { shape: "cushion" | "shell" }>): P3[] {
 export interface ModelBox {
   min: P3;
   max: P3;
+  /** How far the outermost point stands from the item's upright axis. */
+  reach: number;
 }
 /** The box the parts fill, in cm. */
 export function modelBox(parts: readonly ModelPart[]): ModelBox {
   const min: P3 = [Infinity, Infinity, Infinity];
   const max: P3 = [-Infinity, -Infinity, -Infinity];
+  let reach = 0;
   for (const p of parts) {
     const { points, offXY, offZ } = hull(p);
     const [ax, ay, az] = p.at ?? [0, 0, 0];
@@ -403,6 +409,7 @@ export function modelBox(parts: readonly ModelPart[]): ModelBox {
     for (const c of copyPlaces(p))
       for (const q of own) {
         const at = placed(q, c);
+        reach = Math.max(reach, Math.hypot(at[0], at[1]) + offXY);
         at.forEach((v, i) => {
           const off = i === 2 ? offZ : offXY;
           min[i] = Math.min(min[i], v - off);
@@ -410,7 +417,7 @@ export function modelBox(parts: readonly ModelPart[]): ModelBox {
         });
       }
   }
-  return { min, max };
+  return { min, max, reach };
 }
 
 /** How far a design may be from the item's own size, in cm: half a centimetre, or 2 % of a big one. */
@@ -424,8 +431,12 @@ export interface ModelRead {
   triangles: number;
 }
 /** What an AI sent, for an item of `sizeCm` — the model to store, or what is wrong with it, in Hebrew,
- *  part by part. The design must BE the size the row says: a lamp of 73 cm measures 73. */
-export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"], trianglesMax = MODEL_TRIANGLES_MAX): ModelRead | { error: string } {
+ *  part by part. The design must BE the size the row says: a lamp of 73 cm measures 73.
+ *  `round`: the row is measured by its diameter alone, and what stands in it need not be round — a vase
+ *  with two handles is as wide as its diameter and less deep, and three arms reach it without filling its
+ *  square. Its wider side, or twice its reach, is the diameter. A row as wide as it is deep may be reached
+ *  by its arms in the same way (a candlestick of three). */
+export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"], trianglesMax = MODEL_TRIANGLES_MAX, round = false): ModelRead | { error: string } {
   if (!raw.length) return { error: "אין בעיצוב אף חלק." };
   if (raw.length > MODEL_PARTS_MAX) return { error: `יותר מדי חלקים - עד ${MODEL_PARTS_MAX}. חלק שחוזר נכתב פעם אחת עם repeat.` };
   const parts: ModelPart[] = [];
@@ -440,14 +451,17 @@ export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"], 
   if (triangles > trianglesMax) return { error: `העיצוב כבד מדי: ${triangles} משולשים מתוך ${trianglesMax}. פחות נקודות בקווים ובפרופילים, או פחות עותקים.` };
   // What the designer sewed on hangs past the item, as Eve's own fringe does.
   const bare = parts.filter((p) => !p.on);
-  const { min, max } = modelBox(bare.length ? bare : parts);
+  const { min, max, reach } = modelBox(bare.length ? bare : parts);
   const measuredCm = { width: max[0] - min[0], depth: max[1] - min[1], height: max[2] };
   if (min[2] < -slack(sizeCm.height)) return { error: `העיצוב יורד ${say(-min[2])} ס״מ מתחת לרצפה - התחתית היא z = 0.` };
   if (min[2] > slack(sizeCm.height)) return { error: `העיצוב מרחף ${say(min[2])} ס״מ מעל הרצפה - התחתית היא z = 0.` };
-  const off = (["width", "depth", "height"] as const).filter((k) => Math.abs(measuredCm[k] - sizeCm[k]) > slack(sizeCm[k]));
+  const off = (k: "width" | "depth" | "height"): boolean => Math.abs(measuredCm[k] - sizeCm[k]) > slack(sizeCm[k]);
   const WORD = { width: "הרוחב", depth: "העומק", height: "הגובה" } as const;
-  if (off.length) return { error: `העיצוב לא במידות המוצר: ${off.map((k) => `${WORD[k]} בעיצוב ${say(measuredCm[k])} ס״מ ובקטלוג ${say(sizeCm[k])}`).join(", ")}. תקנו את החלקים, או את מידות המוצר אם הן השגויות.` };
+  const wider = measuredCm.width >= measuredCm.depth ? "width" : "depth";
+  const reaches = (round || sizeCm.width === sizeCm.depth) && Math.abs(2 * reach - sizeCm.width) <= slack(sizeCm.width);
+  const wrong = (["width", "depth", "height"] as const).filter((k) => off(k) && (k === "height" || (!reaches && (!round || k === wider))));
+  if (wrong.length) return { error: `העיצוב לא במידות המוצר: ${wrong.map((k) => `${round && k !== "height" ? "הקוטר" : WORD[k]} בעיצוב ${say(measuredCm[k])} ס״מ ובקטלוג ${say(sizeCm[k])}`).join(", ")}. תקנו את החלקים, או את מידות המוצר אם הן השגויות.` };
   const middle = [0, 1].some((i) => Math.abs(min[i] + max[i]) / 2 > slack(i ? sizeCm.depth : sizeCm.width));
-  if (middle) return { error: "העיצוב לא ממורכז - האמצע שלו צריך להיות ב־x = 0, y = 0." };
+  if (middle && !reaches) return { error: "העיצוב לא ממורכז - האמצע שלו צריך להיות ב־x = 0, y = 0. פריט שזרועותיו סביב ציר, במספר לא זוגי: הציר הוא האמצע, והרוחב והעומק בקטלוג שווים - פעמיים המרחק מהציר עד קצה הזרוע." };
   return { model: { sizeCm, parts }, measuredCm: { width: +say(measuredCm.width), depth: +say(measuredCm.depth), height: +say(measuredCm.height) }, solids, triangles };
 }

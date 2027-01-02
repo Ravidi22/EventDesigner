@@ -5,8 +5,8 @@
 //
 // Pure. Run: npm run check:item-model
 import { clothOf, copyPlaces, FRINGE_FOLD, fringeLine, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
-import { drawnPattern, statedFinish, type Pattern } from "@/lib/catalog/finish";
-import { finishedPart, modelGroups } from "@/lib/catalog/model-groups";
+import { drawnPattern, type Pattern } from "@/lib/catalog/finish";
+import { finishedPart, modelFinish, modelGroups } from "@/lib/catalog/model-groups";
 import { PIPING_SECTION, pipingOf, softGrid } from "@/lib/catalog/soft-shapes";
 import { frontFace } from "@/lib/studio/footprint";
 import type { ItemBuild } from "./collect";
@@ -19,7 +19,7 @@ import { type MaterialRef, type Part, type Vec3, vec3 } from "./types";
  *  where it names no colour. A turned body or a plate is seen from both faces (a shade is open). */
 function surfaceOf(p: ModelPart, tone: string, pattern: Pattern | undefined): MaterialRef {
   const colour = p.colour ?? tone;
-  const ref: MaterialRef = p.glows ? { colour, kind: "lit" } : p.material ? materialRefOf(p.material, p.colour ?? (p.material === "metal" ? undefined : tone)) : { colour, kind: "matte" };
+  const ref: MaterialRef = p.glows ? { colour, kind: "lit" } : p.material ? materialRefOf(p.material, colour) : { colour, kind: "matte" };
   // Strands, each ending at its own length — the room's own fringe, whatever its cloth.
   if (p.shape === "fringe") return { colour, kind: p.glows ? "lit" : "fabric", twoSided: true, pattern: { kind: "fringe", lengthMm: Math.round(p.length * 10) } };
   // The designer's pattern, else the design's own stitching; "plain" takes that off too.
@@ -41,7 +41,7 @@ export function modelBody(ctx: ModelStand, model: ItemModel): ItemBuild {
   const kr = Math.min(k, kz);
   const mm = ([x, y, z]: P3): Vec3 => vec3(x * k, y * k, z * kz);
   const groups = modelGroups(model, ctx.product?.category ?? "");
-  const worn = groups.map((g) => statedFinish(ctx.product?.appearance, g.key, ctx.resolved?.variant?.id));
+  const worn = groups.map((g) => modelFinish(ctx.product, model, g, ctx.resolved?.variant?.id));
   for (const [i, own] of model.parts.entries()) {
     const at = groups.findIndex((g) => g.parts.includes(i));
     const p = finishedPart(own, groups[at], worn[at]);
