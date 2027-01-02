@@ -11,6 +11,9 @@ paths:
   - "components/scene/craft-*.ts"
   - "lib/scene/{woven-shades,lanterns,wire-cages,hung-flowers,cloth-shades,arm-chandeliers,glass-and-beads,basket-and-box-shades,standing-pieces,traced-lamps,sami-pendants}.ts"
   - "lib/catalog/finish*.ts"
+  - "app/*/catalog/{shade-picker,scene-pane,product-viewer}.tsx"
+  - "app/*/catalog/editor/{view-tabs,shade-switcher}.tsx"
+  - "components/segmented.tsx"
 ---
 
 # Chairs, cloths, floors, glass vessels and moving pictures in 3D
