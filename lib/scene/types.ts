@@ -582,6 +582,9 @@ export interface EmitterNode {
   colour: string;
   /** 0–1. A candle flame ~0.4, a chandelier bulb ~0.7, a lamp ~1. */
   strength: number;
+  /** Drawn as a glow alone, never given a REAL light: one candle of a close row, whose few real lights are
+   *  emitters of their own, held off its white stones (./fire-trough.ts). */
+  glowOnly?: true;
 }
 
 /** Author mode only: a name floating over a thing (a table number for setting a viewpoint). */

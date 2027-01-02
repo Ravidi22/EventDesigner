@@ -9,7 +9,7 @@ import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { asksStrands, CHANDELIER_CRYSTALS, CHANDELIER_PROFILE_FORMS, CHANDELIER_PROFILE_LABEL, CHANDELIER_PROFILES, CHANDELIER_TIERS_MAX, chandelierDrawOf, chandelierHint, chandelierOf, chandelierPatch, CRYSTAL_STYLES, CRYSTALS_LABEL, FITTING_LABEL, PENDANT_FITTINGS, PENDANT_GLASS, PENDANT_GLASS_FORMS, PENDANT_GLASS_LABEL, PROFILED_STYLES, strandsLabel, TIERED_STYLES } from "@/lib/catalog/chandelier";
 import { CHUPPAH_FINISH_LABEL, CHUPPAH_FINISHES, CHUPPAH_FLOWER_SPOTS, CHUPPAH_FLOWERS_LABEL, CHUPPAH_PROFILE_FORMS, CHUPPAH_PROFILE_LABEL, CHUPPAH_PROFILES, CHUPPAH_ROOF_LABEL, CHUPPAH_ROOFS, chuppahDrawOf, chuppahLayout, chuppahOf, chuppahPatch } from "@/lib/catalog/chuppah";
 import { ARM_SHAPE_LABEL, CANDLE_DROPS_LABEL, CANDLE_GUARD_LABEL, CANDLE_GUARDS, CANDLE_HEIGHTS, CANDLE_HEIGHTS_LABEL, CANDLE_KIND_LABEL, CANDLE_KINDS, CANDLE_SIZE, type CandleHeights, candlePatch, candleSpecOf, GUARD_SIZE, styleDrops, styleGuard } from "@/lib/catalog/candles";
-import { FIRE_DEFAULTS, FIRE_STONES, FIRE_STONES_LABEL, firePatch, fireSpecOf } from "@/lib/catalog/fire";
+import { FIRE_FLAME_LABEL, FIRE_FLAMES, FIRE_STONES, FIRE_STONES_LABEL, fireDefaults, fireFlameOf, firePatch, fireSpecOf } from "@/lib/catalog/fire";
 import { defaultFlowerForm, FLOWER_FORM_HINT, FLOWER_FORM_LABEL, FLOWER_FORMS, FLOWER_PROFILE_FORMS, FLOWER_PROFILE_LABEL, FLOWER_PROFILES, type FlowerDrawSpec, isFlowerForm } from "@/lib/catalog/flower-draw";
 import { BODY_WORD, LAMP_PROFILES, LAMP_SHADE_KEYS, LAMP_SHADE_LABEL, TREE_CROWN_KEYS, TREE_CROWN_LABEL, TREE_CROWNS } from "@/lib/catalog/body-profiles";
 import { REVOLVE_FORMS, REVOLVE_LABEL, REVOLVE_PRESETS } from "@/lib/element/revolve";
@@ -358,28 +358,34 @@ export function PictureFields({
       {/* The candles themselves (lib/catalog/candles.ts CandleSpec — §5.3): what burns, how big, in
           what glass, how high each arm stands, what crystal hangs, how the arms curve — and how many
           arms. Every field blank = the candlestick it always was; a default is never stored. */}
-      {/* A fire trough's look (lib/catalog/fire.ts, §5.4): its stones, their colour and size, a glass
-          guard, the body's height — its material is the item's "גימור" (concrete when none). */}
+      {/* A fire trough's look (lib/catalog/fire.ts, §5.4): candles in glasses or a gas burner, its
+          stones, their colour and size, a burner's glass guard, the body's height — its material is the
+          item's "גימור" (none = a white painted box, a burner's concrete). */}
       {product.category === "candlesticks" &&
         drawStyleOf(preview) === "fire" &&
         (() => {
           const fs = fireSpecOf(preview.appearance);
-          const set = (patch: Parameters<typeof firePatch>[1]) => onChange({ fire: firePatch(fs, patch) as Record<string, unknown> | undefined });
+          const shape = resolveFootprint(preview).kind;
+          const round = shape === "circle" || shape === "ellipse";
+          const flame = fireFlameOf(fs, round);
+          const own = fireDefaults(flame);
+          const set = (patch: Parameters<typeof firePatch>[1]) => onChange({ fire: firePatch(fs, patch, round) as Record<string, unknown> | undefined });
           return (
             <div className="space-y-2.5">
-              <Segmented label="אבנים" value={fs?.stones ?? FIRE_DEFAULTS.stones} options={FIRE_STONES.map((v) => [v, FIRE_STONES_LABEL[v]] as const)} onChange={(v) => set({ stones: v })} />
-              {(fs?.stones ?? FIRE_DEFAULTS.stones) !== "none" && (
+              {!round && <Segmented label="האש" value={flame} options={FIRE_FLAMES.map((v) => [v, FIRE_FLAME_LABEL[v]] as const)} onChange={(v) => set({ flame: v })} />}
+              <Segmented label="אבנים" value={fs?.stones ?? own.stones} options={FIRE_STONES.map((v) => [v, FIRE_STONES_LABEL[v]] as const)} onChange={(v) => set({ stones: v })} />
+              {(fs?.stones ?? own.stones) !== "none" && (
                 <>
-                  <ColorField label="צבע האבנים" value={fs?.stoneColour ?? FIRE_DEFAULTS.stoneColour} opacity={undefined} emptyLabel="לבן" onChange={(v) => set({ stoneColour: v ?? null })} onClear={() => set({ stoneColour: null })} />
+                  <ColorField label="צבע האבנים" value={fs?.stoneColour ?? own.stoneColour} opacity={undefined} emptyLabel={own.stoneColour ? "לבן" : "מעורב"} onChange={(v) => set({ stoneColour: v ?? null })} onClear={() => set({ stoneColour: null })} />
                   <PanelRow label="גודל אבן (ס״מ)" htmlFor="fire-stone">
-                    <NumberField id="fire-stone" decimals={1} min={0.8} max={10} value={(fs?.stoneSizeMm ?? FIRE_DEFAULTS.stoneSizeMm) / 10} onChange={(v) => set({ stoneSizeMm: Math.round(v * 10) })} className="w-20" />
+                    <NumberField id="fire-stone" decimals={1} min={0.8} max={10} value={(fs?.stoneSizeMm ?? own.stoneSizeMm) / 10} onChange={(v) => set({ stoneSizeMm: Math.round(v * 10) })} className="w-20" />
                   </PanelRow>
                 </>
               )}
               <PanelRow label="גובה הגוף (ס״מ)" htmlFor="fire-body">
-                <NumberField id="fire-body" decimals={0} min={3} max={100} value={Math.round((fs?.bodyHeightMm ?? FIRE_DEFAULTS.bodyHeightMm) / 10)} onChange={(v) => set({ bodyHeightMm: Math.round(v * 10) })} className="w-20" />
+                <NumberField id="fire-body" decimals={0} min={3} max={100} value={Math.round((fs?.bodyHeightMm ?? own.bodyHeightMm) / 10)} onChange={(v) => set({ bodyHeightMm: Math.round(v * 10) })} className="w-20" />
               </PanelRow>
-              <SwitchRow checked={!!fs?.guard} onChange={(on) => set({ guard: on })} label="מגן זכוכית סביב המבער" hint="לוחות זכוכית שקופים סביב האש - מגן רוח." />
+              {flame === "burner" && <SwitchRow checked={!!fs?.guard} onChange={(on) => set({ guard: on })} label="מגן זכוכית סביב המבער" hint="לוחות זכוכית שקופים סביב האש - מגן רוח." />}
             </div>
           );
         })()}
