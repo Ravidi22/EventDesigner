@@ -45,6 +45,7 @@
     "check:rod-form-layout": "tsx \"app/(app)/catalog/editor/rod-form-layout.check.ts\"",
     "check:model-groups": "tsx lib/catalog/model-groups.check.ts",
     "check:model-extras": "tsx lib/catalog/model-extras.check.ts",
+    "check:model-vessel": "tsx lib/catalog/model-vessel.check.ts",
     "check:model-plan": "tsx lib/catalog/model-plan.check.tsx",
     "check:item-model": "tsx lib/scene/item-model.check.ts",
     "check:item-scene": "tsx lib/scene/item-scene.check.ts",
