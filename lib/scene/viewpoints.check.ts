@@ -8,10 +8,14 @@ import {
   INSIDE_DOOR_MM,
   MIN_EYE_MM,
   PORTRAIT_EYE_MM,
+  ROOM_EYE_MM,
+  TABLE_PITCH_DEG,
+  TABLE_TOP_MM,
   clearEye,
   crossesZones,
   sightOf,
   defaultViewpoints,
+  tableEyeMm,
   tablePortraits,
   ease,
   flyPose,
@@ -20,6 +24,7 @@ import {
   tourSchedule,
   viewpointsOf,
 } from "./viewpoints";
+import { HEADROOM_CLEAR_MM } from "./headroom";
 
 const near = (a: number, b: number, eps = 1) => Math.abs(a - b) < eps;
 
@@ -34,7 +39,7 @@ const defaults = defaultViewpoints({ doc: input.doc, structure: input.structure,
 
 const door = defaults.find((v) => v.id === "default:door:d1");
 // The fixture's door is in the hall's south wall (y = 12000), 10 m along it; the hall is north of it.
-assert(!!door && near(door.eye.y, 12000 - INSIDE_DOOR_MM) && near(door.eye.x, 10000) && near(door.eye.z, EYE_MM), `the door view stands 1 m inside the door at eye height (${JSON.stringify(door?.eye)})`);
+assert(!!door && near(door.eye.y, 12000 - INSIDE_DOOR_MM) && near(door.eye.x, 10000) && near(door.eye.z, ROOM_EYE_MM), `the door view stands inside the door, from a step ladder (${JSON.stringify(door?.eye)})`);
 assert(door!.name === "מהכניסה" && near(door!.look.x, 10000) && near(door!.look.y, 6000), "…named מהכניסה, looking at the hall's middle");
 const over = defaults.find((v) => v.id === "default:overview")!;
 assert(!!over && over.eye.z > 5000 && over.eye.y > input.plan.bounds.maxY, "the overview is high and stands back past the plan's +y side");
@@ -44,7 +49,7 @@ const portraits = defaults.filter((v) => v.id.startsWith("default:table:"));
 assert(portraits.length >= 2, `the dressed tables get close-ups (${portraits.map((v) => v.name).join(", ")})`);
 const round = portraits.find((v) => v.id === "default:table:t:t1")!;
 const rim = Math.hypot(round.eye.x - 5000, round.eye.y - 5000);
-assert(!!round && rim > 900 + 1000 && near(round.eye.z, PORTRAIT_EYE_MM) && near(round.look.x, 5000) && near(round.look.y, 5000), `a table portrait stands outside the rim, above it, looking at its middle (${Math.round(rim)} mm out)`);
+assert(!!round && rim > 900 + 1000 && near((Math.atan2(round.eye.z - TABLE_TOP_MM, rim) * 180) / Math.PI, TABLE_PITCH_DEG, 0.01) && near(round.look.x, 5000) && near(round.look.y, 5000), `a table portrait stands outside the rim, looking down at its middle (${Math.round(rim)} mm out, ${Math.round(round.eye.z)} up)`);
 const hallCentre = { x: 10000, y: 6000 };
 assert(Math.hypot(round.eye.x - hallCentre.x, round.eye.y - hallCentre.y) < Math.hypot(5000 - hallCentre.x, 5000 - hallCentre.y), "…from the room's side of the table, not between it and its wall");
 const block = portraits.find((v) => v.id === "default:table:g:g1")!;
@@ -73,6 +78,17 @@ const walled = sightOf({ ...input.structure, features: [{ id: "box", kind: "stru
 assert(!walled.standsAt({ x: 5000, y: 6000 }) && !walled.clear({ x: 2000, y: 6000 }, { x: 8000, y: 6000 }), "a tall structure is neither stood in nor seen through");
 const framed = clearEye({ x: 7000, y: 6000 }, 2500, { x: 15000, y: 6000 }, walled);
 assert(walled.standsAt(framed) && walled.clear(framed, { x: 7000, y: 6000 }), "…so a table beside it is framed from an open side");
+
+// How high an eye may stand: under the hall's 4 m ceiling, under the chandelier over table 1, under the
+// open sky over the terrace; and a view that would reach a thing overhead stays below it.
+const room = (x: number, y: number, doc = input.doc) => sightOf(input.structure, input.plan.zones, doc).headroom!({ x, y });
+assert(room(16000, 2500) === 4000 - HEADROOM_CLEAR_MM, `under the ceiling (${room(16000, 2500)})`);
+assert(room(5000, 5000) === 2600 - HEADROOM_CLEAR_MM, `under a chandelier (${room(5000, 5000)})`);
+assert(room(5000, 8000) < 3500 - HEADROOM_CLEAR_MM && room(5000, 9000) === 4000 - HEADROOM_CLEAR_MM, "under a swag, and not beside it");
+assert(room(29000, 9000) === Infinity, "open sky: as high as it likes");
+const lowDoor = defaultViewpoints({ doc: input.doc, structure: input.structure, zones: input.plan.zones.map((z) => ({ ...z, zone: { ...z.zone, ceilingHeightMm: 2200 } })), bounds: input.plan.bounds });
+assert(lowDoor.find((v) => v.id === "default:door:d1")!.eye.z === 2200 - HEADROOM_CLEAR_MM && lowDoor.filter((v) => v.id.startsWith("default:table:")).every((v) => v.eye.z <= 2200 - HEADROOM_CLEAR_MM), "a low hall: every eye under its ceiling");
+assert(tableEyeMm(3000, { x: 0, y: 0 }, { standsAt: () => true, clear: () => true, headroom: () => 900 }) === PORTRAIT_EYE_MM && EYE_MM < ROOM_EYE_MM, "never below portrait height");
 
 // Saved viewpoints replace the defaults; a tour keeps only the stops whose viewpoint exists.
 const saved: Viewpoint = { id: "v1", name: "שלי", eye: vec3(1, 2, 1600), look: vec3(3, 4, 900) };

@@ -13,6 +13,7 @@
 // stays where it was left; it eases back to centre only when a new viewpoint is chosen.
 import type { SightWall, Tour, Vec3, Viewpoint } from "@/lib/scene/types";
 import { DEFAULT_FOV_DEG, vec3 } from "@/lib/scene/types";
+import { isUnder, type Roof } from "./light-rig";
 
 export const HEAD_YAW_MAX_DEG = 35;
 export const HEAD_PITCH_MAX_DEG = 20;
@@ -101,12 +102,14 @@ export function unfitFov(fittedDeg: number, aspect: number): number {
  *  canvas of `aspect` at `fitFov`'s capped field of view: 1 where fitFov reached the breadth on its
  *  own (a canvas as wide as the composition, or a fit under the ceiling), more on an upright canvas,
  *  never past UPRIGHT_REACH_MAX. The breadth is judged AT the look point — the subject keeps its
- *  width in frame, and things behind it, seen from farther, are smaller rather than stretched. */
-export function uprightReach(verticalDeg: number, aspect: number): number {
-  if (!(aspect > 0) || aspect >= COMPOSED_ASPECT) return 1;
+ *  width in frame, and things behind it, seen from farther, are smaller rather than stretched. `breadth`
+ *  (Viewpoint.breadth): a table needs less than the whole composed breadth, so a phone stays by it. */
+export function uprightReach(verticalDeg: number, aspect: number, breadth = COMPOSED_ASPECT): number {
+  const wide = Math.min(breadth, COMPOSED_ASPECT);
+  if (!(aspect > 0) || aspect >= wide) return 1;
   const half = (d: number) => Math.tan(rad(d) / 2);
-  const want = half(verticalDeg) * COMPOSED_ASPECT; // the composed horizontal half-width at distance 1
-  const have = half(fitFov(verticalDeg, aspect)) * aspect;
+  const want = half(verticalDeg) * wide; // the composed horizontal half-width at distance 1
+  const have = half(fitFov(verticalDeg, aspect, breadth)) * aspect;
   if (!(have > 0)) return 1;
   return clamp(want / have, 1, UPRIGHT_REACH_MAX);
 }
@@ -130,6 +133,9 @@ export function uprightEye(eye: Vec3, look: Vec3, reach: number, room: RoomFrame
     t = Math.min(t, stop(eye.x, d.x, room.minX, room.maxX), stop(eye.y, d.y, room.minY, room.maxY));
   }
   for (const wall of room?.walls ?? []) t = Math.min(t, wallStop(eye, d, wall));
+  // A view looking DOWN rises as it steps back: under a roof it stops below the ceiling, never in the
+  // roof's own space, where the ceiling is not drawn and the light turns to the sky's.
+  if (d.z > 0) for (const roof of room?.roofs ?? []) if (isUnder(eye, roof)) t = Math.min(t, Math.max(0, (roof.ceilingMm - UPRIGHT_CEILING_CLEAR_MM - eye.z) / d.z));
   if (d.z < 0) t = Math.min(t, Math.max(0, (eye.z - UPRIGHT_MIN_EYE_MM) / -d.z));
   if (!(t > 0)) return eye;
   return vec3(eye.x + d.x * t, eye.y + d.y * t, eye.z + d.z * t);
@@ -158,6 +164,24 @@ export interface RoomFrame {
   minY: number;
   maxY: number;
   walls?: readonly SightWall[];
+  /** The roofs over it (light-rig.ts roofsOf): an eye stepping back from under one stays under it. */
+  roofs?: readonly Roof[];
+}
+
+/** How far under a ceiling an eye stepping back stops. */
+export const UPRIGHT_CEILING_CLEAR_MM = 300;
+
+/** A double-click's slope: the camera's own, held between these. */
+export const FOCUS_PITCH_MIN_DEG = 18;
+export const FOCUS_PITCH_MAX_DEG = 60;
+/** …and at least this over something LOW — a table, a chair, the floor: from 18° a table's near chairs
+ *  hide its plates (lib/scene/viewpoints.ts TABLE_PITCH_DEG, 2027-01-02). */
+export const FOCUS_LOW_PITCH_DEG = 28;
+export const FOCUS_LOW_MM = 1300;
+
+/** The slope a double-click looks down at: `nowDeg` the camera's, `atMm` the clicked point's height. */
+export function focusPitchDeg(nowDeg: number, atMm: number): number {
+  return clamp(nowDeg, atMm <= FOCUS_LOW_MM ? FOCUS_LOW_PITCH_DEG : FOCUS_PITCH_MIN_DEG, FOCUS_PITCH_MAX_DEG);
 }
 
 /** The head held to its limits: yaw ±35°, pitch ±20°, and a zoom inside its range. */
@@ -349,7 +373,7 @@ export function keyOwnedByControl(code: string, target: { closest?: (selector: s
  *  stood, so a phone held upright opens on the composed breadth. Only where a fly or a jump LANDS,
  *  never while the camera is orbited or walked; the designer's camera never asks. The pose itself when
  *  nothing moves. */
-export function arrivalPose<P extends { eye: Vec3; look: Vec3; fovDeg?: number }>(pose: P, aspect: number, room: RoomFrame | null): P {
-  const eye = uprightEye(pose.eye, pose.look, uprightReach(pose.fovDeg ?? DEFAULT_FOV_DEG, aspect), room);
+export function arrivalPose<P extends { eye: Vec3; look: Vec3; fovDeg?: number; breadth?: number }>(pose: P, aspect: number, room: RoomFrame | null): P {
+  const eye = uprightEye(pose.eye, pose.look, uprightReach(pose.fovDeg ?? DEFAULT_FOV_DEG, aspect, pose.breadth), room);
   return eye === pose.eye ? pose : { ...pose, eye };
 }

@@ -14,7 +14,7 @@ import { GLOW_BY_MOOD, LIT_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored
 import { SET_MIRROR, instanceMatrix, instanceMatrixIn } from "@/components/scene/drawn-bodies";
 import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
 import { CAPABLE, MODEST, resolveDevice } from "@/components/scene/device";
-import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_WALL_CLEAR_MM, fitFov, unfitFov, uprightEye, uprightReach,
+import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_CEILING_CLEAR_MM, UPRIGHT_WALL_CLEAR_MM, FOCUS_LOW_PITCH_DEG, FOCUS_PITCH_MAX_DEG, FOCUS_PITCH_MIN_DEG, focusPitchDeg, fitFov, unfitFov, uprightEye, uprightReach,
   CENTRED,
   FOV_MAX_DEG,
   FOV_MIN_DEG,
@@ -312,6 +312,7 @@ assert(proxyGeometry([]).getAttribute("position") === undefined, "far box of not
   const composedHalf = Math.tan(rad(DEFAULT_FOV_DEG) / 2) * COMPOSED_ASPECT;
   const cappedHalf = Math.tan(rad(FIT_FOV_MAX_DEG) / 2) * (9 / 16);
   assert(reach > 1 && near(reach * cappedHalf, composedHalf, 1e-9), `upright: a story steps back far enough to hold the composed breadth (×${reach.toFixed(2)})`);
+  assert(uprightReach(DEFAULT_FOV_DEG, 9 / 16, 0.9) === 1, "upright: a table, narrower than the whole breadth, keeps the eye by it");
   assert(uprightReach(DEFAULT_FOV_DEG, 0.2) === UPRIGHT_REACH_MAX, "upright: never past UPRIGHT_REACH_MAX");
 
   const room = { minX: 0, maxX: 20000, minY: 0, maxY: 12000 };
@@ -1078,6 +1079,13 @@ assert(walkKeysLive({ hidden: false, onlyWhileOver: true, over: true }), "walk k
   const e = uprightEye(v.eye, v.look, uprightReach(DEFAULT_FOV_DEG, 390 / 844), room);
   assert(near(phone.eye.x, e.x, 1e-9) && near(phone.eye.y, e.y, 1e-9) && near(phone.eye.z, e.z, 1e-9), "arrival: the same eye the curated camera stood at");
   const hall = arrivalPose(v, 390 / 844, { ...room, walls: [{ a: { x: 0, y: 2600 }, b: { x: 20000, y: 2600 }, topMm: 4000 }] });
+  // A table looked down at: the step back rises, and stops under the ceiling over it.
+  const table = { ...v, eye: vec3(10000, 3000, 2700) };
+  const roof = { outline: [{ x: 0, y: 0 }, { x: 20000, y: 0 }, { x: 20000, y: 12000 }, { x: 0, y: 12000 }], ceilingMm: 3300 };
+  const open = arrivalPose(table, 390 / 844, room);
+  const roofed = arrivalPose(table, 390 / 844, { ...room, roofs: [roof] });
+  assert(open.eye.z > 3300 && near(roofed.eye.z, 3300 - UPRIGHT_CEILING_CLEAR_MM, 1e-6), `arrival: a phone looking down at a table stays under the hall's ceiling (${roofed.eye.z}, ${open.eye.z} in the open)`);
+  assert(focusPitchDeg(5, 760) === FOCUS_LOW_PITCH_DEG && focusPitchDeg(5, 2600) === FOCUS_PITCH_MIN_DEG && focusPitchDeg(45, 760) === 45 && focusPitchDeg(89, 0) === FOCUS_PITCH_MAX_DEG, "double-click: a table is looked down at, a steeper camera keeps its slope");
   assert(near(hall.eye.y, 2600 + UPRIGHT_WALL_CLEAR_MM, 1e-6), `arrival: a phone lands inside the hall, not in the garden behind its wall (${hall.eye.y})`);
 }
 

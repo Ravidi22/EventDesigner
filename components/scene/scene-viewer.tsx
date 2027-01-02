@@ -659,7 +659,7 @@ export default function SceneViewer({
   const relightRef = useRef<((camera: Camera, opts?: AssignOpts) => void) | null>(null);
   const rigRef = useRef<RigLock | null>(null);
   const roofs = useMemo(() => roofsOf(scene), [scene]);
-  const room = useMemo<RoomFrame>(() => ({ ...scene.bounds, walls: scene.walls }), [scene]);
+  const room = useMemo<RoomFrame>(() => ({ ...scene.bounds, walls: scene.walls, roofs }), [scene, roofs]);
   const emitters = useMemo(() => scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter"), [scene]);
   if (!webgl) return <NoWebGL className={className} onRetry={retry} />;
   return (

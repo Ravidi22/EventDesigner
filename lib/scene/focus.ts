@@ -1,7 +1,7 @@
 // Where the studio's 3D pane stands to look at what is SELECTED on the sketch (app/(app)/studio/
 // scene-preview.tsx). The תלת-ממד tab's table portrait (./viewpoints.ts tablePortraits) made
-// general: a table — or a block, or an item standing on a table — is framed from the room's side a
-// little above standing height, looking down at its top; a floor item at half its height, a stage
+// general: a table — or a block, or an item standing on a table — is framed from the room's side,
+// from above it, looking down at 30° onto its top (TABLE_PITCH_DEG); a floor item at half its height, a stage
 // at its deck, a chandelier at the height it hangs; several things from far enough back, and high
 // enough, to hold them all. Pure, in plan mm with z up; `npm run check:scene-focus` holds the cases.
 //
@@ -19,15 +19,14 @@ import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design
 import { flowerAreaIn, resolve } from "@/lib/studio/catalog-resolver";
 import { areaHangOf, areaLabelPoint } from "@/lib/studio/flower-area";
 import { hangHeightOf } from "@/lib/studio/hang";
-import { railOf, starArms } from "@/lib/studio/rail";
 import { wallTrack } from "@/lib/studio/anchor";
-import { clothRuns, runLowestMm, starGores } from "@/lib/studio/ceiling-cloth";
 import { roofAt } from "@/lib/venues/roofs";
 import { ceilingUndersideMm } from "./overhead";
+import { HEADROOM_CLEAR_MM, clothSpan } from "./headroom";
 import { placementFootprint, tableBlock, tableFootprint } from "@/components/footprint-shape";
 import { footprintBounds } from "@/lib/studio/footprint";
 import { placedHeightMm } from "@/lib/design-document/placed-size";
-import { PORTRAIT_BACK_MM, PORTRAIT_EYE_MM, clampViewpoint, clearEye, type Sight } from "./viewpoints";
+import { PORTRAIT_BACK_MM, PORTRAIT_EYE_MM, TABLE_BACK_MM, TABLE_FOV_DEG, TABLE_TOP_MM, clampViewpoint, clearEye, tableBreadth, tableEyeMm, tableLookMm, type Sight } from "./viewpoints";
 import { type Viewpoint, vec3 } from "./types";
 
 /** What the sketch selects: canvas-stage's SelectionRef, by shape — lib never imports app. */
@@ -54,8 +53,6 @@ export interface FocusInput {
 }
 
 export const FOCUS_ID = "focus:";
-/** A table's top, where a portrait looks. */
-export const TABLE_TOP_MM = 760;
 /** A tall thing (a column, a structure) is looked at no higher than this: the eye goes to the mass,
  *  not the tip. */
 export const LOOK_CAP_MM = 2000;
@@ -79,46 +76,26 @@ interface Subject {
    *  the room (a star to the walls) was photographed from between its back and the ceiling — a grey
    *  frame (seen headless, 2026-12-28). Absent = no cap. */
   underMm?: number;
+  /** A table, a block or what stands on one: photographed from above (./viewpoints.ts TABLE_PITCH_DEG). */
+  table?: true;
 }
 
 /** How far under a selected ceiling cloth's lowest point the eye stays. */
-export const UNDER_CLOTH_MM = 300;
+export const UNDER_CLOTH_MM = HEADROOM_CLEAR_MM;
 
 function tableSubject(doc: DesignDocumentContent, t: DesignTable): Subject {
   const members = t.groupId ? doc.tables.filter((x) => x.groupId === t.groupId) : [t];
+  const zMm = tableLookMm(doc, members);
   if (members.length > 1) {
     const block = tableBlock(members);
-    if (block) return { centre: block.centre, reachMm: Math.hypot(block.widthMm, block.depthMm) / 2, zMm: TABLE_TOP_MM };
+    if (block) return { centre: block.centre, reachMm: Math.hypot(block.widthMm, block.depthMm) / 2, zMm, table: true };
   }
   const b = footprintBounds(tableFootprint(t));
-  return { centre: t.position, reachMm: Math.hypot(b.w, b.h) / 2 || 900, zMm: TABLE_TOP_MM };
-}
-
-/** Cloth (or a line of light) in the AIR — a swag from point to point, an area of swags, a sail: it is
- *  where its RAIL's points are, never where its placement was first put (an end dragged across the
- *  room leaves `position` behind), and it is looked at between its line and its lowest point, from
- *  far enough back to hold its whole length (seen headless, 2026-11-13: framed as a 50 cm item at its
- *  first centre, a 10 m swag was a band across the lens). Null for any other rail. */
-function clothSubject(p: Placement, structure: VenueStructure): Subject | null {
-  const rail = railOf(p);
-  if (!rail || (rail.type !== "run" && rail.type !== "canopy" && rail.type !== "sail" && rail.type !== "star")) return null;
-  // A star by its centre and its arms' ends (on the walls when it reaches them).
-  const pts = rail.type === "run" ? [rail.a, rail.b] : rail.type === "canopy" ? rail.outline : rail.type === "star" ? [rail.centre, ...starArms(rail, structure).map((a) => a.b)] : rail.ties.map((t) => t.p);
-  if (pts.length < 2) return null;
-  const centre = { x: pts.reduce((n, q) => n + q.x, 0) / pts.length, y: pts.reduce((n, q) => n + q.y, 0) / pts.length };
-  const reachMm = Math.max(500, ...pts.map((q) => Math.hypot(q.x - centre.x, q.y - centre.y)));
-  if (rail.type === "sail") return { centre, reachMm, zMm: rail.ties.reduce((n, t) => n + t.heightMm, 0) / rail.ties.length };
-  const runs = clothRuns(rail, structure);
-  if (!runs.length) return { centre, reachMm, zMm: rail.heightMm };
-  const top = runs.reduce((n, r) => n + (r.heightMm + (r.heightBMm ?? r.heightMm)) / 2, 0) / runs.length;
-  // A closed star's gores sag lower than its straight seams, deepest at each gore's middle.
-  const gores = rail.type === "star" && rail.closed ? starGores(rail, structure) : [];
-  const low = Math.min(...runs.map(runLowestMm), ...gores.map((g) => (g.heights[0] + g.heights[1] + g.heights[2]) / 3 - g.sagMm));
-  return { centre, reachMm, zMm: (top + low) / 2, underMm: low };
+  return { centre: t.position, reachMm: Math.hypot(b.w, b.h) / 2 || 900, zMm, table: true };
 }
 
 function placementSubject(doc: DesignDocumentContent, p: Placement, structure: VenueStructure, zones: readonly ResolvedZone[]): Subject | null {
-  const cloth = clothSubject(p, structure);
+  const cloth = clothSpan(p, structure);
   if (cloth) return cloth;
   // An item on a table is the table being dressed; one on a banquette is its stage.
   if (p.tableId) {
@@ -242,19 +219,22 @@ export function focusViewpoint({ doc, structure, zones, allZones, bounds, select
   // never the diagonal of a box drawn round it.
   const reachMm = Math.max(...subjects.map((s) => Math.hypot(s.centre.x - centre.x, s.centre.y - centre.y) + s.reachMm));
   const zMm = subjects.reduce((t, s) => t + s.zMm, 0) / subjects.length;
-  const back = reachMm + PORTRAIT_BACK_MM;
+  const tables = subjects.every((s) => s.table);
+  const back = reachMm + (tables ? TABLE_BACK_MM : PORTRAIT_BACK_MM);
   // The room a thing stands in: the event's zones, else (on /halls, where there is no event) the
   // property's own.
   const eye = clearEye(centre, back, roomCentre(centre, zones.length ? zones : (allZones ?? []), bounds), sight);
   const under = Math.min(...subjects.map((s) => s.underMm ?? Infinity));
-  const eyeZ = Math.max(PORTRAIT_EYE_MM, Math.min(TABLE_TOP_MM + reachMm * RISE, under - UNDER_CLOTH_MM));
+  const rise = TABLE_TOP_MM + reachMm * RISE;
+  const eyeZ = Math.max(PORTRAIT_EYE_MM, Math.min(tables ? Math.max(rise, tableEyeMm(back, eye, sight)) : rise, under - UNDER_CLOTH_MM));
   return clampViewpoint(
     {
       id: FOCUS_ID + [...new Set(ids)].sort().join(","),
       name: "מה שנבחר",
       eye: vec3(eye.x, eye.y, eyeZ),
       look: vec3(centre.x, centre.y, zMm),
-      fovDeg: 50,
+      fovDeg: tables ? TABLE_FOV_DEG : 50,
+      ...(tables ? { breadth: tableBreadth(reachMm, back) } : {}),
     },
     bounds,
   );
