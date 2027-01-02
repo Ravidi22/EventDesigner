@@ -197,6 +197,43 @@ export function openworkHoles(motif: OpenworkMotif): Hole[] {
         }
       return holes;
     }
+    case "arabesque": {
+      // One wave of a broad ladder band round the sheet, a wheel in the hollow over it and a disk in the one under it,
+      // small wheels along the foot, two rows of lozenges at the very bottom, and the ground all fine dots (Sami 34988's
+      // lanterns: four of these round the belly). Canvas y runs down.
+      const wave = (x: number) => 0.44 + 0.13 * Math.sin(x * TAU);
+      const slope = (x: number) => Math.atan2(0.13 * TAU * Math.cos(x * TAU), 1);
+      const band: Hole[] = [];
+      for (let i = 0; i < 40; i++) {
+        const x = i / 40;
+        const a = slope(x) + Math.PI / 2;
+        for (const d of [-0.026, 0, 0.026]) band.push({ x: x + Math.cos(a) * d, y: wave(x) + Math.sin(a) * d, rx: d ? 0.0095 : 0.013, ry: d ? 0.0095 : 0.0085, turn: a, kind: "dot" });
+      }
+      const wheel = (cx: number, cy: number, r: number) => {
+        const n = Math.max(9, Math.round(r * 210));
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU;
+          holes.push({ x: cx + r * 0.84 * Math.cos(a), y: cy + r * 0.84 * Math.sin(a), rx: r * 0.17, ry: 0.0068, turn: a, kind: "leaf" });
+        }
+        for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; holes.push({ x: cx + r * 0.36 * Math.cos(a), y: cy + r * 0.36 * Math.sin(a), rx: r * 0.17, ry: 0.0075, turn: a, kind: "leaf" }); }
+        holes.push({ x: cx, y: cy, rx: 0.0075, ry: 0.0075, turn: 0, kind: "dot" });
+      };
+      const disk = (cx: number, cy: number, r: number) => {
+        for (let k = 0; k * 0.021 < r; k++) { const n = Math.max(1, k * 6); for (let i = 0; i < n; i++) { const a = (i / n) * TAU; holes.push({ x: cx + k * 0.021 * Math.cos(a), y: cy + k * 0.021 * Math.sin(a), rx: 0.0074, ry: 0.0074, turn: 0, kind: "dot" }); } }
+      };
+      wheel(0.25, 0.37, 0.085);
+      wheel(0.75, 0.15, 0.06);
+      disk(0.75, 0.48, 0.08);
+      wheel(0.03, 0.66, 0.072);
+      wheel(0.55, 0.7, 0.072);
+      disk(0.3, 0.72, 0.05);
+      for (let i = 0; i < 20; i++) for (const [y, o] of [[0.915, 0], [0.955, 0.5]] as const) holes.push({ x: (i + o) / 20, y, rx: 0.016, ry: 0.0125, turn: Math.PI / 2, kind: "leaf" });
+      for (let i = 0; i < 18; i++) holes.push({ x: i / 18, y: 0.035, rx: 0.019, ry: 0.0085, turn: 0, kind: "leaf" });
+      const plates = [[0.25, 0.37, 0.085], [0.75, 0.15, 0.06], [0.75, 0.48, 0.08], [0.03, 0.66, 0.072], [0.55, 0.7, 0.072], [0.3, 0.72, 0.05]] as const;
+      const solid = (x: number, y: number) => y > 0.875 || y < 0.07 || Math.abs(y - wave(x)) * Math.cos(slope(x)) < 0.05 || plates.some(([cx, cy, r]) => apart(x, y, cx, cy) < r + 0.018);
+      fillDots(holes, 30, 0.0072, 0.006, solid);
+      return [...holes, ...band];
+    }
     case "dots": {
       fillDots(holes, 12, 0.017, 0);
       return holes;

@@ -275,9 +275,8 @@ const FORM_VIEWS: Partial<Record<LampForm, (w: number, d: number, R: number, var
   // A crossbar on a pole, an Empire chandelier from each end.
   "double-empire": (w, d) => {
     const x = Math.max(w * 0.32, 320);
-    const ch = Math.min(x * 0.68, d * 0.44);
-    // Its strands reach the chandelier's radius, their beads one bead further (addMiniEmpireChandelier).
-    const r = ch + clamp(ch * 0.042, 5, 11);
+    // Its drops hang just outside the wide band (lib/scene/empire.ts).
+    const r = Math.min(w / 2 - x, d / 2, x * 0.92) * 1.02;
     return { foot: { ...O, r: Math.min(220, Math.max(140, d * 0.35)) }, arms: [[on(-x), on(x)]], over: true, heads: [{ ...on(-x), r }, { ...on(x), r }] };
   },
   // Three legs, and three cones at three heights: two out on arms, the top one on the stem.
@@ -286,11 +285,11 @@ const FORM_VIEWS: Partial<Record<LampForm, (w: number, d: number, R: number, var
     const mid = polarAt(R * 0.56, 120);
     return { legs: [90, 210, 330].map((a) => polarAt(R * 0.72, a)), arms: [[O, low], [O, mid]], heads: [{ ...low, r: R * 0.32 }, { ...mid, r: R * 0.32 }, { ...O, r: R * 0.34 }] };
   },
-  // Thirteen shades in two rings, eight below and five above, round a crystal column.
+  // Thirteen shades in three rings, six below, three over them and four at the top, round a crystal column.
   "standing-chandelier": (_w, _d, R) => {
-    const low = Array.from({ length: 8 }, (_, i) => polarAt(R * 0.84, i * 45));
-    const high = Array.from({ length: 5 }, (_, i) => polarAt(R * 0.52, i * 72 + 36));
-    return { foot: { ...O, r: R * 0.48 }, arms: [...low, ...high].map((p) => [O, p]), heads: [...low.map((p) => ({ ...p, r: R * 0.17 })), ...high.map((p) => ({ ...p, r: R * 0.15 }))] };
+    const ring = (n: number, r: number, turn: number) => Array.from({ length: n }, (_, i) => polarAt(R * r, (i * 360) / n + turn));
+    const heads = [...ring(6, 0.82, 0), ...ring(3, 0.48, 30), ...ring(4, 0.53, 15)];
+    return { foot: { ...O, r: R * 0.4 }, arms: heads.map((p) => [O, p]), heads: heads.map((p) => ({ ...p, r: R * 0.165 })) };
   },
   // A drum hung from an arm off a post at the edge of a wider disc.
   "hanging-arm": (_w, _d, R) => ({ foot: { ...O, r: R * 0.82 }, arms: [[on(-R * 0.82 * 0.85), O]], over: true, heads: [{ ...O, r: R * 0.78 }] }),

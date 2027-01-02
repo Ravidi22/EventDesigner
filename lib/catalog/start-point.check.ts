@@ -59,7 +59,8 @@ assert(!("symbolStyle" in auto) && !("symbol" in auto), "the first tile (אוט�
 // ── The list says what keep-mine drops, by the SAME rule (PR #62 review) ────────────────────────────
 assert(toFan.every((c) => !c.lost && !c.words.includes(NOT_KEPT)), "ring → fan: everything carries over, nothing marked");
 // An arms chandelier's tiers, to a sputnik: it still builds arms, but lays none in levels.
-const chandelier = rows.find((p) => symbolOf(p, resolveFootprint(p)) === "chandelier" && drawStyleOf(p) === "arms" && !p.appearance?.lamp?.form && builtPieces(itemScene(p).scene).has("arms"))!;
+// (Every arms row of the suppliers' is measured off its photograph by now: one as its style builds it.)
+const chandelier = rows.filter((p) => symbolOf(p, resolveFootprint(p)) === "chandelier" && drawStyleOf(p) === "arms").map((p) => with_(p, { lamp: undefined })).find((p) => builtPieces(itemScene(p).scene).has("arms"))!;
 const tiered = with_(chandelier, { arrange: { arms: { levels: [{ id: "0" }, { id: "1" }, { id: "2" }] } } });
 const toSputnik = customisedParts(tiered, "chandelier", "sputnik").find((c) => c.key === "arms")!;
 assert(!toSputnik.gone && toSputnik.lost && toSputnik.words === `3 קומות ${NOT_KEPT}`, `arms → sputnik: the arms are still built, their levels marked as not kept ("${toSputnik.words}")`);

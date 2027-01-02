@@ -127,4 +127,16 @@ for (const { key, product } of parityRows().filter((r) => ["maria-theresa", "iro
   assert(r.stones < 6500 && r.cut.length <= 14 && (east ? count("cup") === candles : count("candles") === candles && lamps > 0 && lamps <= candles), `...its ${candles} candles (${count("candles")}), ${r.stones} stones in ${r.cut.length} shapes`);
   if (product.appearance?.chandelier?.armShades) assert(count("armShades") === candles, "...a shade on every candle, and one only");
 }
+// The Empire baskets (./empire.ts) and the pieces that hold one or an armed one, each at its listed size.
+for (const key of ["15616", "15617", "15620", "15730", "15731", "15735", "17681", "35091", "34989", "46246"]) {
+  const r = built(key);
+  const { heightMm, diameterMm } = r.p.dimensions;
+  const zs = r.nodes.flatMap((n) => n.instances.flatMap((t) => n.parts.flatMap((q) => {
+    const at = t.at.z + q.at.z;
+    return q.shape === "lathe" ? q.profile.map((v) => at + v.z) : q.shape === "cylinder" ? [at, at + q.h] : q.shape === "tube" ? q.points.map((v) => at + v.z) : q.shape === "sphere" ? [at - q.r, at + q.r] : q.shape === "sheet" ? q.rows.flat().map((v) => at + v.z) : [at];
+  })));
+  const tall = Math.max(...zs) - Math.min(...zs);
+  assert(Math.abs(tall - heightMm) < heightMm * 0.04 && (!diameterMm || (r.wide <= (diameterMm / 2) * 1.06 && r.wide > (diameterMm / 2) * 0.9)), `${key} stands in its listed size (${Math.round(tall)} of ${heightMm} mm tall, ${Math.round(r.wide * 2)} of ${diameterMm} across)`);
+  assert(r.stones > 300 && r.stones < 6500 && r.cut.length <= 14, `...${r.stones} stones in ${r.cut.length} shapes`);
+}
 console.log("check:scene-gems ok");

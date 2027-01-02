@@ -440,11 +440,19 @@ function turnedPass(b: ItemBuild, outlines: ReadonlyMap<PartKey, RevolvePoint[]>
  *  keyed `:r:`, its hash the forms and the turns it used — a key with no turn hashed exactly as a form
  *  alone always was). The same object when nothing changed. */
 function rodPass(b: ItemBuild, kind: SymbolKind, rods: ReadonlyMap<PartKey, PartForm>, turns: ReadonlyMap<PartKey, [number, number]>, levels?: LevelRods): ItemBuild {
-  const swept = reshapedRods(b.parts, kind, rods, b.emitters, turns, levels);
-  const parts = swept.parts;
+  // A copy tied to an arm goes through the pass as a point with its tie, and is stood where that came out.
+  const tied = b.instanced.filter((r) => r.tie);
+  const loose = tied.length ? [...b.parts, ...tied.map((r): Part => ({ shape: "sphere", r: 1, at: r.at.at, tie: r.tie }))] : b.parts;
+  const swept = reshapedRods(loose, kind, rods, b.emitters, turns, levels);
+  const own = swept.parts.length - tied.length;
+  const parts = !tied.length ? swept.parts : swept.parts === loose ? b.parts : swept.parts.slice(0, own);
+  const stood = new Map(tied.map((r, i) => [r, swept.parts[own + i]]));
   const emitters = swept.emitters ?? b.emitters;
   let changed = parts !== b.parts || emitters !== b.emitters;
-  const instanced = b.instanced.map((r): InstanceRequest => {
+  const instanced = b.instanced.map((given): InstanceRequest => {
+    const to = stood.get(given);
+    const r = to && to.at !== given.at.at ? { ...given, at: { ...given.at, at: to.at }, tie: to.tie } : given;
+    if (r !== given) changed = true;
     const own = reshapedRods(r.parts, kind, rods, undefined, turns, levels);
     if (own.parts === r.parts) return r;
     changed = true;

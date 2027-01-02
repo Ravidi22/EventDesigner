@@ -90,19 +90,78 @@ export function petalRim(spine: readonly Point2[], half: (t: number) => number, 
   return tubePart(points, mm, vec3(0, 0, 0), m, { radialSegments: 5, tubularSegments: points.length * 2 });
 }
 
-/** A squat basket (34965): six-sided windows above its waist, strips crossing on the lean below it. */
+/** A squat basket (34965) of thin honey-coloured strips: six-sided windows on its lean-in shoulder, below its waist
+ *  pairs of strips crossing steeply on their way to a flat foot. */
 const kagomeBasket: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
-  const line = outline([[0.52, 0], [0.74, 0.1], [0.93, 0.28], [1, 0.44], [0.97, 0.62], [0.87, 0.82], [0.7, 1]], R, H);
-  const upper = cutBetween(line, 0.42, 1);
-  const lower = cutBetween(line, 0, 0.44);
-  const m = straw(tone);
-  wovenShell(b, upper, tone, "hex", R * 0.125);
-  for (const s of [-1, 1]) for (const turn of [0, 0.32]) wires(b, lower, vec3(0, 0, 0), { count: 20, mm: R * 0.017, material: m, piece: "globes", swirlDeg: s * 58, turn: turn + (s > 0 ? 0.5 : 0) });
-  for (const [z, mm] of [[0.44, 0.022], [0.415, 0.022], [0.66, 0.016], [0.98, 0.022], [0.005, 0.02]] as const) band(b, radiusAt(line, z * H), z * H, R * mm, m);
-  addEdisonBulb(b, 0, 0, H * 0.74, clamp(R * 0.17, 40, 64), BLACK_M, false);
-  b.parts.push(tagged("frame", tubePart([vec3(-R * 0.7, 0, H * 0.98), vec3(0, 0, H * 0.98), vec3(R * 0.7, 0, H * 0.98)], 4, vec3(0, 0, 0), BLACK_M)));
-  b.parts.push(tagged("frame", cyl(3, H * 0.24, vec3(0, 0, H * 0.74), BLACK_M, 3, 6)));
-  addChain(b, H * 0.98, chainMm, BLACK_M, 5);
+  const line = outline([[0.5, 0], [0.57, 0.015], [0.7, 0.08], [0.84, 0.2], [0.95, 0.33], [1, 0.45], [0.985, 0.56], [0.945, 0.67], [0.87, 0.78], [0.77, 0.88], [0.66, 0.965], [0.6, 1]], R, H);
+  // Split cane, no two strips of one colour.
+  const canes = ["#bd8648", "#aa7036", "#cb9858", "#98602c"].map((c): MaterialRef => ({ colour: tint(c, tone, 0.25), kind: "matte", texture: "wood", twoSided: true }));
+  const wide = R * 0.05;
+  const waist = 0.45;
+  const n = 26;
+  /** One flat strip lying on the basket, from height to height, `turn` degrees round on its way, in and out of the others. */
+  const strip = (z0: number, z1: number, turn: number, w: number, out: number, wave: number): Part => {
+    const steps = 22;
+    const mid = Array.from({ length: steps + 1 }, (_, i) => {
+      const t = i / steps;
+      const z = (z0 + (z1 - z0) * t) * H;
+      return { z, a: (turn * t * Math.PI) / 180, r: radiusAt(line, z) + out + R * 0.008 * Math.sin(t * wave * Math.PI) };
+    });
+    const on = (i: number) => vec3(mid[i].r * Math.cos(mid[i].a), mid[i].r * Math.sin(mid[i].a), mid[i].z);
+    const rows = mid.map((m, i) => {
+      const [p, q] = [on(Math.max(0, i - 1)), on(Math.min(steps, i + 1))];
+      const d = vec3(q.x - p.x, q.y - p.y, q.z - p.z);
+      const lean = (radiusAt(line, m.z + 4) - radiusAt(line, m.z - 4)) / 8;
+      const nz = -lean / Math.hypot(1, lean);
+      const nr = 1 / Math.hypot(1, lean);
+      const nn = vec3(nr * Math.cos(m.a), nr * Math.sin(m.a), nz);
+      const c = vec3(d.y * nn.z - d.z * nn.y, d.z * nn.x - d.x * nn.z, d.x * nn.y - d.y * nn.x);
+      const k = w / 2 / Math.max(1e-6, Math.hypot(c.x, c.y, c.z));
+      const o = on(i);
+      return [-1, 0, 1].map((u) => vec3(o.x + c.x * k * u + (u ? 0 : nn.x * w * 0.09), o.y + c.y * k * u + (u ? 0 : nn.y * w * 0.09), o.z + c.z * k * u + (u ? 0 : nn.z * w * 0.09)));
+    });
+    return tagged("globes", { shape: "sheet", facing: "own", rows, at: vec3(0, 0, 0), material: canes[0] } as Part);
+  };
+  const lay = (part: Part, count: number, at: number, seed: number) => {
+    for (let i = 0; i < count; i++) {
+      const material = canes[(i * 7 + seed * 3 + Math.floor(i / 3)) % canes.length];
+      const key = `${WIRE_KEY}cane-${hashOf(JSON.stringify([part, material]))}`;
+      b.instanced.push({ key, parts: [{ ...part, material }], material, tag: { type: "item" }, castShadow: false, fine: true, at: { at: vec3(0, 0, 0), rotationDeg: Math.round((at + (i * 360) / count) * 100) / 100 } });
+    }
+  };
+  // Above the waist: six-sided windows, two slants and the hoops. Each slant goes half a window across from hoop to hoop.
+  const cell = 360 / n;
+  const rows = 2.8;
+  for (const s of [-1, 1]) lay(strip(waist - 0.01, 0.995, (s * cell * rows) / 2, wide, s * 1.6, 7), n, s * cell * 0.1, s + 1);
+  // Below it the same strips, narrower and in twos, cross long and steep on their way to the foot.
+  for (const s of [-1, 1]) for (const [turn, at] of [[42, 0], [35, 0.34], [20, 0.66]] as const) lay(strip(waist + 0.01, 0.01, s * turn, wide * 0.62, s * 1.6, 5), turn === 20 ? 8 : 14, at * 25.7, s + 2 + turn);
+  const hoopOf = (z: number, w: number, out: number, k: number) => {
+    const m = 72;
+    const r = radiusAt(line, z * H) + out;
+    const lean = Math.atan((radiusAt(line, z * H + 4) - radiusAt(line, z * H - 4)) / 8);
+    const rowsOf = [-0.5, 0, 0.5].map((u) => Array.from({ length: m }, (_, i) => {
+      const a = (i / m) * 2 * Math.PI;
+      const off = R * 0.006 * Math.sin(a * 5 + k * 2);
+      const q = r + Math.sin(lean) * u * w + (u ? 0 : w * 0.08) + R * 0.005 * Math.sin(a * n + k * Math.PI);
+      return vec3(q * Math.cos(a), q * Math.sin(a), Math.min(H, Math.max(0, z * H + Math.cos(lean) * u * w + off)));
+    }));
+    b.parts.push(tagged("frame", { shape: "sheet", facing: "own", closed: true, rows: rowsOf, at: vec3(0, 0, 0), material: canes[k % canes.length] } as Part));
+  };
+  for (const [z, k] of [[waist - 0.022, 0], [waist, 1], [waist + 0.024, 2], [0.635, 3], [0.66, 0], [0.83, 1], [0.855, 2], [0.978, 3], [0.022, 1]] as const) hoopOf(z, wide * 0.62, 4, k);
+  // The top is closed: the strips turn in over it and cross in the same windows.
+  const top = radiusAt(line, H) * 0.99;
+  for (let g = 0; g < 3; g++) for (let i = -2; i <= 2; i++) {
+    const off = i * top * 0.36;
+    const half = Math.sqrt(Math.max(0, top * top - off * off));
+    const a = (g * Math.PI) / 3 + 0.2;
+    const at = (u: number, v: number) => vec3(u * Math.cos(a) - v * Math.sin(a), u * Math.sin(a) + v * Math.cos(a), H - 4 + g * 1.6);
+    const material = canes[(g + i + 4) % canes.length];
+    b.parts.push(tagged("globes", { shape: "sheet", facing: "own", rows: [-1, 0, 1].map((u) => [-1, 1].map((v) => at(u * half, off + (v * wide) / 2))), at: vec3(0, 0, 0), material } as Part));
+  }
+  addEdisonBulb(b, 0, 0, H * 0.62, clamp(R * 0.15, 40, 60), BLACK_M, true);
+  b.parts.push(tagged("frame", tubePart([vec3(-R * 0.6, 0, H * 0.985), vec3(0, 0, H * 0.985), vec3(R * 0.6, 0, H * 0.985)], 3, vec3(0, 0, 0), BLACK_M)));
+  b.parts.push(tagged("frame", cyl(3, H * 0.37, vec3(0, 0, H * 0.62), BLACK_M, 3, 6)));
+  addChain(b, H * 0.985, chainMm, BLACK_M, 5);
 };
 
 /** A close-woven bell with a narrow neck (34967), lit through its reeds. */
@@ -172,18 +231,36 @@ const beeTrap: ShadeRecipe = (b, { R, H, chainMm }) => {
   addChain(b, H, chainMm, BLACK_M, 5);
 };
 
-/** A flat dome of close wicker with a looped handle on its crown (38250). */
+/** A dome of close wicker, its rods laid by hand and none quite level, its edge only turned in; a wrapped handle
+ *  stands on it in a pointed loop (38250). */
 const wickerDome: ShadeRecipe = (b, { R, H, chainMm, tone }) => {
-  const h = H * 0.87;
-  const line = outline([[1, 0], [0.99, 0.28], [0.95, 0.6], [0.85, 0.83], [0.63, 0.95], [0.34, 0.99], [0.02, 1]], R, h);
-  wovenShell(b, line, tint(tone, "#f0cfa0", 0.35), "wicker", 6.5);
-  band(b, R * 1.0, R * 0.02, R * 0.03, straw(tone));
-  const w = R * 0.24;
-  for (const s of [-1, 1])
-    for (const y of [-1, 1]) b.parts.push(tagged("frame", tubePart([vec3(s * w, y * 4, h * 0.985), vec3(s * w * 0.62, y * 4, h + (H - h) * 0.55), vec3(s * w * 0.2, y * 4, H * 0.995), vec3(0, y * 4, H)], R * 0.017, vec3(0, 0, 0), straw(tone), { radialSegments: 6 })));
-  b.parts.push(tagged("frame", cyl(R * 0.02, H * 0.09, vec3(0, 0, H * 0.96), BLACK_M, R * 0.02, 12)));
+  const h = H;
+  const pale = tint(tone, "#f8dcb0", 0.55);
+  const line = outline([[1, 0], [0.985, 0.2], [0.94, 0.5], [0.86, 0.73], [0.72, 0.89], [0.5, 0.97], [0.25, 0.995], [0.02, 1]], R, h);
+  wovenShell(b, line, pale, "wicker", 8.5);
+  // Single rods over the weave, each on a wandering line of its own.
+  for (let k = 0; k < 15; k++) {
+    const t = 0.03 + k * 0.055;
+    const m = straw(tint(pale, k % 3 ? "#a87a48" : "#fff0d4", 0.28));
+    const points = Array.from({ length: 48 }, (_, i) => {
+      const a = i * 7.5;
+      const z = h * Math.min(0.9, Math.max(0.008, t + 0.011 * Math.sin((a * (2 + (k % 3)) * Math.PI) / 180 + k * 2.1) + 0.006 * Math.sin((a * 7 * Math.PI) / 180 + k)));
+      const p = polar(radiusAt(line, z) + 1.5, a);
+      return vec3(p.x, p.y, z);
+    });
+    b.parts.push({ ...tagged("globes", tubePart(points, 1.9 + (k % 3) * 0.5, vec3(0, 0, 0), m, { closed: true, radialSegments: 5, tubularSegments: 96 })), notShell: true });
+  }
+  band(b, R * 0.995, R * 0.01, R * 0.011, straw(pale));
+  const w = R * 0.23;
+  const top = H + R * 0.2;
+  const cane = straw(tint(pale, "#a87a48", 0.15));
+  for (const s of [-1, 1]) {
+    const pts = [vec3(s * w * 1.15, 0, h * 0.965), vec3(s * w * 0.85, 0, h + (top - h) * 0.28), vec3(s * w * 0.45, 0, h + (top - h) * 0.78), vec3(s * w * 0.16, 0, top - 2), vec3(0, 0, top)];
+    b.parts.push(tagged("frame", tubePart(pts, R * 0.019, vec3(0, 0, 0), { ...cane, pattern: { kind: "weave", style: "rope", sizeMm: 7 } }, { radialSegments: 8 })));
+  }
+  b.parts.push(tagged("frame", cyl(R * 0.022, R * 0.06, vec3(0, 0, top - R * 0.02), BLACK_M, R * 0.022, 12)), tagged("frame", cyl(3, top - h * 0.9, vec3(0, 0, h * 0.9), BLACK_M, 3, 6)));
   addEdisonBulb(b, 0, 0, h * 0.92, 40, BLACK_M, true);
-  addChain(b, H, chainMm, BLACK_M, 4);
+  addChain(b, top, (chainMm ?? 0) + H - top, BLACK_M, 4);
 };
 
 /** A shallow bamboo dome in close herringbone, a rim of lashed strips, the light warm through it (38252). */

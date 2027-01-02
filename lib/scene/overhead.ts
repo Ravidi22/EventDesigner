@@ -24,7 +24,7 @@ import type { Point } from "@/lib/studio/hall";
 import type { CurtainStyle, SymbolKind } from "@/lib/catalog/symbols";
 import { FORMS, type FlowerDrawSpec, isPale } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
-import { CASCADE, CHANDELIER_H_MM, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, RECT_STRAND_Z, SPIRAL, type ChandelierTier, type CrystalBead, armSweep, chandelierOf, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrandR, rectStrands, ringGlobe, ringPoint, scrollArmsOf, sweptArms } from "@/lib/catalog/chandelier";
+import { CASCADE, CHANDELIER_H_MM, CHANDELIER_PROFILES, EMPIRE, FITTING_COLOUR, PENDANT_GLASS, RECT_STRAND_Z, SPIRAL, type ChandelierTier, type CrystalBead, armSweep, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, globeRise, profileAt, rectStrandR, rectStrands, ringGlobe, ringPoint, scrollArmsOf, sweptArms } from "@/lib/catalog/chandelier";
 import { arrangedTiers, tieredPartOf } from "@/lib/catalog/chandelier-levels";
 import type { Strand } from "@/lib/catalog/stones";
 import { dropPlaces, strandPlaces, strandPlacesBy, type StonePlace } from "@/lib/catalog/strand-layout";
@@ -40,13 +40,15 @@ import { shapedFlowersBody } from "./flower-cover";
 import { ENVELOPE, clothMaterial, crystalMaterial, emissiveMaterial, foliageMaterial, lampSurface, materialRefOf, metalMaterial } from "./materials";
 import type { Material } from "@/lib/catalog/material";
 import { type MaterialRef, type NodeTag, type Part, type Vec3, tagRest, tagged, vec3 } from "./types";
+import { TRACED_CRYSTAL, crystalCage, tracedCrystal } from "./crystal-traced";
+import { EMPIRE_BAND, PEARS, empireBasket, pearBasket } from "./empire";
 import { ROOT, type PartKey, tierKey } from "@/lib/catalog/part-registry";
 import { frondSpan } from "./organic";
 import { sweepSpan } from "./sweep";
 import { fractionAtReach } from "./rod-forms";
 import { cageParts, rod, wireOf } from "./cage";
 import { curtain, curved, WIRE_KEY } from "./crystal-skin";
-import { barDrop, beadString, redressed } from "./gems";
+import { barDrop, beadString, pearDrop, redressed } from "./gems";
 import { ironGold, mariaTheresa } from "./crystal-arms";
 import { buildSamiPendant } from "./sami-pendants";
 import { strungWithin, type StrandLay } from "./stone-parts";
@@ -398,7 +400,7 @@ function chandelierBody(ctx: ItemContext, finishes = ctxFinishes(ctx, "chandelie
   // pattern fitted round it as it is drawn (lib/scene/pattern.ts fittedIn; a pendant's globes are
   // fitted where they are built).
   const parts = b.parts.map((p) => {
-    const m = p.material && isStone(p.piece) ? (p.stone ? strungIn(look.stone(p.piece!), p.material) : look.stone(p.piece!, p.material)) : p.material && p.piece ? (look.part(p.piece) ?? p.material) : p.material;
+    const m = p.material && isStone(p.piece) ? (p.stone ? strungIn(look.stone(p.piece!), p.material) : look.stone(p.piece!, p.material)) : p.material && p.piece ? inItsLight(look.part(p.piece) ?? p.material, p) : p.material;
     const q = m === p.material ? p : { ...p, material: m };
     const r = p.piece === "globes" ? q : fittedIn(q, b.material);
     return lampSurface(r);
@@ -534,6 +536,9 @@ export function chandelierLookOf(tone: string, material: Material | undefined, f
   };
 }
 
+/** A candle's shade in the finish picked for it still shows the lamp its recipe put in it. */
+const inItsLight = (m: MaterialRef, p: Part): MaterialRef => (p.piece === "armShades" && p.material?.hot && m.kind === "lit" && !m.hot ? { ...m, hot: p.material.hot } : m);
+
 /** A small shade on every candle (ChandelierSpec.armShades — the hard pass of 2026-11-26): over each
  *  candle sleeve the picture built, a truncated cone open top and bottom in the arm shades' finish
  *  (else the shade's; else a lit cream cloth), or a tall frosted glass tube round it. The candle, its
@@ -587,7 +592,7 @@ function chandelierPicture(ctx: ItemContext, look: ChandelierLook, finishes: Cha
   // A bespoke model yields to the recipe when the designer strings its crystal or lays its levels (the
   // Bridge Rule; plan 2026-12-16 part shapes 6, L7): what was edited is what the style builds.
   if (ctx.lamp?.form && !ctx.strand && !ctx.arrange) {
-    const armed = ctx.lamp.form === "maria-theresa" ? mariaTheresa : ctx.lamp.form === "iron-gold" ? ironGold : null;
+    const armed = ctx.lamp.form === "maria-theresa" ? (TRACED_CRYSTAL[ctx.lamp.variant ?? ""] ? (c: ItemContext, l: ChandelierLook) => tracedCrystal(c, l, TRACED_CRYSTAL[c.lamp!.variant!]) : mariaTheresa) : ctx.lamp.form === "iron-gold" ? ironGold : ctx.lamp.form === "bakara-cage" ? crystalCage : null;
     if (armed) return armed(ctx, look);
     const bespoke = buildSamiPendant(ctx, look.frame);
     if (bespoke) {
@@ -1200,6 +1205,48 @@ function chandelierRecipe(ctx: ItemContext, look: ChandelierLook, finishes: Chan
       // small ring the lowest bag sweeps in to; every bead where the layout hangs it — the bag, the
       // curtains between rings, the tent to the crown, the fringes, the drop cluster; the lamps in
       // the bag and inside every ring over it; a rod from the finial to the crown; the chain.
+      // A supplier's basket, strung close: built as the real ones are (./empire.ts). A silhouette, levels or a strand
+      // of the designer's own are the style's to build.
+      const own = chandelierTiers(built, ctx.count);
+      const laid = tiers.length !== own.length || tiers.some((t, k) => t.strands || t.count !== own[k].count || Math.abs(t.r - own[k].r) > 1e-6 || Math.abs(t.z - own[k].z) > 1e-6);
+      if (ctx.lamp?.dense && !built.profile && !ctx.strand && !tierStrands.size && !laid) {
+        const trace = PEARS[ctx.lamp.variant ?? ""];
+        if (trace) {
+          const metal = parseInt(frame.colour.slice(1), 16);
+          const lit: MaterialRef = { ...CRYSTAL, colour: (metal >> 16) - (metal & 255) > 60 ? "#fff3df" : "#fbfcff" };
+          const made = pearBasket({ R, H: h, tiers: tiers.length, strands: 0, frame, ring: (k) => ring(k, frame), piece: (k) => tierKey(tid(k)), stone: (piece) => look.stone(piece, lit), lamps: 8, armsMetal: armsM, sleeve: look.part("candles") }, trace);
+          b.parts.push(...made.parts, ...chainOf(h, ctx.chainMm, R * 0.2, frame));
+          b.instanced.push(...made.instanced);
+          b.emitters.push(...made.emitters);
+          return b;
+        }
+        const armed = ctx.lamp.armStyle === "empire-arms";
+        const basket = R * (armed ? 0.66 : 1);
+        // Lit from inside, crystal in gold takes the lamps' colour.
+        const c = parseInt(frame.colour.slice(1), 16);
+        const warm: MaterialRef = (c >> 16) - (c & 255) > 60 ? { ...CRYSTAL, colour: "#ffe7c0" } : CRYSTAL;
+        const made = empireBasket({ R: basket, H: h, tiers: tiers.length, strands: ctx.chandelier?.strands ?? 0, frame, ring: (k) => ring(k, frame), piece: (k) => tierKey(tid(k)), stone: (piece) => look.stone(piece, warm), lamps: armed ? 4 : 8 });
+        b.parts.push(...made.parts);
+        b.instanced.push(...made.instanced);
+        b.emitters.push(...made.emitters);
+        if (armed) {
+          // Arms round the wide band, dipping and rising to a candle.
+          const n = Math.max(6, Math.round(ctx.count) || 10);
+          for (let i = 0; i < n; i++) {
+            const at = (q: number, z: number) => {
+              const p = polar(basket + (R * 0.94 - basket) * q, (360 * i) / n);
+              return vec3(p.x, p.y, h * (EMPIRE_BAND + z));
+            };
+            b.parts.push(tagged("arms", tubePart([at(0, 0), at(0.25, -0.045), at(0.6, -0.062), at(0.9, -0.035), at(1, 0.018)], clamp(R * 0.014, 5, 11), vec3(0, 0, 0), armsM, { radialSegments: 8, tubularSegments: 20 })));
+            const end = at(1, 0.018);
+            candle({ x: end.x, y: end.y }, end.z);
+            const r = R * 0.022;
+            b.instanced.push(pearDrop(r * 1.5, r * 3.6, { at: vec3(end.x, end.y, end.z - r * 0.3), material: look.stone("crystal", CRYSTAL), piece: "crystal" }));
+          }
+        }
+        b.parts.push(...chainOf(h, ctx.chainMm, R * 0.2, frame));
+        return b;
+      }
       const rodR = Math.max(5, R * 0.025);
       const crownR = empireCrownR(tiers);
       b.parts.push(torus(R * crownR, Math.max(5, R * 0.015), vec3(0, 0, h * EMPIRE.crownZ), frame));
