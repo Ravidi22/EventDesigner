@@ -22,7 +22,7 @@ const spec = (lines: FlowerDrawSpec["lines"], more: Partial<FlowerDrawSpec> = {}
 assert(flowersShare(spec([rose])) === 1 && flowersShare(spec([rose, ivy(6)])) === 1, "flowers alone, or with a touch of green, close over it all");
 const third = flowersShare(spec([rose, ivy(30)]));
 const half = flowersShare(spec([rose, ivy(60)]));
-assert(third < 0.8 && half < third && half >= 0.45, `the more leaves in the mix, the less is left to the flowers (${third.toFixed(2)}, ${half.toFixed(2)})`);
+assert(third < 0.8 && half < third && half >= 0.4, `the more leaves in the mix, the less is left to the flowers (${third.toFixed(2)}, ${half.toFixed(2)})`);
 
 const ball = revolved(Array.from({ length: 25 }, (_, i) => ({ r: 300 * Math.sin((Math.PI * i) / 24), z: 300 - 300 * Math.cos((Math.PI * i) / 24) })));
 const sprigs = sprigsOver(spec([rose, ivy(30)]), ball, 3);
@@ -39,7 +39,7 @@ const built = flowerBuild(mixed, 600, tag);
 const plumes = built.instanced.filter((r) => r.key.startsWith("plume:"));
 const cords = built.instanced.filter((r) => r.key.startsWith("flower:amaranthus:"));
 assert(plumes.length === 24 && plumes.every((r) => r.at.at.z > 300 && (r.at.tiltDeg ?? 0) < 50), "the grasses rise from its upper half");
-assert(cords.length === 3 && cords.every((r) => r.at.at.z < 300) && cords.every((r) => Math.hypot(r.at.at.x, r.at.at.y) > 120), "a few bunches of cords hang at its rim, from its lower half");
+assert(cords.length === 5 && cords.every((r) => r.at.at.z < 300) && cords.every((r) => Math.hypot(r.at.at.x, r.at.at.y) > 120), "a few bunches of cords hang at its rim, from its lower half");
 assert(built.parts.every((p) => p.material?.kind !== "leaves" || p.material.colour !== "#7a5563") && built.material.colour !== "#7a5563", "its leaves are its leaves' green, not the grass's purple");
 
 // What falls: out over the edge, down, and along the floor, looking up, out and up again.

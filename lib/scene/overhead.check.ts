@@ -255,7 +255,8 @@ assert(heads.length > 5, `a ⌀60 hung dome has heads (${heads.length})`);
 assert(heads.every((r) => centreOf(r) >= 0 && centreOf(r) <= 400), "every head's centre is between the underside and the top");
 const lowest = heads.reduce((a, b) => (centreOf(b) < centreOf(a) ? b : a));
 const nearest = heads.reduce((a, b) => (Math.hypot(b.at.at.x, b.at.at.y) < Math.hypot(a.at.at.x, a.at.at.y) ? b : a));
-assert(lowest === nearest, "the head nearest the middle hangs lowest — the dome law, inverted");
+// Packed flowers stand in lobes, so it is among the lowest, not the one.
+assert(centreOf(nearest) - centreOf(lowest) < 40, "the head nearest the middle hangs among the lowest: the dome law, inverted");
 const upHeads = upright.instanced.filter((r) => r.key.startsWith("flower:"));
 assert(upHeads.length === heads.length && upHeads.every((r, i) => r.key === heads[i].key && near(centreOf(r) + centreOf(heads[i]), 400)), "every head is the table's head mirrored about H/2, keyed the same (one geometry for both)");
 const looks = (r: InstanceRequest) => applyTransform({ ...r.at, at: vec3(0, 0, 0) }, vec3(0, 0, 1)).z;

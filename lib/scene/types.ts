@@ -169,6 +169,8 @@ export interface MaterialRef {
   /** A flower's head, its middle at its body's origin: petals are thin, so light passes from one to the next and
    *  the whole head is lit as the round thing it is, more than petal by petal (the viewer leans its normals). */
   head?: true;
+  /** What lies under packed flowers, in their shade: it throws back no shine of the room's, and half the light. */
+  under?: true;
   /** Cloth lit by the hall's up-lights (SceneSettings.upLights): the viewer adds the light to the cloth's own
    *  colour, as much as the MOOD says (WASH_BY_MOOD) — no light in the room, so a phone has it too. */
   wash?: ClothWash;

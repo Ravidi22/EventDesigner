@@ -286,10 +286,10 @@ const flowered = (row: Product, extra: Partial<ItemContext> = {}) => {
   return { kind, build: itemBody(kind, { ...ctxOf(fp, row.dimensions.heightMm ?? 0, { product: row, flowers: flowerDrawSpecOf(row, fp, "#e8bcce"), ...extra }) }) };
 };
 const headsOf = (b: ItemBuild) => b.instanced.filter((r) => r.key.startsWith("flower:"));
-// A ring: a wreath — heads on its band, nothing across its hole, nothing built as a solid.
+// A ring: a wreath — heads on its band, nothing across its hole, nothing built as a solid. A head may lean over the rim, by less than itself.
 const wreath = flowered(flowerRow({ shape: "circle", content: "none", hollow: { bandMm: 150 } }, { diameterMm: 1000, heightMm: 160 }));
 assert(wreath.kind === "flowers", "an arrangement drawn as a ring is still drawn as flowers");
-assert(headsOf(wreath.build).length > 80 && headsOf(wreath.build).every((r) => Math.hypot(r.at.at.x, r.at.at.y) > 320), `…a wreath: its heads on the band, none in the hole (${headsOf(wreath.build).length})`);
+assert(headsOf(wreath.build).length > 80 && headsOf(wreath.build).every((r) => Math.hypot(r.at.at.x, r.at.at.y) > 350 - 70), `…a wreath: its heads on the band, none in the hole (${headsOf(wreath.build).length})`);
 assert(!wreath.build.parts.some((p) => p.shape === "extrude" || p.shape === "lathe"), "…and no solid the shape of the ring");
 // A shape drawn on the FRONT plane: a flower wall — its board, and heads in front of it.
 const wallRow = flowered(flowerRow({ shape: "rect", content: "none", plane: "front" }, { widthMm: 3000, depthMm: 20, heightMm: 2400 }));

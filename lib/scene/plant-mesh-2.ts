@@ -658,12 +658,12 @@ function tasselsInto(heads: BloomMesh, from: V3, L: number, n: number, rnd: () =
       return [o[0] + Math.cos(az) * reach * 0.06 * t + Math.sin(t * 5 + sway) * reach * 0.045 * t, o[1] + Math.sin(az) * reach * 0.06 * t + Math.cos(t * 4 + sway * 2) * reach * 0.04 * t, o[2] - reach * 0.82 * t];
     });
     // Chenille: one soft tail, its skin all little tufts, thick and thin along the way, thinning to its tip.
-    fuzzInto(heads, resample([...out, ...down], 34), (t) => L * 0.011 * k * (1 - 0.6 * t * t) * (0.84 + 0.16 * Math.sin(t * 19 + i * 2)), Math.round(135 * (reach / L)), rnd);
+    fuzzInto(heads, resample([...out, ...down], 34), (t) => L * 0.017 * k * (1 - 0.72 * t * t) * (0.84 + 0.16 * Math.sin(t * 19 + i * 2)), Math.round(135 * (reach / L)), rnd);
   }
 }
 
 const amaranthusHead: HeadBuilder = (m, rnd) => {
-  tasselsInto(m, [0, 0, 0.3], 1, 15, rnd, 1.15);
+  tasselsInto(m, [0, 0, 0.3], 1, 9, rnd, 1.15);
 };
 
 const amaranthusStem: StemBuilder = (len, rnd) => {
