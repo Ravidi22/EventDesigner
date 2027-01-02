@@ -151,17 +151,16 @@ export function BusyChip({ block, compact }: { block: BusyBlock; compact: boolea
 /** The status as a glyph, where its word has no room. Never the colour alone. */
 const TONE_ICON: Record<CardTone, LucideIcon> = { neutral: Pencil, accent: PencilRuler, warn: Hourglass, success: Check, alert: TriangleAlert };
 
-// WHERE IS THE GROUND, WHERE IT STANDS IS THE EDGE (2026-12-31, Ravid: "different colors to each zone,
-// so it will be easy to see what is what"). The card is filled with its zone's colour
-// (lib/venues/zone-colour.ts) and names the zone; the status keeps the leading rail and a glyph of its
-// own, with its word in the tooltip, for a screen reader, and on the full-size card. A second zone is
-// its NAME on its own colour, never a bare stripe (Ravid, 2027-01-02: "what is the purple"), no zone the
-// plain tray. Sun or moon leads: one zone can hold a morning event
-// and an evening one. Two events in one zone in one part of a day are said in words, by the day's date
-// and on the full-size card, and wear no outline (Ravid, 2027-01-02).
+// ONE COLOUR, AND IT IS THE ZONE (2026-12-31, Ravid: "different colors to each zone, so it will be easy
+// to see what is what"; 2027-01-02: "should only be that, color = area"). The card is filled with its
+// first zone's colour (lib/venues/zone-colour.ts) and names it; no zone is the plain tray. Nothing else on
+// it is coloured: a second zone is its name in plain text, and the status a glyph in ink, with its word in
+// the tooltip, for a screen reader, and on the full-size card. Sun or moon leads: one zone can hold a
+// morning event and an evening one. Two events in one zone in one part of a day are said in words, by the
+// day's date and on the full-size card, and wear no outline.
 //
-// With no zones to colour by (`look.zones` absent: a venue nobody has divided yet) the ground is the
-// status's, as it was before.
+// With no zones to colour by (`look.zones` absent: a venue nobody has divided yet) the ground and the
+// rail are the status's, as they were before.
 export function EventCard({ event: e, look, compact, onClick }: { event: EventSummary; look: EventLook; compact: boolean; onClick: () => void }) {
   const theme = STATUS_CARD_THEME[look.tone];
   const size = compact ? CHIP_SIZE.compact : CHIP_SIZE.full;
@@ -181,8 +180,8 @@ export function EventCard({ event: e, look, compact, onClick }: { event: EventSu
       onClick={onClick}
       title={title}
       className={
-        "relative flex flex-col overflow-hidden border-s-[3px] text-start transition-transform hover:-translate-y-px hover:shadow-floating " +
-        size.card + " " + (byZone ? (first ? ZONE_COLOUR_THEME[first.colour].tint : "bg-tray") : theme.bg) + " " + theme.rail
+        "flex flex-col text-start transition-transform hover:-translate-y-px hover:shadow-floating " +
+        size.card + " " + (byZone ? (first ? ZONE_COLOUR_THEME[first.colour].tint : "bg-tray") : "border-s-[3px] " + theme.bg + " " + theme.rail)
       }
     >
       <div className={"flex w-full items-center " + (compact ? "gap-1.5" : "gap-2")}>
@@ -210,16 +209,7 @@ export function EventCard({ event: e, look, compact, onClick }: { event: EventSu
         )}
       </div>
       {clash && <span className={compact ? "sr-only" : "font-semibold text-ink " + size.meta}>{clash}</span>}
-      {more.length > 0 && (
-        <span className={"flex w-full min-w-0 gap-1 " + size.meta}>
-          {more.slice(0, 2).map((z) => (
-            <span key={z.id} className={"min-w-0 truncate rounded-sm px-1.5 py-px text-ink " + ZONE_COLOUR_THEME[z.colour].tint}>
-              {z.name}
-            </span>
-          ))}
-          {more.length > 2 && <span className="shrink-0 py-px text-ink-soft">+{more.length - 2}</span>}
-        </span>
-      )}
+      {more.length > 0 && <span className={"w-full truncate text-ink-soft " + size.meta}>+ {more.map((z) => z.name).join(", ")}</span>}
     </button>
   );
 }
