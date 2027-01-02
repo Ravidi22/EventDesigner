@@ -4,9 +4,10 @@
 // wears its group's finish (lib/catalog/model-groups.ts) and names the group, so a click picks it.
 //
 // Pure. Run: npm run check:item-model
-import { copyPlaces, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
+import { clothOf, copyPlaces, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
 import { drawnPattern, statedFinish, type Pattern } from "@/lib/catalog/finish";
 import { finishedPart, modelGroups } from "@/lib/catalog/model-groups";
+import { PIPING_SECTION, pipingOf, softGrid } from "@/lib/catalog/soft-shapes";
 import { frontFace } from "@/lib/studio/footprint";
 import type { ItemBuild } from "./collect";
 import { make } from "./item-primitives";
@@ -19,11 +20,16 @@ import { type MaterialRef, type Part, type Vec3, vec3 } from "./types";
 function surfaceOf(p: ModelPart, tone: string, pattern: Pattern | undefined): MaterialRef {
   const colour = p.colour ?? tone;
   const ref: MaterialRef = p.glows ? { colour, kind: "lit" } : p.material ? materialRefOf(p.material, p.colour ?? (p.material === "metal" ? undefined : tone)) : { colour, kind: "matte" };
-  const dressed = dressedIn(ref, { ...(pattern && drawnPattern(pattern) ? { pattern } : {}), ...(p.shine && !p.glows ? { shine: p.shine } : {}) });
+  // The designer's pattern, else the design's own stitching; "plain" takes that off too.
+  const worn = pattern ? drawnPattern(pattern) : clothOf(p);
+  const dressed = dressedIn(ref, { ...(worn ? { pattern: worn } : {}), ...(p.shine && !p.glows ? { shine: p.shine } : {}) });
   return p.shape === "turned" ? { ...dressed, twoSided: true } : dressed;
 }
 
-export function modelBody(ctx: ItemContext, model: ItemModel): ItemBuild {
+/** What a design is stood up from: the item's size and tone now, its row and the shade shown. */
+export type ModelStand = Pick<ItemContext, "tone" | "widthMm" | "depthMm" | "heightMm" | "product" | "chainMm"> & { resolved?: { variant?: { id: string } } };
+
+export function modelBody(ctx: ModelStand, model: ItemModel): ItemBuild {
   const b = make({ colour: ctx.tone, kind: "matte" });
   const { sizeCm } = model;
   // The item as it stands now over the item it was designed as: one scale on the plan (a round body
@@ -43,6 +49,7 @@ export function modelBody(ctx: ItemContext, model: ItemModel): ItemBuild {
       const place = mm(placed(p.at ?? [0, 0, 0], c));
       const turn = (p.turn ?? 0) + c.turn;
       b.parts.push({ ...solid(p, place, turn, material, { k, kz, kr }), piece });
+      if ((p.shape === "cushion" || p.shape === "shell") && p.piping) b.parts.push({ ...piped(p, p.piping, place, turn, material, { k, kz, kr }), piece });
     }
     if (p.glows) {
       // One light a glowing part, however many copies: a room has few real lights to give.
@@ -59,7 +66,20 @@ export function modelBody(ctx: ItemContext, model: ItemModel): ItemBuild {
   return b;
 }
 
-function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, { k, kz, kr }: { k: number; kz: number; kr: number }): Part {
+type Scale = { k: number; kz: number; kr: number };
+/** A padded part's point in the item's frame, turned as the part is. */
+const softPoint = (turn: number, { k, kz }: Scale) => {
+  const [c, s] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
+  return ([x, y, z]: P3): Vec3 => vec3((x * c - y * s) * k, (x * s + y * c) * k, z * kz);
+};
+/** The cord sewn into a padded part's seam: its cloth, too thin to show any stitching. */
+function piped(p: Extract<ModelPart, { shape: "cushion" | "shell" }>, thick: number, at: Vec3, turn: number, { pattern: _pattern, ...material }: MaterialRef, scale: Scale): Part {
+  const points = pipingOf(p).map(softPoint(turn, scale));
+  return { shape: "tube", points, r: (thick / 2) * scale.kr, radialSegments: PIPING_SECTION, tubularSegments: points.length * 2, closed: true, at, material };
+}
+
+function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, scale: Scale): Part {
+  const { k, kz, kr } = scale;
   const rot = turn ? { rotDeg: turn } : {};
   switch (p.shape) {
     case "turned": {
@@ -96,6 +116,12 @@ function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, { k,
         ...rot,
         material,
       };
+    }
+    case "cushion":
+    case "shell": {
+      const { rows, laid } = softGrid(p);
+      const to = softPoint(turn, scale);
+      return { shape: "sheet", closed: true, rows: rows.map((r) => r.map(to)), laid: laid.map((r) => r.map(([x, y]) => ({ x: x * k, y: y * k }))), at, material };
     }
     case "plate": {
       if (!p.upright) return { shape: "extrude", outline: { outline: p.outline.map(([x, y]) => ({ x: x * k, y: y * k })) }, h: p.thickness * kz, at, ...rot, material };

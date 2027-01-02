@@ -378,8 +378,10 @@ export type PartShape =
    *  (./table-pieces.ts) — drawn once, from outside, with no seam.
    *  `facing: "front"` lays a closed skin's weave or pattern on its face as seen from the front (an
    *  upholstered back), not from above; `"own"` (an open sheet) measures it along the sheet itself, across a
-   *  row and up from row to row — a woven petal that hangs. */
-  | { shape: "sheet"; rows: Vec3[][]; closed?: true; facing?: "front" | "own"; at: Vec3; material?: MaterialRef }
+   *  row and up from row to row — a woven petal that hangs. `laid` (a closed skin): where each point lies
+   *  on the cloth, mm — measured along it by the builder (lib/catalog/soft-shapes.ts); points standing in one
+   *  place are then shaded as one, so a cloth may end and another begin with no crease. */
+  | { shape: "sheet"; rows: Vec3[][]; closed?: true; facing?: "front" | "own"; laid?: Point[][]; at: Vec3; material?: MaterialRef }
   /** A FRONT shape (lib/element/front.ts): its FACE — `face` outlines in the face's own frame, x
    *  across about its middle, y = −up about its middle, `widthMm` × `faceHeightMm` the face's box —
    *  pushed back `thicknessMm` (the face toward plan +y), bent `bendDeg` along an arc on the plan

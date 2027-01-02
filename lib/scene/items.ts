@@ -748,6 +748,11 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
     });
   // A DESIGN MADE OF PARTS (./model-body.ts): the row's own whole body, in place of its category's picture.
   const model = row && MODEL_CATEGORIES.has(row.category) ? storedModel(row.appearance) : null;
+  // A chair's is the one geometry every seat round a table shares.
+  if (row && model && row.category === "chairs") {
+    const req = chairRequest("dining", ctx.widthMm, ctx.depthMm, ctx.heightMm, chairLookOfRow(row, ctx.resolved?.variant?.id, ctx.tone), transform(vec3(0, 0, 0)), tagOf(ctx, "chair"));
+    return { parts: [], material: req.material, instanced: [req], emitters: [] };
+  }
   if (model) return modelBody(ctx, model);
   // Every part's finishes, read ONCE: handed to the recipe, and to the glass below.
   const finishes = kind ? ctxFinishes(ctx, kind) : undefined;
@@ -1192,7 +1197,7 @@ function pictureBody(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartF
 
 
 export { type ChairLook, type ChairFinishes, chairFinishesOf, chairLookOf, chairParts, chairLookOfRow, chairRequest, chairBody } from "./chairs";
-import { chairBody } from "./chairs";
+import { chairBody, chairLookOfRow, chairRequest } from "./chairs";
 export { type LampFinishes, type LampLook, lampFinishesOf, lampLookOf, lampBody } from "./lamps";
 import { lampBody } from "./lamps";
 

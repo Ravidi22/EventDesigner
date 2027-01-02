@@ -9,7 +9,7 @@
 // shading, one material) that touches; and named by where they stand.
 //
 // Pure. Run: npm run check:model-groups
-import { copyPlaces, modelBox, placed, storedModel, type ItemModel, type ModelPart } from "./item-model";
+import { clothOf, copyPlaces, modelBox, placed, storedModel, type ItemModel, type ModelPart } from "./item-model";
 import { cleanFinish, statedFinish, type Finish } from "./finish";
 import type { FinishField } from "./part-fields";
 import type { MapAppearance } from "./types";
@@ -190,6 +190,7 @@ export const designFinish = (g: ModelGroup): Finish => ({
   ...(g.lead.colour ? { colour: g.lead.colour } : {}),
   ...(g.lead.material ? { material: g.lead.material } : {}),
   ...(g.lead.shine ? { shine: g.lead.shine } : {}),
+  ...(clothOf(g.lead) ? { pattern: clothOf(g.lead) } : {}),
 });
 
 /** What the card offers on the group, finished as `f`: only what its surface shows. */
@@ -215,6 +216,13 @@ export function finishedPart(p: ModelPart, g: ModelGroup, f: Finish): ModelPart 
   if (f.colour) next.colour = shaded(p.colour, g.lead.colour, f.colour);
   if (f.material && !p.glows) next.material = f.material;
   if (f.shine) next.shine = f.shine;
+  // Another pattern takes the design's own stitching off; a stitching is written in its own words.
+  if (f.pattern) {
+    delete next.quilt;
+    delete next.brushed;
+    if (f.pattern.kind === "quilted") next.quilt = { size: f.pattern.sizeMm / 10, style: f.pattern.style };
+    if (f.pattern.kind === "brushed" || (f.pattern.kind === "quilted" && f.pattern.brushed)) next.brushed = true;
+  }
   return next;
 }
 
@@ -264,9 +272,9 @@ export function cleanModelFinishes(appearance: MapAppearance, category: string):
  *  in the design already (`modelAsShown`); kept here as well, it would hide what the AI changed. */
 export function carriedFinishes(before: MapAppearance | undefined, after: MapAppearance, category: string): MapAppearance {
   const [was, now] = [storedModel(before), storedModel(after)];
-  const surface = (f: Finish) => `${f.colour}|${f.material}`;
-  const old = new Map(was ? modelGroups(was, category).map((g) => [g.key, surface({ ...designFinish(g), ...statedFinish(before, g.key) })]) : []);
-  const next = new Map(now ? modelGroups(now, category).map((g) => [g.key, surface(designFinish(g))]) : []);
+  const surface = (f: Finish, lead: ModelPart) => `${f.colour}|${f.material}|${JSON.stringify(clothOf(lead))}`;
+  const old = new Map(was ? modelGroups(was, category).map((g) => [g.key, surface({ ...designFinish(g), ...statedFinish(before, g.key) }, finishedPart(g.lead, g, statedFinish(before, g.key)))]) : []);
+  const next = new Map(now ? modelGroups(now, category).map((g) => [g.key, surface(designFinish(g), g.lead)]) : []);
   return withFinishesOf(after, (key, f, shade) => {
     if (!next.has(key)) return undefined;
     if (shade !== null) return f;

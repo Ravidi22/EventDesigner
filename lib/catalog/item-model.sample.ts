@@ -73,3 +73,27 @@ export const UNNAMED_LAMP: readonly unknown[] = [
   { shape: "plate", upright: true, thickness: 0.1, outline: [[0.21, 0.21], [0.15, 0.36], [0, 0.42], [-0.15, 0.36], [-0.21, 0.21], [-0.15, 0.06], [0, 0], [0.15, 0.06]], at: [0, 17.42, 50.06], colour: PRINT, repeat: forty },
   { shape: "plate", upright: true, thickness: 0.1, outline: [[0.21, 0.21], [0.15, 0.36], [0, 0.42], [-0.15, 0.36], [-0.21, 0.21], [-0.15, 0.06], [0, 0], [0.15, 0.06]], at: [0, 17.42, 55.12], colour: PRINT, repeat: forty },
 ];
+
+// An upholstered chair as an AI app sends it: a quilted shell of a back that wraps the sitter, a thick
+// plain seat, black metal legs with an H between them; 50 × 56 × 87 cm (Alik's photographs, 2027-01-02).
+const MOCHA = "#ab958a";
+const METAL = "#1b1a1a";
+const CLOTH = { material: "velvet", colour: MOCHA, brushed: true };
+/** One row of the back: half its width, its middle's and its ends' y and z. */
+const wrap = (half: number, y: number, ends: number, z: number, endsZ = z): number[][] =>
+  [-1, -0.88, -0.55, 0, 0.55, 0.88, 1].map((t) => [half * t, y + (ends - y) * Math.abs(t) ** 2.6, z + (endsZ - z) * Math.abs(t) ** 2.4].map((v) => Math.round(v * 10) / 10));
+export const QUILTED_CHAIR: readonly unknown[] = [
+  { name: "רגליים", shape: "rod", points: [[17.5, 17, 37], [22, 23.5, 0]], thickness: 2.9, endThickness: 1.7, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[-17.5, 17, 37], [-22, 23.5, 0]], thickness: 2.9, endThickness: 1.7, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[15, -13, 38], [21, -24, 0]], thickness: 2.9, endThickness: 1.7, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[-15, -13, 38], [-21, -24, 0]], thickness: 2.9, endThickness: 1.7, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[19.7, 20, 19], [18, -18.5, 19]], thickness: 1.6, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[-19.7, 20, 19], [-18, -18.5, 19]], thickness: 1.6, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[-18.9, 1, 19], [18.9, 1, 19]], thickness: 1.6, colour: METAL, shine: "satin" },
+  { name: "מושב", shape: "cushion", at: [0, 0, 35.5], outline: [[0, 28], [14, 27.3], [22.3, 22.5], [24, 12], [22, 0], [19, -10], [15, -18], [0, -20], [-15, -18], [-19, -10], [-22, 0], [-24, 12], [-22.3, 22.5], [-14, 27.3]], thickness: 9.5, crown: 1.2, ...CLOTH },
+  {
+    name: "משענת", shape: "shell", thickness: 3.6, piping: 0.8, quilt: { size: 5.5 }, ...CLOTH,
+   rows: [wrap(14, -17.5, -11, 36.5, 37.5), wrap(19.5, -19.5, -2, 43), wrap(18.5, -21, -8, 53), wrap(20.5, -22.8, -6, 62), wrap(23.4, -24, -4.5, 71), wrap(23.4, -25.2, -7, 79), wrap(17, -26.8, -18, 86.6, 85)],
+  },
+  { name: "רוכסן", shape: "rod", points: [[0, -20.6, 39], [0, -23.2, 52], [0, -25.6, 65], [0, -26.6, 71]], thickness: 0.7, colour: "#2b2625" },
+];

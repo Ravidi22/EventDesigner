@@ -2318,6 +2318,7 @@ export class MaterialCache {
         mat.bumpMap = craft.height;
         mat.bumpScale = craft.bump;
       }
+      if (craft.normal) mat.normalMap = craft.normal;
       if (craft.cut) cutOut(mat);
       // Down is finer than a pixel: it is laid over what is behind it, thinning out, with no edge of its own. White on
       // white, so the order it is laid in does not show.
@@ -2622,7 +2623,7 @@ export class MaterialCache {
       f?.alpha.dispose();
     }
     this.fringes.clear();
-    for (const c of this.crafts.values()) for (const t of [c?.map, c?.height, c?.glow]) t?.dispose();
+    for (const c of this.crafts.values()) for (const t of [c?.map, c?.height, c?.normal, c?.glow]) t?.dispose();
     this.crafts.clear();
     this.halo?.dispose();
     this.halo = undefined;

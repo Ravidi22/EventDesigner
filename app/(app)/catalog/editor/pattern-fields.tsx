@@ -19,13 +19,13 @@ import {
   STRIPE_COLOURS,
   STRIPE_MM,
   VITRAGE_COLOURS,
-  CHASED_STYLES, WEAVE_STYLES,
+  CHASED_STYLES, QUILT_STYLES, WEAVE_STYLES,
   type CraftPattern,
   type Direction,
   type OpenworkMotif,
   type Pattern,
   type PatternColour,
-  type ChasedStyle, type WeaveStyle,
+  type ChasedStyle, type QuiltStyle, type WeaveStyle,
 } from "@/lib/catalog/finish";
 import { patternRepeatMm } from "@/lib/catalog/finish-edit";
 import { patternColour } from "@/lib/scene/pattern";
@@ -59,14 +59,17 @@ export const PATTERN_NAME: Record<PatternKind, string> = {
   grain: "עץ טבעי",
   marbled: "זכוכית נוזלית",
   plume: "נוצות",
+  quilted: "תפרים",
+  brushed: "קטיפה מוברשת",
   image: "תמונת בד",
 };
-const KINDS: PatternKind[] = ["plain", "stripes", "checks", "chevron", "dots", "cane", "boucle", "weave", "openwork", "vitrage", "vines", "worn", "pleats", "chased", "grain", "marbled", "plume", "image"];
+const KINDS: PatternKind[] = ["plain", "stripes", "checks", "chevron", "dots", "cane", "boucle", "quilted", "brushed", "weave", "openwork", "vitrage", "vines", "worn", "pleats", "chased", "grain", "marbled", "plume", "image"];
 const WEAVE_NAME: Record<WeaveStyle, string> = { wicker: "נצרים", open: "סבכה פתוחה", hex: "משושים", herringbone: "אידרה", brick: "לבנים", rope: "חבל", braid: "צמה" };
 const MOTIF_NAME: Record<OpenworkMotif, string> = { paisley: "פייזלי", ogee: "עיגולים שזורים", leaves: "עלים", stars: "ירח וכוכב", fret: "תחרה", dots: "נקודות", arabesque: "ערבסקות" };
 const CHASED_NAME: Record<ChasedStyle, string> = { scrolls: "סלסולים ועלים", hammered: "ריקוע בפטיש", rough: "אבן גסה" };
+const QUILT_NAME: Record<QuiltStyle, string> = { diamonds: "מעוינים", squares: "ריבועים", channels: "פסים לגובה" };
 const VITRAGE_NAME = ["רקע", "עלי כותרת", "סלסול", "ניצן", "עלה"];
-const CRAFT_SIZE_LABEL: Record<CraftPattern["kind"], string> = { weave: "עובי הקליעה (ס״מ)", openwork: "גודל הדוגמה (ס״מ)", vitrage: "גודל הדוגמה (ס״מ)", vines: "גודל הדוגמה (ס״מ)", worn: "גודל הכתמים (ס״מ)", pleats: "רוחב קפל (ס״מ)", chased: "גודל הדוגמה (ס״מ)", grain: "גודל הדוגמה (ס״מ)", marbled: "גודל הדוגמה (ס״מ)", plume: "רוחב נוצה (ס״מ)" };
+const CRAFT_SIZE_LABEL: Record<CraftPattern["kind"], string> = { weave: "עובי הקליעה (ס״מ)", openwork: "גודל הדוגמה (ס״מ)", vitrage: "גודל הדוגמה (ס״מ)", vines: "גודל הדוגמה (ס״מ)", worn: "גודל הכתמים (ס״מ)", pleats: "רוחב קפל (ס״מ)", chased: "גודל הדוגמה (ס״מ)", grain: "גודל הדוגמה (ס״מ)", marbled: "גודל הדוגמה (ס״מ)", plume: "רוחב נוצה (ס״מ)", quilted: "מתפר לתפר (ס״מ)", brushed: "גודל הדוגמה (ס״מ)" };
 
 /** The ranges a field keeps — the cleaner's own (lib/catalog/finish.ts cleanPattern), in mm. */
 const SIZE_MM = { min: 2, max: 1000 };
@@ -114,6 +117,8 @@ function newPattern(kind: PatternKind, from: Pattern | undefined): Pattern | nul
     case "grain":
     case "marbled":
     case "plume":
+    case "quilted":
+    case "brushed":
       return cleanPattern({ kind }) ?? null;
     case "image":
       return null;
@@ -357,6 +362,7 @@ function CraftCard({ pattern: p, tone, onChange }: { pattern: CraftPattern; tone
       {p.kind === "weave" && <Select aria-label="סוג הקליעה" value={p.style} onChange={(v) => onChange({ ...p, style: v as WeaveStyle })} options={WEAVE_STYLES.map((w) => ({ value: w, label: WEAVE_NAME[w] }))} />}
       {p.kind === "openwork" && <Select aria-label="הדוגמה בחיתוך" value={p.motif} onChange={(v) => onChange({ ...p, motif: v as OpenworkMotif })} options={OPENWORK_MOTIFS.map((m) => ({ value: m, label: MOTIF_NAME[m] }))} />}
       {p.kind === "chased" && <Select aria-label="סוג התבליט" value={p.style} onChange={(v) => onChange({ ...p, style: v as ChasedStyle })} options={CHASED_STYLES.map((c) => ({ value: c, label: CHASED_NAME[c] }))} />}
+      {p.kind === "quilted" && <Select aria-label="צורת התפרים" value={p.style} onChange={(v) => onChange({ ...p, style: v as QuiltStyle })} options={QUILT_STYLES.map((q) => ({ value: q, label: QUILT_NAME[q] }))} />}
       <SizeField id="pattern-craft-size" label={CRAFT_SIZE_LABEL[p.kind]} mm={p.sizeMm} range={CRAFT_MM[p.kind]} onChange={(sizeMm) => onChange({ ...p, sizeMm })} />
       {(p.kind === "weave" || p.kind === "vines" || p.kind === "worn") && (
         <ColourSwatchField label={p.kind === "weave" ? "צבע הקליעה מאחור" : p.kind === "worn" ? "הצבע שמתחת" : "צבע הענפים"} value={p.colour ?? PATTERN_DARKER} tone={tone} clearTo={PATTERN_DARKER} onPick={(colour, g) => onChange({ ...p, colour }, g)} />
@@ -370,6 +376,17 @@ function CraftCard({ pattern: p, tone, onChange }: { pattern: CraftPattern; tone
             ["full", "מלא, כמו פורצלן"],
           ]}
           onChange={(v) => onChange({ kind: "vines", sizeMm: p.sizeMm, colour: p.colour, ...(v === "full" ? { full: true as const } : {}) })}
+        />
+      )}
+      {p.kind === "quilted" && (
+        <Segmented<"plain" | "brushed">
+          label="הבד"
+          value={p.brushed ? "brushed" : "plain"}
+          options={[
+            ["plain", "חלק"],
+            ["brushed", "קטיפה מוברשת"],
+          ]}
+          onChange={(v) => onChange({ kind: "quilted", style: p.style, sizeMm: p.sizeMm, ...(v === "brushed" ? { brushed: true as const } : {}) })}
         />
       )}
       {p.kind === "pleats" && (

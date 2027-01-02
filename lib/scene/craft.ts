@@ -5,7 +5,7 @@
 // Long form: docs/decisions/scene-3d.md "A surface has a craft".
 //
 // PURE — no three, no DOM.
-import type { CraftPattern, OpenworkMotif, WeaveStyle } from "@/lib/catalog/finish";
+import type { CraftPattern, OpenworkMotif, QuiltStyle, WeaveStyle } from "@/lib/catalog/finish";
 
 /** A feather's length, in its widths. */
 export const PLUME_LONG = 2.6;
@@ -24,6 +24,13 @@ export function craftRepeat(p: CraftPattern): { wMm: number; hMm: number } {
       return { wMm: s, hMm: s };
     case "plume":
       return { wMm: s, hMm: s * PLUME_LONG };
+    case "quilted": {
+      const [w, h] = [s, s * QUILT_TALL[p.style]];
+      // Enough puffs that the cloth between them doesn't repeat where the eye sees it.
+      return { wMm: w * Math.max(1, Math.round(CLOTH_MM / w)), hMm: h * Math.max(1, Math.round(CLOTH_MM / h)) };
+    }
+    case "brushed":
+      return { wMm: s, hMm: s };
     case "grain":
       return { wMm: s, hMm: s * 1.6 };
     case "vitrage":
@@ -31,6 +38,16 @@ export function craftRepeat(p: CraftPattern): { wMm: number; hMm: number } {
     case "pleats":
       return { wMm: s * 8, hMm: s * 8 };
   }
+}
+
+/** A puff's height over its width. */
+export const QUILT_TALL: Record<QuiltStyle, number> = { diamonds: 1.5, squares: 1, channels: 3 };
+const CLOTH_MM = 300;
+/** How high a quilting stands at a point of its puff (`x`, `y` in puffs): 0 in a seam, 1 at the middle. */
+export function puffAt(style: QuiltStyle, x: number, y: number): number {
+  const over = (t: number) => Math.abs(Math.sin(Math.PI * t));
+  const h = style === "channels" ? over(x) : style === "squares" ? over(x) * over(y) : over(x + y) * over(x - y);
+  return h ** 0.36;
 }
 
 /** A weave's repeat for a strand pitch of `s`. */

@@ -89,7 +89,10 @@ export type DrawnPattern =
  *  - `grain` (עץ טבעי): one turned piece of wood, its growth rings running round its knots; `across`: lying round the piece;
  *  - `marbled` (זכוכית נוזלית): a film of metal on glass blown out of shape: the room and the lamp inside run through it
  *    in ribbons; `hot` is the lamp's own colour in them;
- *  - `plume` (נוצות): one feather to a repeat, its barbs cut out, the quill up its middle. */
+ *  - `plume` (נוצות): one feather to a repeat, its barbs cut out, the quill up its middle;
+ *  - `quilted` (תפרים): padding stitched through, each puff swelling between sunken seams, `sizeMm` seam to seam — in
+ *    diamonds, squares or upright channels; `brushed`: in the cloth of `brushed`;
+ *  - `brushed` (קטיפה מוברשת): a worn velvet, its pile lying every way in pale veins and darker clouds. */
 export type CraftPattern =
   | { kind: "weave"; style: WeaveStyle; sizeMm: number; colour?: PatternColour }
   | { kind: "openwork"; motif: OpenworkMotif; sizeMm: number; glow?: string }
@@ -100,7 +103,11 @@ export type CraftPattern =
   | { kind: "chased"; style: ChasedStyle; sizeMm: number; polished?: true }
   | { kind: "grain"; sizeMm: number; across?: true }
   | { kind: "marbled"; sizeMm: number; hot?: string }
-  | { kind: "plume"; sizeMm: number };
+  | { kind: "plume"; sizeMm: number }
+  | { kind: "quilted"; style: QuiltStyle; sizeMm: number; brushed?: true }
+  | { kind: "brushed"; sizeMm: number };
+export const QUILT_STYLES = ["diamonds", "squares", "channels"] as const;
+export type QuiltStyle = (typeof QUILT_STYLES)[number];
 export const CHASED_STYLES = ["scrolls", "hammered", "rough"] as const;
 export type ChasedStyle = (typeof CHASED_STYLES)[number];
 /** The most glazes that run together on one worn pot. */
@@ -123,6 +130,8 @@ export const CRAFT_MM: Record<CraftPattern["kind"], { min: number; max: number; 
   grain: { min: 60, max: 1500, usual: 260 },
   marbled: { min: 60, max: 3000, usual: 500 },
   plume: { min: 20, max: 400, usual: 60 },
+  quilted: { min: 15, max: 400, usual: 60 },
+  brushed: { min: 100, max: 1000, usual: 300 },
 };
 const CRAFTS = Object.keys(CRAFT_MM) as CraftPattern["kind"][];
 export const isCraft = (p: { kind: string } | undefined): p is CraftPattern => !!p && (CRAFTS as string[]).includes(p.kind);
@@ -244,7 +253,9 @@ export function cleanPattern(raw: unknown): Pattern | undefined {
     case "chased":
     case "grain":
     case "marbled":
-    case "plume": {
+    case "plume":
+    case "quilted":
+    case "brushed": {
       const { min, max, usual } = CRAFT_MM[r.kind];
       const sizeMm = num(r.sizeMm, min, max, usual);
       if (r.kind === "weave") {
@@ -266,6 +277,8 @@ export function cleanPattern(raw: unknown): Pattern | undefined {
       }
       if (r.kind === "chased") return { kind: "chased", style: CHASED_STYLES.find((c) => c === r.style) ?? "scrolls", sizeMm, ...(r.polished === true ? { polished: true as const } : {}) };
       if (r.kind === "grain") return { kind: "grain", sizeMm, ...(r.across === true ? { across: true as const } : {}) };
+      if (r.kind === "quilted") return { kind: "quilted", style: QUILT_STYLES.find((q) => q === r.style) ?? "diamonds", sizeMm, ...(r.brushed === true ? { brushed: true as const } : {}) };
+      if (r.kind === "brushed") return { kind: "brushed", sizeMm };
       if (r.kind === "plume") return { kind: "plume", sizeMm };
       if (r.kind === "marbled") {
         const hot = hexOf(r.hot);

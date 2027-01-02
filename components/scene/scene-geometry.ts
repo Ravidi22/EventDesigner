@@ -781,18 +781,20 @@ function sheetGeometry(rows: Vec3[][], own = false): BufferGeometry {
 
 /** The skin of a solid (Part "sheet", `closed`): each row a loop, joined to itself with no seam in the
  *  shading, and turned outward whichever way the rows were given. */
-function skinGeometry(rows: Vec3[][], facing?: "front"): BufferGeometry {
+function skinGeometry(rows: Vec3[][], facing?: "front", laid?: Point[][]): BufferGeometry {
   const R = rows.length;
   const C = R ? rows[0].length : 0;
   const g = new BufferGeometry();
   if (R < 2 || C < 3 || rows.some((r) => r.length !== C)) return g;
   const pos: number[] = [];
   const uv: number[] = [];
-  for (const row of rows)
-    for (const q of row) {
+  rows.forEach((row, j) =>
+    row.forEach((q, i) => {
       pos.push(m(q.x), m(q.z), m(q.y));
-      uv.push(m(q.x), m(facing === "front" ? q.z : q.y));
-    }
+      const on = laid?.[j]?.[i];
+      uv.push(m(on ? on.x : q.x), m(on ? on.y : facing === "front" ? q.z : q.y));
+    }),
+  );
   const idx: number[] = [];
   let volume = 0;
   const tri = (a: number, b: number, c: number) => {
@@ -816,7 +818,18 @@ function skinGeometry(rows: Vec3[][], facing?: "front"): BufferGeometry {
   g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
+  if (laid) oneNormal(g);
   return g;
+}
+
+/** Corners standing in one place shaded as one, whichever cloth each belongs to. */
+function oneNormal(g: BufferGeometry): void {
+  const [pos, nor] = [g.getAttribute("position"), g.getAttribute("normal")];
+  const sums = new Map<string, Vector3>();
+  const keys = Array.from({ length: pos.count }, (_, i) => [pos.getX(i), pos.getY(i), pos.getZ(i)].map((v) => Math.round(v * 1e5)).join());
+  keys.forEach((k, i) => sums.set(k, (sums.get(k) ?? new Vector3()).add(new Vector3(nor.getX(i), nor.getY(i), nor.getZ(i)))));
+  for (const v of sums.values()) v.normalize();
+  keys.forEach((k, i) => nor.setXYZ(i, ...sums.get(k)!.toArray()));
 }
 
 function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, amplitudeMm: number | undefined, scallop?: RibbonScallop): BufferGeometry {
@@ -1384,7 +1397,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "ribbon":
       return ribbonGeometry(part.path, part.h, part.pleatMm, part.amplitudeMm, part.scallop);
     case "sheet":
-      return part.closed ? skinGeometry(part.rows, part.facing === "front" ? "front" : undefined) : sheetGeometry(part.rows, part.facing === "own");
+      return part.closed ? skinGeometry(part.rows, part.facing === "front" ? "front" : undefined, part.laid) : sheetGeometry(part.rows, part.facing === "own");
     case "panel":
       return panelGeometry(part);
     case "tube":
@@ -1956,6 +1969,7 @@ export function geometrySignature(body: BodyNode): string {
           num(row.length);
           for (const q of row) v3(q);
         }
+        for (const row of p.laid ?? []) for (const q of row) pt(q);
         break;
       case "panel":
         num(p.widthMm);

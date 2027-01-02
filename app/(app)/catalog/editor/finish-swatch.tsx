@@ -44,6 +44,12 @@ function craftBackground(p: CraftPattern, base: string | undefined, c: (word: st
       return { backgroundImage: `repeating-radial-gradient(ellipse 12px 7px at 30% 60%, ${dark} 0 2px, ${base ?? "transparent"} 4px, ${p.hot ?? dark} 6px)`, backgroundSize: "26px 22px" };
     case "plume":
       return { backgroundImage: `repeating-linear-gradient(60deg, ${dark} 0 0.6px, transparent 0.6px 3px)`, backgroundSize: "9px 100%" };
+    case "quilted":
+      return p.style === "channels"
+        ? { backgroundImage: `repeating-linear-gradient(90deg, ${dark} 0 1px, transparent 1px 6px)` }
+        : { backgroundImage: [p.style === "squares" ? 0 : 55, p.style === "squares" ? 90 : -55].map((a) => `repeating-linear-gradient(${a}deg, ${dark} 0 1px, transparent 1px 7px)`).join(", ") };
+    case "brushed":
+      return { backgroundImage: `radial-gradient(ellipse 9px 5px at 30% 35%, ${dark}, transparent), radial-gradient(ellipse 5px 8px at 75% 70%, ${dark}, transparent)`, backgroundSize: "23px 19px" };
     case "vitrage":
       return { backgroundImage: `conic-gradient(${p.colours[1]} 25%, ${p.colours[2]} 0 50%, ${p.colours[0]} 0 75%, ${p.colours[3]} 0)`, backgroundSize: "16px 16px" };
   }
@@ -103,6 +109,8 @@ function background(p: DrawnPattern, base: string | undefined): CSSProperties {
     case "grain":
     case "marbled":
     case "plume":
+    case "quilted":
+    case "brushed":
     case "vitrage":
       return craftBackground(p, base, c);
     case "image":

@@ -163,6 +163,10 @@ const patternWord = (p: Pattern): string => {
       return "זכוכית נוזלית";
     case "plume":
       return "נוצות";
+    case "quilted":
+      return "תפרים";
+    case "brushed":
+      return "קטיפה מוברשת";
     case "image":
       return "תמונת בד";
     case "plain":
@@ -202,6 +206,8 @@ export function patternRepeatMm(p: Pattern): number | null {
     case "grain":
     case "marbled":
     case "plume":
+    case "quilted":
+    case "brushed":
       return p.sizeMm;
     default:
       return null;

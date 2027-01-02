@@ -1,5 +1,5 @@
 // A DESIGN MADE OF PARTS (`MapAppearance.model`, 2026-12-31): the item's whole 3D body as a short list
-// of simple solids — turned bodies, boxes, balls, rings, rods, plates — written by an AI app through
+// of simple solids — turned bodies, boxes, balls, rings, rods, plates, cushions, padded shells — written by an AI app through
 // design_product (lib/mcp/tools-models.ts), so a lamp described from its photograph stands in the
 // room as that lamp and not as its category's general one. Text, never a file: no upload, no loader,
 // and every part is one of the room's own primitives (lib/scene/model-body.ts).
@@ -11,7 +11,8 @@
 // Whatever is stored is read only through `cleanModel` — on save (product-write.ts) and on read.
 // Pure. Run: npm run check:item-model
 import { MATERIALS, type Material } from "./material";
-import { SHINES, type Shine } from "./finish";
+import { CRAFT_MM, QUILT_STYLES, SHINES, type CraftPattern, type QuiltStyle, type Shine } from "./finish";
+import { pipingOf, softGrid, softTriangles } from "./soft-shapes";
 import type { MapAppearance } from "./types";
 
 export type P2 = [number, number];
@@ -27,6 +28,10 @@ interface ModelPartBase {
   colour?: string;
   material?: Material;
   shine?: Shine;
+  /** Stitched through its padding: seams `size` cm apart. */
+  quilt?: { size: number; style?: QuiltStyle };
+  /** A worn, mottled velvet. */
+  brushed?: true;
   /** Lit from inside: a lamp's shade, a bulb. */
   glows?: true;
   /** Where its middle stands, z its bottom (a ball's and a ring's: its centre). Absent = 0,0,0. */
@@ -44,6 +49,8 @@ export type ModelPart = ModelPartBase &
     | { shape: "ring"; radius: number; thickness: number }
     | { shape: "rod"; points: P3[]; thickness: number; endThickness?: number; closed?: true; straight?: true }
     | { shape: "plate"; outline: P2[]; thickness: number; upright?: true }
+    | { shape: "cushion"; outline: P2[]; thickness: number; rounded?: number; crown?: number; upright?: true; piping?: number }
+    | { shape: "shell"; rows: P3[][]; thickness: number; crown?: number; piping?: number }
   );
 export interface ItemModel {
   sizeCm: { width: number; depth: number; height: number };
@@ -54,17 +61,25 @@ export const MODEL_PARTS_MAX = 150;
 /** What one item may cost the room, its copies counted: solids, and triangles as `trianglesOf` counts. */
 export const MODEL_SOLIDS_MAX = 800;
 export const MODEL_TRIANGLES_MAX = 30_000;
+/** A chair stands in the room by the hundred. */
+export const CHAIR_TRIANGLES_MAX = 12_000;
+export const modelTrianglesMax = (category: string): number => (category === "chairs" ? CHAIR_TRIANGLES_MAX : MODEL_TRIANGLES_MAX);
 export const MODEL_POINTS_MAX = 60;
+export const SHELL_ROWS_MAX = 12;
+export const SHELL_ACROSS_MAX = 13;
 export const MODEL_NAME_MAX = 40;
 const REACH_CM = 3000;
 
-/** The categories whose 3D is one body standing (or hanging) by itself. Not a table, a chair, a cloth
+/** The categories whose 3D is one body standing (or hanging) by itself — and the chairs, whose design
+ *  every seat round a table is built in too (lib/scene/chairs.ts chairLookOfRow). Not a table, a cloth
  *  or a stage: the room builds those from the drawing. Not flowers: they are drawn from their stems. */
-export const MODEL_CATEGORIES: ReadonlySet<string> = new Set(["lamps", "candlesticks", "vases", "chandeliers", "columns", "fountains", "arches", "gates", "sofas", "bars", "chuppahs", "backdrops", "trees", "other"]);
+export const MODEL_CATEGORIES: ReadonlySet<string> = new Set(["chairs", "lamps", "candlesticks", "vases", "chandeliers", "columns", "fountains", "arches", "gates", "sofas", "bars", "chuppahs", "backdrops", "trees", "other"]);
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const num = (v: unknown, lo: number, hi: number): number | null => (typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v * 1000) / 1000 : null);
+/** A field that may be left out: undefined when it is, null when it is wrong. */
+const maybe = (v: unknown, lo: number, hi: number): number | null | undefined => (v === undefined ? undefined : num(v, lo, hi));
 const tuple = (v: unknown, n: number, lo = -REACH_CM): number[] | null => {
   if (!Array.isArray(v) || v.length !== n) return null;
   const out = v.map((x) => num(x, lo, REACH_CM));
@@ -112,6 +127,14 @@ export function cleanPart(raw: unknown): ModelPart | null {
     if (!shine) return null;
     base.shine = shine;
   }
+  if (p.quilt !== undefined) {
+    const q = obj(p.quilt);
+    const size = num(q?.size, CRAFT_MM.quilted.min / 10, CRAFT_MM.quilted.max / 10);
+    const style = QUILT_STYLES.find((x) => x === q?.style);
+    if (size === null || (q?.style !== undefined && !style)) return null;
+    base.quilt = { size, ...(style ? { style } : {}) };
+  }
+  if (p.brushed === true) base.brushed = true;
   if (p.glows === true) base.glows = true;
   if (p.at !== undefined) {
     const at = tuple(p.at, 3);
@@ -167,10 +190,29 @@ export function cleanPart(raw: unknown): ModelPart | null {
       const thickness = num(p.thickness, 0.02, REACH_CM);
       return !outline || thickness === null ? null : { ...base, shape: "plate", outline: outline as P2[], thickness, ...(p.upright === true ? { upright: true } : {}) };
     }
+    case "cushion": {
+      const outline = tuples(p.outline, 2, 3);
+      const thickness = num(p.thickness, 0.3, 200);
+      const [rounded, crown, piping] = [maybe(p.rounded, 0, 100), maybe(p.crown, -20, 50), maybe(p.piping, 0.1, 10)];
+      if (!outline || thickness === null || rounded === null || crown === null || piping === null) return null;
+      return { ...base, shape: "cushion", outline: outline as P2[], thickness, ...(rounded !== undefined ? { rounded } : {}), ...(crown ? { crown } : {}), ...(p.upright === true ? { upright: true } : {}), ...(piping ? { piping } : {}) };
+    }
+    case "shell": {
+      const given = Array.isArray(p.rows) && p.rows.length >= 2 && p.rows.length <= SHELL_ROWS_MAX ? p.rows : [];
+      const rows = given.map((r) => tuples(r, 3, 3));
+      const thickness = num(p.thickness, 0.3, 100);
+      const [crown, piping] = [maybe(p.crown, 0, 30), maybe(p.piping, 0.1, 10)];
+      if (!rows.length || rows.some((r) => !r || r.length > SHELL_ACROSS_MAX || r.length !== rows[0]?.length) || thickness === null || crown === null || piping === null) return null;
+      return { ...base, shape: "shell", rows: rows as P3[][], thickness, ...(crown ? { crown } : {}), ...(piping ? { piping } : {}) };
+    }
     default:
       return null;
   }
 }
+
+/** What a part's cloth is worked in, when it says: its quilting, its worn pile. */
+export const clothOf = (p: ModelPart): CraftPattern | undefined =>
+  p.quilt ? { kind: "quilted", style: p.quilt.style ?? "diamonds", sizeMm: p.quilt.size * 10, ...(p.brushed ? { brushed: true } : {}) } : p.brushed ? { kind: "brushed", sizeMm: CRAFT_MM.brushed.usual } : undefined;
 
 // ── what it costs ──
 /** Steps round a turned body, a ball, a rod's section: enough for its size to read as round. */
@@ -200,6 +242,9 @@ export function trianglesOf(p: ModelPart): number {
         return 2 * rodSteps(Math.max(p.thickness, p.endThickness ?? 0)) * (rodRows(p) + 1);
       case "plate":
         return 4 * p.outline.length;
+      case "cushion":
+      case "shell":
+        return softTriangles(p);
     }
   })();
   return one * copiesOf(p);
@@ -288,7 +333,18 @@ function hull(p: ModelPart): { points: P3[]; offXY: number; offZ: number } {
       return p.upright
         ? { points: p.outline.flatMap(([x, z]) => [-1, 1].map((s): P3 => [x, (s * p.thickness) / 2, z])), offXY: 0, offZ: 0 }
         : { points: p.outline.flatMap(([x, y]) => [0, p.thickness].map((z): P3 => [x, y, z])), offXY: 0, offZ: 0 };
+    case "cushion":
+    case "shell":
+      return { points: softHull(p), offXY: 0, offZ: 0 };
   }
+}
+
+/** A padded part's every point: its skin, and its piping standing off the seam. */
+function softHull(p: Extract<ModelPart, { shape: "cushion" | "shell" }>): P3[] {
+  const out = softGrid(p).rows.flat();
+  const off = (p.piping ?? 0) / 2;
+  if (off) for (const [x, y, z] of pipingOf(p)) out.push([x - off, y, z], [x + off, y, z], [x, y - off, z], [x, y + off, z], [x, y, z - off], [x, y, z + off]);
+  return out;
 }
 
 export interface ModelBox {
@@ -328,7 +384,7 @@ export interface ModelRead {
 }
 /** What an AI sent, for an item of `sizeCm` — the model to store, or what is wrong with it, in Hebrew,
  *  part by part. The design must BE the size the row says: a lamp of 73 cm measures 73. */
-export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"]): ModelRead | { error: string } {
+export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"], trianglesMax = MODEL_TRIANGLES_MAX): ModelRead | { error: string } {
   if (!raw.length) return { error: "אין בעיצוב אף חלק." };
   if (raw.length > MODEL_PARTS_MAX) return { error: `יותר מדי חלקים - עד ${MODEL_PARTS_MAX}. חלק שחוזר נכתב פעם אחת עם repeat.` };
   const parts: ModelPart[] = [];
@@ -340,7 +396,7 @@ export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"]):
   const solids = total(parts, copiesOf);
   const triangles = total(parts, trianglesOf);
   if (solids > MODEL_SOLIDS_MAX) return { error: `העיצוב כבד מדי: ${solids} גופים עם העותקים, מתוך ${MODEL_SOLIDS_MAX}. צמצמו חזרות.` };
-  if (triangles > MODEL_TRIANGLES_MAX) return { error: `העיצוב כבד מדי: ${triangles} משולשים מתוך ${MODEL_TRIANGLES_MAX}. פחות נקודות בקווים ובפרופילים, או פחות עותקים.` };
+  if (triangles > trianglesMax) return { error: `העיצוב כבד מדי: ${triangles} משולשים מתוך ${trianglesMax}. פחות נקודות בקווים ובפרופילים, או פחות עותקים.` };
   const { min, max } = modelBox(parts);
   const measuredCm = { width: max[0] - min[0], depth: max[1] - min[1], height: max[2] };
   if (min[2] < -slack(sizeCm.height)) return { error: `העיצוב יורד ${say(-min[2])} ס״מ מתחת לרצפה - התחתית היא z = 0.` };
