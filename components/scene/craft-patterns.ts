@@ -4,6 +4,7 @@
 // grey — so a strand that goes over another also stands over it in the light.
 // Long form: docs/decisions/scene-3d.md "A surface has a craft".
 import { maskField, maskLight } from "./craft-mask";
+import { scrollField } from "./craft-scroll";
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
 import type { ChasedStyle, CraftPattern, QuiltStyle } from "@/lib/catalog/finish";
 import { craftRepeat, isOpenWeave, openworkHoles, puffAt, QUILT_TALL, seededBy, vines, vitragePanes, type Hole } from "@/lib/scene/craft";
@@ -396,120 +397,44 @@ function drawGathers(pen: Pen, base: string): void {
   }
 }
 
-/** Carved faces and the garland between them (./craft-mask.ts), in the stone's own colour: its shadows warm, never grey. */
-function drawMasks(pen: Pen, base: string): void {
+/** What years leave on cast stone, as light and dark over its own colour: a grain everywhere, a few stains, small pits. */
+function weathering(n: number, pitted: number): Float32Array {
+  const rnd = seededBy(5077), out = new Float32Array(n * n);
+  for (let k = 0; k < out.length; k++) out[k] = (rnd() - 0.5) * 0.09;
+  for (let i = 0; i < 1500 * pitted + 26; i++) {
+    const stain = i < 26;
+    const [cx, cy, r, deep] = [rnd() * n, rnd() * n, n * (stain ? 0.03 + rnd() * 0.09 : 0.0012 + rnd() * 0.0028), stain ? (rnd() - 0.62) * 0.12 : -0.18 - rnd() * 0.3];
+    for (let j = Math.floor(cy - r); j <= cy + r; j++)
+      for (let k = Math.floor(cx - r); k <= cx + r; k++) {
+        const q = 1 - ((k - cx) ** 2 + (j - cy) ** 2) / (r * r);
+        if (q > 0) out[((j + n) % n) * n + ((k + n) % n)] += deep * q;
+      }
+  }
+  return out;
+}
+
+/** A carving painted from its field of heights (./craft-mask.ts, ./craft-scroll.ts) in the stone's own colour: its
+ *  shadows warm, never grey. `ground`: how much darker the stone lies behind what stands out of it. */
+function drawField(pen: Pen, base: string, carve: (n: number) => Float32Array, deep: number, ground = 0, pitted = 0.5): void {
   const { width: W, height: H } = pen.c.canvas;
-  const n = Math.min(W, 768);
-  const field = maskField(n), light = maskLight(field, n);
+  const n = Math.min(W, 1024);
+  const field = carve(n), light = maskLight(field, n, deep);
+  const age = weathering(n, pitted);
   const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const [mid, dark, high] = [base, tint(base, "#3a2210", 0.62), tint(base, "#fffaf0", 0.55)].map(rgb);
   const [colour, height] = [pen.c.createImageData(W, H), pen.h.createImageData(W, H)];
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const k = Math.floor((y * n) / H) * n + Math.floor((x * n) / W), o = (y * W + x) * 4;
-      const t = light[k];
+      const t = light[k] - ground * Math.max(0, 1 - field[k] / 0.3) + age[k];
       for (let q = 0; q < 3; q++) {
-        colour.data[o + q] = t < 0.5 ? mid[q] + (dark[q] - mid[q]) * (1 - t * 2) : mid[q] + (high[q] - mid[q]) * (t * 2 - 1);
+        colour.data[o + q] = t < 0.5 ? mid[q] + (dark[q] - mid[q]) * Math.min(1, 1 - t * 2) : mid[q] + (high[q] - mid[q]) * (t * 2 - 1);
         height.data[o + q] = Math.min(255, field[k] * 255);
       }
       colour.data[o + 3] = height.data[o + 3] = 255;
     }
   pen.c.putImageData(colour, 0, 0);
   pen.h.putImageData(height, 0, 0);
-}
-
-/** A running scroll of acanthus, one repeat high: a stem waving along, in each hollow a curl that ends in a rosette,
- *  and from the stem lobed leaves that fold back over it. Stone: its ground is only a little darker than its crowns. */
-function drawAcanthus(pen: Pen, base: string): void {
-  const s = pen.w;
-  const { c, h } = pen;
-  // The ground is the same stone: a little in shadow, and grained.
-  c.fillStyle = tint(base, "#3a2414", 0.17);
-  c.fillRect(0, 0, s, s);
-  h.fillStyle = grey(0.1);
-  h.fillRect(0, 0, s, s);
-  const rnd = seededBy(20717);
-  for (let i = 0; i < 2600; i++) {
-    const [x, y, r, up] = [rnd() * s, rnd() * s, s * (0.002 + rnd() * 0.006), rnd()];
-    for (const [ctx, tone] of [[c, tint(base, up > 0.5 ? "#ffffff" : "#3a2414", 0.14 * rnd() + (up > 0.5 ? 0 : 0.14))], [h, grey(up * 0.22)]] as const) {
-      ctx.fillStyle = tone;
-      ctx.fillRect(x, y, r, r);
-    }
-  }
-  const LAYERS = 6;
-  const shade = (t: number) => tint(tint(base, "#3a2414", 0.3 * (1 - t)), "#ffffff", 0.24 * t * t);
-  type P = [number, number];
-  const line = (points: P[], wide: number, end = 0.35) => {
-    for (let k = 0; k < LAYERS; k++) {
-      const t = k / (LAYERS - 1);
-      for (const [ctx, tone] of [[c, shade(t)], [h, grey(0.25 + 0.7 * Math.sqrt(t))]] as const) {
-        ctx.strokeStyle = tone;
-        ctx.lineCap = "round";
-        for (let i = 1; i < points.length; i++) {
-          ctx.lineWidth = wide * s * (1 - ((1 - end) * i) / points.length) * (1 - t * 0.85);
-          ctx.beginPath();
-          ctx.moveTo(points[i - 1][0] * s, points[i - 1][1] * s);
-          ctx.lineTo(points[i][0] * s, points[i][1] * s);
-          ctx.stroke();
-        }
-      }
-    }
-  };
-  /** One lobe: a drop, pointed at its root, raised in the middle with a groove down it. */
-  const lobe = (x: number, y: number, a: number, len: number, wide: number) => {
-    for (let k = 0; k < LAYERS; k++) {
-      const t = k / (LAYERS - 1);
-      const q = 1 - t * 0.8;
-      for (const [ctx, tone] of [[c, shade(t)], [h, grey(0.3 + 0.7 * Math.sqrt(t))]] as const) {
-        ctx.save();
-        ctx.translate(x * s, y * s);
-        ctx.rotate(a);
-        ctx.fillStyle = tone;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.bezierCurveTo(len * 0.35 * s, -wide * q * s, len * 0.95 * s, -wide * 0.9 * q * s, len * (1 - t * 0.14) * s, 0);
-        ctx.bezierCurveTo(len * 0.95 * s, wide * 0.9 * q * s, len * 0.35 * s, wide * q * s, 0, 0);
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-  };
-  /** A leaf of an acanthus: lobes down both sides of a rib that bends, the longest in its middle. */
-  const leaf = (x: number, y: number, a: number, len: number, bend: number) => {
-    const rib: P[] = [[x, y]];
-    const N = 7;
-    for (let i = 1; i <= N; i++) {
-      const b = a + (bend * i) / N;
-      rib.push([rib[i - 1][0] + (Math.cos(b) * len) / N, rib[i - 1][1] + (Math.sin(b) * len) / N]);
-    }
-    for (let i = 1; i < N; i++) {
-      const b = a + (bend * i) / N;
-      const l = len * (0.2 + 0.26 * Math.sin((Math.PI * (i + 0.6)) / (N + 1)));
-      for (const side of [-1, 1]) lobe(rib[i][0], rib[i][1], b + side * 0.85, l, l * 0.3);
-    }
-    lobe(rib[N - 1][0], rib[N - 1][1], a + bend, len * 0.28, len * 0.08);
-    line(rib, len * 0.07);
-  };
-  tiled(pen, () => {
-    line(Array.from({ length: 49 }, (_, i): P => [i / 48, 0.5 + 0.3 * Math.cos((i / 48) * Math.PI * 2)]), 0.05, 1);
-    for (const [cx, cy, hand] of [[0, 0.42, 1], [0.5, 0.58, -1]] as const) {
-      const from = hand > 0 ? Math.PI * 0.62 : -Math.PI * 0.38;
-      const curl = Array.from({ length: 40 }, (_, i): P => {
-        const t = i / 39;
-        const a = from + t * 8.4;
-        const r = 0.235 * (1 - t) ** 0.75 + 0.05;
-        return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
-      });
-      for (const [i, len] of [[3, 0.17], [9, 0.2], [15, 0.17], [21, 0.12]] as const) {
-        const a = Math.atan2(curl[i + 1][1] - curl[i][1], curl[i + 1][0] - curl[i][0]);
-        leaf(curl[i][0], curl[i][1], a - 0.75, len, -0.9);
-      }
-      line(curl, 0.045);
-      for (let k = 0; k < 8; k++) lobe(cx, cy, (k * Math.PI) / 4, 0.075, 0.028);
-      lobe(cx - 0.018, cy, 0, 0.036, 0.02);
-    }
-    for (const [x, y, a] of [[0.25, 0.5, -0.5], [0.75, 0.5, 0.5], [0.3, 0.08, 0.2], [0.8, 0.94, -0.2]] as const) leaf(x, y, a, 0.2, a > 0 ? 0.8 : -0.8);
-  });
 }
 
 /** Worked in relief. */
@@ -564,11 +489,19 @@ function drawChased(pen: Pen, style: ChasedStyle, base: string, polished = false
     h.fillRect(0, 0, s, s);
     const clouds = Array.from({ length: 46 }, () => ({ x: rnd() * s, y: rnd() * s, r: s * (0.06 + rnd() * 0.16), up: rnd() }));
     const pits = Array.from({ length: 2600 }, (_, i) => ({ x: rnd() * s, y: rnd() * s, r: s * (i < 330 ? 0.005 + rnd() * 0.0075 : 0.0016 + rnd() * 0.0034), turn: rnd() * Math.PI, deep: 0.45 + rnd() * 0.5 }));
+    const grains = Array.from({ length: 9000 }, () => ({ x: rnd() * s, y: rnd() * s, r: s * (0.0015 + rnd() * 0.0045), up: rnd(), turn: rnd() * Math.PI }));
+    for (const d of grains)
+      for (const [ctx, tone] of [[h, grey(0.55 + d.up * 0.45)], [c, d.up > 0.5 ? `rgba(255,250,240,${0.05 + 0.16 * (d.up - 0.5)})` : `rgba(60,42,28,${0.06 + 0.26 * (0.5 - d.up)})`]] as const) {
+        ctx.fillStyle = tone;
+        ctx.beginPath();
+        ctx.ellipse(d.x, d.y, d.r, d.r * 0.7, d.turn, 0, Math.PI * 2);
+        ctx.fill();
+      }
     tiled(pen, () => {
       for (const d of clouds) {
         const g = c.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r);
         const tone = d.up > 0.5 ? "255,250,240" : "70,48,30";
-        g.addColorStop(0, `rgba(${tone},${0.06 + 0.1 * Math.abs(d.up - 0.5)})`);
+        g.addColorStop(0, `rgba(${tone},${0.03 + 0.06 * Math.abs(d.up - 0.5)})`);
         g.addColorStop(1, `rgba(${tone},0)`);
         c.fillStyle = g;
         c.fillRect(d.x - d.r, d.y - d.r, d.r * 2, d.r * 2);
@@ -584,11 +517,11 @@ function drawChased(pen: Pen, style: ChasedStyle, base: string, polished = false
     return;
   }
   if (style === "acanthus") {
-    drawAcanthus(pen, base);
+    drawField(pen, base, scrollField, 0.06, 0.05, 2);
     return;
   }
   if (style === "masks") {
-    drawMasks(pen, base);
+    drawField(pen, base, maskField, 0.085);
     return;
   }
   // Scrolls: the ground sunk and dark with age; on it curls that throw leaves, each raised round like a cast one.

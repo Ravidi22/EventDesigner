@@ -375,7 +375,7 @@ Right already: the marketplace's copy and a duplicate carry the design, a resize
 **Where it came from.** Alik asked for a real event to be rebuilt in Eve from its hall sketch, its stage plan and its photos, through the connection alone, and for everything that could not be made to be listed and fixed. What stopped it:
 
 - **A stage.** `draw_stage` takes the stage as its parts (rectangles, ellipses, half rounds, outlines), each with its own height. The lowest is the base and the rest its levels (`mergeStages`), and the decks are laid as the studio lays them (`layStage`). Parts that do not touch are two stages and are refused. Stairs, railings and benches on its sides stay the person's.
-- **A carpet or a dance floor.** `draw_rug`: a whole zone, a rectangle, an ellipse or an outline, in a shade. A picture printed on it, and curtains, stay the person's.
+- **A carpet or a dance floor.** `draw_rug`: a whole zone, a rectangle, an ellipse or an outline, in a shade. `print: "medallion"` lays Eve's ready carved medallion over it (lib/studio/rug-print.ts `READY_PRINTS`, public/prints), `onStage` puts it on a stage; a picture of the person's own stays theirs to print.
 - **One table made of several.** Pieces sent to `place_sketch_tables` with one number are joined when they touch (`JOIN_MAX_MM`), and told apart as a mistake when they do not.
 - **A curved table's sweep.** A row named "1/8" was a quarter of its ring. Product answers now carry `arc`.
 - **A chair's shade.** `chairShade` beside `chair` in `dress_tables` and `place_items`; before, every table got the chair's first shade.
@@ -391,4 +391,14 @@ Right already: the marketplace's copy and a duplicate carry the design, a resize
 
 **A design wider one way (`modelFrom`, `byDiameter`).** Vases, lamps and chandeliers are measured by one diameter, and a design had to fill it both ways, so an urn with two handles or a lamp on an arm was refused. Such a row's design is held to its diameter by its longer side. The plan's symbol stays round.
 
-**Checks.** `check:mcp-drawing`, `check:mcp-tools`, `check:item-model`.
+**What the photographs asked of a design's parts (lib/catalog/item-model.ts, lib/scene/model-body.ts).** Beside its photographs the first rebuilding was smooth where the pieces were worked. Parts now take:
+
+- **`relief`**, a worked surface: `masks` is a bearded head between bunches of fruit, truly raised on a turned body (components/scene/craft-mask.ts: one field of heights gives the shape, its light and its bumps), `acanthus` a scroll of leaves (craft-scroll.ts), `pitted` cast stone. A carved body has an allowance of triangles of its own (`CARVED_MAX`), and `turn` chooses where its face looks.
+- **`woven: "cane"`**, seen through from any distance: from across a room its holes average out, so its coverage is its alpha and nothing is cut off by a threshold. With the threshold it turned into a solid disc.
+- **`curtain`**, one cloth in folds, tied to a side and falling open; `sheer` for voile.
+- **`flame`** in something that glows, and `repeat.about`: copies round any upright line, so an arm carries its own ring of crystals.
+- **Wood** narrower than 60 cm is one timber with its grain along it. Boards, which a leg and a seat used to be drawn with, belong to a wide top.
+
+**A round body's seam (components/scene/scene-geometry.ts `closedRound`).** A lathe's first and last columns are one line, and each had the normal of its own side only: a flute that stood there was drawn flat, as a smear. They share one now.
+
+**Checks.** `check:mcp-drawing`, `check:mcp-tools`, `check:item-model`, `check:scene-stage`, `check:rug-print`, `check:cloth-trim`.

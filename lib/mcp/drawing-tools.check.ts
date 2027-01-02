@@ -338,6 +338,9 @@ const on = (d: DesignDocumentContent, id: string) => d.placements.filter((p) => 
   assert(r.layer === "floor" && r.variantId === "v-rug-plum" && r.sizeMm?.widthMm === 6400 && r.outline?.length === 4 && Math.abs(Number(round.answer.areaM2) - 32.17) < 0.05, "…to its size, its m² a circle's");
   const plain = good(run((x) => planDrawRug(x, { productId: "rug", shape: rect(1200, 800, 600, 300) }), empty), "a straight one is laid").placements[0];
   assert(!plain.outline && plain.sizeMm?.widthMm === 6000 && plain.sizeMm.depthMm === 3000, "…as the rectangle the studio draws");
+  const carved = good(run((x) => planDrawRug(x, { productId: "rug", shape: rect(1200, 800, 300, 300), print: "medallion" }), empty), "Eve's own medallion is laid").placements[0];
+  assert(carved.print?.url === "/prints/medallion.webp", "…printed on it");
+  refusedWith(run((x) => planDrawRug(x, { productId: "rug", shape: rect(1200, 800, 300, 300), onStage: true }), empty), "a rug for a stage where none stands is refused");
   const whole = run((x) => planDrawRug(x, { productId: "rug", shape: { kind: "zone" } }), empty);
   good(whole, "a whole zone is carpeted");
   // The room stands on its carpet, and a table on a stage when somebody says where.

@@ -552,8 +552,8 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       // read the old dark-ground print as a flat opaque pattern). Strands in the surface's colour,
       // the strand pairs and diagonals hinted in its darker second colour, and an octagonal HOLE on
       // a 12 mm grid, cleared to nothing with a darker rim round it; the material cuts the clear
-      // texels out (`cutOut`, `isSeenThrough`). The holes are under a third of the repeat, so where a mip
-      // level averages them away the cane reads solid, never gone (alphaTest 0.5).
+      // texels out (`cutOut`, `isSeenThrough`). The holes are about a third of the repeat; where a mip
+      // level averages them away the cane is covered by its alpha: seen through from across a room too.
       const second = weaveSecond(p, base);
       ctx.strokeStyle = tint(second, base, 0.55);
       ctx.lineWidth = 0.7;
@@ -564,7 +564,7 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
         ctx.stroke();
       }
       const pitch = w / 2;
-      const r = pitch * 0.32;
+      const r = pitch * 0.345;
       const octagon = (cx: number, cy: number) => {
         ctx.beginPath();
         for (let k = 0; k < 8; k++) {
@@ -2405,7 +2405,12 @@ export class MaterialCache {
     // closed slab, so its front faces alone show ONE layer from either side; drawn two-sided, its
     // far face's holes lay over the near one's in a moiré (tuning, Kiss 020). A single sheet of
     // cane (a shade) says `twoSided` itself.
-    if (map && isSeenThrough(ref)) cutOut(mat);
+    // From across the room its holes average out: its coverage is then its alpha, as a fringe's is, and it
+    // stays as open as it is up close, never a solid disc.
+    if (map && isSeenThrough(ref)) {
+      cutOut(mat);
+      if (ref.pattern?.kind === "cane") mat.alphaTest = 0;
+    }
     // A fringe's gaps and ragged hem are its alpha map's black (fringeTextures), and a fringe is SHEER
     // (wave 1b 2026-12-28, Ravid: "more see-through + the bulb inside"): cut out with no threshold, so
     // its coverage IS its alpha — every strand up close, and from across the room, where the strands

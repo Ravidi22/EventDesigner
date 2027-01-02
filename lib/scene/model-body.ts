@@ -34,17 +34,27 @@ function fittedRound(p: ModelPart, pattern: Pattern | undefined): Pattern | unde
   return { ...pattern, sizeMm: round / Math.max(1, Math.round(round / pattern.sizeMm)) };
 }
 
+/** Narrower than this, cm, a wooden part is cut from one piece; wider, it is laid of boards. */
+const ONE_PIECE_CM = 60;
+/** A seat, a leg or a rail is solid timber, its grain along it: boards belong to a wide top or a deck. */
+function timbered(p: ModelPart, ref: MaterialRef): MaterialRef {
+  if (ref.texture !== "wood") return ref;
+  const { min, max } = modelBox([{ ...p, repeat: undefined }]);
+  const sides = [0, 1, 2].map((i) => max[i] - min[i]).sort((a, b) => b - a);
+  return sides[1] < ONE_PIECE_CM ? { ...ref, texture: "timber" } : ref;
+}
+
 /** What a part is made of: its material in its colour, else a plain matt surface; the item's shade
  *  where it names no colour. A turned body or a plate is seen from both faces (a shade is open). */
 function surfaceOf(p: ModelPart, tone: string, pattern: Pattern | undefined, kz: number): MaterialRef {
   const colour = p.colour ?? tone;
-  const ref: MaterialRef = p.glows ? { colour, kind: "lit", ...(p.flame ? { hot: { colour: p.flame.colour ?? "#ffc878", zMm: Math.round(p.flame.z * kz), mm: Math.round(p.flame.reach * kz) } } : {}) } : isGlass(p) ? glassOf(p) : p.material ? materialRefOf(p.material, colour) : { colour, kind: "matte" };
+  const ref: MaterialRef = p.glows ? { colour, kind: "lit", ...(p.flame ? { hot: { colour: p.flame.colour ?? "#ffc878", zMm: Math.round(p.flame.z * kz), mm: Math.round(p.flame.reach * kz) } } : {}) } : isGlass(p) ? glassOf(p) : p.material ? timbered(p, materialRefOf(p.material, colour)) : { colour, kind: "matte" };
   // Strands, each ending at its own length — the room's own fringe, whatever its cloth.
   if (p.shape === "fringe") return { colour, kind: p.glows ? "lit" : "fabric", twoSided: true, pattern: { kind: "fringe", lengthMm: Math.round(p.length * 10) } };
   // The designer's pattern, else the design's own stitching; "plain" takes that off too.
   const worn = fittedRound(p, pattern ? drawnPattern(pattern) : workedIn(p));
   const dressed = dressedIn(ref, { ...(worn ? { pattern: worn } : {}), ...(p.shine && !p.glows ? { shine: p.shine } : {}) });
-  if (p.shape === "curtain") return { ...dressed, kind: "fabric", shaded: true, twoSided: true };
+  if (p.shape === "curtain") return { ...dressed, kind: "fabric", shaded: true, twoSided: true, ...(p.sheer ? { opacity: VOILE } : {}) };
   return p.shape === "turned" ? { ...dressed, twoSided: true } : dressed;
 }
 
@@ -120,6 +130,8 @@ function piped(p: Extract<ModelPart, { shape: "cushion" | "shell" }>, thick: num
   return { shape: "tube", points, r: (thick / 2) * scale.kr, radialSegments: PIPING_SECTION, tubularSegments: points.length * 2, closed: true, at, material };
 }
 
+/** A voile hung in full folds: seen through, though more than half of it is cloth. */
+const VOILE = 0.8;
 /** How far a carved head stands off a body, of the body's radius. */
 const MASK_DEPTH = 0.2;
 function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, scale: Scale): Part {
@@ -135,7 +147,7 @@ function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, scal
       if (p.sides) return { shape: "lathe", profile, at, segments: p.sides, phiStartDeg: 180 / p.sides - turn, faceted: true, material };
       if (p.relief?.style === "masks" && material.pattern?.kind === "chased") {
         const r = Math.max(...profile.map((q) => q.r));
-        return { shape: "lathe", profile, at, relief: { kind: "carved", count: Math.round((2 * Math.PI * r) / ((material.pattern.sizeMm * k) / 10)) || 1, depthMm: r * MASK_DEPTH }, material };
+        return { shape: "lathe", profile, at, phiStartDeg: -turn, relief: { kind: "carved", count: Math.round((2 * Math.PI * r) / ((material.pattern.sizeMm * k) / 10)) || 1, depthMm: r * MASK_DEPTH }, material };
       }
       if (p.flutes) return { shape: "lathe", profile, at, relief: { kind: "fluted", count: p.flutes.count, depthMm: p.flutes.depth * k }, material };
       return { shape: "lathe", profile, at, segments: roundSteps(Math.max(...up.map(([r]) => r))), material };

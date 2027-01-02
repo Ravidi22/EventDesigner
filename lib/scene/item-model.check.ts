@@ -1,12 +1,14 @@
 // Self-check for a design made of parts (lib/catalog/item-model.ts, lib/scene/model-body.ts,
 // lib/mcp/tools-models.ts). Run: npm run check:item-model
 import assert from "node:assert/strict";
-import { CHAIR_TRIANGLES_MAX, MODEL_CATEGORIES, MODEL_SOLIDS_MAX, MODEL_TRIANGLES_MAX, cleanModel, cleanPart, modelBox, modelFrom, type ItemModel, type P3 } from "@/lib/catalog/item-model";
+import { CHAIR_TRIANGLES_MAX, MODEL_CATEGORIES, MODEL_SOLIDS_MAX, MODEL_TRIANGLES_MAX, cleanModel, cleanPart, modelBox, modelFrom, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import type { Product } from "@/lib/catalog/types";
 import { FLUTED_LAMP, QUILTED_CHAIR } from "@/lib/catalog/item-model.sample";
 import { MODEL_PART, modelRefusal, modelSizeOf } from "@/lib/mcp/tools-models";
-import { bodyGeometry } from "@/components/scene/scene-geometry";
+import { maskField } from "@/components/scene/craft-mask";
+import { scrollField } from "@/components/scene/craft-scroll";
+import { bodyGeometry, partGeometry } from "@/components/scene/scene-geometry";
 import { softGrid } from "@/lib/catalog/soft-shapes";
 import { primeCatalog } from "@/lib/catalog/storage";
 import type { DesignDocumentContent } from "@/lib/design-document/types";
@@ -201,5 +203,50 @@ assert(stitched.every((r) => r.slice(r.length / 2).every((on) => !on)), "…and 
 near(puffAt("diamonds", 0.5, 0), 1, 1e-9, "a puff is full at its middle");
 near(puffAt("diamonds", 0.5, 0.5), 0, 1e-5, "…and sunk in its seam");
 assert(!cleanPart({ shape: "shell", rows: [[[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 0, 1], [1, 0, 1]]], thickness: 1 }) && !cleanPart({ shape: "cushion", outline: [[0, 0], [1, 0], [1, 1]], thickness: 1, piping: "x" }) && !cleanPart({ shape: "ball", radius: 1, quilt: { size: 900 } }), "a shell of uneven rows, a piping and a stitching that are no measure are refused");
+
+// ── what a real event's pieces asked for (2027-01-02) ──
+const kept = (p: unknown): ModelPart => {
+  assert(MODEL_PART.safeParse(p).success, `the tool takes ${JSON.stringify(p)}`);
+  const c = cleanPart(p);
+  assert(c, `it is kept: ${JSON.stringify(p)}`);
+  assert.deepEqual(cleanPart(JSON.parse(JSON.stringify(c))), c, "…and read back as it was stored");
+  return c;
+};
+const built = (...parts: unknown[]) => bodyOf(withModel(lamp, { sizeCm, parts: parts.map(kept) })).parts;
+// A voile is seen through, a curtain is not.
+const cloth = { shape: "curtain", from: [-15, 0], to: [15, 0], height: 73 };
+assert(built(cloth)[0].material?.opacity === undefined && built({ ...cloth, sheer: true })[0].material!.opacity! < 1, "a sheer curtain is seen through");
+assert(!("sheer" in cleanPart({ ...cloth, sheer: "yes" })!), "…and only `true` says so");
+// A carved body turns with its part: a face looks where it is told.
+const urn = { shape: "turned", profile: [[12, 0], [17.5, 30], [17.5, 73]], relief: { style: "masks", size: 55 }, turn: 90 };
+const face = built(urn)[0];
+assert(face.shape === "lathe" && face.relief?.kind === "carved" && face.phiStartDeg === -90, "a carved body is turned");
+// A narrow piece of wood is one timber; a wide top is laid of boards.
+const wooden = (size: P3) => built({ shape: "box", size, material: "wood" })[0].material?.texture;
+assert(wooden([4, 4, 73]) === "timber", "a leg is one timber");
+assert(wooden([120, 90, 4]) === "wood", "a table's top is boards");
+// Copies go round any upright line, and a cane back is woven open.
+const about = kept({ shape: "ball", radius: 2, at: [13, 0, 10], repeat: [{ count: 4, around: true, about: [10, 0] }] });
+const roundIt = modelBox([about]);
+near(roundIt.max[0], 15, 0.01, "a copy's far side, round its own line");
+near(roundIt.min[0], 5, 0.01, "…and its near side");
+assert(built({ shape: "plate", outline: [[-10, 0], [10, 0], [10, 30], [-10, 30]], thickness: 1, upright: true, woven: "cane" })[0].material?.pattern?.kind === "cane", "a cane back is woven");
+
+// ── the carvings themselves: heights between flat and full, the same every time, meeting at the edges ──
+for (const [name, field] of [["a face", maskField], ["a scroll", scrollField]] as const) {
+  const n = 128, f = field(n);
+  assert(f.length === n * n && f.every((v) => v >= 0 && v <= 1), `${name} stands between 0 and 1`);
+  assert(Math.max(...f) > 0.6 && Math.min(...f) < 0.1, `${name} is carved, not flat`);
+  assert.deepEqual(field(n), f, `${name} is the same every time`);
+  for (let y = 0; y < n; y++) assert(Math.abs(f[y * n] - f[y * n + n - 1]) < 0.45, `${name} meets itself round the body (${y})`);
+}
+// A round body's seam: both of its edges lean one way, so no flute is drawn flat there.
+for (const relief of [{ kind: "fluted", count: 12, depthMm: 12 }, { kind: "carved", count: 2, depthMm: 30 }] as const) {
+  const g = partGeometry({ shape: "lathe", profile: [{ r: 150, z: 0 }, { r: 170, z: 300 }], at: { x: 0, y: 0, z: 0 }, relief });
+  const [pos, nor] = [g.getAttribute("position"), g.getAttribute("normal")];
+  let per = 1;
+  while (per < pos.count && Math.abs(Math.atan2(pos.getX(per), pos.getZ(per)) - Math.atan2(pos.getX(0), pos.getZ(0))) < 1e-6) per++;
+  for (let j = 0; j < per; j++) for (const at of ["getX", "getY", "getZ"] as const) near(nor[at](j), nor[at](pos.count - per + j), 1e-6, `a ${relief.kind} body's seam`);
+}
 
 console.log("item-model: all checks passed");

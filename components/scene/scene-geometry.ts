@@ -600,9 +600,22 @@ export function reliefAt(kind: Exclude<NonNullable<LatheRelief["kind"]>, "carved
   }
 }
 
+/** A round body closes on itself: its first and last columns (`per` points each) are one line, so they share their
+ *  normal. Left apart, each leaned its own way and a flute that stood there was drawn flat. */
+function closedRound(g: BufferGeometry, per: number): BufferGeometry {
+  g.computeVertexNormals();
+  const at = g.getAttribute("normal"), last = at.count - per;
+  for (let j = 0; j < per; j++) {
+    const [x, y, z] = [at.getX(j) + at.getX(last + j), at.getY(j) + at.getY(last + j), at.getZ(j) + at.getZ(last + j)];
+    const len = Math.hypot(x, y, z) || 1;
+    for (const k of [j, last + j]) at.setXYZ(k, x / len, y / len, z / len);
+  }
+  return g;
+}
+
 /** A turned body carved all round with faces and garlands: every vertex pushed out by the same field its
  *  pattern is painted from (./craft-mask.ts), columns and rows close together only where a face is. */
-function carvedLathe(profile: { r: number; z: number }[], relief: LatheRelief): BufferGeometry {
+function carvedLathe(profile: { r: number; z: number }[], relief: LatheRelief, phase = 0): BufferGeometry {
   const n = Math.max(1, Math.round(relief.count));
   const rMax = Math.max(...profile.map((p) => p.r)), repeat = (2 * Math.PI * rMax) / n;
   const along = [0];
@@ -619,7 +632,7 @@ function carvedLathe(profile: { r: number; z: number }[], relief: LatheRelief): 
   const g = latheGeometry(ups.map(at), cols.length - 1);
   const [pos, uv] = [g.getAttribute("position"), g.getAttribute("uv")];
   cols.forEach((c, i) => {
-    const phi = c * Math.PI * 2;
+    const phi = c * Math.PI * 2 + phase;
     ups.forEach((s, j) => {
       const p = at(s), len = Math.hypot(p.nr, p.nz) || 1;
       const out = relief.depthMm * maskHeight(c * n, s / repeat);
@@ -628,17 +641,16 @@ function carvedLathe(profile: { r: number; z: number }[], relief: LatheRelief): 
       uv.setXY(i * ups.length + j, m(c * 2 * Math.PI * rMax), m(s));
     });
   });
-  g.computeVertexNormals();
-  return g;
+  return closedRound(g, ups.length);
 }
 
 /** A lathe with its surface pressed (LatheRelief): built at enough segments and rows for the pattern,
  *  every vertex pushed out along its radius by reliefAt (faded to nothing near the axis), the lip's
  *  ring scalloped or waved; cut glass is faceted (each face its own normal). */
-function reliefLathe(profile: { r: number; z: number }[], segments: number, relief: LatheRelief): BufferGeometry {
+function reliefLathe(profile: { r: number; z: number }[], segments: number, relief: LatheRelief, phase = 0): BufferGeometry {
   if (profile.length < 2) return new BufferGeometry();
   const kind = relief.kind;
-  if (kind === "carved") return carvedLathe(profile, relief);
+  if (kind === "carved") return carvedLathe(profile, relief, phase);
   const n = Math.max(3, Math.round(relief.count));
   // One half of a body split at a seam (a lamp's foot and stem, a vase's foot and its outside) is pressed
   // in the WHOLE body's frame (LatheRelief.whole) — its zones, its pattern and its lip where they were — so
@@ -716,8 +728,7 @@ function reliefLathe(profile: { r: number; z: number }[], segments: number, reli
     flat.computeVertexNormals();
     return flat;
   }
-  g.computeVertexNormals();
-  return g;
+  return closedRound(g, per);
 }
 
 function flatGeometry(outline: BuiltOutline, side: "up" | "down", holes?: BuiltOutline[]): BufferGeometry {
@@ -1492,7 +1503,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "extrude":
       return extrudeGeometry(part.outline, part.h, part.holes, part.bevel, part.bevelMm);
     case "lathe": {
-      let g = part.relief ? reliefLathe(part.profile, part.segments ?? DEFAULT_RADIAL, part.relief) : latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL, ((part.phiStartDeg ?? 0) * Math.PI) / 180);
+      let g = part.relief ? reliefLathe(part.profile, part.segments ?? DEFAULT_RADIAL, part.relief, ((part.phiStartDeg ?? 0) * Math.PI) / 180) : latheGeometry(part.profile, part.segments ?? DEFAULT_RADIAL, ((part.phiStartDeg ?? 0) * Math.PI) / 180);
       if (part.faceted && !part.relief) {
         const flat = g.toNonIndexed();
         g.dispose();

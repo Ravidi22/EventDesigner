@@ -67,7 +67,7 @@ export type ModelPart = ModelPartBase &
     | { shape: "fringe"; length: number; radius?: number; sides?: number; outline?: P2[] }
     /** A cloth hanging in folds from the line `from`→`to`, `height` down to `at`'s z. Held back: `tie.width` cm wide,
      *  its middle `along` cm from `from`, at height `z`; then falling open to `foot`, from and to along the line. */
-    | { shape: "curtain"; from: P2; to: P2; height: number; tie?: { z: number; along: number; width: number }; foot?: P2 }
+    | { shape: "curtain"; from: P2; to: P2; height: number; tie?: { z: number; along: number; width: number }; foot?: P2; sheer?: true }
   );
 export interface ItemModel {
   sizeCm: { width: number; depth: number; height: number };
@@ -268,7 +268,7 @@ export function cleanPart(raw: unknown): ModelPart | null {
       if (!from || !to || height === null || foot === null || t === null || Math.hypot(to[0] - from[0], to[1] - from[1]) < 5) return null;
       if (foot && foot[1] - foot[0] < 1) return null;
       if (tie && (tie.z === null || tie.along === null || tie.width === null || tie.z >= height)) return null;
-      return { ...base, shape: "curtain", from: from as P2, to: to as P2, height, ...(tie ? { tie: tie as { z: number; along: number; width: number } } : {}), ...(foot ? { foot: foot as P2 } : {}) };
+      return { ...base, shape: "curtain", from: from as P2, to: to as P2, height, ...(tie ? { tie: tie as { z: number; along: number; width: number } } : {}), ...(foot ? { foot: foot as P2 } : {}), ...(p.sheer === true ? { sheer: true as const } : {}) };
     }
     default:
       return null;

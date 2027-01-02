@@ -116,6 +116,7 @@ export const MODEL_PART = z.discriminatedUnion("shape", [
     from: P2.describe("[x, y] where its top edge begins."),
     to: P2.describe("[x, y] where its top edge ends."),
     height: size.describe("Of the cloth, cm: it falls to the z of `at` (the floor when omitted)."),
+    sheer: z.literal(true).optional().describe("A voile or chiffon that is seen through. Omit = closed cloth."),
     tie: z.object({ z: n.describe("Height of the tie, cm."), along: n.describe("Where the gathered cloth is held: cm from `from` along its line, past either end too."), width: z.number().min(1).max(200).describe("How wide it is there, usually 8-16.") }).optional().describe("Swept to one side and held, as at a chuppah's column. Omit = it hangs straight."),
     foot: P2.optional().describe("How far the cloth spreads on the floor: [from, to], cm along the same line."),
     ...COMMON,
