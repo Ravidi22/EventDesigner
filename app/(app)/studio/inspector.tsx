@@ -2,6 +2,7 @@
 
 import { Ban } from "lucide-react";
 import { keepOutWords } from "@/lib/studio/keep-out";
+import { textMatches } from "@/lib/catalog/search";
 import { KANT_CATEGORY, kantRunMm, sameKantSides, sideCount, toggleKantSide } from "@/lib/catalog/kant";
 import { Fragment, memo, useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
@@ -3739,7 +3740,7 @@ function SwapList({ swap, onSwap, state }: { swap: SwapPanel; onSwap: (productId
   const currentCategory = current?.category;
   // Memoised: the virtual list re-measures every row when it is handed a new `sections`.
   const { shown, sections } = useMemo(() => {
-    const shown = q ? swap.options.filter((p) => p.name.includes(q)) : swap.options;
+    const shown = q ? swap.options.filter((p) => textMatches(p.name, q)) : swap.options;
     // One pass by category, in the order the catalog has them; then the current row's category first.
     const byCategory = new Map<string, Product[]>();
     for (const p of shown) {

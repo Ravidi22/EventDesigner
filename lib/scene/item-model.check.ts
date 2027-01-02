@@ -95,6 +95,14 @@ assert(bodyOf(lamp).parts.length < 10, "a row with no model keeps its picture");
 assert(modelRefusal(lamp) === null && /כיסאות/.test(modelRefusal({ ...lamp, category: "chairs" }) ?? "") && !!modelRefusal({ ...lamp, archived: true }) && !!modelRefusal({ ...lamp, dimensions: { heightMm: 0, diameterMm: 350 } }), "a chair, an archived row and one with no height take none");
 assert([...MODEL_CATEGORIES].every((c) => CATEGORY_BY_ID[c]), "every category named exists");
 
+// A centrepiece and a game table stand as their designs — a centrepiece hung from the ceiling too, never as a cloud of flowers.
+for (const [category, layer] of [["centerpieces", "table"], ["centerpieces", "ceiling"], ["game-tables", "floor"]] as const) {
+  const own = { ...designed, category, layer };
+  assert(modelRefusal(own) === null, `${category}: takes a design`);
+  const parts = bodyOf(own).parts.filter((p) => p.piece?.startsWith("model:"));
+  assert(parts.length === read.solids, `${category} on ${layer}: drawn from its parts (${parts.length} of ${read.solids})`);
+}
+
 // Every solid, turned and moved, drawn where it was measured.
 for (const part of [
   { shape: "box", size: [10, 4, 6], at: [5, 3, 2], turn: 30 },

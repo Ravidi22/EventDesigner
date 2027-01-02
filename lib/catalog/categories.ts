@@ -203,7 +203,8 @@ export interface CategoryDef {
   supplierOnly?: true;
   /** What a NEW product of this category is priced per (Product.priceUnit) — a seed for the drawer,
    *  like `defaultStock`, stored on the row and editable. Absent = per unit. A sail is sold by the
-   *  square metre of its polygon, a ceiling drape by the metre of its runs (spec 2026-11-07 §6.3/§6.4). */
+   *  square metre of its polygon, a ceiling drape by the metre of its runs (spec 2026-11-07 §6.3/§6.4);
+   *  a curtain by the metre, a rug by the m² (2027-01-02): per unit, any size of one was billed as 1. */
   defaultPriceUnit?: PriceUnit;
   /** A row of this category stands WHEREVER the designer says — on a table, on the floor, hung from
    *  the ceiling — and none of the three is "the" one (flowers: a centrepiece, a wall, a cloud). The
@@ -310,7 +311,7 @@ export const CATEGORIES: CategoryDef[] = [
   // Table lamps — a turned base under a linen shade, set along a knights table like candlesticks.
   // Not a candlestick: nothing burns and nothing is packed per arm, so no count-multiplier.
   { id: "lamps", label: "מנורות", aliases: ["מנורות ואהילים"], group: "grp-table-design", defaultLayer: "table", icon: Lamp, dims: "round", fields: [] },
-  { id: "rugs", label: "שטיחים", group: "grp-accessories", defaultLayer: "floor", icon: Frame, dims: "box", fields: [], sizing: "stretch", needsHeight: false },
+  { id: "rugs", label: "שטיחים", group: "grp-accessories", defaultLayer: "floor", icon: Frame, dims: "box", fields: [], sizing: "stretch", needsHeight: false, defaultPriceUnit: "m2" },
   // A dance floor (רחבת ריקודים — the built-in kit, spec 2026-11-07 §2): laid, stretched, rounded at
   // its corners and stacked exactly as a rug is (a stretch floor row is the canvas's CarpetNode), drawn
   // as its panels (lib/catalog/dance-floor.ts), billed by the square metre of its real outline.
@@ -370,7 +371,7 @@ export const CATEGORIES: CategoryDef[] = [
   // the middle. The pieces are derived on every read and counted, quoted and ordered as N of their own
   // row; the aisle has no height of its own to ask (its pieces' is theirs). Beside the חופות it leads to.
   { id: "aisles", label: "שדרות", group: "grp-chuppahs", defaultLayer: "floor", icon: Route, dims: "box", fields: [], needsHeight: false, placeOnce: true, defaultResize: { stepMm: 100, width: { minMm: 1000, maxMm: 60000 }, depth: { minMm: 800, maxMm: 15000 } } },
-  { id: "curtains", label: "ווילונות", group: "grp-accessories", defaultLayer: "ceiling", icon: Blinds, dims: "box", fields: [], anchor: "wall", sizing: "stretch", rails: ["wall", "side", "rod"] },
+  { id: "curtains", label: "ווילונות", group: "grp-accessories", defaultLayer: "ceiling", icon: Blinds, dims: "box", fields: [], anchor: "wall", sizing: "stretch", rails: ["wall", "side", "rod"], defaultPriceUnit: "m" },
   // The ROD a curtain on a free-standing rod hangs from (spec 2026-11-07 §6.2), billed by the metre
   // off the curtain itself (MeasureContext.rodOf — the studio's first row here), as a stage's skirt
   // is off the stage. Since 2026-11-13 it is PLACED on its own too (the user: "the curtain cannot be
