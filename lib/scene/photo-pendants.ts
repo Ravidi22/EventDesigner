@@ -154,49 +154,55 @@ const tubeCrown: ShadeRecipe = (b, { R, H: whole, chainMm }) => {
   addChain(b, H * 0.97, (chainMm ?? 0) + whole - H * 0.97, brass, 7);
 };
 
-/** Long leaves of milk glass: open gold hoops step out with a short row hung in each, and from the widest the leaves
- *  fall row under row to a loose point, no two turned quite the same way (46355). */
+/** Long folded leaves of milk glass in nine tiers (46355), measured on its third photo: each tier hangs from a gilt ring
+ *  of its own, a step narrower and a step lower than the one above, and shows only the lower half of its leaves. */
+const TIFFANY_TIERS = [0.95, 0.89, 0.825, 0.755, 0.68, 0.59, 0.46, 0.315, 0.17];
 const leafFall: ShadeRecipe = (b, { R, H, chainMm }) => {
   const rnd = seededBy(46355);
-  /** A drop of cast glass, flattened and curled: a thin neck, its widest two thirds down, a blunt foot. */
-  const make = (len: number, k: number): Part => {
-    // Three casts of the glass, so that a drop stands out from its neighbour.
-    const [edge, heart] = ([["#8c6a3c", "#d6b57c"], ["#73542c", "#bd985c"], ["#a07f4e", "#e6cb96"]] as const)[k];
-    const milk: MaterialRef = { colour: edge, kind: "lit", opacity: 0.9, hot: { colour: heart, zMm: -Math.round(len * 0.78), mm: Math.round(len * 0.34) } };
-    const half = len * 0.128;
-    const n = 12;
-    const spine: Point2[] = Array.from({ length: n + 1 }, (_, i) => ({ r: Math.sin((i / n) * Math.PI * 0.9) * len * (0.05 + 0.04 * k), z: (-len * i) / n }));
-    const wide = (t: number) => Math.max(half * 0.06, half * (t < 0.64 ? 0.14 + 0.86 * Math.sin((t / 0.64) * (Math.PI / 2)) ** 1.5 : Math.max(0.16, 1 - 0.84 * ((t - 0.64) / 0.36) ** 1.25)));
-    return tagged("crystal", petal(spine, wide, 0, milk, 0.62, 6));
+  const long = H * 0.228;
+  const step = H * 0.0935;
+  const half = R * 0.072;
+  // Across the leaf: a flat tab at the clip, a narrow neck, the belly low down, then a blunt point.
+  const WIDE: readonly (readonly [number, number])[] = [[0, 0.44], [0.12, 0.42], [0.28, 0.36], [0.42, 0.5], [0.56, 0.8], [0.68, 0.98], [0.76, 1], [0.84, 0.84], [0.91, 0.54], [0.96, 0.27], [1, 0.08]];
+  /** One leaf, folded down its middle: the two sides take the light differently, which is what draws each leaf. */
+  const leaf = (k: number): Part[] => {
+    const [dark, pale] = ([["#9c8352", "#c9b27e"], ["#8d7548", "#bba36e"], ["#ad9461", "#d6c190"]] as const)[k % 3];
+    const flip = k > 2 ? -1 : 1;
+    // From `u0` to `u1` across it, -1 to 1.
+    const strip = (u0: number, u1: number, colour: string, heart: string): Part => tagged("crystal", {
+      shape: "sheet", facing: "own", at: O,
+      material: { colour, kind: "lit", twoSided: true, hot: { colour: heart, zMm: -Math.round(long * 0.5), mm: Math.round(long * 0.21) } },
+      rows: WIDE.map(([t, w]) => [0, 0.5, 1].map((g) => {
+        const u = u0 + (u1 - u0) * g;
+        // The leaf bows out at its belly and its foot curls; the edges lie back from the fold, which wanders a little.
+        const out = Math.sin(t * Math.PI * 0.85) * R * 0.045 + t ** 6 * R * 0.045;
+        const fold = flip * half * 0.3 * Math.sin(t * Math.PI * 1.6) * (1 - Math.abs(u));
+        return vec3(out - u * u * w * half * 0.6, fold * w + u * w * half, -t * long);
+      })),
+    } as Part);
+    return [strip(-1, -0.1, flip > 0 ? dark : pale, "#dcc592"), strip(-0.1, 0.1, "#f6e6bd", "#fffbe9"), strip(0.1, 1, flip > 0 ? pale : dark, "#f3dfb2")];
   };
-  const long = H * 0.102;
-  const leaves = [0, 1, 2].map((k) => make(long * (0.94 + 0.06 * k), k));
-  const row = (r: number, z: number, j: number) => {
-    const n = Math.max(4, Math.round((2 * Math.PI * r) / 0.074));
+  const leaves = Array.from({ length: 6 }, (_, k) => leaf(k));
+  // The leaves behind stand in the full light of the bulbs: what shows between two leaves is bright.
+  const behind = tagged("crystal", { shape: "sheet", facing: "own", at: O, material: { colour: "#fff9e6", kind: "lit", twoSided: true }, rows: WIDE.map(([t, w]) => [-1, 0, 1].map((u) => vec3(0, u * w * half, -t * long * 0.95))) } as Part);
+  const key = `leaf46355-${Math.round(R)}-${Math.round(H)}`;
+  TIFFANY_TIERS.forEach((r, j) => {
+    const z = H * 0.982 - j * step;
+    const n = Math.max(6, Math.round((2 * Math.PI * r) / 0.14));
     for (let i = 0; i < n; i++) {
       const deg = ((i + (j % 2) * 0.5) * 360) / n;
-      const k = Math.floor(rnd() * 3);
-      laid(b, `leaf46355-${Math.round(R)}-${Math.round(H)}-${k}`, leaves[k], at3(r * R, deg, z * H - rnd() * H * 0.003), deg + (rnd() - 0.5) * 34);
+      const k = Math.floor(rnd() * 6);
+      const turn = deg + (rnd() - 0.5) * 34;
+      const at = at3(r * R, deg, z - rnd() * H * 0.005);
+      leaves[k].forEach((part, s) => laid(b, `${key}-${k}-${s}`, part, at, turn));
+      if (r > 0.3 && j) laid(b, `${key}-in`, behind, at3((r - 0.085) * R, deg + 180 / n, z), deg + 180 / n);
     }
-  };
-  const band = (r: number, z: number, h: number) => b.parts.push(tagged("frame", lathe([{ r: r * R - 7, z: -h }, { r: r * R + 4, z: -h }, { r: r * R + 4, z: h }, { r: r * R - 7, z: h }, { r: r * R - 7, z: -h }], vec3(0, 0, z * H), { ...GOLD, twoSided: true }, { segments: 72 })));
-  // A flat gilt wheel on top, its widest; from it the drops fall in even tiers to a point.
-  band(0.96, 0.985, H * 0.007);
-  const tiers = 17;
-  for (let j = 0; j < tiers; j++) {
-    const t = j / (tiers - 1);
-    const r = 0.97 * (1 - t ** 1.4) + 0.06;
-    const z = 0.978 - t * 0.842;
-    row(Math.min(0.97, r), z, j);
-    // A second row close inside each: glass behind glass, which is what gives it its depth.
-    if (r > 0.3) row(Math.min(0.97, r) * 0.88, z, j + 1);
-    if (j) b.parts.push(tagged("frame", torus(Math.min(0.97, r) * R, 2, vec3(0, 0, z * H), GOLD, { segments: 48 })));
-  }
-  for (const r of [0.34, 0.66]) b.parts.push(tagged("frame", torus(r * R, 4, vec3(0, 0, H * 0.985), GOLD, { segments: 56 })));
-  for (let i = 0; i < 12; i++) b.parts.push(tagged("frame", rod(at3(R * 0.95, i * 30, H * 0.985), vec3(0, 0, H * 0.985), 4, GOLD, 6)));
-  b.parts.push(tagged("frame", cyl(R * 0.012, H * 0.03, vec3(0, 0, H * 0.97), BLACK_M, R * 0.012, 10)));
-  for (let i = 0; i < 6; i++) b.parts.push(tagged("bulb", sphere(R * 0.03, at3(R * 0.6, i * 60, H * 0.9), { colour: "#ffe0a4", kind: "emissive" }, 10)));
-  for (const z of [0.82, 0.55, 0.32]) glowAt(b, vec3(0, 0, z * H), R * 0.3, 0.06);
+    b.parts.push(tagged("frame", torus(r * R, j ? 3 : 7, vec3(0, 0, z), GOLD, { segments: 64 })));
+    if (j % 2 === 0) for (let i = 0; i < 6; i++) b.parts.push(tagged("frame", rod(at3(r * R, i * 60, z), vec3(0, 0, z), 3, GOLD, 6)));
+  });
+  b.parts.push(tagged("frame", cyl(R * 0.014, H * 0.78, vec3(0, 0, H * 0.21), GOLD, R * 0.014, 8)));
+  for (const [r, z] of [[0.66, 0.9], [0.5, 0.66], [0.3, 0.42]] as const) for (let i = 0; i < 6; i++) b.parts.push(tagged("bulb", sphere(R * 0.026, at3(R * r, i * 60 + 20, H * z), { colour: "#fff0c8", kind: "emissive" }, 8)));
+  for (const z of [0.82, 0.55, 0.3]) glowAt(b, vec3(0, 0, z * H), R * 0.3, 0.06);
   addChain(b, H, chainMm, BLACK_M, 9);
 };
 

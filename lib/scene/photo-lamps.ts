@@ -326,12 +326,14 @@ const STAR_TURN = 32;
  *  courses of small tiles over the poles. */
 const crackled = (zc: number, r: number): Extra => (b, { R, H }) => {
   const q = r * R;
+  // Blown a little wider than it is tall.
+  const wide = q * 1.03;
   const c = vec3(0, 0, zc * H);
   const e1 = 1.2;
   const rad = Math.PI / 180;
   // The grout: pale, the light in it.
-  put(b, "shade.outside", lathe(Array.from({ length: 29 }, (_, i) => { const e = -e1 + (i / 28) * 2 * e1; return { r: q * 0.985 * Math.cos(e), z: q * 0.985 * Math.sin(e) }; }), c, { colour: "#efd3ae", kind: "lit", hot: { colour: "#fff0d8", zMm: 0, mm: Math.round(q * 1.1) } }, { segments: 48 }));
-  const on = (deg: number, e: number, k = 1): Vec3 => { const p = polar(q * k * Math.cos(e), deg); return vec3(p.x, p.y, c.z + q * k * Math.sin(e)); };
+  put(b, "shade.outside", lathe(Array.from({ length: 29 }, (_, i) => { const e = -e1 + (i / 28) * 2 * e1; return { r: wide * 0.985 * Math.cos(e), z: q * 0.985 * Math.sin(e) }; }), c, { colour: "#f1d9b8", kind: "lit", hot: { colour: "#fff3e0", zMm: 0, mm: Math.round(q * 1.1) } }, { segments: 48 }));
+  const on = (deg: number, e: number, k = 1): Vec3 => { const p = polar(wide * k * Math.cos(e), deg); return vec3(p.x, p.y, c.z + q * k * Math.sin(e)); };
   const rnd = seededBy(46235);
   const tile = (pts: readonly (readonly [number, number])[], colour: string, k = 1) => put(b, "shade.outside", sheet([[on(...pts[0], k), on(...pts[1], k)], [on(...pts[3], k), on(...pts[2], k)]], { colour, kind: "lit", twoSided: true }));
   const pole = 0.78;
@@ -342,9 +344,9 @@ const crackled = (zc: number, r: number): Extra => (b, { R, H }) => {
   const reach = (round: number) => {
     const t = Math.abs((((round / 45) % 1) + 1.5) % 1 - 0.5) * 2;
     const [tip, hollow] = [51, 33.5];
-    // A straight side from a point to a hollow.
-    const g = (1 - t) * 22.5 * rad;
-    return (tip * hollow * Math.sin(22.5 * rad)) / (tip * Math.sin(22.5 * rad - g) + hollow * Math.sin(g)) || tip;
+    // The corners are round: the beads run in a wave, not in a saw's teeth.
+    const soft = t < 0.16 ? 0.08 + (t * t) / 0.32 : t > 0.84 ? 0.92 - ((1 - t) * (1 - t)) / 0.32 : t;
+    return hollow + ((tip - hollow) * (soft - 0.08)) / 0.84;
   };
   /** From a star's own compass (how far from its middle, which way) to the globe. */
   const from = (mid: number, far: number, round: number): [number, number] => {
@@ -366,18 +368,25 @@ const crackled = (zc: number, r: number): Extra => (b, { R, H }) => {
       const pts = t.map(([a, d]) => node(a, d));
       const [md, me] = [(pts[0][0] + pts[1][0] + pts[2][0]) / 3, (pts[0][1] + pts[1][1] + pts[2][1]) / 3];
       if (inStar(md, me, 1.6)) continue;
-      const [p0, p1, p2] = pts.map(([d, e]): [number, number] => [md + (d - md) * 0.8, me + (e - me) * 0.8]);
-      tile([p0, p1, p2, p2], rnd() < 0.34 ? pick(amber) : pick(pale));
+      const [p0, p1, p2] = pts.map(([d, e]): [number, number] => [md + (d - md) * 0.76, me + (e - me) * 0.76]);
+      // Each splinter is a low pyramid of mirror glass: its three sides catch the light apart.
+      const tip: [number, number] = [md + (rnd() - 0.5) * 1.2, me + (rnd() - 0.5) * 0.02];
+      const dim = rnd() < 0.45;
+      if (rnd() < 0.5) {
+        tile([p0, p1, p2, p2], dim ? pick(amber) : pick(pale));
+        continue;
+      }
+      for (const [u, v, face] of [[p0, p1, 0], [p1, p2, 1], [p2, p0, 2]] as const) tile([u, v, tip, tip], face === 0 ? pick(dim ? amber : pale) : face === 1 ? (dim ? "#94581c" : "#f7d48a") : dim ? "#ecc06c" : "#fffdf2");
     }
   // The stars, ring in ring. `[from, to, white]` as shares of the star's own reach.
-  for (const mid of stars) for (const [k0, k1, white] of [[0.935, 1, 1], [0.865, 0.925, 1], [0.765, 0.845, 0], [0.665, 0.745, 0], [0.59, 0.645, 1], [0.49, 0.57, 0], [0.42, 0.47, 1], [0.31, 0.4, 0], [0.24, 0.29, 1], [0.1, 0.22, 0]] as const) {
-    const n = Math.max(8, Math.round(((k0 + k1) * (white ? 92 : 44)) / 8) * 8);
+  for (const mid of stars) for (const [k0, k1, white] of [[0.945, 1, 1], [0.885, 0.938, 1], [0.775, 0.868, 0], [0.7, 0.758, 1], [0.595, 0.685, 0], [0.525, 0.58, 1], [0.425, 0.51, 0], [0.36, 0.41, 1], [0.255, 0.345, 0], [0.19, 0.24, 1], [0.09, 0.175, 0]] as const) {
+    const n = Math.max(8, Math.round(((k0 + k1) * (white ? 104 : 40)) / 8) * 8);
     for (let i = 0; i < n; i++) {
       const [a, w] = [(i * 360) / n, 360 / n];
-      const lean = white ? 0 : w * 0.35;
-      const [u, v] = [a + w * 0.06, a + w * 0.94];
+      const lean = white ? 0 : w * 0.55;
+      const [u, v] = [a + w * 0.06, a + w * (white ? 0.94 : 0.7)];
       const at = (k: number, o: number) => from(mid, reach(o) * k, o);
-      tile([at(k0, u), at(k0, v), at(k1, v + lean), at(k1, u + lean)], white ? (k0 > 0.8 ? "#fffaf0" : "#fff3dc") : pick(rnd() < 0.72 ? amber : pale), 1.003);
+      tile([at(k0, u), at(k0, v), at(k1, v + lean), at(k1, u + lean)], white ? (k0 > 0.8 ? "#fffaf0" : "#fff3dc") : pick(rnd() < 0.82 ? amber : pale), 1.003);
     }
   }
   for (const mid of stars) for (let i = 0; i < 8; i++) tile([from(mid, 0.4, i * 45), from(mid, 3.6, i * 45 - 18), from(mid, 4.4, i * 45), from(mid, 3.6, i * 45 + 18)], "#fffaf0", 1.003);
