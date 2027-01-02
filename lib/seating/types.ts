@@ -28,6 +28,8 @@ export interface Guest {
   seatAt: string | null;
   meal: SpecialMeal | null;
   note: string;
+  /** "050-1234567", or "" (none, or the reader may not see it: `SeatingView.phones`). */
+  phone: string;
   position: number;
 }
 

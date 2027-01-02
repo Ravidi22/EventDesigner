@@ -26,7 +26,6 @@ import {
   ballInto,
   budAt,
   cross,
-  floret,
   GOLDEN,
   type HeadBuilder,
   headAt,
@@ -76,8 +75,8 @@ function roseSpiral(m: BloomMesh, rnd: () => number, n: number, open: number): v
       corner: 0.2 * open * Math.pow(s, 1.3),
       belly: 0.8 - 0.32 * s,
       tuck: 0.01 + 0.025 * s,
-      dark: 0.38 + 0.14 * s,
-      light: 0.88 + 0.12 * s,
+      dark: 0.62 + 0.1 * s,
+      light: 0.93 + 0.07 * s,
       // The whorl's petals show a sliver each: coarse there, fine where the lip rolls — a room holds
       // thousands of roses, and this one costs what the last one did.
       rows: s < 0.45 ? 5 : 6,
@@ -117,13 +116,36 @@ function gardenRose(m: BloomMesh, rnd: () => number): void {
   });
 }
 
-/** A peony (פיאוני) at its full: broad guard petals cupping a crumpled ball of ruffled ones. */
+/** A peony (פיאוני) at its full: a round, heavy head of broad ruffled petals wrapped one in another — the
+ *  rose's spiral, fuller, rounder and frilled at every lip. (Flat petals round a ball read as a folded
+ *  paper star.) */
 function peony(m: BloomMesh, rnd: () => number): void {
-  // The guard petals cup the ball from below and round its side.
-  ring(m, 6, 0, rnd, P({ base: 0.16, z0: -0.28, len: 0.72, wid: 0.62, open: 0.6, curl: -0.4, cup: 0.85, twist: 0.08, wave: 0.1, dark: 0.66, light: 1 }));
-  // The bomb: forty small crumpled petals filling it, curling in.
-  for (let k = 0; k < 5; k++) {
-    ring(m, 8, k * GOLDEN, rnd, P({ base: 0.02 + 0.05 * k, z0: 0.24 - 0.09 * k, len: 0.4, wid: 0.3, open: 0.05 + 0.18 * k, curl: -0.7, cup: 0.95, twist: 0.6, wave: 0.3, waves: 4, rows: 4, cols: 5, dark: 0.6 + 0.04 * k, light: 0.95 }));
+  const turn = rnd() * 6;
+  const n = 30;
+  for (let i = 0; i < n; i++) {
+    const s = i / (n - 1);
+    const j = rnd() - 0.5;
+    const top = 0.5 - 0.42 * Math.pow(s, 1.9) + 0.07 * j;
+    const z0 = -0.4 - 0.08 * s;
+    wrapPetalInto(m, {
+      az: turn + i * GOLDEN + j * 0.3,
+      half: 1.15 - 0.45 * s,
+      foot: 0.12 * s,
+      rad: 0.06 + 0.66 * Math.pow(s, 0.8),
+      z0,
+      h: top - z0,
+      roll: 0.02 + 0.12 * s * s,
+      corner: 0.1 * s,
+      belly: 0.5,
+      tuck: 0.03,
+      dark: 0.6 + 0.1 * s,
+      light: 0.94 + 0.06 * s,
+      ripple: 0.05 + 0.02 * s,
+      ripples: 7,
+      ripplePhase: i * 1.3,
+      rows: 5,
+      cols: 7,
+    });
   }
 }
 
@@ -206,16 +228,22 @@ function phalaenopsis(m: BloomMesh): void {
 /** A hydrangea's mophead (הורטנזיה): sixty-odd four-sepalled florets over a dome, a dark heart showing
  *  between them. Radius 0.5 about the origin. */
 function hydrangea(m: BloomMesh, rnd: () => number): void {
-  ballInto(m, [0, 0, -0.02], 0.44, 0.38, 0.9);
+  ballInto(m, [0, 0, -0.02], 0.4, 0.5, 0.85);
   const N = 68;
+  // No mophead is a ball: broad swells of its own, and sepals of several sizes that lie every which way.
+  const [p1, p2] = [rnd() * 6, rnd() * 6];
   const capCos = Math.cos((108 * Math.PI) / 180);
   for (let i = 0; i < N; i++) {
     const h = 1 - (1 - capCos) * ((i + 0.5) / N);
     const th = Math.acos(h);
     const ph = i * GOLDEN;
     const n: V3 = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th) * 0.9];
-    const at = mul(unit(n), 0.47 + 0.03 * rnd());
-    placeInto(m, floret(rnd, 4, 0.11 + 0.04 * rnd()), at, unit(add(n, [(rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.4, 0])), rnd() * 6);
+    const swell = 1 + Math.sin(th) * (0.1 * Math.sin(2 * ph + p1) + 0.08 * Math.sin(3 * ph + p2 + 2 * th));
+    const at = mul(unit(n), (0.43 + 0.07 * rnd()) * swell);
+    const f = emptyMesh();
+    const len = 0.125 + 0.055 * rnd();
+    ring(f, 4, rnd() * Math.PI, rnd, { base: 0.01, z0: 0, len, wid: len * 0.86, open: 1.25, curl: 0.3, cup: 0.25, twist: 0.1, rows: 3, dark: 0.8, light: 1, cols: 3 });
+    placeInto(m, f, at, unit(add(n, [(rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.3])), rnd() * 6);
   }
 }
 

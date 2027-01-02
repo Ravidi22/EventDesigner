@@ -30,6 +30,8 @@ export interface InstanceRequest {
   fine?: true;
   /** In the frame of the item (or table, or stage) the request belongs to. */
   at: Transform;
+  /** A copy hung on an arm (Part.tie's reading): the rod and size passes move it with its point of that arm. */
+  tie?: Part["tie"];
 }
 
 export interface EmitterRequest {
@@ -38,12 +40,14 @@ export interface EmitterRequest {
   radiusMm: number;
   colour: string;
   strength: number;
+  /** EmitterNode.glowOnly. */
+  glowOnly?: true;
   /** A light tied to a point of an arm — Part.tie's reading (plan 2026-12-16 part shapes 7, G7): the rod
    *  pass moves it as that point of the arm moved, the size pass by that arm's lift. A lamp ties EVERY
    *  light its head carries, at any f — along the arm (a globe on a gooseneck, a candle on an antler) or
    *  at its end (f = 1, lamps.ts onArm) — so a lamp's lights never go by `riddenBy`. An untied light at a
    *  run's end (a candlestick's flame) rides that end by where it stands (`riddenBy`). Never drawn:
-   *  `emit` copies the four fields above alone. */
+   *  `emit` copies the fields above alone. */
   tie?: Part["tie"];
 }
 
@@ -136,7 +140,7 @@ export class SceneCollector {
 
   emit(e: EmitterRequest, outer?: Transform): void {
     const at = outer ? applyTransform(outer, e.at) : e.at;
-    this.emitters.push({ kind: "emitter", id: `e:${this.n++}`, at, radiusMm: e.radiusMm, colour: e.colour, strength: e.strength });
+    this.emitters.push({ kind: "emitter", id: `e:${this.n++}`, at, radiusMm: e.radiusMm, colour: e.colour, strength: e.strength, ...(e.glowOnly ? { glowOnly: true } : {}) });
   }
 
   label(id: string, at: Vec3, text: string): void {

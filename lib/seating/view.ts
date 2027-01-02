@@ -20,6 +20,8 @@ export interface SeatingView {
   side: SeatingSide;
   /** The person may write, a lock aside: false for a client who only views, and for the venue. */
   mayWrite: boolean;
+  /** Phone numbers are in the list for this person. */
+  phones: boolean;
   /** May lock, unlock and set the event's guest count: the studio's owner and designers. */
   canManage: boolean;
   event: {

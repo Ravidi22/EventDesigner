@@ -5,7 +5,7 @@
 // Long form: docs/decisions/scene-3d.md "A surface has a craft".
 //
 // PURE — no three, no DOM.
-import type { CraftPattern, OpenworkMotif, WeaveStyle } from "@/lib/catalog/finish";
+import type { CraftPattern, OpenworkMotif, QuiltStyle, WeaveStyle } from "@/lib/catalog/finish";
 
 /** A feather's length, in its widths. */
 export const PLUME_LONG = 2.6;
@@ -24,6 +24,13 @@ export function craftRepeat(p: CraftPattern): { wMm: number; hMm: number } {
       return { wMm: s, hMm: s };
     case "plume":
       return { wMm: s, hMm: s * PLUME_LONG };
+    case "quilted": {
+      const [w, h] = [s, s * QUILT_TALL[p.style]];
+      // Enough puffs that the cloth between them doesn't repeat where the eye sees it.
+      return { wMm: w * Math.max(1, Math.round(CLOTH_MM / w)), hMm: h * Math.max(1, Math.round(CLOTH_MM / h)) };
+    }
+    case "brushed":
+      return { wMm: s, hMm: s };
     case "grain":
       return { wMm: s, hMm: s * 1.6 };
     case "vitrage":
@@ -31,6 +38,16 @@ export function craftRepeat(p: CraftPattern): { wMm: number; hMm: number } {
     case "pleats":
       return { wMm: s * 8, hMm: s * 8 };
   }
+}
+
+/** A puff's height over its width. */
+export const QUILT_TALL: Record<QuiltStyle, number> = { diamonds: 1.5, squares: 1, channels: 3 };
+const CLOTH_MM = 300;
+/** How high a quilting stands at a point of its puff (`x`, `y` in puffs): 0 in a seam, 1 at the middle. */
+export function puffAt(style: QuiltStyle, x: number, y: number): number {
+  const over = (t: number) => Math.abs(Math.sin(Math.PI * t));
+  const h = style === "channels" ? over(x) : style === "squares" ? over(x) * over(y) : over(x + y) * over(x - y);
+  return h ** 0.36;
 }
 
 /** A weave's repeat for a strand pitch of `s`. */
@@ -196,6 +213,40 @@ export function openworkHoles(motif: OpenworkMotif): Hole[] {
           holes.push({ x: x + 0.25, y: y + 0.25, rx: 0.045, ry: 0.045, turn: 0, kind: "dot" });
         }
       return holes;
+    }
+    case "arabesque": {
+      // One wave of a broad ladder band round the sheet, a wheel in the hollow over it and a disk in the one under it,
+      // small wheels along the foot, two rows of lozenges at the very bottom, and the ground all fine dots (Sami 34988's
+      // lanterns: four of these round the belly). Canvas y runs down.
+      const wave = (x: number) => 0.44 + 0.13 * Math.sin(x * TAU);
+      const slope = (x: number) => Math.atan2(0.13 * TAU * Math.cos(x * TAU), 1);
+      const band: Hole[] = [];
+      for (let i = 0; i < 40; i++) {
+        const x = i / 40;
+        const a = slope(x) + Math.PI / 2;
+        for (const d of [-0.033, 0, 0.033]) band.push({ x: x + Math.cos(a) * d, y: wave(x) + Math.sin(a) * d, rx: d ? 0.0095 : 0.019, ry: d ? 0.0095 : 0.0088, turn: a, kind: "dot" });
+      }
+      const plates = [[0.25, 0.345, 0.105], [0.75, 0.14, 0.066], [0.75, 0.5, 0.1], [0, 0.69, 0.09], [0.5, 0.73, 0.085], [0.25, 0.77, 0.055]] as const;
+      const wheel = (cx: number, cy: number, r: number) => {
+        const n = Math.max(9, Math.round(r * 210));
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU;
+          holes.push({ x: cx + r * 0.84 * Math.cos(a), y: cy + r * 0.84 * Math.sin(a), rx: r * 0.17, ry: 0.0068, turn: a, kind: "leaf" });
+        }
+        for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; holes.push({ x: cx + r * 0.36 * Math.cos(a), y: cy + r * 0.36 * Math.sin(a), rx: r * 0.17, ry: 0.0075, turn: a, kind: "leaf" }); }
+        holes.push({ x: cx, y: cy, rx: 0.0075, ry: 0.0075, turn: 0, kind: "dot" });
+      };
+      const disk = (cx: number, cy: number, r: number) => {
+        for (let k = 0; k * 0.021 < r; k++) { const n = Math.max(1, k * 6); for (let i = 0; i < n; i++) { const a = (i / n) * TAU; holes.push({ x: cx + k * 0.021 * Math.cos(a), y: cy + k * 0.021 * Math.sin(a), rx: 0.0074, ry: 0.0074, turn: 0, kind: "dot" }); } }
+      };
+      const [w1, w2, d1, w3, w4, d2] = plates;
+      for (const [x, y, r] of [w1, w2, w3, w4]) wheel(x, y, r);
+      for (const [x, y, r] of [d1, d2]) disk(x, y, r);
+      for (let i = 0; i < 20; i++) for (const [y, o] of [[0.915, 0], [0.955, 0.5]] as const) holes.push({ x: (i + o) / 20, y, rx: 0.016, ry: 0.0125, turn: Math.PI / 2, kind: "leaf" });
+      for (let i = 0; i < 18; i++) holes.push({ x: i / 18, y: 0.035, rx: 0.019, ry: 0.0085, turn: 0, kind: "leaf" });
+      const solid = (x: number, y: number) => y > 0.875 || y < 0.07 || Math.abs(y - wave(x)) * Math.cos(slope(x)) < 0.064 || plates.some(([cx, cy, r]) => apart(x, y, cx, cy) < r + 0.022);
+      fillDots(holes, 28, 0.0074, 0.006, solid);
+      return [...holes, ...band];
     }
     case "dots": {
       fillDots(holes, 12, 0.017, 0);

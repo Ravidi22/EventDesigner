@@ -24,6 +24,7 @@ import { standingPiece } from "./standing-pieces";
 import { crystalCandelabrum, eastCandlestick } from "./crystal-arms";
 import { crystalCandleBall } from "./lit-pieces";
 import { ricoCandelabrum } from "./rico";
+import { modelVesselOf } from "@/lib/catalog/model-vessel";
 import type { Footprint } from "@/lib/studio/footprint";
 import { footprintOutlines } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
@@ -62,7 +63,8 @@ import { turnSweep } from "./sweep";
 import { ENVELOPE, type GlassRole, clothMaterial, emissiveMaterial, glassKindOf, glassMaterial, glossMaterial, materialRefOf, metalMaterial } from "./materials";
 import { isMaterial, type Material } from "@/lib/catalog/material";
 import { armLevels, candleLook, type CandleLook, type CandleSpec } from "@/lib/catalog/candles";
-import { fireLayout } from "@/lib/catalog/fire";
+import { fireFlameOf, fireLayout } from "@/lib/catalog/fire";
+import { candleTroughBody } from "./fire-trough";
 import { chairDesignKey, chairDesignOf, cushionOf, type ChairCushion, type ChairDesign } from "@/lib/catalog/chair";
 import { RELIEF_MM, RELIEF_SHARE, glassCountOf, glassSpecOf, type GlassSpec } from "@/lib/catalog/glass";
 import { cageParts, rod, wireOf } from "./cage";
@@ -664,12 +666,12 @@ const PROFILE_IS_PICTURE: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["chande
 /** The pictures laid along their own outline, whatever it is — never into a box (lib/catalog/
  *  picture-frame.ts): a bar and a banquette along their band, a pergola and a dance floor on theirs. */
 const FOLLOWS_OUTLINE: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["bar", "bench", "pergola", "dance-floor"]);
-/** The pictures whose versions (SYMBOL_STYLES — a chesterfield sofa, a palm, a fluted column…) the
+/** The pictures whose versions (SYMBOL_STYLES — a palm, a fluted column…) the
  *  ROOM does not build yet: each is one body in 3D whatever style the plan draws (a planned catalog
  *  round). The shape editor labels their tiles "plan only" rather than promising the 3D (SH-3, QA
  *  2026-11-20); the self-check below holds this list to the recipes, so a style built later says
  *  the label is stale. */
-export const PLAN_ONLY_STYLES: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["sofa", "tree", "column", "fountain"]);
+export const PLAN_ONLY_STYLES: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["tree", "column", "fountain"]);
 
 /** A build moved by (dx, dy) in the item's frame — a picture standing in its first shape's box. */
 function shifted(b: ItemBuild, dx: number, dy: number): ItemBuild {
@@ -748,6 +750,11 @@ export function itemBody(kind: SymbolKind | null, ctx: ItemContext): ItemBuild {
     });
   // A DESIGN MADE OF PARTS (./model-body.ts): the row's own whole body, in place of its category's picture.
   const model = row && MODEL_CATEGORIES.has(row.category) ? storedModel(row.appearance) : null;
+  // A chair's is the one geometry every seat round a table shares.
+  if (row && model && row.category === "chairs") {
+    const req = chairRequest("dining", ctx.widthMm, ctx.depthMm, ctx.heightMm, chairLookOfRow(row, ctx.resolved?.variant?.id, ctx.tone), transform(vec3(0, 0, 0)), tagOf(ctx, "chair"));
+    return { parts: [], material: req.material, instanced: [req], emitters: [] };
+  }
   if (model) return modelBody(ctx, model);
   // Every part's finishes, read ONCE: handed to the recipe, and to the glass below.
   const finishes = kind ? ctxFinishes(ctx, kind) : undefined;
@@ -1192,7 +1199,7 @@ function pictureBody(kind: SymbolKind | null, ctx: ItemContext, finishes?: PartF
 
 
 export { type ChairLook, type ChairFinishes, chairFinishesOf, chairLookOf, chairParts, chairLookOfRow, chairRequest, chairBody } from "./chairs";
-import { chairBody } from "./chairs";
+import { chairBody, chairLookOfRow, chairRequest } from "./chairs";
 export { type LampFinishes, type LampLook, lampFinishesOf, lampLookOf, lampBody } from "./lamps";
 import { lampBody } from "./lamps";
 
@@ -2004,11 +2011,16 @@ function lanterns(w: number, d: number, h: number, n: number, long: boolean, ton
 
 /** A fire feature (item-symbol.tsx:608 fireBurner): a bowl with its burner 0.72 R across and a ring
  *  of flames at 0.46 R — one per ~90 mm of that ring, six at least; or a trough down a long piece
- *  with a slot 0.4 D wide and a tongue of flame every 130 mm along it. Its count is not candles. */
+ *  with a slot 0.4 D wide and a tongue of flame every 130 mm along it — or, unless the row asks for the
+ *  burner, a long one's candles in their glasses (./fire-trough.ts). Its count is not candles. */
 function fireBurner(ctx: ItemContext): ItemBuild {
   const { widthMm: w, depthMm: d, tone } = ctx;
   const round = isRound(ctx.footprint);
   const spec = ctx.fire;
+  if (fireFlameOf(spec, round) === "candles") {
+    const painted = hexOf(ctx.resolved?.swatch) ?? hexOf(ctx.product?.appearance?.style?.fill);
+    return along(w, d, (L, D) => candleTroughBody(L, D, spec, ctx.material ? materialRefOf(ctx.material, tone) : undefined, painted, tagOf(ctx, "item")));
+  }
   const dark = matte(BURNER);
   // A LOW body (lib/catalog/fire.ts, §5.4 — the row's height is the flames', never one block that
   // tall), in its material — concrete unless the row says, its own colour when it has one.
@@ -2157,6 +2169,8 @@ export const VESSEL_PROFILES: Record<VesselForm, { outer: [number, number][]; in
  *  (./tables.ts) and a floor arrangement (./build.ts) both raise the flowers by. */
 export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | Product | undefined, variantId?: string): number {
   if (!vessel) return 0;
+  const own = "appearance" in vessel ? modelVesselOf(vessel, variantId) : undefined;
+  if (own) return own.rim;
   const d = vessel.dimensions;
   const w = d.diameterMm ?? d.widthMm ?? 0;
   if (vesselForm(vessel.name, w, d.diameterMm ?? d.depthMm ?? w, d.heightMm ?? 0) === "plinth") return 1;
@@ -2179,6 +2193,14 @@ export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | Pr
 export function vesselInsideOf(vctx: ItemContext): VesselInside | undefined {
   const { widthMm: w, depthMm: d, heightMm: h } = vctx;
   if (!(h > 0) || !(w > 0)) return undefined;
+  const made = modelVesselOf(vctx.product, vctx.resolved?.variant?.id);
+  if (made) {
+    const { inner, rim, glass } = made;
+    if (!inner) return undefined;
+    const floor = inner[inner.length - 1][1];
+    const rAt = (z: number) => (inner.find((_, i) => i + 1 === inner.length || inner[i + 1][1] <= z) ?? inner[0])[0] * (w / 2);
+    return { depthMm: Math.max(0, (rim - floor) * h), floorR: rAt(Math.min(rim, floor + 0.04)), waterZ: (0.6 - rim) * h, waterR: rAt(0.6), glass };
+  }
   const form = vesselFormOf(vctx.drawStyle, vctx.product?.name, w, d, h);
   if (form === "plinth") return undefined;
   // In the shade the vase is built in, as the room cut its foot (vesselGlassOf — PR #74 review #2).
@@ -2331,6 +2353,8 @@ function smoothRadius(pts: readonly (readonly [number, number])[], steps: number
 /** How wide a vessel stands, as a share of its widest: what its contact shadow lies under (./contact.ts) — a
  *  trumpet's shadow as wide as its mouth read as a stain round a slim foot. */
 export function vesselBaseShare(product: Product | undefined, w: number, d: number, h: number): number {
+  const made = modelVesselOf(product);
+  if (made) return made.base;
   const own = product?.appearance?.revolve;
   if (own && own.length >= 2) {
     const line = revolveProfileMm(own, 1, 1);

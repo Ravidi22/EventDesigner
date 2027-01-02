@@ -40,6 +40,8 @@ export interface Kit {
   /** The pears', where the strands are another glass than they (pale chains, blue drops): those are the arms' glass,
    *  since the row's crystal colour is the pears'. */
   drop?: MaterialRef;
+  /** The part its stones are, where they are a ring's own; absent = the crystal. */
+  stones?: PartKey;
   /** A strung bead's radius, mm. */
   bead: number;
 }
@@ -80,8 +82,8 @@ export function repeat(k: Kit, piece: PartKey, what: string, p: Part, at: Vec3, 
 }
 const fine = (n: number) => Math.round(n * 100) / 100;
 const O = vec3(0, 0, 0);
-export const bead = (k: Kit, at: Vec3, r = k.bead, leanDeg = 0) => k.b.instanced.push(octagonBead(r, { at, material: k.stone, piece: k.drop ? "arms" : "crystal", leanDeg }));
-export const pear = (k: Kit, at: Vec3, w: number, len: number) => k.b.instanced.push(pearDrop(w, len, { at, material: k.drop ?? k.stone, piece: "crystal" }));
+export const bead = (k: Kit, at: Vec3, r = k.bead, leanDeg = 0) => k.b.instanced.push(octagonBead(r, { at, material: k.stone, piece: k.stones ?? (k.drop ? "arms" : "crystal"), leanDeg }));
+export const pear = (k: Kit, at: Vec3, w: number, len: number) => k.b.instanced.push(pearDrop(w, len, { at, material: k.drop ?? k.stone, piece: k.stones ?? "crystal" }));
 
 /** A strand of stones along a line of (r, z) in mm at one bearing, a pear at its end. */
 export function strand(k: Kit, line: Line, deg: number, drop = 0) {
@@ -120,9 +122,9 @@ export const curl = (cr: number, cz: number, from: number, start: number, turn: 
   });
 
 /** A cut dish, its rim in scallops: outside and in, z 0 at its foot and .3 at its lip. */
-const DISH: Line = [[0.1, 0], [0.42, 0.02], [0.72, 0.09], [0.93, 0.21], [1, 0.3], [0.95, 0.3], [0.8, 0.19], [0.5, 0.09], [0.1, 0.07]];
+export const DISH: Line = [[0.1, 0], [0.42, 0.02], [0.72, 0.09], [0.93, 0.21], [1, 0.3], [0.95, 0.3], [0.8, 0.19], [0.5, 0.09], [0.1, 0.07]];
 /** The turned knob a dish stands on. */
-const KNOB: Line = [[0.02, -0.42], [0.2, -0.36], [0.26, -0.24], [0.13, -0.12], [0.3, 0], [0.12, 0.05]];
+export const KNOB: Line = [[0.02, -0.42], [0.2, -0.36], [0.26, -0.24], [0.13, -0.12], [0.3, 0], [0.12, 0.05]];
 
 /** A candle's place at an arm's end: the knob, the dish, the sleeve. Returns the sleeve's top. */
 export function socket(k: Kit, at: Vec3, r: number, sleeve: { r: number; h: number }, glass: MaterialRef, wax: MaterialRef, pans?: MaterialRef): Vec3 {
@@ -408,7 +410,8 @@ export function ironGold(ctx: ItemContext, look: ArmedLook): ItemBuild {
     }
   }
   // Under the hub, and the crown's leaves.
-  for (let i = 0; i < 18; i++) strand(k, [[0.13 * R, 0.37 * H], [0.125 * R, 0.2 * H], [0.11 * R, (0.04 + 0.03 * (i % 2)) * H]], 20 * i, H * 0.036);
+  for (let i = 0; i < 9; i++) strand(k, [[0.1 * R, 0.355 * H], [0.1 * R, (0.25 + 0.035 * (i % 2)) * H]], 40 * i, H * 0.034);
+  strand(k, [[0, 0.335 * H], [0, 0.17 * H]], 0, H * 0.05);
   for (let i = 0; i < 8; i++) {
     put(k, "crown", bar(curveOf([[0.03, 0.86], [0.09, 0.875], [0.15, 0.91], [0.16, 0.95], [0.12, 0.965], [0.1, 0.94]], 3).map(([q, z]): [number, number] => [q * R, z * H]), 45 * i, [R * 0.017, R * 0.005], look.part("crown") ?? gold, 7));
     strand(k, [[0.158 * R, 0.93 * H], [0.16 * R, 0.85 * H]], 45 * i, H * 0.028);

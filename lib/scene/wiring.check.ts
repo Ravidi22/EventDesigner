@@ -186,7 +186,7 @@ const venuePergola = ofId("feature:f-pergola")[0];
 const pergolaTop = (b: BodyNode) => Math.max(...b.parts.map((q) => topOf(q as { shape: string; at: { z: number }; h?: number })));
 assert(!!venuePergola && venuePergola.parts.filter((q) => q.shape === "box" && q.w === 150 && q.d === 150).length === 4 && near(pergolaTop(venuePergola), 2600), "the terrace's pergola: four posts, its slats ending at 2.6 m");
 const hiredPergola = ofId("p-pergola").find((b) => b.tag.type === "item")!;
-assert(!!hiredPergola && hiredPergola.parts.filter((q) => q.shape === "box" && q.w === 120 && q.d === 120).length === 4 && hiredPergola.parts.some((q) => q.shape === "plane"), "the hired pergola: its row's 12cm posts, laid 4 × 3, under its cloth");
+assert(!!hiredPergola && hiredPergola.parts.filter((q) => q.shape === "box" && q.w === 120 && q.d === 120).length === 4 && hiredPergola.parts.some((q) => q.shape === "sheet"), "the hired pergola: its row's 12cm posts, laid 4 × 3, under its cloth");
 // What is overhead decides the chain (lib/venues/roofs.ts): under the terrace's pergola an
 // arrangement hangs 1.2 m under its 2.6 m top and is chained to it — never to the hall's 4 m roof.
 const hung = ofId("p-hung")[0];

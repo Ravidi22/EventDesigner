@@ -5,12 +5,12 @@
 // PURE — no three. Run: npm run check:scene-craft
 import type { ItemBuild } from "./collect";
 import { rod } from "./cage";
-import { WIRE_KEY, strands, type Point2 } from "./crystal-skin";
+import { WIRE_KEY, strands } from "./crystal-skin";
 import { fringe } from "./cloth-shades";
 import { ENVELOPE, metalMaterial } from "./materials";
 import { fittedPart } from "./pattern";
 import { addChain, addEdisonBulb, BLACK_M, cyl, lathe, polar, sphere, torus, tubePart } from "./pendant-kit";
-import { outline, petal, type ShadeRecipe } from "./woven-shades";
+import { outline, type ShadeRecipe } from "./woven-shades";
 import { links } from "./lanterns";
 import { type MaterialRef, type Part, tagged, vec3, type Vec3 } from "./types";
 
@@ -23,24 +23,6 @@ const glowAt = (b: ItemBuild, at: Vec3, r: number, strength = 1) => b.emitters.p
 /** One small shape laid many times. */
 const laid = (b: ItemBuild, key: string, p: Part, at: Vec3, rotationDeg = 0) => b.instanced.push({ key: `${WIRE_KEY}${key}`, parts: [p], material: p.material!, tag: { type: "item" }, castShadow: false, fine: true, at: { at, rotationDeg: Math.round(rotationDeg * 10) / 10 } });
 const GOLD = metalMaterial("#c69a44");
-
-/** Black pressed metal with a rim like a flower's, a big filament lamp hanging clear of it (16685). */
-const flowerRim: ShadeRecipe = (b, { R, H, chainMm }) => {
-  // Its socket stands up its cord, over the height the supplier gives for the shade.
-  const up = Math.min(R * 0.42, chainMm ?? 0);
-  const m: MaterialRef = { colour: "#0e0e10", kind: "gloss", shine: "satin", twoSided: true };
-  const n = 14;
-  const rows = [[0.16, 0.765], [0.24, 0.76], [0.42, 0.725], [0.62, 0.665], [0.8, 0.585], [0.93, 0.5], [1, 0.43]].map(([r, z], i) => Array.from({ length: n * 8 + 1 }, (_, k) => {
-    const t = (k % 8) / 8;
-    const swell = Math.sin(t * Math.PI) ** 0.7;
-    const f = i / 6;
-    return at3(r * R * (1 - 0.07 * f * (1 - swell)), (k / (n * 8)) * 360, z * H + H * 0.055 * f * (swell - 0.5));
-  }));
-  b.parts.push(tagged("globes", { shape: "sheet", facing: "own", rows, at: O, material: m } as Part));
-  b.parts.push(tagged("frame", lathe([[0.21, 0.755], [0.215, 0.785], [0.175, 0.79], [0.17, 0.88], [0.2, 0.885], [0.205, 0.925], [0.17, 0.945], [0.07, 0.96], [0.05, 0.985], [0.035, 1]].map(([r, z]) => ({ r: r * R, z: z * H + Math.max(0, (z - 0.79) / 0.21) * up })), O, m, { segments: 28 })));
-  addEdisonBulb(b, 0, 0, H * 0.7, Math.min(R * 0.24, H * 0.25), BLACK_M);
-  addChain(b, H + up, (chainMm ?? 0) - up, { colour: "#4a2a20", kind: "matte" }, 4);
-};
 
 /** Black outside, hammered copper inside: a full belly under a waisted neck (34902). */
 const beatFat: ShadeRecipe = (b, { R, H, chainMm }) => {
@@ -103,43 +85,6 @@ const meltedCluster = (gold: boolean): ShadeRecipe => (b, { R, H, chainMm, count
   addChain(b, H, chainMm, BLACK_M, 4);
 };
 
-/** A rectangle's edge as points, closed, its corners in order. */
-const edge = (w: number, d: number, z: number, step = 60): Vec3[] => {
-  const c = [vec3(-w, -d, z), vec3(w, -d, z), vec3(w, d, z), vec3(-w, d, z), vec3(-w, -d, z)];
-  return c.flatMap((p, i) => {
-    const q = c[i + 1];
-    if (!q) return [p];
-    const n = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y) / step));
-    return Array.from({ length: n }, (_, k) => vec3(p.x + ((q.x - p.x) * k) / n, p.y + ((q.y - p.y) * k) / n, z));
-  });
-};
-/** Three curtains of fine chrome chain off a rectangular frame, each inside and under the last (46186). */
-const chromeChains: ShadeRecipe = (b, { W, D, H, chainMm }) => {
-  const m = metalMaterial("#c9cdd3");
-  const chain: MaterialRef = { colour: "#aab0bb", kind: "metal", twoSided: true };
-  for (const [k, z, len] of [[0.99, 0.9, 0.4], [0.8, 0.78, 0.5], [0.58, 0.62, 0.56]] as const) {
-    // The chains are gathered in bundles, side by side along the frame.
-    const line = edge((W / 2) * k, (D / 2) * k, z * H, 16).map((p, i) => {
-      const out = 34 * Math.sin(((i % 9) / 9) * Math.PI);
-      const long = Math.abs(p.y) > (D / 2) * k - 1;
-      return vec3(p.x + (long ? 0 : Math.sign(p.x) * out), p.y + (long ? Math.sign(p.y) * out : 0), p.z);
-    });
-    b.parts.push(tagged("frame", tubePart(edge((W / 2) * k, (D / 2) * k, z * H, 1e6).slice(0, -1), 8, O, m, { closed: true, radialSegments: 6, tubularSegments: 96 })));
-    // Swags along its face, then the fall.
-    fringe(b, line.map((p, i) => vec3(p.x, p.y, p.z - 12 - 20 * Math.sin(((i % 9) / 9) * Math.PI))), len * H, "#e2e5ea", { hankMm: 30, threads: 3, piece: "fringe", seed: 2, material: chain });
-    for (const [s, c] of [[6, "#70757d"], [9, "#f4f5f7"]] as const) fringe(b, line.map((p, i) => vec3(p.x * 1.004, p.y * 1.01, p.z - 20 * Math.sin((((i + s) % 9) / 9) * Math.PI))), len * H * (0.72 + s * 0.03), c, { hankMm: 46, threads: 2, piece: "fringe", seed: s, material: { ...chain, colour: c } });
-    fringe(b, line.map((p) => vec3(p.x * 0.97, p.y * 0.95, p.z)), len * H * 0.82, "#4a4e55", { hankMm: 30, threads: 9, piece: "fringe", seed: 4, material: { colour: "#1f2228", kind: "metal", twoSided: true } });
-  }
-  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-    b.parts.push(tagged("frame", rod(vec3(x * W * 0.49, y * D * 0.49, H * 0.9), vec3(x * W * 0.3, 0, H), 3, m, 6)), tagged("frame", rod(vec3(x * W * 0.49, y * D * 0.49, H * 0.9), vec3(x * W * 0.29, y * D * 0.29, H * 0.62), 4, m, 6)));
-  }
-  for (let i = 0; i < 5; i++) {
-    b.parts.push(tagged("bulb", sphere(16, vec3((i / 4 - 0.5) * W * 0.6, 0, H * 0.62), { colour: "#ffe6c0", kind: "emissive" }, 10)));
-    glowAt(b, vec3((i / 4 - 0.5) * W * 0.6, 0, H * 0.6), 120, 0.3);
-  }
-  for (const x of [-1, 1]) if (chainMm) b.parts.push(tagged("chain", cyl(3, chainMm, vec3(x * W * 0.3, 0, H), m, 3, 6)));
-};
-
 /** A waving polished band; champagne chain falls from it in a hollow to a smaller oval, and a long tail out of that (46187). */
 const champagneChains: ShadeRecipe = (b, { W, D, H, chainMm }) => {
   const band = metalMaterial("#b98a63");
@@ -183,32 +128,6 @@ const champagneChains: ShadeRecipe = (b, { W, D, H, chainMm }) => {
   }
 };
 
-/** Pointed leaves of milk glass lapped on gold hoops: a short flare of hoops, then row under row to a point (46355). */
-const glassLeaves: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const milk = { colour: "#94692f", kind: "lit", opacity: 0.8, hot: { colour: "#ffe2b4", zMm: Math.round(-H * 0.075), mm: Math.round(H * 0.035) } } as MaterialRef;
-  const leafLen = H * 0.125;
-  const make = (len: number): Part => {
-    const half = R * 0.047;
-    const spine: Point2[] = Array.from({ length: 8 }, (_, i) => ({ r: Math.sin((i / 7) * Math.PI) * R * 0.022, z: (-len * i) / 7 }));
-    return tagged("crystal", petal(spine, (t) => Math.max(0.4, half * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.62), 0, milk, 0.9, 6));
-  };
-  const leaf = make(leafLen);
-  const rows: [number, number][] = [[0.4, 0.93], [0.55, 0.885], [0.7, 0.84], [0.84, 0.79], [0.96, 0.735], [0.95, 0.665], [0.88, 0.595], [0.79, 0.525], [0.69, 0.455], [0.59, 0.39], [0.48, 0.325], [0.37, 0.265], [0.26, 0.205], [0.15, 0.15], [0.05, 0.125]];
-  rows.forEach(([r, z], j) => {
-    if (j < 5) b.parts.push(tagged("frame", lathe([{ r: r * R - 2, z: -H * 0.008 }, { r: r * R + 3, z: -H * 0.008 }, { r: r * R + 3, z: H * 0.008 }, { r: r * R - 2, z: H * 0.008 }, { r: r * R - 2, z: -H * 0.008 }], vec3(0, 0, z * H), { ...GOLD, twoSided: true }, { segments: 64 })));
-    else b.parts.push(tagged("frame", torus(r * R, 2.5, vec3(0, 0, z * H), GOLD, { segments: 48 })));
-    const n = Math.max(4, Math.round((2 * Math.PI * r * R) / (R * 0.088)));
-    for (let i = 0; i < n; i++) {
-      const deg = ((i + (j % 2) * 0.5) * 360) / n;
-      laid(b, `leaf46355-${Math.round(R)}-${Math.round(H)}`, leaf, at3(r * R, deg, z * H - 2), deg);
-    }
-  });
-  for (let i = 0; i < 4; i++) b.parts.push(tagged("frame", rod(at3(R * 0.95, i * 90 + 45, H * 0.735), at3(R * 0.06, i * 90 + 45, H * 0.97), 3.5, GOLD, 6)));
-  b.parts.push(tagged("frame", cyl(R * 0.09, H * 0.025, vec3(0, 0, H * 0.965), GOLD, R * 0.07, 28)));
-  for (const z of [0.72, 0.52, 0.34]) glowAt(b, vec3(0, 0, z * H), R * 0.7, 1);
-  addChain(b, H, chainMm, BLACK_M, 9);
-};
-
 /** Opal beads touching, brass between them, in two swags that cross between four gold caps (46366). */
 const opalSwags: ShadeRecipe = (b, { W, H }) => {
   const opal: MaterialRef = { colour: "#fff6e8", kind: "lit" };
@@ -242,60 +161,6 @@ const opalSwags: ShadeRecipe = (b, { W, H }) => {
   swag(caps[0], caps[3], H * 0.36, big * 0.9, W * 0.05);
   swag(caps[2], caps[1], H * 0.06, big, -W * 0.05);
   for (const p of caps) b.parts.push(tagged("frame", lathe([[0.7, -1.4], [1, -1.2], [1.25, -0.7], [1.2, -0.2], [0.9, 0]].map(([r, z]) => ({ r: r * big, z: z * big })), vec3(p.x, p.y, H), GOLD, { segments: 24 })));
-};
-
-/** Nine brass arches like petals, a fan of milk glass rods hung from each, and three drums of rods below (46526). */
-const petalCrown: ShadeRecipe = (b, { R, H: whole, chainMm }) => {
-  const H = Math.min(whole, R * 1.74);
-  // A glass rod is a bright line in a clear amber body: the light runs down its core.
-  const glass: MaterialRef = { colour: "#b87c28", kind: "lit", opacity: 0.45, hot: { colour: "#ffb52e", zMm: -Math.round(H * 0.12), mm: Math.round(H * 0.22) } };
-  const core: MaterialRef = { colour: "#dcb468", kind: "lit", hot: { colour: "#ffd978", zMm: -Math.round(H * 0.12), mm: Math.round(H * 0.2) } };
-  const brass = metalMaterial("#b8914a");
-  const r0 = R * 0.0135;
-  // Five-millimetre steps of length, so the rods are a few dozen shapes.
-  const rodAt = (p: Vec3, len: number) => {
-    const l = Math.max(20, Math.round(len / 12) * 12);
-    laid(b, `rod-${Math.round(R)}-${l}`, tagged("crystal", lathe([{ r: 0.5, z: -l }, { r: r0, z: -l + r0 }, { r: r0, z: -r0 }, { r: 0.5, z: 0 }], O, glass, { segments: 6 })), vec3(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z)));
-    laid(b, `rod-core-${Math.round(R)}-${l}`, tagged("crystal", lathe([{ r: 0.3, z: -l + 1 }, { r: r0 * 0.3, z: -l + r0 }, { r: r0 * 0.3, z: -r0 }, { r: 0.3, z: 0 }], O, core, { segments: 5 })), vec3(Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10, Math.round(p.z)));
-  };
-  const n = 9;
-  for (let i = 0; i < n; i++) {
-    const mid = (i * 360) / n + 90;
-    const arch: Vec3[] = [];
-    const plan = (u: number, k: number) => {
-      const p = polar(R * k, mid + u * (180 / n));
-      const bulge = R * (0.99 - k) * Math.cos((u * Math.PI) / 2);
-      const o = polar(bulge, mid);
-      return { x: p.x + o.x, y: p.y + o.y };
-    };
-    for (let j = 0; j <= 16; j++) {
-      const u = j / 8 - 1;
-      const p = plan(u, 0.8);
-      arch.push(vec3(p.x, p.y, H * (0.79 + 0.18 * Math.sqrt(Math.max(0, 1 - u * u)))));
-    }
-    for (const dz of [0]) b.parts.push(tagged("frame", { shape: "sheet", facing: "own", rows: [arch.map((p) => vec3(p.x * 0.99, p.y * 0.99, p.z + dz)), arch.map((p) => vec3(p.x * 1.03, p.y * 1.03, p.z + dz))], at: O, material: { ...brass, twoSided: true } } as Part), tagged("frame", tubePart(arch, R * 0.009, O, brass, { radialSegments: 6, tubularSegments: 32 })));
-    const c = 26;
-    for (let j = 0; j < c; j++) {
-      const u = ((j + 0.5) / c) * 2 - 1;
-      const p = plan(u, 0.8);
-      const zt = H * (0.79 + 0.175 * Math.sqrt(1 - u * u));
-      const hem = H * (0.45 - 0.17 * (1 - Math.abs(u)));
-      rodAt(vec3(p.x, p.y, zt), zt - hem);
-    }
-  }
-  for (const [r, z0, z1] of [[0.52, 0.56, 0.2], [0.37, 0.42, 0.1], [0.21, 0.3, 0.005]] as const) {
-    b.parts.push(tagged("frame", torus(r * R, 2, vec3(0, 0, z0 * H), brass, { segments: 56 })));
-    const c = Math.round((2 * Math.PI * r * R) / (r0 * 2.3));
-    for (let j = 0; j < c; j++) rodAt(at3(r * R, (j * 360) / c, z0 * H), (z0 - z1) * H);
-  }
-  b.parts.push(tagged("frame", cyl(5, H * 0.75, vec3(0, 0, H * 0.24), brass, 5, 8)));
-  for (let i = 0; i < 9; i++) {
-    const p = at3(R * 0.72, i * 40 + 90, H * 0.8);
-    b.parts.push(tagged("bulb", sphere(R * 0.022, p, { colour: "#ffd080", kind: "emissive" }, 10)));
-    glowAt(b, p, R * 0.3, 0.5);
-  }
-  glowAt(b, vec3(0, 0, H * 0.35), R * 0.6, 1);
-  addChain(b, H * 0.97, (chainMm ?? 0) + whole - H * 0.97, brass, 7);
 };
 
 /** Dark wood beads on strings: a hollow dome, a carved band, three straight drums (42690). */
@@ -385,15 +250,11 @@ const snail: ShadeRecipe = (b, { R, H, chainMm }) => {
 };
 
 export const GLASS_AND_BEADS: Record<string, ShadeRecipe> = {
-  "boho-shade/sunny-coolie": flowerRim,
   "trio-cluster/beat-fat": beatFat,
   "glass-chimney/hilton-rings": spinningTop,
   "melted-glass/gold": meltedCluster(true),
   "melted-glass/": meltedCluster(false),
-  "prism-cascade/rect-chrome-chains": chromeChains,
   "pearl-empire-bell/oblong-champagne": champagneChains,
-  "velora-petals/tiffany-leaf": glassLeaves,
-  "velora-petals/": petalCrown,
   "opal-swags/": opalSwags,
   "wood-bead-isla/3tier-dome": woodDome,
   "wood-bead-isla/": beadNet,

@@ -4,8 +4,8 @@
 // grey — so a strand that goes over another also stands over it in the light.
 // Long form: docs/decisions/scene-3d.md "A surface has a craft".
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
-import type { CraftPattern } from "@/lib/catalog/finish";
-import { craftRepeat, isOpenWeave, openworkHoles, seededBy, vines, vitragePanes, type Hole } from "@/lib/scene/craft";
+import type { CraftPattern, QuiltStyle } from "@/lib/catalog/finish";
+import { craftRepeat, isOpenWeave, openworkHoles, puffAt, QUILT_TALL, seededBy, vines, vitragePanes, type Hole } from "@/lib/scene/craft";
 import { patternColour, tint } from "@/lib/scene/pattern";
 
 const MM_PER_M = 1000;
@@ -18,12 +18,14 @@ export interface CraftTextures {
   bump: number;
   /** What shines by itself: the light in a sheet's holes, a leaded lamp's glass. */
   glow?: CanvasTexture;
+  /** Which way its surface faces, in place of `height`. */
+  normal?: CanvasTexture;
   /** Its clear texels are openings. */
   cut: boolean;
 }
 
 /** Canvas side, px: a motif the size of a hand needs more than a weave of a few strands. */
-const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, worn: 1024, pleats: 512, chased: 512, grain: 512, marbled: 512, plume: 384 };
+const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, worn: 1024, pleats: 512, chased: 512, grain: 512, marbled: 512, plume: 384, quilted: 1024, brushed: 512 };
 
 interface Pen {
   c: CanvasRenderingContext2D;
@@ -394,7 +396,7 @@ function drawGathers(pen: Pen, base: string): void {
 }
 
 /** Worked in relief. */
-function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: string): void {
+function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: string, polished = false): void {
   const s = pen.w;
   const { c, h } = pen;
   const rnd = seededBy(35079);
@@ -438,7 +440,7 @@ function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: str
     return;
   }
   // Scrolls: the ground sunk and dark with age; on it curls that throw leaves, each raised round like a cast one.
-  const ground = tint(base, "#1c1006", 0.5);
+  const ground = tint(base, "#1c1006", polished ? 0.2 : 0.5);
   c.fillStyle = ground;
   c.fillRect(0, 0, s, s);
   h.fillStyle = grey(0.08);
@@ -448,7 +450,7 @@ function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: str
   const raised = (points: [number, number][], wide: number, high = 1) => {
     for (let k = 0; k < LAYERS; k++) {
       const t = k / (LAYERS - 1);
-      for (const [ctx, tone] of [[c, tint(tint(base, "#0c0602", 0.5 * (1 - t)), "#ffffff", 0.3 * t * t)], [h, grey((0.2 + 0.8 * Math.sqrt(t)) * high)]] as const) {
+      for (const [ctx, tone] of [[c, tint(tint(base, "#0c0602", (polished ? 0.16 : 0.5) * (1 - t)), "#ffffff", 0.3 * t * t)], [h, grey((0.2 + 0.8 * Math.sqrt(t)) * high)]] as const) {
         ctx.strokeStyle = tone;
         ctx.lineCap = "round";
         for (let i = 1; i < points.length; i++) {
@@ -484,7 +486,7 @@ function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: str
 
 /** One turned piece of wood: growth rings as level lines of a slow landscape, drawn out along the piece and running
  *  round its knots; fine fibres over them. Painted texel by texel. */
-function drawGrain(pen: Pen, base: string): void {
+function drawGrain(pen: Pen, base: string, across = false): void {
   const ctx = pen.c;
   const [W, H] = [ctx.canvas.width, ctx.canvas.height];
   const img = ctx.createImageData(W, H);
@@ -510,7 +512,7 @@ function drawGrain(pen: Pen, base: string): void {
   const near = (d: number) => d - Math.round(d);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
-      const [u, v] = [x / W, y / H];
+      const [u, v] = across ? [y / H, x / W] : [x / W, y / H];
       let land = slow(u, v) * 8 + ripple(u, v) * 0.9;
       let knot = 0;
       for (const [ku, kv, r] of knots) {
@@ -659,6 +661,70 @@ function drawVitrage(pen: Pen, glow: CanvasRenderingContext2D, p: Extract<CraftP
       });
 }
 
+/** Smooth noise on a lattice of `n` × `n`, closed at its seams; −1 to 1. */
+function clothNoise(n: number, seed: number): (x: number, y: number) => number {
+  const rnd = seededBy(seed);
+  const at = Float32Array.from({ length: n * n }, () => rnd() * 2 - 1);
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const [gx, gy] = [(((x % 1) + 1) % 1) * n, (((y % 1) + 1) % 1) * n];
+    const [i, j] = [Math.floor(gx) % n, Math.floor(gy) % n];
+    const [u, v] = [ease(gx - Math.floor(gx)), ease(gy - Math.floor(gy))];
+    const [i1, j1] = [(i + 1) % n, (j + 1) % n];
+    return (at[j * n + i] * (1 - u) + at[j * n + i1] * u) * (1 - v) + (at[j1 * n + i] * (1 - u) + at[j1 * n + i1] * u) * v;
+  };
+}
+
+/** How deep a seam sinks, a share of the puff's width, and the steepest its cloth stands. */
+const SEAM_DEEP = 0.1;
+const SEAM_STEEP = 1.1;
+/** Upholstery, point by point: the padding between its seams as the way its cloth faces (a normal map, so a puff is as
+ *  round from across a hall as from beside it — a bump's strength grows with the distance), the seams' shadow and the pile in the
+ *  colour. `puffs`: how many across and down the repeat; none = the cloth alone. */
+function drawUpholstery(pen: Pen, base: string, brushed: boolean, quilt?: { style: QuiltStyle; across: number; down: number }): void {
+  const facing = (x: number, y: number): [number, number] => {
+    if (!quilt) return [0, 0];
+    const e = 1 / 400;
+    const at = (u: number, v: number) => puffAt(quilt.style, u, v);
+    const [u, v] = [x * quilt.across, y * quilt.down];
+    const tall = pen.d / quilt.down / (pen.w / quilt.across);
+    const [su, sv] = [(SEAM_DEEP * (at(u + e, v) - at(u - e, v))) / (2 * e), (SEAM_DEEP * (at(u, v + e) - at(u, v - e))) / (2 * e * tall)];
+    const steep = Math.max(1, Math.hypot(su, sv) / SEAM_STEEP);
+    return [-su / steep, sv / steep];
+  };
+  const { width: W, height: H } = pen.c.canvas;
+  const [colour, relief] = [pen.c.createImageData(W, H), pen.h.createImageData(W, H)];
+  const rgb = [1, 3, 5].map((i) => parseInt(base.slice(i, i + 2), 16));
+  const [clouds, patches, bend, veins, fine, nap] = [clothNoise(5, 11), clothNoise(17, 19), clothNoise(24, 23), clothNoise(34, 37), clothNoise(78, 41), clothNoise(170, 53)];
+  for (let j = 0; j < H; j++)
+    for (let i = 0; i < W; i++) {
+      const [x, y] = [i / W, j / H];
+      let tone = 1;
+      if (brushed) {
+        // The pile pushed every way: clouds, and pale veins where it parts.
+        const [bx, by] = [x + bend(x, y) * 0.022, y + bend(y, x) * 0.022];
+        const vein = (1 - Math.abs(veins(bx, by))) ** 6 * 0.5 + (1 - Math.abs(fine(bx, by))) ** 4 * 0.5;
+        // Veins show where the pile is worn, and hardly where it is whole.
+        const worn = 0.55 + patches(x, y) * 0.45;
+        tone = 0.84 + clouds(x, y) * 0.09 + patches(y, x) * 0.07 + vein * worn * 0.5 + nap(x, y) * 0.06;
+      }
+      const puff = quilt ? puffAt(quilt.style, x * quilt.across, y * quilt.down) : 1;
+      // A seam is a dark line with a soft shadow beside it.
+      if (quilt) tone *= 1 - 0.42 * Math.exp(-((puff / 0.3) ** 2)) - 0.14 * (1 - puff);
+      const k = (j * W + i) * 4;
+      const [nx, ny] = facing(x, y);
+      const l = Math.hypot(nx, ny, 1);
+      const way = [nx / l, ny / l, 1 / l];
+      for (let c = 0; c < 3; c++) {
+        colour.data[k + c] = Math.min(255, rgb[c] * tone);
+        relief.data[k + c] = Math.round(127.5 + 127.5 * way[c]);
+      }
+      colour.data[k + 3] = relief.data[k + 3] = 255;
+    }
+  pen.c.putImageData(colour, 0, 0);
+  pen.h.putImageData(relief, 0, 0);
+}
+
 /** The textures a crafted surface wears; null with no canvas to draw on. */
 export function craftTextures(p: CraftPattern, base: string, anisotropy: number): CraftTextures | null {
   if (typeof document === "undefined") return null;
@@ -735,10 +801,16 @@ export function craftTextures(p: CraftPattern, base: string, anisotropy: number)
       drawWorn(pen, p, base);
       return { map: finish(c, true), height: finish(h, false), bump: 1.6, cut: false };
     case "chased":
-      drawChased(pen, p.style, base);
+      drawChased(pen, p.style, base, p.polished);
       return { map: finish(c, true), height: finish(h, false), bump: p.style === "scrolls" ? 3 : p.style === "hammered" ? 1.5 : 2.6, cut: false };
     case "grain":
-      drawGrain(pen, base);
+      drawGrain(pen, base, p.across);
+      return { map: finish(c, true), bump: 0, cut: false };
+    case "quilted":
+      drawUpholstery(pen, base, !!p.brushed, { style: p.style, across: Math.round(w / p.sizeMm), down: Math.round(d / (p.sizeMm * QUILT_TALL[p.style])) });
+      return { map: finish(c, true), normal: finish(h, false), bump: 0, cut: false };
+    case "brushed":
+      drawUpholstery(pen, base, true);
       return { map: finish(c, true), bump: 0, cut: false };
     case "pleats":
       if (p.soft) drawGathers(pen, base);

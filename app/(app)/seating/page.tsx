@@ -14,9 +14,9 @@ export const metadata: Metadata = { title: "Seating" };
 // One event's guest list and who sits where, for the studio (EVE-213, spec §4.3). The event is in the
 // URL, not the device's open one: the bell and the event drawer both open a named event. Crew is told
 // why there is nothing here (names are for whoever greets the guests, DECIDE 2).
-export default async function SeatingPage({ searchParams }: { searchParams: Promise<{ event?: string | string[] }> }) {
+export default async function SeatingPage({ searchParams }: { searchParams: Promise<{ event?: string | string[]; table?: string | string[] }> }) {
   const session = await requireDesigner();
-  const { event } = await searchParams;
+  const { event, table } = await searchParams;
   const id = typeof event === "string" ? event : "";
   const crew = session.role === "crew";
   const view = id && !crew ? await fetchSeating(id).catch(() => null) : null;
@@ -48,7 +48,7 @@ export default async function SeatingPage({ searchParams }: { searchParams: Prom
           {view.event.date && ` · ${formatEventDate(view.event.date)}`}
         </span>
       </p>
-      <SeatingScreen key={view.eventId} initial={view} plan={await fetchSeatingPlan(id)} />
+      <SeatingScreen key={view.eventId} initial={view} plan={await fetchSeatingPlan(id)} openAt={typeof table === "string" ? table : undefined} />
     </div>
   );
 }

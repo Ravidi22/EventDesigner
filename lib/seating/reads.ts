@@ -15,10 +15,12 @@ import type { SeatedCounts, SeatingList, SeatingStamp, SeatingView } from "./vie
 export interface EventRef {
   organizationId: string;
   eventId: string;
+  /** Hand over the phone numbers too. Left out, they are blank. */
+  phones?: boolean;
 }
 
 const toGroup = (r: typeof guestGroups.$inferSelect): GuestGroup => ({ id: r.id, name: r.name, side: r.side, position: r.position });
-const toGuest = (r: typeof guests.$inferSelect): Guest => ({ id: r.id, groupId: r.groupId, name: r.name, count: r.count, seatAt: r.seatAt, meal: r.meal, note: r.note, position: r.position });
+const toGuest = (r: typeof guests.$inferSelect, phones: boolean): Guest => ({ id: r.id, groupId: r.groupId, name: r.name, count: r.count, seatAt: r.seatAt, meal: r.meal, note: r.note, phone: phones ? r.phone : "", position: r.position });
 
 /** Categories in the couple's order, and the parties in list order: by category, those with none last. */
 export async function readList(e: EventRef, database: Database = db()): Promise<SeatingList> {
@@ -30,7 +32,7 @@ export async function readList(e: EventRef, database: Database = db()): Promise<
     sideLabels: header?.sideLabels ?? [],
     lockedAt: header?.lockedAt?.toISOString() ?? null,
     groups: groupRows.map(toGroup),
-    guests: inListOrder(guestRows.map(toGuest), groupRows),
+    guests: inListOrder(guestRows.map((r) => toGuest(r, e.phones === true)), groupRows),
   };
 }
 

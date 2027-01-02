@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from "react";
 import { footprintBounds, footprintOutlines, pieceOf, type Footprint } from "@/lib/studio/footprint";
 import { pictureFrame } from "@/lib/catalog/picture-frame";
+import type { PlanDesign } from "@/lib/catalog/model-plan";
 import { evenInset } from "@/lib/studio/footprint";
 import {
   CLOTH_DROP_MM,
@@ -35,7 +36,7 @@ import type { CurtainStyle } from "@/lib/catalog/symbols";
 import { CASCADE, EMPIRE, FITTING_COLOUR, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, rectStrands, ringGlobe, type ChandelierDraw, type CrystalBead } from "@/lib/catalog/chandelier";
 import { CHUPPAH_FINISH_COLOUR, chuppahLayout, chuppahOf, cloudFlowers, cloudPieces, type ChuppahDraw } from "@/lib/catalog/chuppah";
 import type { CandleSpec } from "@/lib/catalog/candles";
-import { fireLayout, type FireSpec } from "@/lib/catalog/fire";
+import { TROUGH_PAINT, fireLayout, type FireSpec } from "@/lib/catalog/fire";
 import { FlowerDrawing } from "./flower-symbol";
 import { SurfaceFill } from "./surface-fill";
 import { defaultMix, seedOf, type FlowerDrawSpec, type FlowerForm } from "@/lib/catalog/flower-draw";
@@ -113,6 +114,8 @@ export const DEFAULT_TONE: Record<SymbolKind, string> = {
   "dance-floor": "#F5F3F8",
   // Green baize (lib/catalog/game-tables.ts) — a blue or a red cloth says so through its shade.
   billiard: BILLIARD_CLOTH,
+  // A product an AI designed, where its parts and its shade name no colour.
+  design: "#F4F2F9",
 };
 
 export interface ItemSymbolProps {
@@ -150,6 +153,9 @@ export interface ItemSymbolProps {
   /** Which version of the picture (drawStyleOf) — a candlestick's, a chuppah's, a chandelier's, a
    *  gate's entrance… Absent = the category's default. */
   drawStyle?: DrawStyle;
+  /** A product an AI designed of parts (planDesignOf, lib/catalog/model-plan.ts): those parts from above,
+   *  in place of its category's picture. Absent = the category's picture, as always. */
+  design?: PlanDesign;
   /** A chandelier's tiers and crystal (MapAppearance.chandelier, lib/catalog/chandelier.ts). Absent
    *  = the style's own. */
   chandelier?: ChandelierDraw;
@@ -185,7 +191,7 @@ export interface ItemSymbolProps {
   label?: string;
 }
 
-function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, ink = "var(--color-ink-soft)", print, overhead, chairStyle, chair: chairDraw, lamp: lampDraw, drawStyle, chandelier: chandelierSpec, chuppah: chuppahSpec, candles, fire, rise, turnDeg, mirrored, textMm, bench, chairs = true, border, postMm, label }: ItemSymbolProps) {
+function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, ink = "var(--color-ink-soft)", print, overhead, chairStyle, chair: chairDraw, lamp: lampDraw, design, drawStyle, chandelier: chandelierSpec, chuppah: chuppahSpec, candles, fire, rise, turnDeg, mirrored, textMm, bench, chairs = true, border, postMm, label }: ItemSymbolProps) {
   // A pergola — posts on its outline's corners, its roof across them — is the venue's own drawing
   // (components/pergola-glyph.tsx), on ANY outline: a bowed or rounded one too (symbolOf lets it
   // through), so it is drawn before the primitive-box rule below. On paper its posts are solid ink.
@@ -229,7 +235,9 @@ function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, 
   };
   const line = { stroke: c.ink, strokeOpacity: c.inkOpacity, strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const };
   let body: ReactNode;
-  switch (kind) {
+  const designed = design ?? chairDraw?.design;
+  if (designed) body = designMarks(w, h, designed, c, line);
+  else switch (kind) {
     case "candlestick":
       body = candlestick(w, h, round, count, c, line, drawStyle as CandleStyle | undefined, !!candles?.guard && candles.guard !== "none", fire);
       break;
@@ -347,6 +355,23 @@ function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, 
       </g>
     );
   return <g className="pointer-events-none">{body}</g>;
+}
+
+/** An AI's design from above (lib/catalog/model-plan.ts), at the item's size — one scale both ways, as
+ *  the room stands it. Overhead and in black and white it is its lines; a wash is colour alone. */
+function designMarks(w: number, h: number, design: PlanDesign, c: Colours, line: Line): ReactNode {
+  const k = Math.min(w / design.widthCm, h / design.depthCm);
+  return (
+    <g transform={`scale(${k})`}>
+      {design.marks.map((m, i) => {
+        if (m.kind === "line") return <path key={i} d={m.d} fill="none" {...line} strokeLinejoin="round" strokeLinecap="round" />;
+        const fill = m.colour ?? c.tone;
+        if (m.kind === "wash") return c.print ? null : <path key={i} d={m.d} fill={fill} fillOpacity={0.28} />;
+        // On paper: white (or the sheet's flat grey), and nothing at all behind what hangs overhead.
+        return <path key={i} d={m.d} fill={c.print ? (c.overhead ? "none" : c.tone) : fill} fillOpacity={c.print ? 1 : c.overhead ? 0.4 : 1} {...line} strokeLinejoin="round" />;
+      })}
+    </g>
+  );
 }
 
 /** The shapes a picture is drawn over when the item is not a plain box (picture-frame.ts): the FIRST
@@ -802,10 +827,10 @@ function fireBurner(w: number, h: number, round: boolean, c: Colours, line: Line
   );
   // The pebbles (lib/catalog/fire.ts fireLayout — the room lays the very same): a white dot each, its
   // edge in a faint ink so white stones read on a white cloth; ink only, in print.
-  const pebbles = (stones: { x: number; y: number; r: number }[], colour: string) => (
+  const pebbles = (stones: { x: number; y: number; r: number; colour?: string }[], colour: string) => (
     <g>
       {stones.map((st, i) => (
-        <circle key={i} cx={st.x} cy={st.y} r={st.r} fill={c.print ? "#ffffff" : colour} stroke={c.ink} strokeOpacity={0.35} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+        <circle key={i} cx={st.x} cy={st.y} r={st.r} fill={c.print ? "#ffffff" : (st.colour ?? colour)} stroke={c.ink} strokeOpacity={0.35} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
       ))}
     </g>
   );
@@ -829,6 +854,19 @@ function fireBurner(w: number, h: number, round: boolean, c: Colours, line: Line
   }
   return along(w, h, (L, D) => {
     const lay = fireLayout(L, D, false, spec);
+    if (lay.flame === "candles")
+      return (
+        <>
+          <rect x={-L / 2} y={-D / 2} width={L} height={D} rx={4} fill={c.tone === DEFAULT_TONE.candlestick ? TROUGH_PAINT : c.tone} {...line} />
+          {pebbles(lay.stones, lay.colour)}
+          {lay.cups.map((cup, i) => (
+            <g key={`c${i}`} transform={`translate(${cup.x} 0)`}>
+              <circle r={lay.cupR} fill={c.print ? "#ffffff" : "#FBE3BD"} {...line} />
+              <circle r={lay.cupR * 0.36} fill={c.print ? c.ink : FLAME} />
+            </g>
+          ))}
+        </>
+      );
     const slotL = lay.slot.halfL * 2;
     const k = Math.max(3, Math.floor(slotL / 130));
     const step = slotL / k;
@@ -1365,6 +1403,7 @@ function seatShape(sw: number, top: number, bottom: number, taper: number, r: nu
  * Each drawing is a handful of shapes — a room holds hundreds of chairs.
  */
 function chairTop(w: number, h: number, picture: ChairPicture, c: Colours, line: Line, d?: ChairDraw) {
+  if (d?.design) return designMarks(w, h, d.design, c, line);
   const m = Math.min(w, h);
   const shade = { fill: c.shade, fillOpacity: c.print ? 0 : c.shadeOpacity * 2 };
   const faint = { ...line, strokeOpacity: line.strokeOpacity * 0.45 };

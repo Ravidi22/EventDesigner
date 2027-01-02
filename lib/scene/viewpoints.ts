@@ -36,13 +36,28 @@ import {
   type Viewpoint,
   vec3,
 } from "./types";
+import { headroomOf } from "./headroom";
 
 /** How far inside a door the "from the entrance" eye stands — far enough to clear what is set
  *  right inside it (a pair of floor candles flanked the first entrance view on plan A). */
 export const INSIDE_DOOR_MM = 2500;
-/** A table portrait: this far back from the table's rim, this high, looking at its top. */
+/** The room from its door is taken from a step ladder, as a photographer takes a hall: from standing height
+ *  (EYE_MM) the nearest chairs hide every table behind them (Alik's father, 2027-01-02). */
+export const ROOM_EYE_MM = 2400;
+export const ROOM_FOV_DEG = 50;
+/** One thing looked at (./focus.ts): this far back from its rim, and never lower than this. */
 export const PORTRAIT_BACK_MM = 1700;
 export const PORTRAIT_EYE_MM = 1750;
+/** A TABLE is photographed looking down at it by this much — the set plates read as circles and the chair
+ *  backs stay under the cloth's edge. At the 18° it had, the nearest chairs stood in front of the plates
+ *  (the same note, 2027-01-02). Farther back through a longer lens, so its near chairs do not swell. */
+export const TABLE_PITCH_DEG = 30;
+export const TABLE_BACK_MM = 2200;
+export const TABLE_FOV_DEG = 45;
+/** How far past a table's rim its chairs reach. */
+const CHAIR_OUT_MM = 400;
+/** A table's top. */
+export const TABLE_TOP_MM = 760;
 /** How many distinct table designs get a close-up of their own. */
 export const MAX_PORTRAITS = 3;
 /** The overview's elevation above the floor plane, degrees. */
@@ -74,6 +89,7 @@ const defaultId = (key: string) => `default:${key}`;
 export function defaultViewpoints(input: DefaultsInput): Viewpoint[] {
   const out: Viewpoint[] = [];
   const { zones, structure, doc, bounds } = input;
+  const sight = sightOf(structure, zones, doc);
   const main = zones[0];
   const centre = main ? polygonCentroid(main.boundary) : { x: (bounds.minX + bounds.maxX) / 2, y: (bounds.minY + bounds.maxY) / 2 };
 
@@ -103,8 +119,9 @@ export function defaultViewpoints(input: DefaultsInput): Viewpoint[] {
       out.push({
         id: defaultId(`door:${e.id}`),
         name: doorN === 1 ? "מהכניסה" : `מהכניסה ${doorN}`,
-        eye: vec3(eye.x, eye.y, EYE_MM),
-        look: vec3(look.x, look.y, 1000),
+        eye: vec3(eye.x, eye.y, Math.max(EYE_MM, Math.min(ROOM_EYE_MM, sight.headroom?.(eye) ?? Infinity))),
+        look: vec3(look.x, look.y, 900),
+        fovDeg: ROOM_FOV_DEG,
       });
       break;
     }
@@ -126,10 +143,10 @@ export function defaultViewpoints(input: DefaultsInput): Viewpoint[] {
   }
 
   // Table portraits: the dressed tables the designer worked on, each framed from outside its rim on
-  // the room's side, a little above standing height, looking down onto its top — the shot a
+  // the room's side, from above it, looking down at 30° onto its top — the shot a
   // designer photographs at a set-up. One per distinct design (what stands on it), the most dressed first, the head table
   // (a block numbered 0, or the largest block) before them all.
-  for (const p of tablePortraits(doc, centre, sightOf(structure, zones, doc))) out.push(p);
+  for (const p of tablePortraits(doc, centre, sight)) out.push(p);
   return out.map((v) => clampViewpoint(v, bounds));
 }
 
@@ -141,6 +158,8 @@ export interface Sight {
   standsAt(p: Point): boolean;
   /** True when nothing solid crosses the straight line from `a` to `b`. */
   clear(a: Point, b: Point): boolean;
+  /** The highest an eye may stand here (./headroom.ts). Absent = open sky. */
+  headroom?(p: Point): number;
 }
 
 const OPEN_SIGHT: Sight = { standsAt: () => true, clear: () => true };
@@ -204,7 +223,36 @@ export function sightOf(structure: VenueStructure, zones: ResolvedZone[], doc?: 
   return {
     standsAt: (p) => (!inZones.length || inZones.some((z) => pointInPolygon(p, z.boundary))) && !solids.some((poly) => pointInPolygon(p, poly)),
     clear: (a, b) => !segments.some((w) => crosses(a, b, w.a, w.b)),
+    headroom: headroomOf(structure, inZones, doc),
   };
+}
+
+/** How high the eye stands to look down at a table at TABLE_PITCH_DEG from `back` away: under what is over
+ *  it there, and never under PORTRAIT_EYE_MM. */
+export function tableEyeMm(back: number, eye: Point, sight: Sight): number {
+  const pitched = TABLE_TOP_MM + back * Math.tan((TABLE_PITCH_DEG * Math.PI) / 180);
+  return Math.max(PORTRAIT_EYE_MM, Math.min(pitched, sight.headroom?.(eye) ?? Infinity));
+}
+
+/** How wide a table and its chairs are in the frame (Viewpoint.breadth), so a phone held upright opens its
+ *  lens for the table, not for the whole laptop's width of room round it. */
+export function tableBreadth(reachMm: number, back: number): number {
+  const slant = back / Math.cos((TABLE_PITCH_DEG * Math.PI) / 180);
+  const frame = 2 * slant * Math.tan(((TABLE_FOV_DEG / 2) * Math.PI) / 180);
+  return Math.max(0.6, Math.min(1.6, (2 * (reachMm + CHAIR_OUT_MM)) / frame));
+}
+
+/** Where on a table the eye looks: its top, or a little over it under a tall centrepiece, so the
+ *  flowers keep air above them in the frame. */
+export function tableLookMm(doc: DesignDocumentContent, tables: readonly DesignTable[]): number {
+  const ids = new Set(tables.map((t) => t.id));
+  let tallest = 0;
+  for (const p of doc.placements) {
+    if (!p.tableId || !ids.has(p.tableId) || p.layer !== "table") continue;
+    const product = resolve(p.variantId)?.product;
+    if (product) tallest = Math.max(tallest, placedHeightMm(p, product));
+  }
+  return TABLE_TOP_MM + Math.max(0, Math.min(300, (tallest - 400) / 4));
 }
 
 /** Where to stand `back` from `centre`: on the ROOM's side of it — between the table and the
@@ -303,15 +351,15 @@ export function tablePortraits(doc: DesignDocumentContent, roomCentre: Point, si
     picked.push(u);
   }
   return picked.map((u, i) => {
-    const back = u.reachMm + PORTRAIT_BACK_MM;
+    const back = u.reachMm + TABLE_BACK_MM;
     const eye = clearEye(u.centre, back, roomCentre, sight);
-    const top = 760;
     return {
       id: defaultId(`table:${u.key}`),
       name: u === head ? (u.head ? "שולחן ראש" : "השולחן המרכזי") : picked.length - (head ? 1 : 0) > 1 ? `עיצוב שולחן ${i + (head ? 0 : 1)}` : `ליד ${u.label}`,
-      eye: vec3(eye.x, eye.y, PORTRAIT_EYE_MM),
-      look: vec3(u.centre.x, u.centre.y, top),
-      fovDeg: 50,
+      eye: vec3(eye.x, eye.y, tableEyeMm(back, eye, sight)),
+      look: vec3(u.centre.x, u.centre.y, tableLookMm(doc, u.tables)),
+      fovDeg: TABLE_FOV_DEG,
+      breadth: tableBreadth(u.reachMm, back),
     };
   });
 }

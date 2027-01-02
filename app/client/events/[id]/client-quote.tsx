@@ -2,14 +2,18 @@
 // The issued quote, as the studio sent it, read by its client (EVE-212, spec 2026-12-28 §4.2). The pages
 // are the studio's own (app/(app)/outputs/quote-document.tsx), handed only what lib/client-portal/prices.ts
 // let through. Nothing here is edited; the one thing to press is the approval (EVE-74).
-import { useMemo, useRef, useState } from "react";
-import { BadgeCheck, Download } from "lucide-react";
+import { useMemo, useRef, useState, type ComponentProps } from "react";
+import { BadgeCheck, Download, FileText, ReceiptText, TriangleAlert } from "lucide-react";
 import { buildQuotePdf, quoteFileName } from "@/app/(app)/outputs/quote-pdf";
 import { QuoteDocument } from "@/app/(app)/outputs/quote-document";
 import { quoteSketches } from "@/app/(app)/outputs/quote-sketches";
 import { SheetStage } from "@/app/(app)/outputs/sheet-stage";
-import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CollapsedAction, DockAction, PanelFoot, type FootAction } from "@/components/doc-shell";
+import { EndPanel, FactRow, PanelGroups, panelGroup as G, type PanelGroup } from "@/components/end-panel";
+import { Note } from "@/components/inspector-bar";
+import { SURFACE_FRAME } from "@/components/page-gutter";
+import { SheetDock } from "@/components/panel-sheet";
 import { formatPrice } from "@/lib/catalog/format";
 import { primeCatalogToo } from "@/lib/catalog/storage";
 import { approveQuote } from "@/lib/client-portal/actions";
@@ -18,12 +22,23 @@ import type { ClientQuote, ClientSketch } from "@/lib/client-portal/types";
 import { numberedUnits, reserveLabels } from "@/lib/design-document/groups";
 import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
 import { eventPlan } from "@/lib/events/plan";
-import type { EventSummary } from "@/lib/events/types";
+import { formatEventDate, type EventSummary } from "@/lib/events/types";
 import { zoneSheets } from "@/lib/outputs/zone-sheets";
 import { seatLookups } from "@/lib/studio/catalog-resolver";
 import { saveFile } from "@/lib/ui/save-file";
+import { QUOTE_SHEETS } from "./quote-sheets";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString("he-IL");
+
+/** The same in two words, for the group's own line and the panel's foot. */
+const SHORT_ANSWER: Record<QuoteAnswer["state"], string> = {
+  approved: "ההצעה אושרה",
+  studio: "ההצעה אושרה",
+  expired: "התוקף הסתיים",
+  closed: "סגורה לאישור",
+  viewer: "לצפייה בלבד",
+  open: "מחכה לכם",
+};
 
 /** Why there is no button, or what became of it. */
 function answerLine(a: QuoteAnswer): string {
@@ -111,36 +126,60 @@ export function ClientQuoteView({ quote, sketch, onStale, onAnswered }: { quote:
     }
   };
 
+  const { figures } = quote;
+  const answered = answerLine(answer);
+  const groups: PanelGroup[] = [
+    ...(quote.moved ? [G("moved", TriangleAlert, "הסקיצה עודכנה", "אחרי ההצעה", <Note>הסקיצה עודכנה אחרי שההצעה נשלחה. לשאלות על המחיר כדאי לפנות לסטודיו.</Note>, true)] : []),
+    G(
+      "answer",
+      BadgeCheck,
+      "התשובה שלכם",
+      SHORT_ANSWER[answer.state],
+      <p role="status" className={"text-[13px] leading-relaxed " + (agreed ? "font-semibold text-success-ink" : "text-ink-soft")}>
+        {answered || "אחרי שעברתם על ההצעה, אפשר לאשר אותה כאן. הסטודיו יקבל על כך הודעה."}
+      </p>,
+    ),
+    G(
+      "total",
+      ReceiptText,
+      "סכום",
+      formatPrice(figures.total),
+      <>
+        {figures.vat > 0 && <FactRow label="לפני מע״מ" value={formatPrice(figures.net)} />}
+        {figures.vat > 0 && <FactRow label="מע״מ" value={formatPrice(figures.vat)} />}
+        <FactRow label="סך הכול" value={formatPrice(figures.total)} />
+      </>,
+    ),
+    G(
+      "details",
+      FileText,
+      "פרטים",
+      <span dir="ltr">{quote.reference}</span>,
+      <>
+        <FactRow label="מספר ההצעה" value={<span dir="ltr">{quote.reference}</span>} />
+        <FactRow label="נשלחה" value={day(quote.issuedAt)} />
+        {event.date && <FactRow label="תאריך האירוע" value={formatEventDate(event.date)} />}
+      </>,
+    ),
+  ];
+  const pdf: FootAction = {
+    label: state === "making" ? "מכין PDF…" : "הורדת PDF",
+    say: state === "making" ? "מכין PDF…" : state === "blocked" ? "לחצו שוב להורדה" : undefined,
+    icon: Download,
+    onClick: () => void download(),
+    disabled: state === "making",
+  };
+  const open = answer.state === "open";
+  const foot = {
+    info: refused || (state === "failed" ? "הפקת ה־PDF נכשלה. אפשר לנסות שוב." : state === "blocked" ? "ה־PDF מוכן. לחצו שוב על הורדה." : open ? "ההצעה מחכה לאישור שלכם" : SHORT_ANSWER[answer.state]),
+    warn: !!refused || state === "failed" || state === "blocked",
+    action: open ? { label: sending ? "שולח…" : "אישור ההצעה", say: sending ? "שולח…" : "אישור ההצעה", icon: BadgeCheck, onClick: () => setAsking(true), disabled: sending } : pdf,
+    extras: open ? [pdf] : [],
+  } satisfies ComponentProps<typeof PanelFoot>;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-lg bg-surface px-4 py-3 shadow-card">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-ink">
-            הצעה <span className="nums" dir="ltr">{quote.reference}</span> · נשלחה ב־<span className="nums">{new Date(quote.issuedAt).toLocaleDateString("he-IL")}</span>
-          </p>
-          {quote.moved && <p className="mt-0.5 text-[13px] text-warn-ink">הסקיצה עודכנה אחרי ההצעה. לשאלות על המחיר כדאי לפנות לסטודיו.</p>}
-          <p role="status" className={"mt-0.5 flex items-center gap-1.5 text-[13px] " + (refused ? "font-semibold text-alert-ink" : agreed ? "font-semibold text-success-ink" : "text-ink-soft")}>
-            {!refused && agreed && <BadgeCheck className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden />}
-            {refused || answerLine(answer)}
-          </p>
-          <p role="status" className={"text-[13px] font-semibold " + (state === "failed" ? "text-alert-ink" : "text-muted")}>
-            {state === "failed" ? "הפקת ה־PDF נכשלה. אפשר לנסות שוב." : state === "blocked" ? "ה־PDF מוכן. לחצו שוב על הורדה." : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {answer.state === "open" && (
-            <Button size="sm" onClick={() => setAsking(true)} disabled={sending}>
-              <BadgeCheck className="h-4 w-4" strokeWidth={2} aria-hidden />
-              {sending ? "שולח…" : "אישור ההצעה"}
-            </Button>
-          )}
-          <Button size="sm" variant="outline" onClick={() => void download()} disabled={state === "making"}>
-            <Download className="h-4 w-4" strokeWidth={1.8} aria-hidden />
-            {state === "making" ? "מכין PDF…" : "הורדת PDF"}
-          </Button>
-        </div>
-      </div>
-      <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg shadow-card">
+    <div className={SURFACE_FRAME}>
+      <div className="phone-canvas flex h-full min-h-0 print:block print:h-auto">
         <SheetStage pageSelector="[data-quote-page]" resetKey={quote.reference}>
           <QuoteDocument
             pagesRef={pagesRef}
@@ -159,6 +198,10 @@ export function ClientQuoteView({ quote, sketch, onStale, onAnswered }: { quote:
             issuedAt={quote.issuedAt}
           />
         </SheetStage>
+        <EndPanel screen="client-quote" collapsible foot={<PanelFoot {...foot} />} collapsedFoot={<CollapsedAction action={foot.action} />}>
+          <PanelGroups kind="client-quote" first title="הצעת מחיר" sub={`נשלחה ב־${day(quote.issuedAt)}`} groups={groups} defaultOpen={["moved", "answer", "total"]} />
+        </EndPanel>
+        <SheetDock tabs={QUOTE_SHEETS} trailing={<DockAction action={foot.action} wide={false} />} />
       </div>
       <ConfirmDialog
         open={asking}

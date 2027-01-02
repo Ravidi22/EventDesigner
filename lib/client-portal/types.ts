@@ -109,6 +109,8 @@ export interface ClientStatus {
   prices: ClientPrices;
   /** The issued quote's stamp and where it stands. Null: none was sent, or the studio shows none. */
   quote: { issuedAt: number; answer: QuoteAnswer } | null;
+  /** Who to call, for a page that reads nothing else of the event (the help). */
+  studio: StudioContact;
 }
 
 export interface ClientQuotePhoto {

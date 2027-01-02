@@ -302,13 +302,14 @@ export async function fetchClientQuote(eventId: string): Promise<ClientQuote | n
 /** Whether there is a quote to read and where it stands, for the menu and the event's opening page. */
 export async function fetchClientStatus(eventId: string): Promise<ClientStatus> {
   const { event } = await sharedEvent(eventId);
-  const [{ prices }, [issued]] = await Promise.all([
+  const [studio, { prices }, [issued]] = await Promise.all([
+    studioContact(event.organizationId, event.detail.studioName),
     readAccess(event.organizationId, event.id),
     db().select({ at: issuedQuotes.issuedAt }).from(issuedQuotes).where(and(eq(issuedQuotes.eventId, event.id), eq(issuedQuotes.organizationId, event.organizationId))).limit(1),
   ]);
-  if (prices === "off" || !issued) return { prices, quote: null };
+  if (prices === "off" || !issued) return { prices, quote: null, studio };
   const issuedAt = issued.at.getTime();
-  return { prices, quote: { issuedAt, answer: await answerOf(event, issuedAt, event.detail.role) } };
+  return { prices, quote: { issuedAt, answer: await answerOf(event, issuedAt, event.detail.role) }, studio };
 }
 
 /** What a client is told when the quote is no longer theirs to approve. */

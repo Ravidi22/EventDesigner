@@ -78,10 +78,10 @@ export const DEFAULT_CHAIR_HEIGHT_MM = 900;
 /** The cloth's hem: how far past the rim the fabric falls, and how tall the hem band is. */
 export const CLOTH_HEM_MM = 10;
 /** A cloth's folds: one every this many mm along the rim, this deep at the hem, the hem flaring out. */
-export const CLOTH_FOLD_PITCH_MM = 260;
+export const CLOTH_FOLD_PITCH_MM = 140;
 export const CLOTH_FOLD_DEPTH_MM = 34;
 /** …and a plain cloth's, falling free to the floor: deeper. */
-export const CLOTH_FALL_FOLD_MM = 50;
+export const CLOTH_FALL_FOLD_MM = 38;
 export const CLOTH_FLARE_MM = 45;
 /** How soft the bend is where a cloth turns down over its edge. */
 export const CLOTH_EDGE_MM = 16;
@@ -103,14 +103,12 @@ export const SQUARE_TOLERANCE = 0.1;
 export const VASE_RIM_SHARE = 0.9;
 /** What is set down IN a table garden (DECIDE 12, EVE-161) stands at this share of the bed's height,
  *  so its foot is hidden among the heads — never on the bed's top line, where it floated (the review of
- *  PR #137), nor on the table, where a centrepiece was buried to its shoulders. The cover's heads ride a
- *  cap from H - min(H, 1.15 x its half-width) up to H (lib/scene/flower-cover.ts sectionOf): measured on
- *  a 25 cm bed of roses, lisianthus and eucalyptus down a long table, they stand at 146-200 mm (median
- *  181; 158-200 along its middle line, where items stand), its eucalyptus at 75 mm. At 0.6 the foot is
- *  150 mm up: under every head of the middle line, so the blooms close round it; on a round table's
- *  dome, whose middle is higher, a few cm deeper still; and well above the foliage, so the item rises
- *  out of the flowers whole (lib/catalog/table-bed-items.check.ts holds it between the two). */
-export const IN_BED_SHARE = 0.6;
+ *  PR #137), nor on the table, where a centrepiece was buried to its shoulders. A garden down a long
+ *  table is packed flowers (./flower-pack.ts): on a 25 cm one its crown heads stand at 150-207 mm and its
+ *  others down its sides, so at half its height the foot is under the crown and the blooms close round it;
+ *  on a round table's dome a few cm deeper still (lib/catalog/table-bed-items.check.ts holds both). It was
+ *  0.6 while the heads rode one cap. */
+export const IN_BED_SHARE = 0.5;
 /** An author label floats this far above the top. */
 export const LABEL_ABOVE_MM = 400;
 /** A bare table with no shade and no fill: timber. */
@@ -355,8 +353,8 @@ function clothBodies(out: SceneCollector, key: string, tag: NodeTag, view: Cloth
   const { contourMm, insetMm } = clothBuildSizes(view);
   const b = clothBuild(footprint, heightMm, contourMm, insetMm);
   out.body(`cloth:${key}`, tag, clothLookMaterial(view.top), b.top, [at]);
-  if (b.contour.length) out.body(`cloth-contour:${key}`, tag, clothLookMaterial(view.contour), b.contour, [at]);
-  if (b.skirt.length) out.body(`cloth-skirt:${key}`, tag, clothLookMaterial(view.skirt.on ? view.skirt : view.top), b.skirt, [at]);
+  if (b.contour.length) out.body(`cloth-contour:${key}`, tag, { ...clothLookMaterial(view.contour), shaded: true }, b.contour, [at]);
+  if (b.skirt.length) out.body(`cloth-skirt:${key}`, tag, { ...clothLookMaterial(view.skirt.on ? view.skirt : view.top), shaded: true }, b.skirt, [at]);
 }
 
 // --- the chairs -----------------------------------------------------------------------------------

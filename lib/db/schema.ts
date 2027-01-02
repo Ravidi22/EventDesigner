@@ -1926,6 +1926,9 @@ export const guests = pgTable(
     seatAt: text("seat_at"),
     meal: text("meal").$type<SpecialMeal>(),
     note: text("note").notNull().default(""),
+    /** As lib/seating/contacts.ts `normalPhone` writes it; "" = none. ⚠ Somebody who never signed up: read
+     *  only for the studio's makers and the event's own editors (lib/seating/access.ts `phones`). */
+    phone: text("phone").notNull().default(""),
     position: integer("position").notNull().default(0),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: created(),

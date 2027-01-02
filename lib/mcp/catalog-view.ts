@@ -6,13 +6,16 @@
 // Prices are shekels. The cost price is shown only to a role that sees money (ROLE_CAPABILITIES) —
 // today every role that can connect does, but the rule lives here, not in that coincidence.
 import { isTableSet } from "@/lib/catalog/composition";
-import type { ModelPart } from "@/lib/catalog/item-model";
+import { MODEL_CATEGORIES, type ModelPart } from "@/lib/catalog/item-model";
+import { seatHeightOf } from "@/lib/catalog/chair";
+import { wordsMatch } from "@/lib/catalog/search";
 import { modelAsShown } from "@/lib/catalog/model-groups";
 import { isAreaMix } from "@/lib/catalog/area-mix";
 import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, type CategoryDef } from "@/lib/catalog/categories";
 import { aiCreatable, settableFields } from "./product-input";
 import { fold } from "./names";
 import type { Product } from "@/lib/catalog/types";
+import { HANG_FIELD } from "@/lib/studio/hang";
 
 const GROUP_LABEL = Object.fromEntries(CATEGORY_GROUPS.map((g) => [g.id, g.label]));
 
@@ -34,6 +37,8 @@ export interface CategoryInfo {
   /** May the AI create a product here (not the built-in kit, a supplier's categories for a studio, or
    *  a category built from other rows in Eve's editor). */
   creatable: boolean;
+  /** May a product of it be given a 3D of its own (design_product). */
+  takes3d: boolean;
   /** Where a product of it stands, in Hebrew: on a table, on the floor, from the ceiling, on a wall. */
   placement: string;
   /** Other names people use for it ("מפה" for a tablecloth) — what the AI matches a price list by. */
@@ -66,6 +71,7 @@ export function categoriesFor(isSupplier: boolean, examples: ReadonlyMap<string,
     fields: c.fields.filter((f) => settableFields(c).includes(f.key)).map((f) => ({ key: f.key, label: f.label })),
     priceUnit: c.defaultPriceUnit ?? "unit",
     creatable: aiCreatable(c.id, isSupplier),
+    takes3d: MODEL_CATEGORIES.has(c.id),
     placement: placementOf(c),
     ...(c.aliases?.length ? { aliases: [...c.aliases] } : {}),
     ...(examples.get(c.id)?.length ? { examples: examples.get(c.id)!.slice(0, 3) } : {}),
@@ -90,6 +96,11 @@ export interface ProductSummary {
   category: string;
   categoryLabel: string;
   sizeCm: { diameter?: number; width?: number; depth?: number; height?: number };
+  /** A chair's seat above the floor, as Eve draws it. Absent when its 3D is a design of its own. */
+  seatHeightCm?: number;
+  hangHeightCm?: number;
+  clearanceCm?: number;
+  quoteIncludes?: string;
   /** What the CLIENT pays, in shekels, per priceUnit. */
   price?: number;
   priceUnit: "unit" | "m" | "m2";
@@ -130,6 +141,9 @@ export interface SummaryContext {
   supplierName?: (id: string) => string | undefined;
 }
 
+/** The height a hung row hangs at unless a sketch says otherwise (lib/studio/hang.ts), mm. */
+const hangOf = (p: Product): number => (p.layer === "ceiling" ? Number(p.categoryFields?.[HANG_FIELD]) || 0 : 0);
+
 export function summarize(p: Product, ctx: SummaryContext): ProductSummary {
   const seesMoney = ctx.seesMoney;
   const d = p.dimensions;
@@ -140,6 +154,7 @@ export function summarize(p: Product, ctx: SummaryContext): ProductSummary {
     category: p.category,
     categoryLabel: CATEGORY_BY_ID[p.category]?.label ?? p.category,
     sizeCm: Object.fromEntries(Object.entries(size).filter(([, v]) => v !== undefined)),
+    ...(p.category === "chairs" && !p.appearance?.model ? { seatHeightCm: cm(seatHeightOf(p)) } : {}),
     ...(p.unitPrice !== undefined ? { price: p.unitPrice } : {}),
     priceUnit: p.priceUnit ?? "unit",
     ...(seesMoney && p.costPrice !== undefined ? { costPrice: p.costPrice } : {}),
@@ -147,6 +162,9 @@ export function summarize(p: Product, ctx: SummaryContext): ProductSummary {
       .filter((v) => !v.archived)
       .map((v) => ({ id: v.id, name: v.name, ...(v.swatch ? { colour: v.swatch } : {}), ...(v.unitPrice !== undefined ? { price: v.unitPrice } : {}) })),
     ...(p.spec ? { spec: p.spec } : {}),
+    ...(hangOf(p) ? { hangHeightCm: cm(hangOf(p)) } : {}),
+    ...(p.clearanceMm ? { clearanceCm: cm(p.clearanceMm) } : {}),
+    ...(p.quoteIncludes ? { quoteIncludes: p.quoteIncludes } : {}),
     hasImage: !!p.imageUrl || p.variants.some((v) => !!v.imageUrl),
     ...(isAreaMix(p) ? { flowerMix: true as const } : {}),
     ...(p.composition ? (isTableSet(p.composition) ? { tableDesign: true as const } : { composite: true as const }) : {}),
@@ -174,7 +192,7 @@ function countFields(p: Product): { fields?: Record<string, number> } {
 export function detail(p: Product, ctx: SummaryContext): ProductDetail {
   const s = summarize(p, ctx);
   const images = new Map(p.variants.map((v) => [v.id, v.imageUrl]));
-  const design3d = modelAsShown(p.appearance, p.category);
+  const design3d = modelAsShown(p.appearance, p.category, p.variants);
   return {
     ...s,
     ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
@@ -183,15 +201,15 @@ export function detail(p: Product, ctx: SummaryContext): ProductDetail {
   };
 }
 
-/** The live rows that match: every word of the query in the name, spec, category or a shade. */
+/** The live rows that match: every word of the query in the name, spec, category (its other names too) or a
+ *  shade, however it is spelled (lib/catalog/search.ts). */
 export function searchProducts(list: readonly Product[], query: string | undefined, category: string | undefined): Product[] {
-  const words = fold(query ?? "").split(" ").filter(Boolean);
   return list.filter((p) => {
     if (p.archived) return false;
     if (category && p.category !== category) return false;
-    if (!words.length) return true;
-    const hay = fold([p.name, p.spec ?? "", CATEGORY_BY_ID[p.category]?.label ?? "", ...p.variants.map((v) => v.name)].join(" "));
-    return words.every((w) => hay.includes(w));
+    if (!query?.trim()) return true;
+    const cat = CATEGORY_BY_ID[p.category];
+    return wordsMatch([p.name, p.spec ?? "", cat?.label ?? "", ...(cat?.aliases ?? []), ...p.variants.map((v) => v.name)].join(" "), query);
   });
 }
 

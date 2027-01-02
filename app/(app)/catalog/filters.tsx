@@ -2,6 +2,7 @@
 
 import { Combine, FileDown, FileSpreadsheet, FileUp, Grid3x3, List, Plus, UtensilsCrossed } from "lucide-react";
 import { CATEGORIES, CATEGORY_BY_ID, CATEGORY_GROUPS, LAYERS } from "@/lib/catalog/categories";
+import { textMatches } from "@/lib/catalog/search";
 import { styleTagsOf } from "@/lib/catalog/categories";
 import { shownCategories, shownGroups } from "@/lib/catalog/built-in";
 import { useIsSupplier } from "@/components/org-kind-context";
@@ -47,10 +48,8 @@ export function matchesFilters(p: Product, f: FilterState): boolean {
   if (f.tags.length > 0 && !f.tags.some((t) => p.styleTags.includes(t))) return false; // OR within tags
   if (f.sourcing && !matchesSourcing(p, f.sourcing)) return false;
   if (f.search.trim()) {
-    const q = f.search.trim().toLowerCase();
     const cat = CATEGORY_BY_ID[p.category];
-    const hay = `${p.name} ${cat?.label ?? ""} ${cat?.aliases?.join(" ") ?? ""}`.toLowerCase();
-    if (!hay.includes(q)) return false;
+    if (!textMatches(`${p.name} ${cat?.label ?? ""} ${cat?.aliases?.join(" ") ?? ""}`, f.search)) return false;
   }
   return true;
 }

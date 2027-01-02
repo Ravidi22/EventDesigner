@@ -331,17 +331,36 @@ Being allowed to ask gives nothing: what an app may do is on its tokens, from a 
 
 **Why parts and not a `.glb`.** A file from outside is megabytes a placement (the lamp's was 3.7 MB and 54,000 triangles), a parser over untrusted bytes, textures Eve's moods cannot relight, and a second renderer for exports. Parts are JSON an AI writes well, small in the row, and each becomes one of `lib/scene`'s own primitives: instancing, far forms, moods, video and client links work with no code of their own. Eve's lamp FIELDS were tried first and could not say a square stepped foot or a printed band.
 
-**The shape (lib/catalog/item-model.ts, `MapAppearance.model`).** `{ sizeCm, parts }` in cm, x right, y to the front, z up from the item's base. A part is `turned` (a profile; flutes; or `sides` for a square body), `box`, `ball`, `ring`, `rod` or `plate`, with a colour, a material, `glows`, and up to two `repeat`s (a step, or around the middle). It is a JSON column: no migration.
+**The shape (lib/catalog/item-model.ts, `MapAppearance.model`).** `{ sizeCm, parts }` in cm, x right, y to the front, z up from the item's base. A part is `turned` (a profile; flutes; or `sides` for a square body), `box`, `ball`, `ring`, `rod`, `plate`, `cushion` or `shell`, with a colour, a material, `glows`, and up to two `repeat`s (a step, or around the middle). It is a JSON column: no migration.
 
-**What is refused, in Hebrew, by part number.** More than 150 parts, 800 solids with their copies, or 30,000 triangles; a design whose size is not the product's (within 0.5 cm or 2%, whichever is more), because an exact measure is the point; a row whose look is made elsewhere (tables, chairs, cloths, stages, flowers: `MODEL_CATEGORIES`), and every row `update_product` refuses. `parts: null` takes the design off.
+**What is refused, in Hebrew, by part number.** More than 150 parts, 800 solids with their copies, or 30,000 triangles; a design whose size is not the product's (within 0.5 cm or 2%, whichever is more), because an exact measure is the point; a row whose look is made elsewhere (tables, cloths, stages, flowers: `MODEL_CATEGORIES`; chairs since 2027-01-02, at most 12,000 triangles), and every row `update_product` refuses. `parts: null` takes the design off.
+
+**Which categories, and where an AI reads it (2027-01-02).** An AI learned that a category takes no design only from the refusal, after writing the whole design: `list_categories` now says `takes3d` for each, from the same `MODEL_CATEGORIES`. Centrepieces and game tables were added: each is one body standing by itself, and a centrepiece designed of parts and hung from the ceiling is that design, not a cloud of flowers (lib/scene/build.ts). Glasses, plates, cutlery, rings and menus are built by the room's place-setting builder and wait. Tables, stages, cloths, rugs, curtains and flowers stay closed: the drawing, or the stems, decide their shape.
+
+**A chair's seat height (2027-01-02).** `seatHeightCm` is read and written for chairs (`appearance.chair.seatMm`, the drawer's גובה המושב), the one part of the look a product tool writes. The chair's own height stays. A chair whose 3D is a design of parts has its seat in the design: the field is left out, and a write is refused.
 
 **Nothing stored is trusted.** `ownedAppearance` cleans `model` on every save, whoever sends it, and `storedModel` cleans it again before the room builds it (once a stored object).
 
 **A new tool is unknown to a connected app for hours.** The tool went live at 13:17 UTC on 2026-12-31; at 16:57 Alik's Claude still answered that Eve had no way to define a 3D shape. Claude keeps its own copy of a connector's tools for up to about six hours, and a new chat does not read the list again ([an Anthropic collaborator's answer](https://github.com/anthropics/claude-ai-mcp/issues/1450)); "Refresh tools list" on the connector does. Our endpoint is stateless, with no stream to announce a change on. What is never an old copy is an ANSWER, so `create_products`, `update_product` and `get_product` carry `about3d` for a row that may take a design and has none (`designNote`): the tool's name, and what to do when the app does not have it.
 
-**What it does not change.** The plan and the paper outputs keep the category's symbol. A resized product scales its design. In the look editor its parts are listed and finished like Eve's own (docs/decisions/catalog-shapes-and-editor.md "An AI's design is edited by its own parts"), with one button back to Eve's own drawing. A photo pasted into a chat is still added in Eve's drawer.
+**What it does not change.** Nothing the row is otherwise: prices, shades, stock, the quote. The plan and the paper outputs draw the design from above since 2027-01-02 (docs/decisions/catalog-pictures.md "A design is drawn on the plan from its own parts"); until then they kept the category's symbol. A resized product scales its design. In the look editor its parts are listed and finished like Eve's own (docs/decisions/catalog-shapes-and-editor.md "An AI's design is edited by its own parts"), with one button back to Eve's own drawing. A photo pasted into a chat is still added in Eve's drawer.
 
-**Checks.** `check:item-model` builds the lamp of the photo (item-model.sample.ts) and holds each limit and each solid's bounds; `db:verify:ai-connections` 13b sends it through `/api/mcp`.
+**Where such a product was treated worse than Eve's own (2027-01-02).** Alik, after the shade: "see if this gap in others, see if it accros the whole app". Each place that reads a row's look was read, and these were fixed:
+- The plan, its print, the card and the chairs round a table: docs/decisions/catalog-pictures.md "A design is drawn on the plan from its own parts". The editor's contour, fringe, pleats and flat sides: docs/decisions/catalog-shapes-and-editor.md.
+- The production sheet (lib/build-sheet/derive.ts) called every part "חלק מחרטה" and said its material was not set. It names the design's parts and their materials; a cloth wall is a sheet of cloth, not turned.
+- Flowers set in a vase an AI designed stood in the category's vase. `modelVesselOf` (lib/catalog/model-vessel.ts, `check:model-vessel`) reads the mouth, the inside and the foot off the design.
+- The drawer's line under the picture named the category's style ("מזרועות") for a thing that has none.
+- `create_products` and `update_product` could not say how high a hung item hangs (an AI wrote it into the specification's text), the clear room round an item, or what the quote says it includes: `hangHeightCm`, `clearanceCm`, `quoteIncludes`, in the drawer's own bounds.
+
+- A product measured by its diameter had to fill its whole circle: a vase with two handles (29 wide, 22 deep), a jug or a stand of three arms was refused, and could not be given a width and a depth, for its category has none. `modelFrom(…, round)` holds the wider side, or twice the reach, to the diameter; a row as wide as it is deep may be reached by its arms in the same way, and the refusal says how.
+- Another shade changed nothing when Claude had coloured every part: docs/decisions/catalog-shapes-and-editor.md "A shade recolours the parts that are in it".
+- Metal with no colour of its own took a fixed metal in the room and the shade on the plan: the shade in both.
+
+Right already: the marketplace's copy and a duplicate carry the design, a resized item scales it, the quote and the packing list count it as any item. Left, as larger than a repair: sizing or adding one part by hand in Eve, a material or a pattern per shade from the AI, and designs for tables, stages, cloths and flowers.
+
+**Upholstery and chairs (2027-01-02).** docs/decisions/scene-3d.md "A design has padding and stitching".
+
+**Checks.** `check:item-model` builds the lamp and the chair of the photos (item-model.sample.ts) and holds each limit and each solid's bounds; `db:verify:ai-connections` 13b sends it through `/api/mcp`.
 
 ## **Eve's icon goes inline in `serverInfo` (lib/mcp/icon.ts).** (2026-12-31, written by `npm run brand:icons`)
 

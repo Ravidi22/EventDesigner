@@ -23,7 +23,7 @@ import { Button } from "@/components/button";
 import { EmptyState, NoResults } from "@/components/empty-state";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PAGE_GUTTER } from "@/components/page-gutter";
-import { ProductCard, shownPrice } from "./product-card";
+import { ProductCard, hasDetailLine, shownPrice } from "./product-card";
 import { useProductViewer } from "./use-product-viewer";
 import { LazyBuildSheetDialog } from "./build-sheet/build-sheet-lazy";
 import { VirtualGrid } from "@/components/virtual-grid";
@@ -120,6 +120,8 @@ export function CatalogScreen({
     () => sortProducts(visible.filter((p) => matchesFilters(p, { ...filters, search })), sort, shownPrice),
     [visible, filters, search, sort],
   );
+  // One card with flowers, parts or tags gives every card that line's room: the grid stays one height.
+  const detailRow = useMemo(() => filtered.some(hasDetailLine), [filtered]);
 
   const deleteProduct = async (id: string) => {
     const { archived } = await remove(id);
@@ -321,6 +323,7 @@ export function CatalogScreen({
                   onView3D={onView3D}
                   onBuildSheet={onBuildSheet}
                   priced={priced}
+                  detailRow={detailRow}
                 />
               )}
             />

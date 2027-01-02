@@ -105,7 +105,7 @@ eq(fitParties([G("a", null, 4)], 10, 10).fit.length, 1, "one party is always let
 eq(fitParties([G("a", null, 1), G("b", null, 1)], 10, 12).fit.length, 0, "several onto a full table: nobody");
 
 // ── importing ──
-const P = (name: string, group: string | null = null, side: string | null = null): ParsedParty => ({ name, count: 1, group, side, meal: null, note: "", line: 1 });
+const P = (name: string, group: string | null = null, side: string | null = null): ParsedParty => ({ name, count: 1, group, side, meal: null, note: "", phone: "", line: 1 });
 eq(previewRows([P("משפחת כהן"), P("דני"), P("דני"), P("רון")], [{ id: "x", name: "משפ׳ כהן", count: 5 }]).map((r) => [r.act, r.existing ?? null, !!r.twice]), [["skip", "x", false], ["add", null, true], ["add", null, true], ["add", null, false]], "a name already on the list is unticked; one twice in the paste is marked");
 {
   const have = [{ id: "x", name: "דני כהן", count: 4 }];

@@ -26,7 +26,7 @@ export interface Rig {
   environment: number;
   /** How strongly the mood's own SKY is reflected outdoors (a PMREM baked from the dome and a ground
    *  disc, scene-lights.tsx). null = this mood keeps the studio box outdoors too (the catalog's photo
-   *  studio: glass is photographed against bright panels, not a charcoal sweep). */
+   *  studio: glass is photographed against bright panels, not a dark sweep). */
   skyEnvironment: number | null;
   /** A warm fill standing for the room's own lighting where it is roofed: chandeliers, uplights, the
    *  house lights an event is held under. Mounted on every plan with a ceiling, wherever the camera. */
@@ -125,7 +125,7 @@ export const RIGS: Record<Mood, Rig> = {
     fog: "#151b3d",
   },
   // The catalog pane's photo studio (the supplier gaps round 2): glass is photographed on black, so a
-  // charcoal sweep with a strong key light and a bright environment for the reflections — clear
+  // midnight-blue sweep with a strong key light and a bright environment for the reflections — clear
   // glass and crystal read by their edges and highlights, as in the suppliers' pictures. Its item
   // room is roofed: the house light IS the key light, so nothing moves when the camera enters it.
   studio: {
@@ -138,8 +138,11 @@ export const RIGS: Record<Mood, Rig> = {
     exposure: 1.05,
     sun: { colour: "#ffeedb", intensity: 0.8, elevationDeg: 48 },
     house: { colour: "#ffeedb", intensity: 0.8, elevationDeg: 48, skyShare: 1 },
-    dome: { zenith: "#120d0a", mid: "#2b1f17", horizon: "#4c3626", haze: 0.2, discRad: 0.0001, glow: 0, moon: false, clouds: 0, cloudLit: "#4c3626", cloudShade: "#261c16", stars: 0 },
-    fog: "#4c3626",
+    // The sweep itself is a midnight blue, the night theme's own family and the cool that warm lamps and
+    // clear crystal stand out on (Alik, 2027-01-02: not the brown it was). The LIGHT above stays warm:
+    // a backdrop is a colour behind the piece and must not tint it.
+    dome: { zenith: "#0b1424", mid: "#14203a", horizon: "#243450", haze: 0.2, discRad: 0.0001, glow: 0, moon: false, clouds: 0, cloudLit: "#243450", cloudShade: "#131e31", stars: 0 },
+    fog: "#243450",
   },
 };
 
@@ -206,7 +209,7 @@ export function roofsOf(scene: Pick<Scene, "nodes">): Roof[] {
 }
 
 /** Under a roof: inside its outline and below its ceiling. */
-function under(p: Vec3, roof: Roof): boolean {
+export function isUnder(p: Vec3, roof: Roof): boolean {
   return p.z < roof.ceilingMm && pointInPolygon(p, roof.outline);
 }
 
@@ -223,13 +226,13 @@ function under(p: Vec3, roof: Roof): boolean {
  *    camera stands). */
 export function indoorTarget(eye: Vec3, forward: Vec3, roofs: Roof[], prev?: 0 | 1): 0 | 1 {
   if (roofs.length === 0) return 0;
-  if (roofs.some((r) => under(eye, r))) return 1;
+  if (roofs.some((r) => isUnder(eye, r))) return 1;
   if (forward.z >= -1e-6) return 0;
   const tallest = Math.max(...roofs.map((r) => r.ceilingMm));
   if (eye.z < tallest) return 0;
   const k = -eye.z / forward.z;
   const floor = { x: eye.x + forward.x * k, y: eye.y + forward.y * k, z: 0 };
-  const inside = roofs.some((r) => under(floor, r));
+  const inside = roofs.some((r) => isUnder(floor, r));
   // An aerial pan whose look point runs along a roof's edge would flip the rig every few frames: within
   // AERIAL_HYSTERESIS_MM of an edge the rig keeps what it had (`prev`, the live camera's last answer).
   if (prev !== undefined && (inside ? 1 : 0) !== prev && roofs.some((r) => nearOutline(floor, r.outline, AERIAL_HYSTERESIS_MM))) return prev;

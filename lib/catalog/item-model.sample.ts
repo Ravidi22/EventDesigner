@@ -73,3 +73,47 @@ export const UNNAMED_LAMP: readonly unknown[] = [
   { shape: "plate", upright: true, thickness: 0.1, outline: [[0.21, 0.21], [0.15, 0.36], [0, 0.42], [-0.15, 0.36], [-0.21, 0.21], [-0.15, 0.06], [0, 0], [0.15, 0.06]], at: [0, 17.42, 50.06], colour: PRINT, repeat: forty },
   { shape: "plate", upright: true, thickness: 0.1, outline: [[0.21, 0.21], [0.15, 0.36], [0, 0.42], [-0.15, 0.36], [-0.21, 0.21], [-0.15, 0.06], [0, 0], [0.15, 0.06]], at: [0, 17.42, 55.12], colour: PRINT, repeat: forty },
 ];
+
+// An upholstered chair as an AI app sends it: a quilted shell of a back that wraps the sitter, a thick
+// plain seat, black metal legs with an H between them; 50 × 56 × 87 cm (Alik's photographs, 2027-01-02).
+const MOCHA = "#ab958a";
+const METAL = "#1b1a1a";
+const CLOTH = { material: "velvet", colour: MOCHA, brushed: true };
+/** One row of the back: half its width, its middle's and its ends' y and z. */
+const wrap = (half: number, y: number, ends: number, z: number, endsZ = z): number[][] =>
+  [-1, -0.88, -0.55, 0, 0.55, 0.88, 1].map((t) => [half * t, y + (ends - y) * Math.abs(t) ** 2.6, z + (endsZ - z) * Math.abs(t) ** 2.4].map((v) => Math.round(v * 10) / 10));
+export const QUILTED_CHAIR: readonly unknown[] = [
+  { name: "רגליים", shape: "rod", points: [[17.5, 17, 37], [22, 23.5, 0]], thickness: 2.9, endThickness: 1.7, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[-17.5, 17, 37], [-22, 23.5, 0]], thickness: 2.9, endThickness: 1.7, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[15, -13, 38], [21, -24, 0]], thickness: 2.9, endThickness: 1.7, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[-15, -13, 38], [-21, -24, 0]], thickness: 2.9, endThickness: 1.7, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[19.7, 20, 19], [18, -18.5, 19]], thickness: 1.6, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[-19.7, 20, 19], [-18, -18.5, 19]], thickness: 1.6, colour: METAL, shine: "satin" },
+  { name: "רגליים", shape: "rod", points: [[-18.9, 1, 19], [18.9, 1, 19]], thickness: 1.6, colour: METAL, shine: "satin" },
+  { name: "מושב", shape: "cushion", at: [0, 0, 35.5], outline: [[0, 28], [14, 27.3], [22.3, 22.5], [24, 13], [22.8, 4], [21.6, -5], [18.3, -12.5], [11, -17.3], [0, -18.5], [-11, -17.3], [-18.3, -12.5], [-21.6, -5], [-22.8, 4], [-24, 13], [-22.3, 22.5], [-14, 27.3]], thickness: 9.5, crown: 1.2, ...CLOTH },
+  // the pad the sitter leans on, stitched on its face alone, its plain sides running down into the seat
+  {
+    name: "משענת", shape: "shell", thickness: 5.8, quilt: { size: 5.5, border: 2.8 }, ...CLOTH,
+    rows: [wrap(17.5, -14.5, -8, 37.5), wrap(18.8, -16, -6, 42), wrap(19.3, -17.2, -4, 46.5), wrap(19.1, -18, -4.8, 50), wrap(18.9, -19.2, -6, 55), wrap(19.7, -20.6, -4.8, 63), wrap(21.6, -22, -2.6, 72), wrap(21.2, -23.2, -5.6, 80), wrap(15.5, -24.3, -16, 85, 83.4)],
+  },
+  // the outer back behind it, its corded edge coming in at the waist and hooking forward under the seat;
+  // its rows run right to left, so the face that is stitched is the one behind
+  {
+    name: "משענת", shape: "shell", thickness: 2.4, piping: 0.8, quilt: { size: 5.5, border: 0.5 }, ...CLOTH,
+    rows: [wrap(14, -12, -5, 34.6), wrap(19.5, -17, -7, 37), wrap(21.8, -19.8, -10.5, 42), wrap(21.6, -21.2, -11, 49), wrap(21.4, -22.8, -8.5, 60), wrap(23.6, -24.6, -5.5, 71), wrap(23.3, -25.8, -8.5, 80), wrap(17, -27, -18.5, 86.6, 85)].map((row) => [...row].reverse()),
+  },
+  { name: "רוכסן", shape: "rod", points: [[0, -19.6, 38.5], [0, -22.6, 50], [0, -24.5, 62], [0, -26, 72]], thickness: 0.7, colour: "#2b2625" },
+];
+
+/** A plain drum shade of velvet, 95 × 54 cm, hung: as Claude built Alik's on 2027-01-02. */
+export const DRUM_SHADE: readonly unknown[] = [
+  { name: "אהיל", material: "velvet", shape: "turned", profile: [[47.1, 0.4], [47.5, 0.4], [47.5, 14], [47.5, 27], [47.5, 40], [47.5, 53.6], [47.1, 53.6]] },
+  { name: "שוליים", colour: "#e6cfa0", material: "linen", shape: "turned", profile: [[46.8, 0], [47.5, 0], [47.5, 0.4], [46.8, 0.4]] },
+  { name: "שוליים", colour: "#e6cfa0", material: "linen", shape: "turned", profile: [[46.8, 53.6], [47.5, 53.6], [47.5, 54], [46.8, 54]] },
+  { name: "בטנה פנימית", colour: "#fbe3b8", material: "linen", glows: true, shape: "turned", profile: [[46.8, 0.2], [46.8, 18], [46.8, 36], [46.8, 53.8]] },
+  { name: "שלד", colour: "#b79a6a", material: "metal", repeat: [{ count: 6, around: true }], shape: "rod", points: [[46.4, 0, 0.5], [46.4, 0, 53.5]], thickness: 0.4, straight: true },
+  { name: "שלד", colour: "#b79a6a", material: "metal", repeat: [{ count: 3, around: true }], shape: "rod", points: [[1.5, 0, 50], [46.5, 0, 50]], thickness: 0.6, straight: true },
+  { name: "כבל עטוף בד", colour: "#c4976a", material: "linen", shape: "turned", profile: [[0, 38], [2, 38], [2.3, 42], [2.1, 47], [2.5, 51], [2.4, 54], [0, 54]] },
+  { name: "בית נורה", colour: "#b79a6a", material: "metal", shape: "turned", profile: [[0, 32], [2, 32], [2, 38], [0, 38]] },
+  { name: "נורה", colour: "#ffe9c0", glows: true, at: [0, 0, 28.5], shape: "ball", radius: 4 },
+];

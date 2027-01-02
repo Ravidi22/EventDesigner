@@ -13,7 +13,7 @@
 //
 // `?vp=<viewpoint id>` opens on that viewpoint — a link that lands on "the chuppah" rather than the
 // first view. No three here: the viewer is lazy (./lazy.tsx).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ClientScene } from "@/lib/scene/client";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { eventPlan } from "@/lib/events/plan";
@@ -26,7 +26,9 @@ import { MOVED, OPENING, chosenView, standingViewpoint, type ViewChoice } from "
 import { SceneBar } from "./scene-bar";
 import { detectDevice, isModest } from "./device";
 
-export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
+/** `strip`: the portal's page has a strip over the room, as the studio's /scene, and it says how the camera
+ *  moves; a link with no login has the viewer's own hint. */
+export function ClientSceneView({ scene: given, strip }: { scene: ClientScene; strip?: ReactNode }) {
   // The rows the builder resolves every placement against, primed before anything is built (the
   // client sketch's rule — lib/catalog/storage.ts).
   useState(() => {
@@ -86,8 +88,10 @@ export function ClientSceneView({ scene: given }: { scene: ClientScene }) {
         onTourEnd={() => setPlaying(false)}
         // Moved by hand: the chip goes dark; tapping one flies there. As /scene's preview hears it.
         onHandMove={() => setChoice(MOVED)}
+        compact={!!strip}
         className="h-full w-full"
       />
+      {strip}
       <SceneBar
         viewpoints={viewpoints}
         activeId={activeId}

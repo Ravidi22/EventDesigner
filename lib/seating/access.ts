@@ -9,6 +9,7 @@
 //   venue   an ACTIVE link whose designer's event this is, from a booking of its own. Reads.
 import { and, eq } from "drizzle-orm";
 import { closureOf, notClosed } from "@/lib/account/closure";
+import { actingAiConnection } from "@/lib/auth/acting-person";
 import { currentSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
@@ -27,6 +28,9 @@ export interface SeatingActor {
   userId: string | null;
   /** May read names. */
   names: boolean;
+  /** May read guests' phone numbers: the studio's makers and the client who edits the list. Never the
+   *  hall, a client who only looks, a crew, or an AI app (its approval names no phones). */
+  phones: boolean;
   /** May write, a lock aside. */
   write: boolean;
   /** The studio's owner or designer: lock, unlock, the event's count. */
@@ -44,7 +48,7 @@ export async function seatingActor(eventId: unknown): Promise<SeatingActor> {
       .where(and(eq(eventClients.userId, session.userId), eq(eventClients.eventId, eventId), eq(events.archived, false), notClosed(events.organizationId)))
       .limit(1);
     if (!row) throw new Error(DENIED);
-    return { side: "client", eventId, organizationId: row.organizationId, userId: session.userId, names: true, write: row.role === "editor", manage: false };
+    return { side: "client", eventId, organizationId: row.organizationId, userId: session.userId, names: true, phones: row.role === "editor", write: row.role === "editor", manage: false };
   }
   const actor = await currentActor();
   if (actor.organizationKind === "venue") {
@@ -55,7 +59,7 @@ export async function seatingActor(eventId: unknown): Promise<SeatingActor> {
       .where(and(eq(eventLinks.studioEventId, eventId), eq(eventLinks.venueOrgId, actor.organizationId), eq(events.organizationId, actor.organizationId), eq(eventLinks.state, "active")))
       .limit(1);
     if (!link?.studioOrgId || (await closureOf(link.studioOrgId))) throw new Error(DENIED);
-    return { side: "venue", eventId, organizationId: link.studioOrgId, userId: actor.userId, names: HALL_CREW_READS_NAMES || actor.role !== "crew", write: false, manage: false };
+    return { side: "venue", eventId, organizationId: link.studioOrgId, userId: actor.userId, names: HALL_CREW_READS_NAMES || actor.role !== "crew", phones: false, write: false, manage: false };
   }
   if (actor.organizationKind !== "studio") throw new Error(DENIED);
   const [row] = await db()
@@ -65,7 +69,7 @@ export async function seatingActor(eventId: unknown): Promise<SeatingActor> {
     .limit(1);
   if (!row) throw new Error(DENIED);
   const maker = actor.role !== "crew";
-  return { side: "studio", eventId, organizationId: actor.organizationId, userId: actor.userId, names: maker, write: maker, manage: maker };
+  return { side: "studio", eventId, organizationId: actor.organizationId, userId: actor.userId, names: maker, phones: maker && !actingAiConnection(), write: maker, manage: maker };
 }
 
 /** …who may read guests' names. */

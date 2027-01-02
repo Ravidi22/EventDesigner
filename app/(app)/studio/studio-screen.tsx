@@ -228,9 +228,9 @@ import { EventPalette } from "@/components/event-palette";
 import { ScenePreview } from "./scene-preview";
 import { SceneToggleButton } from "@/components/scene-toggle-button";
 import { HoldWhileDragging } from "./hold-while-dragging";
-import { EndPanel, openEndPanel, PanelGroups, PanelList, PanelListFolded, PanelListHeading, PanelListRow, type PanelGroup } from "@/components/end-panel";
+import { EndPanel, FactRow, openEndPanel, PanelGroups, PanelList, PanelListFolded, PanelListHeading, PanelListRow, type PanelGroup } from "@/components/end-panel";
 import { Note } from "@/components/inspector-bar";
-import { useRoleCan } from "@/components/studio-role-context";
+import { useRoleCan, useStudioRole } from "@/components/studio-role-context";
 import { listCrumb, planListRows, type PlanListRow } from "@/lib/studio/plan-list";
 import { groupMemory } from "@/lib/studio/panel-groups";
 import { clearanceRows, keepOutRows, missingRows, type CheckRow } from "@/lib/studio/plan-checks";
@@ -255,16 +255,6 @@ const PLANE_ICON: Record<Plane, LucideIcon> = { tables: Circle, table: Flower2, 
 function rowFigure(row: PlanListRow): string | number {
   if (!row.meta) return row.count;
   return row.plane === "tables" && !row.key.startsWith("block:") ? `${row.count} · ${row.meta}` : row.meta;
-}
-
-/** A read-only figure in an end-panel group: what it is, and how many. */
-function FactRow({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="flex min-h-8 items-center justify-between gap-3 text-[13px]">
-      <span className="text-ink-soft">{label}</span>
-      <span className="nums font-semibold text-ink">{value}</span>
-    </div>
-  );
 }
 
 const uid = () => crypto.randomUUID();
@@ -685,6 +675,7 @@ export function StudioScreen({
     [mode, catalog],
   );
   // An event with a guest list (EVE-213) prints ITS people on the tables, not the typed numbers.
+  const crew = useStudioRole() === "crew";
   const people = useSeated(workspace?.event?.id ?? null, doc, seatLookups.benchOf);
   const canvasDoc = useMemo(() => {
     const shown = mode === "hall" ? { ...doc, placements: doc.placements.filter(shownInPass) } : doc;
@@ -6644,6 +6635,8 @@ export function StudioScreen({
     onRenumberGroup: (groupId, number) => act({ type: "renumberGroup", groupId, number }),
     onSeats: (id, seats) => act({ type: "setTableSeats", id, seats }),
     listed: people?.byUnit,
+    // Names are not a crew's, and a meeting stays on its sketch.
+    guestsAt: mode === "full" && !crew && workspace?.event ? (id) => `/seating?event=${workspace.event?.id}&table=${encodeURIComponent(id)}` : undefined,
     onSeated: (id, seated) => act({ type: "setTableSeated", id, seated }),
     onBlockedSides: (id, sides) => act({ type: "setTableBlockedSides", id, sides }),
     // One number for the block, laid back over the tables it is made of — one history

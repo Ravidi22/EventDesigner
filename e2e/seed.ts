@@ -20,7 +20,7 @@ import { fetchProducts, saveProduct } from "@/lib/catalog/actions";
 import { standardProductId } from "@/lib/catalog/standard/id";
 import type { Product } from "@/lib/catalog/types";
 import { db } from "@/lib/db";
-import { authAccounts, authRateLimits, users, zones } from "@/lib/db/schema";
+import { authAccounts, authRateLimits, eventClients, users, venues, zones } from "@/lib/db/schema";
 import { emptyDocument, type DesignDocumentContent } from "@/lib/design-document/types";
 import { confirmEvent, patchEvent, saveEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
@@ -46,6 +46,9 @@ export interface Scenarios {
   "venue-booking": { venue: Person; hall: string; studio: Person; event: { id: string; name: string } };
   /** A studio with an event whose quote went out, and no billing document yet. */
   "quoted-event": { studio: Person; event: { id: string; name: string }; total: number };
+  /** A studio with an event in its own hall, twelve numbered tables drawn, shared with a client who can sign
+   *  in already; no guest yet. */
+  "seating-event": { studio: Person; client: Person; event: { id: string; name: string }; tables: number };
 }
 
 const stamp = randomBytes(4).toString("hex");
@@ -172,6 +175,32 @@ const SCENARIOS: { [K in keyof Scenarios]: () => Promise<Scenarios[K]> } = {
     const total = 4_720;
     await quote(made.id, total);
     return { studio: publicPart(studio), event: made, total };
+  },
+
+  "seating-event": async () => {
+    const studio = await business("studio", "סטודיו");
+    const { organizationId } = studio;
+    const [venueId, zoneId] = [randomUUID(), randomUUID()];
+    await db().insert(venues).values({ id: venueId, organizationId, name: `גן האירועים ${stamp}`, plan: { mmPerUnit: 1 } as never });
+    await db().insert(zones).values({
+      id: zoneId,
+      organizationId,
+      venueId,
+      name: "האולם",
+      kind: "hall",
+      source: { type: "region", boundary: [{ x: 0, y: 0 }, { x: 20_000, y: 0 }, { x: 20_000, y: 14_000 }, { x: 0, y: 14_000 }] },
+      ceilingHeightMm: 5_000,
+    });
+    const made = await event("נועה ואיתי", 40, { eventType: "חתונה", venueId, zoneIds: [zoneId], zonesLabel: "האולם" } as Partial<EventSummary>);
+    const round = withTable(await roundTable(organizationId));
+    const tables = Array.from({ length: 12 }, (_, i) => ({ ...round.tables[0], id: `t-${i + 1}`, number: i + 1, position: { x: 3_000 + (i % 4) * 4_600, y: 2_600 + Math.floor(i / 4) * 4_300 } }));
+    await saveDocument(made.id, { ...round, tables });
+    const userId = randomUUID();
+    const client: Person = { email: `client-${stamp}@example.test`, password: randomBytes(12).toString("hex"), name: "איתי לוי", business: "" };
+    await db().insert(users).values({ id: userId, email: client.email, name: client.name, kind: "client", state: "active", emailVerified: true });
+    await db().insert(authAccounts).values({ userId, accountId: userId, providerId: "credential", password: await hashPassword(client.password) });
+    await db().insert(eventClients).values({ eventId: made.id, userId, role: "editor" });
+    return { studio: publicPart(studio), client, event: made, tables: tables.length };
   },
 };
 

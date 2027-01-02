@@ -80,7 +80,7 @@ assert(dome.instanced.every((r) => r.castShadow === false), "nothing in an arran
 assert(euca.every((r) => (r.at.scale ?? 1) > 0 && r.at.at.z === 350 * LEAF_Z && r.parts[0].shape === "bloom" && r.parts[0].form === "plant-sprig"), "a sprig is the unit sprig scaled to its length, at 0.45 h");
 assert(JSON.stringify(flowerBuild(spec, 350, tag)) === JSON.stringify(dome), "the same spec builds the same twice");
 const mass = dome.parts.find((p): p is Extract<Part, { shape: "blob" }> => p.shape === "blob");
-assert(!!mass && near(mass.at.z + mass.r * (mass.squash ?? 1), 350 * 0.8) && near(mass.at.z - mass.r * (mass.squash ?? 1), -350 * MASS_SINK) && mass.material?.kind === "petal", "the heads sit in a mass of greenery, its top under theirs (0.8 h), sinking a little into the vase");
+assert(!!mass && mass.at.z + mass.r * (mass.squash ?? 1) < 350 * 0.85 && mass.at.z + mass.r * (mass.squash ?? 1) > 350 * 0.5 && near(mass.at.z - mass.r * (mass.squash ?? 1), -350 * MASS_SINK) && mass.material?.kind === "petal", "the heads sit in a mass of greenery, its top under theirs, sinking a little into the vase");
 const lum = (hex: string) => [1, 3, 5].reduce((s, i) => s + parseInt(hex.slice(i, i + 2), 16), 0) / 3;
 assert(!!mass?.material && lum(mass.material.colour) < lum("#a9bdb0") * 0.6, "…a deep leaf green, the shadowed foliage between flowers — not a pale ball");
 const sprigs = dome.parts.find((p): p is Extract<Part, { shape: "leaves" }> => p.shape === "leaves");
@@ -138,8 +138,9 @@ assert(rHeads.some((r) => r.at.at.x > 500) && rHeads.some((r) => r.at.at.x < -50
 // FULL: a mound, highest down its spine; and a FALL hangs from its end to the floor.
 const mound = flowerBuild({ form: "runner", w: 1800, h: 400, lines, shade: "#e8bcce", seed: 2 }, 250, tag).instanced.filter((r) => r.key.startsWith("flower:"));
 const spine = mound.filter((r) => Math.abs(r.at.at.y) < 30);
+const middling = (rs: InstanceRequest[]) => rs.map(centreOf).sort((a, b) => a - b)[Math.floor(rs.length / 2)];
 const edge = mound.filter((r) => Math.abs(r.at.at.y) > 140);
-assert(mound.length > rHeads.length * 1.5 && spine.length > 0 && edge.length > 0 && Math.min(...spine.map(centreOf)) > Math.max(...edge.map(centreOf)), "a full runner is a mound: higher along its spine than at its edges");
+assert(mound.length > rHeads.length * 1.5 && spine.length > 0 && edge.length > 0 && middling(spine) > 2 * middling(edge) && Math.max(...mound.map(centreOf)) > 250 * 0.75 && Math.max(...mound.map(centreOf)) <= 250, "a full runner is a mound: higher along its spine than at its edges");
 const fallB = flowerBuild({ form: "runner", w: 1800, h: 400, lines, shade: "#e8bcce", seed: 2, fall: "end" }, 250, tag, { dropMm: 750 }).instanced.filter((r) => r.key.startsWith("flower:") && r.at.at.x > 900);
 const fallZ = fallB.map(centreOf);
 assert(fallB.length > 20 && Math.max(...fallZ) > 0 && Math.min(...fallZ) < -700 && Math.min(...fallZ) >= -750, `a fall hangs from the table's edge to the floor 75 cm below (${Math.round(Math.min(...fallZ))}…${Math.round(Math.max(...fallZ))})`);

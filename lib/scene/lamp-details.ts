@@ -21,9 +21,9 @@ const on = (r: number, deg: number, z: number): Vec3 => {
 };
 
 /** `m` worked in relief, one scroll (or dent, or hewn face) every `sizeMm`. */
-export const chased = (m: MaterialRef, sizeMm: number, style: ChasedStyle = "scrolls"): MaterialRef => ({ ...m, pattern: { kind: "chased", style, sizeMm: Math.max(20, Math.round(sizeMm)) } });
+export const chased = (m: MaterialRef, sizeMm: number, style: ChasedStyle = "scrolls", polished = false): MaterialRef => ({ ...m, pattern: { kind: "chased", style, sizeMm: Math.max(20, Math.round(sizeMm)), ...(polished ? { polished: true as const } : {}) } });
 /** One turned piece of wood, its rings running round it. */
-export const turnedWood = (colour: string, sizeMm: number): MaterialRef => ({ colour, kind: "matte", pattern: { kind: "grain", sizeMm } });
+export const turnedWood = (colour: string, sizeMm: number, across = false): MaterialRef => ({ colour, kind: "matte", pattern: { kind: "grain", sizeMm, ...(across ? { across: true as const } : {}) } });
 
 /** Smocking stitched on a shade: pairs of raised threads that start apart at its top, are caught together under the
  *  middle and open again to its hem (16916, 16917). */
@@ -34,11 +34,6 @@ export function smocking(b: ItemBuild, r0: number, z0: number, r1: number, z1: n
       const points = curveOf([[0, 0.3], [0.2, 0.1], [0.36, 0.035], [0.5, 0.09], [0.76, 0.3], [1, 0.47]], 3).map(([t, off]) => on(r0 + (r1 - r0) * t + mm * 0.5, (i + s * off) * cell, z0 + (z1 - z0) * t));
       b.parts.push(tagged("trim", tubePart(points, mm, O, m, { radialSegments: 5, tubularSegments: 22 })));
     }
-}
-
-/** A line drawn or stitched on a shade: `paths` in degrees round it and mm up it. */
-export function drawnOn(b: ItemBuild, r: number, paths: readonly (readonly (readonly [number, number])[])[], mm: number, m: MaterialRef): void {
-  for (const path of paths) b.parts.push(tagged("trim", tubePart(path.map(([deg, z]) => on(r + mm * 0.4, deg, z)), mm, O, m, { radialSegments: 5, tubularSegments: path.length * 2 })));
 }
 
 /** A solid swept along `points`, its thickness run from `r0` to `r1`: an antler's beam, a tine. */
