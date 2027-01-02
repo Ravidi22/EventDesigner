@@ -258,7 +258,7 @@ export const CANDLE_STYLE_HINT: Record<CandleStyle, string> = {
   pillars: "נרות עמוד על מגש או צלחת",
   powder: "כוסות מלאות שעווה גרגירית ופתיל",
   lantern: "פנס מרובע עם נר בתוכו",
-  fire: "מבער אש לאורך השולחן - שולחן אש",
+  fire: "תעלה לאורך השולחן: אבנים ושורת נרות בכוסות, או מבער אש",
   fan: "קנים במניפה מדורגת במישור אחד - האמצעי הגבוה",
 };
 
@@ -565,10 +565,15 @@ export function curtainStyleOf(product: Product | undefined): CurtainStyle | und
   return product?.category === "curtains" && isCurtainStyle(s) && s !== "waves" ? s : undefined;
 }
 
+const FIRE_TROUGH_NAME = /תעל(ת|ות)\s+אש/;
+
 /** The drawing style of any picture that has versions besides a chair's (chairStyleOf): a
  *  candlestick's, or one of SYMBOL_STYLES. Undefined = the category's default picture. */
 export function drawStyleOf(product: Product | undefined): DrawStyle | undefined {
   const s = product?.appearance?.symbolStyle;
+  // A row CALLED a fire trough is one before anyone picks its style: a name typed in the drawer, or by an
+  // AI, has no style beside it, and was drawn as a bar of tall candles (2027-01-02).
+  if (product && !s) return product.category === "candlesticks" && FIRE_TROUGH_NAME.test(product.name) ? "fire" : undefined;
   if (!product || !s) return undefined;
   if (product.category === "candlesticks") return isCandleStyle(s) ? s : undefined;
   const kind = SYMBOL_BY_CATEGORY[product.category];

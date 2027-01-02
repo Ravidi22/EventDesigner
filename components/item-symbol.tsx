@@ -36,7 +36,7 @@ import type { CurtainStyle } from "@/lib/catalog/symbols";
 import { CASCADE, EMPIRE, FITTING_COLOUR, chandelierOf, chandelierTiers, crystalBeads, empireCrownR, equalGlobes, glassFinishOf, rectStrands, ringGlobe, type ChandelierDraw, type CrystalBead } from "@/lib/catalog/chandelier";
 import { CHUPPAH_FINISH_COLOUR, chuppahLayout, chuppahOf, cloudFlowers, cloudPieces, type ChuppahDraw } from "@/lib/catalog/chuppah";
 import type { CandleSpec } from "@/lib/catalog/candles";
-import { fireLayout, type FireSpec } from "@/lib/catalog/fire";
+import { TROUGH_PAINT, fireLayout, type FireSpec } from "@/lib/catalog/fire";
 import { FlowerDrawing } from "./flower-symbol";
 import { SurfaceFill } from "./surface-fill";
 import { defaultMix, seedOf, type FlowerDrawSpec, type FlowerForm } from "@/lib/catalog/flower-draw";
@@ -827,10 +827,10 @@ function fireBurner(w: number, h: number, round: boolean, c: Colours, line: Line
   );
   // The pebbles (lib/catalog/fire.ts fireLayout — the room lays the very same): a white dot each, its
   // edge in a faint ink so white stones read on a white cloth; ink only, in print.
-  const pebbles = (stones: { x: number; y: number; r: number }[], colour: string) => (
+  const pebbles = (stones: { x: number; y: number; r: number; colour?: string }[], colour: string) => (
     <g>
       {stones.map((st, i) => (
-        <circle key={i} cx={st.x} cy={st.y} r={st.r} fill={c.print ? "#ffffff" : colour} stroke={c.ink} strokeOpacity={0.35} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
+        <circle key={i} cx={st.x} cy={st.y} r={st.r} fill={c.print ? "#ffffff" : (st.colour ?? colour)} stroke={c.ink} strokeOpacity={0.35} strokeWidth={0.6} vectorEffect="non-scaling-stroke" />
       ))}
     </g>
   );
@@ -854,6 +854,19 @@ function fireBurner(w: number, h: number, round: boolean, c: Colours, line: Line
   }
   return along(w, h, (L, D) => {
     const lay = fireLayout(L, D, false, spec);
+    if (lay.flame === "candles")
+      return (
+        <>
+          <rect x={-L / 2} y={-D / 2} width={L} height={D} rx={4} fill={c.tone === DEFAULT_TONE.candlestick ? TROUGH_PAINT : c.tone} {...line} />
+          {pebbles(lay.stones, lay.colour)}
+          {lay.cups.map((cup, i) => (
+            <g key={`c${i}`} transform={`translate(${cup.x} 0)`}>
+              <circle r={lay.cupR} fill={c.print ? "#ffffff" : "#FBE3BD"} {...line} />
+              <circle r={lay.cupR * 0.36} fill={c.print ? c.ink : FLAME} />
+            </g>
+          ))}
+        </>
+      );
     const slotL = lay.slot.halfL * 2;
     const k = Math.max(3, Math.floor(slotL / 130));
     const step = slotL / k;

@@ -63,7 +63,8 @@ import { turnSweep } from "./sweep";
 import { ENVELOPE, type GlassRole, clothMaterial, emissiveMaterial, glassKindOf, glassMaterial, glossMaterial, materialRefOf, metalMaterial } from "./materials";
 import { isMaterial, type Material } from "@/lib/catalog/material";
 import { armLevels, candleLook, type CandleLook, type CandleSpec } from "@/lib/catalog/candles";
-import { fireLayout } from "@/lib/catalog/fire";
+import { fireFlameOf, fireLayout } from "@/lib/catalog/fire";
+import { candleTroughBody } from "./fire-trough";
 import { chairDesignKey, chairDesignOf, cushionOf, type ChairCushion, type ChairDesign } from "@/lib/catalog/chair";
 import { RELIEF_MM, RELIEF_SHARE, glassCountOf, glassSpecOf, type GlassSpec } from "@/lib/catalog/glass";
 import { cageParts, rod, wireOf } from "./cage";
@@ -2010,11 +2011,16 @@ function lanterns(w: number, d: number, h: number, n: number, long: boolean, ton
 
 /** A fire feature (item-symbol.tsx:608 fireBurner): a bowl with its burner 0.72 R across and a ring
  *  of flames at 0.46 R — one per ~90 mm of that ring, six at least; or a trough down a long piece
- *  with a slot 0.4 D wide and a tongue of flame every 130 mm along it. Its count is not candles. */
+ *  with a slot 0.4 D wide and a tongue of flame every 130 mm along it — or, unless the row asks for the
+ *  burner, a long one's candles in their glasses (./fire-trough.ts). Its count is not candles. */
 function fireBurner(ctx: ItemContext): ItemBuild {
   const { widthMm: w, depthMm: d, tone } = ctx;
   const round = isRound(ctx.footprint);
   const spec = ctx.fire;
+  if (fireFlameOf(spec, round) === "candles") {
+    const painted = hexOf(ctx.resolved?.swatch) ?? hexOf(ctx.product?.appearance?.style?.fill);
+    return along(w, d, (L, D) => candleTroughBody(L, D, spec, ctx.material ? materialRefOf(ctx.material, tone) : undefined, painted, tagOf(ctx, "item")));
+  }
   const dark = matte(BURNER);
   // A LOW body (lib/catalog/fire.ts, §5.4 — the row's height is the flames', never one block that
   // tall), in its material — concrete unless the row says, its own colour when it has one.
