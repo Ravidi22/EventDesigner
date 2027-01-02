@@ -2,7 +2,7 @@
 
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
-import { Fragment, createElement, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, createContext, createElement, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
@@ -4171,6 +4171,7 @@ const DrapeNode = memo(function DrapeNode({
   /** The end of one slide along the wall — the host closes its history entry here. */
   onEndSpan: () => void;
 }) {
+  const still = useContext(StillPlan);
   // A drape whose wall (or thing) was deleted draws nothing. It is not lost — it still lists and
   // prices, and the inspector says so — but there is no honest place to put it here.
   const line = lines[0];
@@ -4246,9 +4247,7 @@ const DrapeNode = memo(function DrapeNode({
         strokeLinejoin="round"
         opacity={0.9}
         pointerEvents="stroke"
-        tabIndex={0}
-        role="button"
-        aria-label={`${r?.label ?? (bare ? "מוט וילון" : "וילון")} - ${(line.lengthMm / 1000).toFixed(1)} מטר ${where}`}
+        {...pressable(still, `${r?.label ?? (bare ? "מוט וילון" : "וילון")} - ${(line.lengthMm / 1000).toFixed(1)} מטר ${where}`)}
         className={(carries ? "cursor-move" : "cursor-pointer") + " touch-none focus:outline-none"}
         onPointerDown={pressBody}
         onClick={(e) => {
@@ -4377,6 +4376,7 @@ const CarpetNode = memo(function CarpetNode({
    *  the join draws those once round the outside (RugJoinNode). */
   joined?: "plain" | "picked";
 }) {
+  const still = useContext(StillPlan);
   const r = resolve(placement.variantId);
   const size = placement.sizeMm ?? fallbackSize(r);
   const { x, y } = placement.position;
@@ -4434,9 +4434,7 @@ const CarpetNode = memo(function CarpetNode({
     strokeWidth: joined === "picked" ? 1.5 : selected ? 3 : style.strokeWidth,
     strokeDasharray: joined === "picked" ? "6 4" : style.dashArray.length ? style.dashArray.join(" ") : undefined,
     vectorEffect: "non-scaling-stroke" as const,
-    tabIndex: 0,
-    role: "button",
-    "aria-label": `${r?.label ?? "שטיח"} - ${(size.widthMm / 1000).toFixed(1)}×${(size.depthMm / 1000).toFixed(1)} מטר`,
+    ...pressable(still, `${r?.label ?? "שטיח"} - ${(size.widthMm / 1000).toFixed(1)}×${(size.depthMm / 1000).toFixed(1)} מטר`),
     className: "cursor-move touch-none focus:outline-none",
   };
 
@@ -4952,6 +4950,11 @@ function fallbackSize(r: Resolved | undefined): { widthMm: number; depthMm: numb
   return { widthMm: b?.w || 2000, depthMm: b?.h || 1400 };
 }
 
+/** True around a plan that is only a picture, with something else drawn over it to press (the seating
+ *  plan's tables): what stands on it is then no button, for Tab or for a screen reader. */
+export const StillPlan = createContext(false);
+const pressable = (still: boolean, label: string) => (still ? { "aria-hidden": true as const } : { tabIndex: 0, role: "button", "aria-label": label });
+
 /** What one selectable, usually draggable thing on this canvas needs from the host — built once per
  *  node per render by CanvasStage's `nodeProps`, which is where the group rules live. `onMove` and
  *  `onEnd` are absent for the anchored kinds (a cloth's chips follow their table). */
@@ -5107,6 +5110,7 @@ const TableNode = memo(function TableNode({
   /** Something stands on this table: its label is drawn over that (DressedLabel), not here. */
   labelAbove?: boolean;
 }) {
+  const still = useContext(StillPlan);
   const overflow = util > 1;
   // The cover's top colour, and its קונטור as the hem when it looks different (EVE-130).
   const clothLook = clothDraw(cloth, "var(--color-accent-tint)");
@@ -5149,9 +5153,7 @@ const TableNode = memo(function TableNode({
     <g
       {...draggable(table.position, ctx, drag)}
       transform={`translate(${table.position.x} ${table.position.y})${table.rotation ? ` rotate(${table.rotation})` : ""}${table.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}`}
-      tabIndex={0}
-      role="button"
-      aria-label={`${typeof number === "string" ? `שולחן ${number}` : table.reserve && table.unnumbered ? "שולחן רזרבה" : table.unnumbered ? "שולחן ללא מספר" : `שולחן ${table.number || "ראש"}`}${seats > 0 ? ` - ${table.seated ?? 0} מתוך ${seats} מקומות` : ""} - גרירה להזזה${onOpen ? " · לחיצה כפולה לעיצוב השולחן" : ""}`}
+      {...pressable(still, `${typeof number === "string" ? `שולחן ${number}` : table.reserve && table.unnumbered ? "שולחן רזרבה" : table.unnumbered ? "שולחן ללא מספר" : `שולחן ${table.number || "ראש"}`}${seats > 0 ? ` - ${table.seated ?? 0} מתוך ${seats} מקומות` : ""} - גרירה להזזה${onOpen ? " · לחיצה כפולה לעיצוב השולחן" : ""}`)}
       className="cursor-move touch-none focus:outline-none"
       onDoubleClick={
         onOpen
@@ -5886,6 +5888,7 @@ function PlacementNodeView({
   gaps?: EdgeRun[];
   activeItem?: string | null;
 }) {
+  const still = useContext(StillPlan);
   const r = resolve(placement.variantId);
   const product = r?.product;
   // A stage whose surface is a CARPET runs it down its flights (EVE-126): their treads wear its colour —
@@ -5978,9 +5981,7 @@ function PlacementNodeView({
     <g
       {...draggable(dragOrigin ?? { x, y }, ctx, drag)}
       transform={`translate(${x} ${y})${placement.rotation ? ` rotate(${placement.rotation})` : ""}${placement.mirrored ? ` ${MIRROR_TRANSFORM}` : ""}${scale !== 1 ? ` scale(${scale})` : ""}`}
-      tabIndex={0}
-      role="button"
-      aria-label={`${r?.label ?? "פריט"}${block ? ` - ${block.spec.rows} שורות × ${block.spec.perRow}, ${placement.quantity} כיסאות` : ""}${aisle ? ` - ${aisleWords(aisle.layout)}` : ""}${bench ? `${benchNumber ? ` ${benchNumber}` : ""}${benchSeats > 0 ? ` - ${placement.bench?.seated ?? 0} מתוך ${benchSeats} מקומות` : ""}` : ""}${drag.onMove ? " - גרירה להזזה" : ""}`}
+      {...pressable(still, `${r?.label ?? "פריט"}${block ? ` - ${block.spec.rows} שורות × ${block.spec.perRow}, ${placement.quantity} כיסאות` : ""}${aisle ? ` - ${aisleWords(aisle.layout)}` : ""}${bench ? `${benchNumber ? ` ${benchNumber}` : ""}${benchSeats > 0 ? ` - ${placement.bench?.seated ?? 0} מתוך ${benchSeats} מקומות` : ""}` : ""}${drag.onMove ? " - גרירה להזזה" : ""}`)}
       className={(drag.onMove ? "cursor-move" : "cursor-pointer") + " touch-none focus:outline-none"}
       onDoubleClick={
         onOpen
