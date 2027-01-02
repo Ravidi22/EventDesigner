@@ -64,6 +64,7 @@ import {
   type TourPlace,
   dragHead,
   easedHead,
+  focusPitchDeg,
   isCentred,
   pinchHead,
   resumeStop,
@@ -159,12 +160,10 @@ interface TourRun {
 
 const MIN_EYE_M = 0.3;
 /** A double-click's fly: how far from the clicked point the eye lands (a share of where it was,
- *  within these metres), the slope it looks down at, and how long it takes. */
+ *  within these metres), and how long it takes. The slope it looks down at is camera-rules.ts focusPitchDeg. */
 const FOCUS_SHARE = 0.4;
 const FOCUS_MIN_M = 2.5;
 const FOCUS_MAX_M = 10;
-const FOCUS_PITCH_MIN_DEG = 18;
-const FOCUS_PITCH_MAX_DEG = 60;
 const FOCUS_MS = 800;
 /** Walking: metres a second for each metre the eye stands from its orbit point (so a step from far
  *  away crosses the venue and a step at a table is a step), within these, and Shift's multiple. */
@@ -308,7 +307,7 @@ export function SceneCamera(props: SceneCameraProps) {
     // (camera-rules.ts uprightEye). The designer's free camera is never moved for them.
     const composedFov = zoomedFov(b.fovDeg, h.fovDeltaDeg);
     const fov = fitFov(composedFov, aspect, b.breadth);
-    const eye = curated ? uprightEye(b.eye, b.look, uprightReach(composedFov, aspect), latest.current.room) : b.eye;
+    const eye = curated ? uprightEye(b.eye, b.look, uprightReach(composedFov, aspect, b.breadth), latest.current.room) : b.eye;
     const look = turnedLook(eye, b.look, h.yawDeg, h.pitchDeg);
     camera.position.set(...toWorld(eye));
     tmp.current.set(...toWorld(look));
@@ -825,8 +824,7 @@ export function SceneCamera(props: SceneCameraProps) {
       const off = new Vector3().subVectors(camera.position, c ? c.target : at);
       const flat = Math.hypot(off.x, off.z);
       const az = flat > 1e-6 ? Math.atan2(off.z, off.x) : Math.atan2(camera.position.z - at.z, camera.position.x - at.x);
-      const clampDeg = Math.min(FOCUS_PITCH_MAX_DEG, Math.max(FOCUS_PITCH_MIN_DEG, (Math.atan2(off.y, flat) * 180) / Math.PI));
-      const pitch = (clampDeg * Math.PI) / 180;
+      const pitch = (focusPitchDeg((Math.atan2(off.y, flat) * 180) / Math.PI, at.y * MM_PER_M) * Math.PI) / 180;
       const dist = Math.min(FOCUS_MAX_M, Math.max(FOCUS_MIN_M, off.length() * FOCUS_SHARE));
       const eye = new Vector3(at.x + Math.cos(az) * Math.cos(pitch) * dist, Math.max(MIN_EYE_M, at.y + Math.sin(pitch) * dist), at.z + Math.sin(az) * Math.cos(pitch) * dist);
       if (tour.current) endTour(true);

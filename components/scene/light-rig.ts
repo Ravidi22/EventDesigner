@@ -206,7 +206,7 @@ export function roofsOf(scene: Pick<Scene, "nodes">): Roof[] {
 }
 
 /** Under a roof: inside its outline and below its ceiling. */
-function under(p: Vec3, roof: Roof): boolean {
+export function isUnder(p: Vec3, roof: Roof): boolean {
   return p.z < roof.ceilingMm && pointInPolygon(p, roof.outline);
 }
 
@@ -223,13 +223,13 @@ function under(p: Vec3, roof: Roof): boolean {
  *    camera stands). */
 export function indoorTarget(eye: Vec3, forward: Vec3, roofs: Roof[], prev?: 0 | 1): 0 | 1 {
   if (roofs.length === 0) return 0;
-  if (roofs.some((r) => under(eye, r))) return 1;
+  if (roofs.some((r) => isUnder(eye, r))) return 1;
   if (forward.z >= -1e-6) return 0;
   const tallest = Math.max(...roofs.map((r) => r.ceilingMm));
   if (eye.z < tallest) return 0;
   const k = -eye.z / forward.z;
   const floor = { x: eye.x + forward.x * k, y: eye.y + forward.y * k, z: 0 };
-  const inside = roofs.some((r) => under(floor, r));
+  const inside = roofs.some((r) => isUnder(floor, r));
   // An aerial pan whose look point runs along a roof's edge would flip the rig every few frames: within
   // AERIAL_HYSTERESIS_MM of an edge the rig keeps what it had (`prev`, the live camera's last answer).
   if (prev !== undefined && (inside ? 1 : 0) !== prev && roofs.some((r) => nearOutline(floor, r.outline, AERIAL_HYSTERESIS_MM))) return prev;
