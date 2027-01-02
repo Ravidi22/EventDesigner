@@ -85,13 +85,30 @@ const chasedSilver: Recipe = (b, { R, H, count }) => {
   const lobes = (n: number, deep: number) => ({ count: n, depthMm: R * deep });
   // From the foot up, each turned length in its own dress: gadroons on the swellings, plain rings between, chasing on
   // the dome of the foot and the ball.
-  spin(b, "base", [[0.53, 0], [0.54, 0.008], [0.5, 0.018], [0.51, 0.026], [0.47, 0.034], [0.46, 0.042]], R, H, m);
-  spin(b, "base", [[0.46, 0.042], [0.44, 0.05], [0.4, 0.058], [0.33, 0.074], [0.25, 0.09], [0.16, 0.106], [0.12, 0.116]], R, H, chased(m, R * 0.24));
-  // Ribs over the dome, and a row of beads round its foot.
-  for (let i = 0; i < 12; i++) b.parts.push(tagged("base", tubePart([[0.445, 0.05], [0.4, 0.061], [0.33, 0.077], [0.25, 0.093], [0.15, 0.111]].map(([r, z]) => at3(r * R, i * 30 + 15, z * H)), R * 0.016, O, m, { radialSegments: 7, tubularSegments: 18 })));
-  for (let i = 0; i < 44; i++) b.parts.push(tagged("base", sphere(R * 0.019, at3(R * 0.465, (i * 360) / 44, H * 0.044), m, 8)));
+  spin(b, "base", [[0.545, 0], [0.55, 0.003], [0.535, 0.02], [0.515, 0.024], [0.5, 0.025], [0.49, 0.029], [0.465, 0.031]], R, H, m);
+  // A cushion that draws up into the neck like a bell, in eight ridges, a dark pierced panel of scrolls in each bay.
+  const bell = curveOf([[0.455, 0.031], [0.45, 0.043], [0.415, 0.055], [0.345, 0.0655], [0.265, 0.076], [0.19, 0.088], [0.14, 0.1], [0.118, 0.11]], 4);
+  spin(b, "base", bell.map(([r, z]) => [r, z] as const), R, H, { ...m, twoSided: true }, lobes(8, 0.03));
+  const onBell = (t: number, deg: number, off = 0) => {
+    const u = t * (bell.length - 1);
+    const i = Math.min(bell.length - 2, Math.floor(u));
+    const [p, q] = [bell[i], bell[i + 1]];
+    return at3((p[0] + (q[0] - p[0]) * (u - i) + off) * R, deg, (p[1] + (q[1] - p[1]) * (u - i) + off * 0.22) * H);
+  };
+  for (let i = 0; i < 40; i++) b.parts.push(tagged("base", sphere(R * 0.021, at3(R * 0.474, (i * 360) / 40, H * 0.033), m, 5)));
+  for (let i = 0; i < 8; i++) {
+    const deg = i * 45 + 22.5;
+    for (const s of [-1, 1]) b.parts.push(tagged("base", tubePart([0.05, 0.25, 0.5, 0.75, 0.98].map((t) => onBell(t, i * 45 + s * (2.4 - t), 0.008)), R * 0.0075, O, m, { radialSegments: 4, tubularSegments: 12 })));
+    // The panel, dark, then its scrollwork: two curls, a stem, a frame.
+    const at = (x: number, y: number, off: number) => onBell(0.33 + y * 0.24, deg + x * (15 - y * 3.5), off);
+    b.parts.push(tagged("base", { shape: "sheet", facing: "own", rows: [-1, -0.7, -0.3, 0.1, 0.5, 0.8, 1].map((y) => [-1, -0.5, 0, 0.5, 1].map((x) => at(x * Math.sqrt(Math.max(0.01, 1 - y * y)), y, 0.004))), at: O, material: { colour: "#17130f", kind: "matte", twoSided: true } } as Part));
+    const wire = (pts: readonly (readonly [number, number])[], w = 0.0062) => b.parts.push(tagged("base", tubePart(pts.map(([x, y]) => at(x, y, 0.009)), R * w, O, m, { radialSegments: 3, tubularSegments: Math.round(pts.length * 1.3) })));
+    wire(Array.from({ length: 19 }, (_, j) => [Math.cos((j / 18) * 2 * Math.PI), Math.sin((j / 18) * 2 * Math.PI)] as const), 0.008);
+    for (const s of [-1, 1]) for (const [cx, cy, q, from, turns] of [[0.45, -0.3, 0.38, 2.4, 1.5], [0.36, 0.42, 0.28, -2, -1.4]] as const) wire(Array.from({ length: 14 }, (_, j) => { const g = j / 13; const a = from + turns * 2 * Math.PI * g; const r = q * (1 - g * 0.8); return [s * (cx + Math.cos(a) * r), cy + Math.sin(a) * r] as const; }));
+    wire([[0, -0.95], [0.05, -0.3], [-0.05, 0.3], [0, 0.95]]);
+  }
   const black: MaterialRef = { colour: "#1f1c1a", kind: "gloss", shine: "satin" };
-  spin(b, "body", [[0.12, 0.112], [0.05, 0.12], [0.05, 0.132], [0.08, 0.14], [0.075, 0.148], [0.05, 0.156], [0.075, 0.168], [0.08, 0.176], [0.055, 0.184]], R, H, m);
+  spin(b, "body", [[0.124, 0.108], [0.13, 0.112], [0.095, 0.12], [0.062, 0.13], [0.08, 0.14], [0.075, 0.148], [0.05, 0.156], [0.075, 0.168], [0.08, 0.176], [0.055, 0.184]], R, H, m);
   const turnedRing = (r: number, z: number) => b.parts.push(tagged("body", torus(r * R, R * 0.016, vec3(0, 0, z * H), m, { segments: 40 })));
   for (const [line, n, deep] of [
     [[[0.055, 0.184], [0.065, 0.2], [0.085, 0.235], [0.125, 0.258], [0.135, 0.266]], 14, 0.012],
@@ -120,8 +137,13 @@ const chasedSilver: Recipe = (b, { R, H, count }) => {
   for (const [c, turn, r, up] of [[outer, 0, 0.94, 0], [n - 1 - outer, 180 / outer, 0.66, 0.035]] as const) {
     const s = r / 0.94;
     const line: Line = [[0.05, 0.775], [0.12 * s, 0.796], [0.22 * s, 0.814], [0.33 * s, 0.816], [0.43 * s, 0.788], [0.52 * s, 0.746], [0.64 * s, 0.722], [0.77 * s, 0.722], [0.88 * s, 0.747], [r, 0.79 + up]];
-    const scroll = (cr: number, cz: number, q: number, from: number, turned: number) => bar(curl(cr * s * R, cz * H, R * q * s, from, turned, 22), 0, [R * 0.024, R * 0.013], m, 8);
-    const parts: Part[] = [bar(curveOf(mm(line, R, H), 5), 0, [R * 0.036, R * 0.027], m, 12), scroll(0.6, 0.785, 0.15, -1.3, 7), scroll(0.34, 0.765, 0.12, 1.5, 6), scroll(0.79, 0.752, 0.07, -1.6, 5), armLeafOn(0.28 * s * R, 0.822 * H, R * 0.18, R * 0.045, m), armLeafOn(0.66 * s * R, 0.733 * H, R * 0.17, R * 0.045, m), armLeafOn(0.5 * s * R, 0.74 * H, R * 0.2, R * 0.045, m), armLeafOn(0.78 * s * R, 0.727 * H, R * 0.16, R * 0.04, m)];
+    const scroll = (cr: number, cz: number, q: number, from: number, turned: number) => bar(curl(cr * s * R, cz * H, R * q * s, from, turned, 18), 0, [R * 0.024, R * 0.013], m, 6);
+    const parts: Part[] = [bar(curveOf(mm(line, R, H), 5), 0, [R * 0.038, R * 0.029], m, 9),
+      // Carved all along: a cord wound round it, curls that break away over and under, acanthus tufts.
+      ...[0, Math.PI].map((o) => tubePart(curveOf(line, 6).map(([q, z], i) => { const a = i * 0.95 + o; return vec3(q * R, Math.cos(a) * R * 0.036, z * H + Math.sin(a) * R * 0.038); }), R * 0.0085, O, m, { radialSegments: 3, tubularSegments: 44 })),
+      scroll(0.58, 0.818, 0.13, 3.4, -6),
+      ...([[0.26, 0.826, 60, 0.15], [0.44, 0.79, 20, 0.15], [0.66, 0.716, -50, 0.13], [0.82, 0.718, -35, 0.13], [0.9, 0.745, 10, 0.12], [0.7, 0.735, 80, 0.12]] as const).map(([q, z, dir, len]) => tuft(q * s * R, z * H, dir, R * len, R * 0.04, m)),
+      scroll(0.6, 0.785, 0.15, -1.3, 7), scroll(0.34, 0.765, 0.12, 1.5, 6), scroll(0.79, 0.752, 0.07, -1.6, 5), armLeafOn(0.28 * s * R, 0.822 * H, R * 0.18, R * 0.045, m), armLeafOn(0.66 * s * R, 0.733 * H, R * 0.17, R * 0.045, m), armLeafOn(0.5 * s * R, 0.74 * H, R * 0.2, R * 0.045, m), armLeafOn(0.78 * s * R, 0.727 * H, R * 0.16, R * 0.04, m)];
     for (let i = 0; i < c; i++) {
       const deg = (360 * i) / c + turn;
       parts.forEach((p, j) => repeat(k, "arms", `silver:${j}:${Math.round(r * R)}`, p, O, deg));
@@ -142,6 +164,17 @@ const chasedSilver: Recipe = (b, { R, H, count }) => {
   };
   for (const p of ends) spire(p, true);
   spire(vec3(0, 0, H * 0.945), false);
+};
+/** A leaf that breaks away from an arm, in the arm's own plane, its tip curled back. */
+const tuft = (r: number, z: number, dir: number, len: number, half: number, m: MaterialRef): Part => {
+  let a = (dir * Math.PI) / 180;
+  const spine = [{ r, z }];
+  for (let i = 0; i < 7; i++) {
+    a += (i * 0.1 + 0.05) * (dir > -20 && dir < 60 ? 1 : -1);
+    const p = spine[spine.length - 1];
+    spine.push({ r: p.r + (Math.cos(a) * len) / 7, z: p.z + (Math.sin(a) * len) / 7 });
+  }
+  return petal(spine, (t) => Math.max(0.5, half * (0.72 + 0.28 * Math.abs(Math.cos(t * 9.4))) * Math.sin(Math.PI * Math.min(1, 0.14 + t * 0.86)) ** 0.7), 0, { ...m, twoSided: true }, 0.5, 2);
 };
 /** A leaf lying along an arm, its edges lifted. */
 const armLeafOn = (r: number, z: number, len: number, half: number, m: MaterialRef): Part => petal(Array.from({ length: 9 }, (_, i) => ({ r: r - len / 2 + (len * i) / 8, z: z - half * 0.9 - Math.sin((i / 8) * Math.PI) * half * 0.4 })), (t) => Math.max(0.5, half * (0.75 + 0.25 * Math.abs(Math.cos(t * 9.4))) * Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.9)) ** 0.7), 0, m, -0.6, 6);

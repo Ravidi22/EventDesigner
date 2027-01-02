@@ -12,7 +12,7 @@ import { resolveIn, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import type { ItemBuild } from "./collect";
 import { type ItemContext, type PartFinishes, ctxFinishes, dressedIn, partFinishesOf, saidBelowRoot, saysSurface, surfaceIn, wants, wantsShape } from "./item-context";
-import { DISH, KNOB, cutArm, dishDrops, garland, put, strand, turned as fluted, type Kit } from "./crystal-arms";
+import { DISH, KNOB, bead, cutArm, dishDrops, garland, put, strand, turned as fluted, type Kit } from "./crystal-arms";
 import { curved, studded } from "./crystal-skin";
 import { empireBasket } from "./empire";
 import { curveOf } from "./renaissance";
@@ -296,6 +296,14 @@ function standingCrystal(b: ItemBuild, R: number, h: number): ItemBuild {
   column.push([0.05, 0.6], [0.14, 0.625], [0.15, 0.64], [0.06, 0.665], [0.04, 0.7], [0.075, 0.735], [0.06, 0.765], [0.11, 0.785], [0.05, 0.81], [0.04, 0.84], [0.08, 0.87], [0.1, 0.885], [0.05, 0.905], [0.03, 0.93], [0.05, 0.95], [0.01, 0.975]);
   put(k, "stem", cut(column, 14));
   put(k, "trim", cyl(Math.max(5, R * 0.014), h * 0.9, vec3(0, 0, h * 0.03), metalMaterial("#C0C4C8"), undefined, 8));
+  // Real cut balls on it, big and small by turns, a ring of small stones at each waist: a clear skin alone read as wire.
+  for (let i = 0; i < 8; i++) {
+    const z = i < 2 ? 0.1 + i * 0.065 : 0.23 + (i - 2) * 0.065;
+    const q = i % 2 ? 0.07 : 0.1;
+    bead(k, vec3(0, 0, z * h), q * R, i * 22);
+    for (let j = 0; j < 10; j++) { const p = polar(0.055 * R, j * 36 + i * 18); bead(k, vec3(p.x, p.y, (z + 0.0325) * h), R * 0.018, j * 30); }
+  }
+  for (const [r, z, n, size] of [[0.38, 0.012, 32, 0.022], [0.3, 0.026, 26, 0.022], [0.21, 0.036, 20, 0.022], [0.12, 0.05, 12, 0.022], [0.15, 0.645, 14, 0.02]] as const) for (let j = 0; j < n; j++) { const p = polar(r * R, (j * 360) / n); bead(k, vec3(p.x, p.y, z * h), R * size, j * 40); }
   const tiers: readonly { n: number; line: [number, number][]; turn: number }[] = [
     { n: 6, turn: 0, line: [[0.1, 0.632], [0.2, 0.66], [0.33, 0.655], [0.48, 0.617], [0.63, 0.605], [0.76, 0.622], [0.82, 0.655]] },
     { n: 3, turn: 30, line: [[0.08, 0.785], [0.16, 0.795], [0.26, 0.772], [0.36, 0.757], [0.45, 0.772], [0.48, 0.795]] },

@@ -107,7 +107,7 @@ export type ChasedStyle = (typeof CHASED_STYLES)[number];
 export const WORN_COLOURS_MAX = 4;
 export const WEAVE_STYLES = ["wicker", "open", "hex", "herringbone", "brick", "rope", "braid"] as const;
 export type WeaveStyle = (typeof WEAVE_STYLES)[number];
-export const OPENWORK_MOTIFS = ["paisley", "ogee", "leaves", "stars", "fret", "dots"] as const;
+export const OPENWORK_MOTIFS = ["paisley", "ogee", "leaves", "stars", "fret", "dots", "arabesque"] as const;
 export type OpenworkMotif = (typeof OPENWORK_MOTIFS)[number];
 /** A leaded lamp's glass, in order: ground, petal, scroll, bud, leaf. */
 export const VITRAGE_COLOURS = ["#f3dfae", "#fdf6e6", "#d9952f", "#b3202c", "#6f8a4a"];

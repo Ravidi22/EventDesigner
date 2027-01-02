@@ -63,7 +63,7 @@ export const PATTERN_NAME: Record<PatternKind, string> = {
 };
 const KINDS: PatternKind[] = ["plain", "stripes", "checks", "chevron", "dots", "cane", "boucle", "weave", "openwork", "vitrage", "vines", "worn", "pleats", "chased", "grain", "marbled", "plume", "image"];
 const WEAVE_NAME: Record<WeaveStyle, string> = { wicker: "נצרים", open: "סבכה פתוחה", hex: "משושים", herringbone: "אידרה", brick: "לבנים", rope: "חבל", braid: "צמה" };
-const MOTIF_NAME: Record<OpenworkMotif, string> = { paisley: "פייזלי", ogee: "עיגולים שזורים", leaves: "עלים", stars: "ירח וכוכב", fret: "תחרה", dots: "נקודות" };
+const MOTIF_NAME: Record<OpenworkMotif, string> = { paisley: "פייזלי", ogee: "עיגולים שזורים", leaves: "עלים", stars: "ירח וכוכב", fret: "תחרה", dots: "נקודות", arabesque: "ערבסקות" };
 const CHASED_NAME: Record<ChasedStyle, string> = { scrolls: "סלסולים ועלים", hammered: "ריקוע בפטיש", rough: "אבן גסה" };
 const VITRAGE_NAME = ["רקע", "עלי כותרת", "סלסול", "ניצן", "עלה"];
 const CRAFT_SIZE_LABEL: Record<CraftPattern["kind"], string> = { weave: "עובי הקליעה (ס״מ)", openwork: "גודל הדוגמה (ס״מ)", vitrage: "גודל הדוגמה (ס״מ)", vines: "גודל הדוגמה (ס״מ)", worn: "גודל הכתמים (ס״מ)", pleats: "רוחב קפל (ס״מ)", chased: "גודל הדוגמה (ס״מ)", grain: "גודל הדוגמה (ס״מ)", marbled: "גודל הדוגמה (ס״מ)", plume: "רוחב נוצה (ס״מ)" };

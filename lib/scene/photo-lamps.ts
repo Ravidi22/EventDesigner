@@ -45,10 +45,12 @@ const filamentBulb = (z: number, r: number, h: number, socket: MaterialRef, long
   put(b, "candles", cyl(q * 0.62, tall * 0.34, vec3(0, 0, z0 - tall * 0.34), socket, q * 0.62, 20));
   const line: Line = long ? [[0.5, 0], [0.9, 0.08], [1, 0.2], [1, 0.8], [0.8, 0.95], [0.02, 1]] : [[0.45, 0], [0.55, 0.14], [0.95, 0.42], [1, 0.62], [0.72, 0.86], [0.25, 0.98], [0.02, 1]];
   put(b, "bulb", lathe(smooth(line, 3).map(([a, t]) => ({ r: a * q, z: t * tall })), vec3(0, 0, z0), { colour: "#ffe2a6", kind: "glass", opacity: 0.2, glass: "bulb", noShadow: true }, { segments: 24 }));
-  const hot: MaterialRef = { colour: "#fff0bc", kind: "emissive" };
+  // Lit, the wire is one bright bar, its light in the glass round it.
+  put(b, "bulb", lathe([[0.1, 0.16], [0.36, 0.22], [0.42, 0.45], [0.38, 0.7], [0.1, 0.8]].map(([a, t]) => ({ r: a * q, z: t * tall })), vec3(0, 0, z0), { colour: "#ffe9b4", kind: "emissive" }, { segments: 16 }));
+  const hot: MaterialRef = { colour: "#fff4cc", kind: "emissive" };
   for (let i = 0; i < 4; i++) {
     const p = at3(q * 0.34, i * 90 + 45, z0);
-    put(b, "bulb", rod(vec3(p.x, p.y, z0 + tall * 0.16), vec3(p.x, p.y, z0 + tall * 0.78), Math.max(1, q * 0.11), hot, 6));
+    put(b, "bulb", rod(vec3(p.x, p.y, z0 + tall * 0.16), vec3(p.x, p.y, z0 + tall * 0.78), Math.max(1.3, q * 0.15), hot, 6));
   }
   b.emitters.push({ at: vec3(0, 0, z0 + tall * 0.5), radiusMm: q * 3.4, colour: ENVELOPE.bulb, strength: 1 });
 };
@@ -100,6 +102,66 @@ const castFoot = (r: number, h: number, deg: number, plate: number): Extra => (b
     put(b, "base", tubePart([at3(q * 0.64, a + 45, tall * 0.8), at3(q * 0.74, a + 45, tall * 0.6), at3(q * 0.77, a + 45, tall * 0.36)], q * 0.035, O, CAST, { radialSegments: 6, tubularSegments: 12 }));
   }
   put(b, "base", fittedPart({ ...lathe(smooth([[0, 0.8], [plate * 1.14, 0.82], [plate * 1.14, 0.92], [plate, 0.95], [plate, 1.08], [plate * 0.72, 1.12]], 1).map(([x, z]) => ({ r: x * R, z: z * tall })), O, CAST, { segments: 48 }) }));
+};
+/** A solid drawn along a path that lies in one upright plane, oval where it is cut: `[across, deep]` at each step. */
+const loft = (path: readonly Vec3[], deg: number, sizes: Line): Vec3[][] => path.map((p, i) => {
+  const [q, t] = [path[Math.max(0, i - 1)], path[Math.min(path.length - 1, i + 1)]];
+  const e = (deg * Math.PI) / 180;
+  const out = (t.x - q.x) * Math.cos(e) + (t.y - q.y) * Math.sin(e);
+  const l = Math.hypot(out, t.z - q.z) || 1;
+  const [nr, nz] = [-(t.z - q.z) / l, out / l];
+  const [w, d] = sizes[i];
+  return Array.from({ length: 12 }, (_, k) => {
+    const a = (k / 12) * 2 * Math.PI;
+    const [u, v] = [Math.cos(a) * w, Math.sin(a) * d];
+    return vec3(p.x - Math.sin(e) * u + Math.cos(e) * nr * v, p.y + Math.cos(e) * u + Math.sin(e) * nr * v, p.z + nz * v);
+  });
+});
+/** The low cast foot of the bell lamps (16925, 16926): a stepped round plate on four short acanthus legs that bow out
+ *  and end in square toes, overlapping leaves for an apron between them. `deg` turns it to the eye. */
+const acanthusFoot = (deg: number): Extra => (b, { R, H }) => {
+  const white: MaterialRef = { ...CAST, pattern: { kind: "worn", sizeMm: 130, colour: "#b79b78", colours: ["#e6dfd3", "#ddd5c7"] } };
+  const soft: MaterialRef = { ...CAST, twoSided: true };
+  const plate: [number, number][] = [[0.1, 0.044], [0.225, 0.046], [0.232, 0.052], [0.222, 0.058], [0.19, 0.06], [0.186, 0.066], [0.176, 0.07], [0.14, 0.072], [0.146, 0.077], [0.134, 0.081], [0.124, 0.083]];
+  put(b, "base", fittedPart(lathe(plate.map(([r, z]) => ({ r: r * R, z: z * H })), O, white, { segments: 56 })));
+  // The apron: a skirt in lobes, its hem arched between two legs.
+  const n = 120;
+  const rows = [0, 0.16, 0.34, 0.54, 0.76, 1].map((t) => Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * 360;
+    const near = Math.abs(Math.cos((a * 2 * Math.PI) / 180)) ** 2;
+    const lobe = Math.abs(Math.sin((a * 6 * Math.PI) / 180)) ** 0.7;
+    const r = 0.2 + (0.095 + 0.05 * near) * Math.sin((t * Math.PI) / 2) + 0.014 * lobe * Math.sin(Math.PI * Math.min(1, t * 1.1));
+    const hem = 0.012 + 0.012 * (1 - near) - 0.004 * lobe;
+    return at3(r * R, a + deg, (0.05 + (hem - 0.05) * t ** 1.5) * H);
+  }));
+  put(b, "base", sheet(rows, soft, true));
+  const leaf = (a: number, r0: number, z0: number, r1: number, z1: number, half: number, puff: number) => {
+    const steps = 9;
+    const rowsOf = Array.from({ length: steps + 1 }, (_, i) => {
+      const t = i / steps;
+      const w = half * (0.45 + 0.55 * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.8))) * (1 - 0.82 * Math.max(0, (t - 0.72) / 0.28) ** 1.4) * (1 + 0.07 * Math.cos(t * 13));
+      const r = r0 + (r1 - r0) * Math.sin((t * Math.PI) / 2);
+      const z = z0 + (z1 - z0) * t ** 1.5;
+      const tip = Math.max(0, (t - 0.8) / 0.2) ** 2 * 0.012;
+      return [-1, -0.62, -0.2, 0, 0.2, 0.62, 1].map((u) => at3((r + puff * (1 - Math.abs(u) ** 1.6) * (u === 0 ? 0.62 : 1) + tip) * R, a + u * w, z * H));
+    });
+    put(b, "base", sheet(rowsOf, soft));
+  };
+  for (let i = 0; i < 4; i++) {
+    const a = i * 90 + deg;
+    const path = [[0.19, 0.049], [0.245, 0.05], [0.295, 0.045], [0.335, 0.034], [0.36, 0.022], [0.38, 0.012], [0.4, 0.008]].map(([r, z]) => at3(r * R, a, z * H));
+    const k = R * 0.01;
+    put(b, "base", sheet(loft(path, a, [[3.4, 1.4], [5.6, 2.2], [5.2, 2.4], [4.3, 2.3], [3.8, 2.2], [3.9, 2.2], [3.5, 1.8]].map(([w, d]) => [w * k, d * k] as const)), soft, true));
+    // The toe: a square block, its front sloped.
+    const e = (a * Math.PI) / 180;
+    const block = (r: number, half: number, z: number) => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([u, v]) => vec3((r + v * half) * R * Math.cos(e) - u * 0.043 * R * Math.sin(e), (r + v * half) * R * Math.sin(e) + u * 0.043 * R * Math.cos(e), z * H));
+    put(b, "base", sheet([block(0.385, 0.045, 0), block(0.385, 0.045, 0.011), block(0.378, 0.034, 0.017), block(0.37, 0.004, 0.019)], soft, true));
+    // Leaves: one down the leg's back, one to each side of it, and two that lap over the arch between two legs.
+    leaf(a, 0.2, 0.056, 0.352, 0.036, 13, 0.012);
+    for (const s of [-1, 1]) leaf(a + s * 22, 0.205, 0.053, 0.32, 0.016, 12, 0.018);
+    leaf(a + 45, 0.21, 0.052, 0.3, 0.019, 11, 0.032);
+    put(b, "base", sphere(R * 0.017, at3(0.262 * R, a + 45, 0.046 * H), CAST, 10));
+  }
 };
 /** Knob on knob between two heights, each `[z, r]`, waists between them. */
 const knobs = (list: Line, waist: number, m: MaterialRef) => ({
@@ -153,98 +215,149 @@ const seams = (from: readonly [number, number], to: readonly [number, number], v
 const BELL: Line = [[0.79, 0.16], [0.6, 0.44], [0.48, 0.74]];
 const ranch = (cloth: Trace["shade"], seam: string): Trace => ({
   stand: [
-    { m: CAST, line: [[0.13, 0.088], [0.13, 0.112], [0.08, 0.12], [0.088, 0.137], [0.07, 0.147], [0.092, 0.158], [0.076, 0.19], [0.09, 0.204]] },
+    { m: CAST, line: [[0.124, 0.08], [0.122, 0.096], [0.11, 0.106], [0.082, 0.112], [0.078, 0.122], [0.086, 0.126], [0.07, 0.136], [0.082, 0.146], [0.07, 0.156], [0.074, 0.19], [0.09, 0.204]] },
     { m: CAST, line: [[0.09, 0.2], [0.096, 0.212], [0.082, 0.222], [0.096, 0.232], [0.07, 0.25], [0.066, 0.29], [0.07, 0.325], [0.09, 0.336], [0.08, 0.346], [0.092, 0.357], [0.07, 0.37], [0.066, 0.41], [0.076, 0.45], [0.094, 0.462], [0.08, 0.473], [0.092, 0.484], [0.066, 0.5], [0.06, 0.59]] },
   ],
   shade: cloth,
-  extra: all(castFoot(0.42, 0.083, 52, 0.19), seams([1, 0.58], [0.42, 1], BELL, 8, seam)),
+  extra: all(acanthusFoot(64), seams([1, 0.58], [0.42, 1], BELL, 8, seam)),
 });
 
-/** A scroll in leaf printed twice round a drum, mirrored about a pair of bars (46373). */
-const leafScroll = (z0: number, z1: number): Extra => (b, { R, H }) => {
-  const ink: MaterialRef = { colour: "#84705f", kind: "matte" };
-  const [lo, tall, n] = [z0 * H, (z1 - z0) * H, 3];
-  const mm = (x: number) => (x / R) * (180 / Math.PI);
-  const at = (c: number, s: number, x: number, z: number): Vec3 => at3(R + 2, c + s * mm(x * 0.88 * tall), lo + z * tall);
-  const line = (c: number, s: number, pts: Line, w: number) => put(b, "trim", tubePart(pts.map(([x, z]) => at(c, s, x, z)), w, O, ink, { radialSegments: 5, tubularSegments: pts.length * 2 }));
-  const spiral = (x: number, z: number, r: number, from: number, turns: number): Line => Array.from({ length: 30 }, (_, i) => { const t = i / 29; const a = from + turns * 2 * Math.PI * t; const q = r * (1 - t * 0.88); return [x + Math.cos(a) * q, z + Math.sin(a) * q]; });
-  const leaf = (c: number, s: number, x: number, z: number, a: number, len: number) => {
-    const rows = [0, 0.3, 0.65, 1].map((t) => [-1, 1].map((v) => { const w = len * 0.3 * Math.sin(Math.PI * Math.min(0.97, t * 0.85 + 0.1)) * v; return at(c, s, x + Math.cos(a) * len * t - Math.sin(a) * w, z + Math.sin(a) * len * t + Math.cos(a) * w); }));
-    put(b, "trim", sheet(rows, { ...ink, twoSided: true }));
-  };
-  for (let i = 0; i < n; i++)
-    for (const s of [-1, 1]) {
-      const c = (i * 360) / n + 98;
-      for (const x of [0.1, 0.16]) line(c, s, [[x, 0.52], [x, 0.98]], 0.9);
-      for (const [x, z, r, from, turns] of [[1.02, 0.36, 0.36, 1.1, 1.9], [0.62, 0.24, 0.17, 2.9, -1.5], [0.38, 0.44, 0.13, -0.6, 1.4], [1.34, 0.76, 0.14, -1.6, 1.4], [0.72, 0.62, 0.1, 3.6, -1.2]] as const) {
-        const p = spiral(x, z, r, from, turns);
-        line(c, s, p, r > 0.3 ? 1.5 : 1.1);
-        for (let k = 0; k < 20; k += r > 0.3 ? 3 : 5) {
-          const [px, pz] = p[k];
-          const out = Math.atan2(pz - z, px - x);
-          for (const o of [0.7, -0.5]) leaf(c, s, px, pz, out + o * Math.sign(turns), r * 0.42 * (1 - k / 34));
-        }
+/** The scrolls printed round a drum (46373), traced stroke by stroke off the photograph: one half of the motif, from the
+ *  pair of bars to the great scroll at its end, set down four times, mirrored by turns. Shares of a quarter turn and of
+ *  the shade's height. */
+const SCROLLS: readonly { w: number; p: Line; twin?: number }[] = ([
+  // The bar, and the spray it bends into.
+  [1, [[25, 733], [26, 790], [25, 850], [40, 876], [62, 888], [84, 884]]], [1.5, [[22, 728], [29, 736], [25, 745]]],
+  [1.1, [[50, 882], [44, 905], [50, 930], [46, 936]]], [0.9, [[60, 888], [76, 900], [100, 905], [118, 925]]],
+  // The small upright scroll beside it.
+  [1.2, [[100, 905], [104, 870], [96, 842], [80, 818], [62, 820], [60, 838], [72, 846]], 7], [1, [[84, 815], [92, 795], [82, 776]]], [1, [[74, 812], [66, 794], [84, 772]]],
+  // The low scroll that hangs between them.
+  [1.3, [[112, 870], [104, 920], [124, 962], [160, 982], [190, 972], [204, 944], [196, 918], [174, 912], [162, 928], [172, 942]], 8], [1, [[118, 885], [124, 925], [144, 955], [168, 964], [184, 950]]],
+  [1, [[104, 960], [96, 985], [104, 1012]]], [1, [[118, 972], [100, 968], [92, 978]]], [0.9, [[150, 984], [140, 1000], [126, 1004]]],
+  // The long stem up to the crown of the motif.
+  [1.3, [[112, 900], [150, 890], [180, 868], [212, 826], [248, 798], [275, 785]], 8], [0.9, [[186, 866], [200, 846], [222, 850], [236, 868], [226, 888], [208, 884]]],
+  [1, [[236, 866], [246, 890], [244, 915], [236, 935]]], [0.9, [[150, 890], [160, 872], [156, 856]]],
+  // The crown: a curl with a flame over it.
+  [1.3, [[275, 785], [246, 776], [224, 756], [226, 734], [244, 726], [262, 734], [260, 752], [244, 756]], 6], [1, [[240, 726], [244, 712], [238, 696]]], [0.9, [[228, 740], [234, 716], [238, 698]]],
+  // The great scroll at the end, a stem within a stem.
+  [1.5, [[275, 785], [318, 790], [356, 818], [376, 858], [380, 905], [366, 955], [334, 990], [296, 1003], [262, 994]], 9], [1.2, [[262, 840], [300, 842], [332, 862], [348, 896], [342, 938], [316, 968], [284, 972], [258, 950]], 7],
+  [1.2, [[258, 952], [264, 920], [290, 884], [316, 878], [330, 896], [326, 920], [306, 930], [292, 918]], 6], [1, [[262, 842], [250, 866], [244, 895]]], [1, [[306, 930], [318, 944], [334, 940]]], [1, [[300, 880], [296, 862], [306, 856]]],
+  // What it throws down.
+  [1, [[262, 994], [246, 985], [240, 1000], [222, 1012], [200, 1008]]], [1, [[244, 940], [238, 965], [220, 990], [214, 1012]]], [0.9, [[256, 975], [250, 1000], [256, 1012]]], [1.1, [[330, 830], [318, 812], [322, 800]]], [1, [[366, 955], [352, 940], [350, 924]]],
+] as const).map(([w, p, twin]) => ({ w, twin, p: p.map(([x, y]) => [Math.asin(Math.min(0.999, x / 397)) / (Math.PI / 2) * 1.1, (1115 - y) / 503] as const) }));
+const leafScroll = (z0: number): Extra => (b, { R, H }) => {
+  const ink: MaterialRef = { colour: "#6f5a47", kind: "matte", twoSided: true };
+  const at = (k: number, x: number, t: number): Vec3 => at3(R + 1.4, (k % 2 ? 90 * (k + 1) - 90 * x : 90 * k + 90 * x) + 98, (z0 + (1 - z0) * t) * H);
+  const px = ((1 - z0) * H) / 503;
+  const quarter = (Math.PI * R) / 2;
+  for (let k = 0; k < 4; k++)
+    for (const { w, p, twin } of SCROLLS) {
+      const c = smooth(p, 4);
+      // A pen's stroke: thin where it starts and ends, full between; a second, finer one runs inside a leafy stem.
+      const stroke = (off: number, wide: number, from = 0) => {
+        const rows = c.slice(from).map(([x, t], i, all) => {
+          const [a, e] = [all[Math.max(0, i - 1)], all[Math.min(all.length - 1, i + 1)]];
+          const [dx, dt] = [(e[0] - a[0]) * quarter, (e[1] - a[1]) * (1 - z0) * H];
+          const l = Math.hypot(dx, dt) || 1;
+          const u = i / (all.length - 1);
+          const half = wide * px * (0.4 + 0.6 * Math.sin(Math.PI * u) ** 0.5) * (1 + 0.28 * Math.sin(i * 1.9));
+          return [-1, 1].map((v) => at(k, x - ((dt / l) * (off * px + v * half)) / quarter, t + ((dx / l) * (off * px + v * half)) / ((1 - z0) * H)));
+        });
+        put(b, "trim", sheet(rows, ink));
+      };
+      stroke(0, 3.6 * w);
+      if (!twin) continue;
+      stroke(twin, 2, 2);
+      // Short nicks across it, the veins of its leaf.
+      for (let i = 3; i < c.length - 2; i += 3) {
+        const [x, t] = c[i];
+        const [nx, nt] = [c[i + 1][0] - c[i - 1][0], c[i + 1][1] - c[i - 1][1]];
+        const l = Math.hypot(nx * quarter, nt * (1 - z0) * H) || 1;
+        const to = [x - ((nt * (1 - z0) * H) / l) * ((twin * px) / quarter) + nx * 0.5, t + ((nx * quarter) / l) * ((twin * px) / ((1 - z0) * H)) + nt * 0.5];
+        const d = 1.1 * px;
+        put(b, "trim", sheet([[at(k, x, t - d / H), at(k, x, t + d / H)], [at(k, to[0], to[1] - d / H), at(k, to[0], to[1] + d / H)]], ink));
       }
-      // The stem that joins them, and what it throws up and down.
-      line(c, s, smooth([[0.28, 0.5], [0.5, 0.4], [0.72, 0.52], [0.92, 0.72], [1.2, 0.7], [1.32, 0.9], [1.3, 1.02]]), 1.2);
-      for (const [x, z, a, len] of [[0.5, 0.4, -1.9, 0.15], [0.72, 0.5, 2.2, 0.13], [0.46, 0.12, -1.2, 0.17], [1.3, 1, 1.9, 0.13], [1.22, 0.7, 0.3, 0.12], [0.3, 0.3, -2.4, 0.13], [1.5, 0.6, 0.4, 0.13], [0.84, 0.03, -2.6, 0.13]] as const) leaf(c, s, x, z, a, len);
     }
 };
 
-/** A net of soft six-sided rings round a dark pole, its wires standing free at the top (46244). */
-const ringNet = (r: number, z0: number, z1: number, n: number, rows: number, m: MaterialRef): Extra => (b, { R, H }) => {
+/** A net of soft six-sided rings round a dark pole, narrow at its foot and twice as wide at its top, the rings growing
+ *  with it; its wires stand free at the top (46244). `r0`, `r1`: at the foot and at the top. */
+const ringNet = (r0: number, r1: number, z0: number, z1: number, n: number, rows: number, m: MaterialRef): Extra => (b, { R, H }) => {
+  const grow = r1 / r0 - 1;
+  const up = (s: number) => (s + (grow * s * s) / 2) / (1 + grow / 2);
+  const wide = (t: number) => r0 + (r1 - r0) * t;
   for (let i = 0; i < n * 2; i++) {
     const s = i % 2 ? -1 : 1;
     const pts = Array.from({ length: rows * 6 + 1 }, (_, j) => {
-      const t = j / 6;
+      const t = up(j / (rows * 6));
       // Square-shouldered waves: a wire runs by its neighbour, then swings over.
-      const w = Math.tanh(2.1 * Math.cos(t * Math.PI)) / Math.tanh(2.1);
-      return at3(r * R, ((i + 0.5 + s * 0.5 * w * 0.94) * 360) / (n * 2), (z0 + ((z1 - z0) * j) / (rows * 6)) * H);
+      const w = Math.tanh(2.1 * Math.cos((j / 6) * Math.PI)) / Math.tanh(2.1);
+      return at3(wide(t) * R, ((i + 0.5 + s * 0.5 * w * 0.94) * 360) / (n * 2), (z0 + (z1 - z0) * t) * H);
     });
-    put(b, "stem", tubePart(pts, 2.3, O, m, { radialSegments: 5, tubularSegments: rows * 8 }));
+    put(b, "stem", tubePart(pts, 2, O, m, { radialSegments: 5, tubularSegments: rows * 8 }));
   }
-  for (let i = 0; i < n; i++) put(b, "stem", rod(at3(r * R, (i * 360) / n, z1 * H), at3(r * 1.25 * R, (i * 360) / n, (z1 + 0.025) * H), 2.3, m, 5));
+  for (let i = 0; i < n * 2; i++) put(b, "stem", rod(at3(r1 * R, ((i + 0.5) * 180) / n, z1 * H), at3(r1 * 1.06 * R, ((i + 0.5) * 180) / n, (z1 + 0.018) * H), 2, m, 5));
 };
 
-/** A globe of crackled gold glass with white mosaic zigzags down it, lit from inside (46235). */
+/** A globe of mosaic glass, lit from inside (46235): three fields of splintered mirror glass, a broad white zigzag of
+ *  small beads down each side of a field, two thinner ones beside it with slanting lozenges between, and courses of small
+ *  tiles over the poles. */
 const crackled = (zc: number, r: number): Extra => (b, { R, H }) => {
   const q = r * R;
   const c = vec3(0, 0, zc * H);
   const e1 = 1.2;
-  put(b, "shade.outside", lathe(Array.from({ length: 29 }, (_, i) => { const e = -e1 + (i / 28) * 2 * e1; return { r: q * 0.985 * Math.cos(e), z: q * 0.985 * Math.sin(e) }; }), c, bulbThrough({ colour: "#a06c34", kind: "lit" }, -q, q), { segments: 48 }));
+  // The grout: pale, the light in it.
+  put(b, "shade.outside", lathe(Array.from({ length: 29 }, (_, i) => { const e = -e1 + (i / 28) * 2 * e1; return { r: q * 0.985 * Math.cos(e), z: q * 0.985 * Math.sin(e) }; }), c, { colour: "#e0b88c", kind: "lit", hot: { colour: "#ffe6c6", zMm: 0, mm: Math.round(q * 1.1) } }, { segments: 48 }));
   const on = (deg: number, e: number, k = 1): Vec3 => { const p = polar(q * k * Math.cos(e), deg); return vec3(p.x, p.y, c.z + q * k * Math.sin(e)); };
   const rnd = seededBy(46235);
-  const [cols, rows] = [44, 19];
-  const cellDeg = 360 / cols;
-  const cellE = (2 * e1) / rows;
-  const bands = [52, 128, 232, 308];
-  const zig = (e: number) => 12 * (Math.abs((((e / (2 * e1) + 0.5) * 3) % 1) * 2 - 1) * 2 - 1);
-  const inBand = (deg: number, e: number, w: number) => bands.some((m) => Math.abs(((deg - m - (m % 180 === 52 ? 1 : -1) * zig(e) + 540) % 360) - 180) * Math.cos(e) < w);
-  const jog = Array.from({ length: rows + 1 }, (_, j) => Array.from({ length: cols }, () => [(rnd() - 0.5) * 0.75, j === 0 || j === rows ? 0 : (rnd() - 0.5) * 0.75]));
-  const node = (i: number, j: number): [number, number] => { const [a, t] = jog[j][((i % cols) + cols) % cols]; return [(i + a + (j % 2) * 0.5) * cellDeg, -e1 + (j + t) * cellE]; };
-  const tones = ["#fff3cf", "#ffe8b8", "#f6d292", "#fff8e2", "#fff0c8"];
-  for (let j = 0; j < rows; j++)
-    for (let i = 0; i < cols; i++)
-      for (const tri of j % 2 ? [[[i, j], [i + 1, j], [i + 1, j + 1]], [[i, j], [i + 1, j + 1], [i, j + 1]]] : [[[i, j], [i + 1, j], [i, j + 1]], [[i + 1, j], [i + 1, j + 1], [i, j + 1]]]) {
-        const pts = tri.map(([a, d]) => node(a, d));
+  const tile = (pts: readonly (readonly [number, number])[], colour: string, k = 1) => put(b, "shade.outside", sheet([[on(...pts[0], k), on(...pts[1], k)], [on(...pts[3], k), on(...pts[2], k)]], { colour, kind: "lit", twoSided: true }));
+  // How far from a field's middle the edge of it runs, by height: out at the top, in, out, in, out.
+  const pole = 0.78;
+  const tri = (v: number) => Math.abs((((v % 1) + 1) % 1) * 2 - 1) * 2 - 1;
+  const edge = (e: number) => 25.5 - 11.5 * tri(e / 0.66);
+  const turn = 80;
+  const [amber, pale] = [["#b8742c", "#d9a04a", "#94581c", "#ecc06c"], ["#fff6d8", "#ffe9b0", "#fffdf2", "#f7d48a"]];
+  const pick = (list: readonly string[]) => list[Math.floor(rnd() * list.length)];
+  for (let f = 0; f < 3; f++) {
+    const mid = f * 120 + turn;
+    // Splinters, each from a net of points thrown about.
+    const [cols, rows] = [15, 24];
+    const jog = Array.from({ length: rows + 1 }, () => Array.from({ length: cols + 2 }, () => [(rnd() - 0.5) * 0.85, (rnd() - 0.5) * 0.85]));
+    const node = (i: number, j: number): [number, number] => [(i + jog[j][i][0] + (j % 2) * 0.5 - cols / 2) * 5, (-1 + (2 * (j + jog[j][i][1])) / rows) * pole];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++)
+      for (const t of j % 2 ? [[[i, j], [i + 1, j], [i + 1, j + 1]], [[i, j], [i + 1, j + 1], [i, j + 1]]] : [[[i, j], [i + 1, j], [i, j + 1]], [[i + 1, j], [i + 1, j + 1], [i, j + 1]]]) {
+        const pts = t.map(([a, d]) => node(a, d));
         const [md, me] = [(pts[0][0] + pts[1][0] + pts[2][0]) / 3, (pts[0][1] + pts[1][1] + pts[2][1]) / 3];
-        if (inBand(md, me, 10)) continue;
-        const [p0, p1, p2] = pts.map(([d, e]) => on(md + (d - md) * 0.86, me + (e - me) * 0.86));
-        put(b, "shade.outside", sheet([[p0, p1], [p2, p2]], { colour: tones[Math.floor(rnd() * tones.length)], kind: "lit", twoSided: true }));
+        if (Math.abs(md) > edge(me) - 5) continue;
+        const [p0, p1, p2] = pts.map(([d, e]): [number, number] => [mid + md + (d - md) * 0.8, me + (e - me) * 0.8]);
+        tile([p0, p1, p2, p2], rnd() < 0.36 ? pick(amber) : pick(pale));
       }
-  // The zigzags: little white tiles in slanting rows, a band of them to each.
-  const lines = 46;
-  for (const m of bands)
+    // Beside it, course by course: the zigzags white, the lozenges between them gold and brown.
+    const lines = 42;
     for (let j = 0; j < lines; j++) {
-      const e = -e1 + ((j + 0.5) / lines) * 2 * e1;
-      const mid = m + (m % 180 === 52 ? 1 : -1) * zig(e);
-      for (let k = -2; k <= 2; k++) {
-        const wide = 4.1 / Math.cos(e);
-        const d = mid + k * wide;
-        const [x, y] = [wide * 0.43, (e1 / lines) * 0.8];
-        put(b, "shade.outside", sheet([[on(d - x, e - y, 1.004), on(d + x, e - y, 1.004)], [on(d - x, e + y, 1.004), on(d + x, e + y, 1.004)]], { colour: Math.abs(k) === 1 && j % 2 ? "#e9cf9c" : "#fffdf4", kind: "lit", twoSided: true }));
+      const [e0, e2] = [-pole + (j / lines) * 2 * pole, -pole + ((j + 1) / lines) * 2 * pole];
+      const [a0, a2] = [edge(e0), edge(e2)];
+      const gap = (e2 - e0) * 0.1;
+      for (const s of [-1, 1]) for (const [from, to, white] of [[-3.6, -1.2, 1], [-0.8, 1.6, 1], [2, 3.8, 1], [4.8, 8.2, 0], [9.2, 12.8, 0], [14, 16.6, 1], [17, 19.4, 1], [20.6, 24, 0], [25, 28.6, 0], [29.8, 32.4, 1], [33.4, 36.8, 0]] as const) {
+        if (Math.max(a0, a2) + to > 60.5 || (!white && j % 2)) continue;
+        const tall = white ? 1 : 1.75;
+        const e3 = e0 + (e2 - e0) * tall;
+        const a3 = edge(e3);
+        const d = (a: number) => mid + s * a;
+        tile([[d(a0 + from), e0 + gap], [d(a0 + to), e0 + gap], [d(a3 + to), e3 - gap], [d(a3 + from), e3 - gap]], white ? (from < 4 ? "#fffaf0" : "#fff3dc") : pick(rnd() < 0.7 ? amber : pale), 1.003);
       }
     }
+  }
+  // Over the poles: small tiles in courses, mostly pale.
+  for (const s of [-1, 1]) for (let j = 0; j < 8; j++) {
+    const e = pole + 0.025 + j * 0.05;
+    const n = Math.round((2 * Math.PI * Math.cos(e)) / 0.085);
+    for (let i = 0; i < n; i++) {
+      const [a, w] = [((i + (j % 2) * 0.5) * 360) / n, (360 / n) * (0.33 + rnd() * 0.1)];
+      const lean = (rnd() - 0.5) * w;
+      tile([[a - w, s * (e - 0.019)], [a + w, s * (e - 0.019)], [a + w + lean, s * (e + 0.019)], [a - w + lean, s * (e + 0.019)]], pick(rnd() < 0.35 ? amber : pale));
+    }
+  }
   b.emitters.push({ at: c, radiusMm: q * 1.5, colour: ENVELOPE.bulb, strength: 1 });
 };
 const AGED = metalMaterial("#5e442a");
@@ -253,22 +366,23 @@ const beads = (r: number, z: number, n: number, mm: number, m: MaterialRef, piec
 
 /** One pierced lantern of old brass on its own links, a long turned drop under it (34988). `top`: where it hangs from. */
 const hangingLantern = (b: ItemBuild, x: number, top: number, r: number, h: number) => {
-  const old = metalMaterial("#5f4426");
+  const old = metalMaterial("#6b4c28");
   const z = (t: number) => top - h + t * h;
   const spin = (line: Line, piece: PartKey = "trim", m = old) => put(b, piece, lathe(smooth(line, 3).map(([q, t]) => ({ r: q * r, z: z(t) })), vec3(x, 0, 0), m, { segments: 36 }));
-  // A finial of balls and a spike; the cup; the belly; the cap; a turned neck; links up to the arm.
-  spin([[0.01, 0], [0.05, 0.03], [0.03, 0.045], [0.1, 0.065], [0.05, 0.085], [0.13, 0.11], [0.07, 0.13], [0.17, 0.155], [0.2, 0.185], [0.26, 0.2]]);
-  const pierced = (sizeMm: number): MaterialRef => ({ colour: "#50341b", kind: "matte", twoSided: true, pattern: { kind: "openwork", motif: "paisley", sizeMm, glow: "#ffe196" } });
-  const shell = (line: Line, sizeMm: number) => put(b, "shade.outside", fittedPart(lathe(smooth(line, 4).map(([q, t]) => ({ r: q * r, z: z(t) })), vec3(x, 0, 0), pierced(sizeMm), { segments: 56 })));
-  shell([[0.26, 0.2], [0.42, 0.225], [0.5, 0.262], [0.56, 0.28]], r * 0.5);
-  shell([[0.72, 0.3], [0.94, 0.355], [1, 0.43], [0.99, 0.51], [0.87, 0.59], [0.5, 0.675]], r * 0.85);
-  shell([[0.46, 0.685], [0.36, 0.72], [0.24, 0.755], [0.17, 0.77]], r * 0.45);
-  spin([[0.54, 0.278], [0.76, 0.292], [0.78, 0.302], [0.72, 0.308]]);
-  spin([[0.5, 0.67], [0.54, 0.678], [0.47, 0.69]]);
-  spin([[0.18, 0.765], [0.2, 0.78], [0.1, 0.795], [0.16, 0.82], [0.08, 0.84], [0.13, 0.86], [0.06, 0.88], [0.09, 0.895], [0.03, 0.91]]);
-  for (let i = 0; i < 3; i++) put(b, "trim", torus(r * 0.05, r * 0.014, vec3(x, 0, z(0.925 + i * 0.026)), old, { tiltDeg: 90, segments: 18 }));
-  const c = vec3(x, 0, z(0.45));
-  for (const [dx, dy] of [[-0.25, -0.2], [0.25, -0.2], [0, 0.26]] as const) bulbInside(b, vec3(c.x + dx * r, dy * r, c.z), r * 0.2);
+  // From the foot: a finial of balls, the cup, the broad belly, its collar, a small dome, a turned neck.
+  spin([[0.01, 0], [0.05, 0.016], [0.035, 0.03], [0.06, 0.05], [0.09, 0.075], [0.07, 0.094], [0.13, 0.12], [0.1, 0.134], [0.14, 0.16], [0.1, 0.186], [0.17, 0.2], [0.22, 0.23], [0.2, 0.245], [0.23, 0.25]]);
+  const pierced = (sizeMm: number): MaterialRef => ({ colour: "#3a200c", kind: "gloss", shine: "satin", twoSided: true, pattern: { kind: "openwork", motif: "arabesque", sizeMm, glow: "#ffc24e" } });
+  const dotted = (sizeMm: number): MaterialRef => ({ ...pierced(sizeMm), pattern: { kind: "openwork", motif: "dots", sizeMm, glow: "#ffc24e" } });
+  const shell = (line: Line, m: MaterialRef) => put(b, "shade.outside", fittedPart(lathe(smooth(line, 5).map(([q, t]) => ({ r: q * r, z: z(t) })), vec3(x, 0, 0), m, { segments: 64 })));
+  shell([[0.23, 0.25], [0.33, 0.28], [0.39, 0.31], [0.38, 0.346]], dotted(r * 0.8));
+  shell([[0.5, 0.358], [0.7, 0.381], [0.84, 0.414], [0.97, 0.46], [1, 0.518], [0.96, 0.577], [0.83, 0.629], [0.62, 0.668], [0.5, 0.687]], pierced((2 * Math.PI * r) / 4));
+  shell([[0.4, 0.712], [0.35, 0.735], [0.25, 0.757], [0.18, 0.77]], dotted(r * 0.7));
+  spin([[0.38, 0.344], [0.44, 0.347], [0.5, 0.353], [0.5, 0.36]]);
+  spin([[0.51, 0.684], [0.53, 0.69], [0.44, 0.7], [0.45, 0.708], [0.4, 0.714]]);
+  spin([[0.17, 0.768], [0.21, 0.79], [0.17, 0.818], [0.09, 0.83], [0.12, 0.85], [0.1, 0.876], [0.05, 0.899], [0.11, 0.915], [0.08, 0.935], [0.045, 0.95]]);
+  for (let i = 0; i < 2; i++) put(b, "trim", torus(r * 0.05, r * 0.014, vec3(x, 0, z(0.962 + i * 0.024)), old, { tiltDeg: 90, segments: 18 }));
+  const c = vec3(x, 0, z(0.49));
+  for (const [dx, dy] of [[-0.2, -0.16], [0.2, -0.16], [0, 0.22]] as const) bulbInside(b, vec3(c.x + dx * r, dy * r, c.z), r * 0.15);
   b.emitters.push({ at: c, radiusMm: r * 1.4, colour: ENVELOPE.bulb, strength: 0.9 });
 };
 
@@ -362,15 +476,16 @@ const STONE = worn("#b5a18f", "#8c7868", 70);
 const BRONZE = metalMaterial("#3a2b20");
 export const PHOTO_LAMPS: Record<string, Trace> = {
   "16868": {
-    stand: [{ m: CREAM, line: [[0.97, 0], [1, 0.014], [0.95, 0.032], [0.76, 0.06], [0.46, 0.086], [0.2, 0.1], [0.17, 0.104]] }],
-    extra: all(cage([[0.17, 0.1], [0.19, 0.14], [0.27, 0.175], [0.37, 0.205], [0.34, 0.235], [0.2, 0.275], [0.17, 0.31], [0.24, 0.345], [0.43, 0.38], [0.36, 0.41], [0.24, 0.45], [0.28, 0.475], [0.43, 0.5], [0.34, 0.53], [0.18, 0.565], [0.34, 0.63], [0.66, 0.71], [0.86, 0.8], [0.93, 0.88], [0.9, 0.95], [0.82, 0.985], [0.74, 0.998]], 18, 2.7, [[0.74, 0.996], [0.17, 0.308], [0.18, 0.565]]), filamentBulb(0.695, 0.24, 0.135, CREAM, true)),
+    stand: [{ m: CREAM, line: [[0.96, 0], [1, 0.012], [0.98, 0.028], [0.87, 0.056], [0.64, 0.083], [0.36, 0.1], [0.17, 0.106]] }],
+    extra: all(cage([[0.17, 0.1], [0.18, 0.13], [0.25, 0.165], [0.2, 0.195], [0.26, 0.212], [0.38, 0.235], [0.34, 0.258], [0.22, 0.285], [0.19, 0.31], [0.26, 0.355], [0.42, 0.39], [0.43, 0.41], [0.32, 0.437], [0.24, 0.462], [0.3, 0.478], [0.43, 0.497], [0.38, 0.517], [0.24, 0.54], [0.19, 0.562], [0.22, 0.59], [0.4, 0.638], [0.64, 0.704], [0.83, 0.79], [0.91, 0.88], [0.9, 0.94], [0.84, 0.972], [0.76, 0.992], [0.66, 0.998]], 22, 2.5, [[0.66, 0.998], [0.185, 0.308], [0.19, 0.562]]), filamentBulb(0.68, 0.22, 0.15, CREAM, true)),
   },
   "16869": {
     stand: [
-      { m: CREAM, hard: true, line: [[0.6, 0], [0.61, 0.006], [0.61, 0.044], [0.6, 0.05]] },
-      { m: CREAM, line: [[0.6, 0.049], [0.61, 0.056], [0.56, 0.062], [0.55, 0.075], [0.46, 0.1], [0.31, 0.117], [0.31, 0.127], [0.22, 0.134], [0.13, 0.15], [0.13, 0.168], [0.21, 0.178], [0.2, 0.19]] },
+      { m: CREAM, hard: true, line: [[0.6, 0], [0.61, 0.006], [0.61, 0.036], [0.6, 0.042]] },
+      { m: CREAM, line: [[0.6, 0.041], [0.61, 0.046], [0.57, 0.052], [0.55, 0.066], [0.46, 0.088], [0.35, 0.1], [0.34, 0.108], [0.24, 0.114], [0.16, 0.128], [0.15, 0.142], [0.19, 0.152], [0.19, 0.166]] },
     ],
-    extra: all(cage([[0.17, 0.188], [0.2, 0.23], [0.25, 0.285], [0.29, 0.315], [0.32, 0.335], [0.26, 0.365], [0.19, 0.39], [0.2, 0.41], [0.42, 0.43], [0.56, 0.45], [0.58, 0.475], [0.76, 0.5], [0.86, 0.52], [0.8, 0.555], [0.68, 0.63], [0.64, 0.73], [0.67, 0.83], [0.79, 0.92], [0.9, 0.965], [1, 0.992]], 20, 2.8, [[0.19, 0.395], [0.86, 0.952]]), filamentBulb(0.49, 0.26, 0.15, CREAM), vineBand(0.61, 0.025, 0.016)),
+    // Every wire runs out over the top and bends back in to the ring.
+    extra: all(cage([[0.17, 0.163], [0.18, 0.24], [0.22, 0.286], [0.34, 0.318], [0.36, 0.334], [0.27, 0.355], [0.19, 0.376], [0.22, 0.395], [0.33, 0.41], [0.47, 0.438], [0.53, 0.475], [0.68, 0.496], [0.86, 0.512], [0.89, 0.527], [0.85, 0.565], [0.76, 0.645], [0.71, 0.735], [0.75, 0.825], [0.87, 0.9], [0.97, 0.95], [1, 0.984], [0.96, 0.997], [0.87, 0.982], [0.79, 0.953]], 22, 2.5, [[0.79, 0.952], [0.19, 0.377]]), filamentBulb(0.475, 0.26, 0.155, CREAM), vineBand(0.61, 0.021, 0.014)),
   },
   "16916": {
     stand: [{ m: CREAM, line: [[0.55, 0], [0.56, 0.01], [0.5, 0.018], [0.51, 0.03], [0.44, 0.038], [0.3, 0.06], [0.17, 0.085], [0.1, 0.115], [0.1, 0.13], [0.14, 0.138], [0.1, 0.147], [0.14, 0.156], [0.085, 0.168], [0.095, 0.185], [0.068, 0.2], [0.064, 0.4], [0.064, 0.6], [0.11, 0.61], [0.078, 0.62], [0.125, 0.645], [0.13, 0.665], [0.09, 0.688], [0.13, 0.698], [0.08, 0.708], [0.11, 0.718], [0.05, 0.73]] }],
@@ -397,7 +512,7 @@ export const PHOTO_LAMPS: Record<string, Trace> = {
       const x = W * 0.325;
       for (const s of [-1, 1]) {
         put(b, "arm", tubePart([vec3(0, 0, H - 15), vec3(s * x * 0.45, 0, H - 15), vec3(s * (x - 48), 0, H - 15), vec3(s * (x - 14), 0, H - 26), vec3(s * x, 0, H - 62), vec3(s * x, 0, H * 0.88)], 13, O, BRUSHED_BRASS, { radialSegments: 12, tubularSegments: 48 }));
-        hangingLantern(b, s * x, H * 0.885, W * 0.172, H * 0.5);
+        hangingLantern(b, s * x, H * 0.9, W * 0.172, H * 0.455);
       }
     },
   },
@@ -435,10 +550,10 @@ export const PHOTO_LAMPS: Record<string, Trace> = {
   "46244": {
     stand: [
       { m: BRONZE, line: [[0.46, 0], [0.48, 0.006], [0.48, 0.018], [0.42, 0.024], [0.43, 0.034], [0.35, 0.04], [0.36, 0.05], [0.28, 0.056], [0.26, 0.066], [0.05, 0.07]] },
-      { m: BRONZE, hard: true, line: [[0.04, 0.066], [0.04, 0.9]] },
+      { m: BRONZE, hard: true, line: [[0.035, 0.066], [0.035, 0.9]] },
     ],
-    shade: { from: [1, 0.79], to: [1, 1], cloth: lit("#fbf3e4", LINEN), trim: ["#e8d9c0", 3] },
-    extra: ringNet(0.25, 0.066, 0.768, 6, 30, BRONZE),
+    shade: { from: [1, 0.815], to: [1, 1], cloth: lit("#fbf3e4", LINEN), trim: ["#e8d9c0", 3] },
+    extra: ringNet(0.17, 0.36, 0.066, 0.788, 8, 30, BRONZE),
   },
   "46371": {
     stand: [
@@ -452,10 +567,10 @@ export const PHOTO_LAMPS: Record<string, Trace> = {
     stand: [
       { m: STONE, square: true, hard: true, line: [[0.36, 0], [0.36, 0.09], [0.35, 0.095], [0.01, 0.095]] },
       { m: STONE, line: [[0.33, 0.094], [0.335, 0.11], [0.31, 0.12], [0.24, 0.135], [0.16, 0.16], [0.15, 0.18], [0.2, 0.195], [0.235, 0.208], [0.2, 0.22], [0.16, 0.232], [0.18, 0.245]] },
-      { m: STONE, line: [[0.18, 0.243], [0.25, 0.27], [0.295, 0.315], [0.31, 0.365], [0.32, 0.372], [0.32, 0.384], [0.28, 0.39], [0.285, 0.402], [0.25, 0.418], [0.2, 0.45], [0.16, 0.5], [0.145, 0.535], [0.18, 0.542], [0.18, 0.553], [0.145, 0.56], [0.15, 0.58], [0.19, 0.595], [0.23, 0.608], [0.235, 0.62], [0.07, 0.622]] },
+      { m: STONE, line: [[0.18, 0.243], [0.25, 0.27], [0.295, 0.315], [0.31, 0.365], [0.32, 0.372], [0.32, 0.384], [0.28, 0.39], [0.285, 0.402], [0.245, 0.418], [0.18, 0.45], [0.135, 0.495], [0.122, 0.535], [0.165, 0.542], [0.165, 0.553], [0.13, 0.56], [0.14, 0.58], [0.19, 0.595], [0.23, 0.608], [0.235, 0.62], [0.07, 0.622]] },
       { m: { colour: "#19191b", kind: "gloss", shine: "satin" }, hard: true, line: [[0.07, 0.62], [0.07, 0.68]] },
     ],
-    shade: { from: [1, 0.655], to: [1, 1], cloth: { colour: "#c9b39c", kind: "lit", twoSided: true, pattern: LINEN }, trim: ["#bba48c", 2.6] },
-    extra: leafScroll(0.72, 0.9),
+    shade: { from: [1, 0.655], to: [1, 1], cloth: { colour: "#b5a08c", kind: "fabric", twoSided: true, pattern: LINEN }, trim: ["#bba48c", 2.6] },
+    extra: leafScroll(0.655),
   },
 };

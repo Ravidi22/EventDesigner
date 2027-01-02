@@ -136,25 +136,29 @@ const norma: ShadeRecipe = (b, { R, H, chainMm }) => {
 /** A linen bell drawn in at its neck and wide below, two flat black ribbons round it and a scalloped black hem with a
  *  deep fringe (46330); the lamp high in its neck. */
 const terra: ShadeRecipe = (b, { R, H, chainMm }) => {
-  const { hem, line } = gored(b, R, H, { trace: [[0.985, 0.325], [0.95, 0.42], [0.915, 0.5], [0.86, 0.555], [0.72, 0.6], [0.52, 0.655], [0.375, 0.725], [0.29, 0.81], [0.25, 0.885], [0.21, 0.94], [0.12, 0.985], [0.04, 1]], gores: 12, colours: ["#e6d7ba"], scallops: 16, dip: 0.028, bow: -0.006, pattern: { kind: "linen", fine: true } });
+  // Ten gores; the hem hangs lowest on each seam and arches between two.
+  const n = 10;
+  const { hem, line } = gored(b, R, H, { trace: [[0.985, 0.335], [0.965, 0.39], [0.92, 0.46], [0.87, 0.52], [0.8, 0.57], [0.68, 0.61], [0.5, 0.655], [0.365, 0.725], [0.285, 0.81], [0.245, 0.88], [0.205, 0.935], [0.12, 0.985], [0.04, 1]], gores: n, colours: ["#f6e6d2"], scallops: n, dip: -0.05, bow: 0.014, pattern: { kind: "linen", fine: true } });
   // The neck is where it shines: the cloth over the lamp, brighter.
-  b.parts = b.parts.map((p) => (p.piece === "globes" && p.material?.kind === "lit" ? { ...p, material: { ...p.material, hot: { colour: "#ffd37c", zMm: Math.round(H * 0.79), mm: Math.round(H * 0.2) } } } : p));
-  piping(b, line, 12, R * 0.005, "#b9a888");
-  const ribbon = (z0: number, z1: number) => {
-    const steps = [0, 0.5, 1].map((t) => z0 + (z1 - z0) * t);
-    b.parts.push(tagged("trim", lathe(steps.map((q) => ({ r: radiusAt(line, q * H) + 6, z: q * H })), ORIGIN, { colour: BLACK, kind: "matte", twoSided: true }, { segments: 72 })));
-    fringe(b, round(radiusAt(line, z0 * H) + 8, () => z0 * H + 2), H * 0.022, BLACK, { hankMm: 20, threads: 11, seed: 5 });
-  };
-  ribbon(0.5, 0.548);
-  ribbon(0.437, 0.48);
-  cordRound(b, radiusAt(line, H * 0.49) + 7, () => H * 0.489, R * 0.008, "#f1e9d8");
+  b.parts = b.parts.map((p) => (p.piece === "globes" && p.material?.kind === "lit" ? { ...p, material: { ...p.material, hot: { colour: "#ffe7a6", zMm: Math.round(H * 0.74), mm: Math.round(H * 0.17) } } } : p));
+  piping(b, line, n, R * 0.006, "#c9b596");
+  const cord = "#f4ece0";
+  // Two bands with nothing between them but a thin cord: a smooth ribbon, and close under it a deep fringed one that
+  // stands a little off the cloth.
+  const sash = (z0: number, z1: number, off0: number, off1: number) => b.parts.push(tagged("trim", lathe([0, 0.5, 1].map((t) => { const z = (z0 + (z1 - z0) * t) * H; return { r: radiusAt(line, z) * 1.014 + off0 + (off1 - off0) * t, z }; }), ORIGIN, { colour: BLACK, kind: "matte", twoSided: true}, { segments: 96 })));
+  sash(0.522, 0.568, 4, 3);
+  sash(0.482, 0.52, R * 0.022, 5);
+  fringe(b, round(radiusAt(line, 0.484 * H) * 1.014 + R * 0.022, () => 0.486 * H, 120), H * 0.02, BLACK, { hankMm: 12, threads: 9, seed: 6 });
+  fringe(b, round(radiusAt(line, 0.566 * H) * 1.014 + 4, () => 0.572 * H, 120), H * 0.008, BLACK, { hankMm: 12, threads: 9, seed: 5 });
+  cordRound(b, radiusAt(line, H * 0.52) * 1.014 + 7, () => H * 0.521, R * 0.0075, cord);
   const r = line[0].r;
   // The hem: a broad black band that follows the scallops, a white cord under it, then the fringe.
-  const hemRows = [0.04, 0].map((up) => round(r * 1.006, (a) => hem(a) + H * up, 192).map((p) => vec3(p.x, p.y, p.z)));
+  const wall = (up: number) => radiusAt(line, line[0].z + H * up) * 1.014 + 2;
+  const hemRows = [0.05, 0.025, 0].map((up) => round(wall(up), (a) => hem(a) + H * up, 200));
   b.parts.push(tagged("trim", { shape: "sheet", facing: "own", rows: hemRows, at: ORIGIN, material: { colour: BLACK, kind: "matte", twoSided: true } } as Part));
-  cordRound(b, r * 1.012, (a) => hem(a) - R * 0.008, R * 0.011, "#f1e9d8");
-  for (const [k, seed] of [[1.008, 1], [0.992, 2]] as const) fringe(b, round(r * k, (a) => hem(a) - R * 0.014, 192), H * 0.27, seed === 1 ? BLACK : "#26221f", { hankMm: 18, threads: 10, seed });
-  lampIn(b, H * 0.76, R * 0.6);
+  cordRound(b, r * 1.02 + 3, (a) => hem(a) + H * 0.006, R * 0.008, cord);
+  for (const [k, seed, len] of [[1.012, 1, 0.262], [0.995, 2, 0.285]] as const) fringe(b, round(r * k, (a) => hem(a), 200), H * len, seed === 1 ? BLACK : "#26221f", { hankMm: 20, threads: seed === 1 ? 7 : 4, seed });
+  lampIn(b, H * 0.74, R * 0.6);
   crown(b, H, R * 0.055, chainMm);
 };
 /** Orange and white stripes on a shade that flares at its collar (46338). */

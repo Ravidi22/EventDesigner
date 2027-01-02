@@ -32,6 +32,12 @@ export interface TracedCrystal {
   /** Thick glass scrolls round the top. */
   crown?: { line: Line; n: number; tip: number };
   sprays?: readonly Spray[];
+  /** Strings let down in a cone round the stem, from its head out to the upper arms: top and foot, as [r, z]. */
+  cone?: { n: number; from: readonly [number, number]; to: readonly [number, number] };
+  /** Arms wound with fine beads, and everything in this smoky glass. */
+  smoke?: { arms: string; stones: string };
+  /** Small clear chandeliers on the same stem, each arm with a little shade: how high, how far out, how many. */
+  minis?: readonly { z: number; r: number; n: number; shade: string }[];
   /** How low the garlands between the dishes hang, of the height; 0 = none. */
   swag: number;
 }
@@ -45,14 +51,18 @@ const BALLS = (from: number, to: number, steps: number, wide: number): Line =>
 
 const DARK = "#26262c";
 export const TRACED_CRYSTAL: Record<string, TracedCrystal> = {
-  // 15612: two wide rings of long bare arms, the upper one level and then up, the lower one over and down.
+  // 15612: two wide rings of long arms in smoky glass wound with beads, the upper one level and then up, the lower one
+  // over and down; a small clear chandelier with dark shades rides at the top of its stem and another half way, and
+  // strings of beads fall in a cone from the one to the arms.
   "black-open": {
     rings: [
-      { n: 12, line: [[0.07, 0.225], [0.16, 0.262], [0.28, 0.255], [0.42, 0.17], [0.58, 0.072], [0.74, 0.045], [0.87, 0.075], [0.925, 0.15]] },
-      { n: 8, turn: 15, line: [[0.07, 0.24], [0.18, 0.285], [0.34, 0.3], [0.52, 0.29], [0.66, 0.31], [0.74, 0.365], [0.765, 0.44]] },
+      { n: 12, line: [[0.07, 0.19], [0.13, 0.255], [0.22, 0.27], [0.36, 0.215], [0.52, 0.105], [0.68, 0.055], [0.82, 0.07], [0.91, 0.135], [0.925, 0.2]] },
+      { n: 8, turn: 15, line: [[0.07, 0.24], [0.17, 0.285], [0.33, 0.292], [0.5, 0.275], [0.64, 0.295], [0.73, 0.36], [0.755, 0.44]] },
     ],
-    dish: 0.07, arm: 0.0135, column: [...BALLS(0.13, 0.96, 8, 0.055), [0.01, 1]],
-    skirt: [{ r: 0.09, n: 10, to: 0.06 }], drop: 0.022, sleeve: { r: 0.0125, h: 0.03, colour: DARK }, flame: 0.045, chains: 8, swag: 0.06,
+    dish: 0.07, arm: 0.0165, column: [...BALLS(0.13, 0.96, 8, 0.055), [0.01, 1]],
+    skirt: [{ r: 0.09, n: 12, to: 0.05 }, { r: 0.42, n: 12, to: 0.09 }, { r: 0.72, n: 12, to: 0 }], drop: 0.022, sleeve: { r: 0.0125, h: 0.03, colour: DARK }, flame: 0.045, swag: 0.06,
+    cone: { n: 26, from: [0.085, 0.73], to: [0.33, 0.3] }, smoke: { arms: "#4b4e57", stones: "#ccd1da" },
+    minis: [{ z: 0.775, r: 0.33, n: 6, shade: "#3b2426" }, { z: 0.435, r: 0.19, n: 5, shade: "#8d7480" }],
   },
   // 15722: the same bare black arms in a pyramid of three, the candles the brightest thing in it.
   "black-pyramid": {
@@ -90,12 +100,13 @@ export const TRACED_CRYSTAL: Record<string, TracedCrystal> = {
   "small-scrolls": {
     rings: [
       { n: 8, line: [[0.07, 0.345], [0.2, 0.375], [0.34, 0.36], [0.5, 0.33], [0.66, 0.335], [0.79, 0.38], [0.85, 0.44], [0.855, 0.47]] },
-      { n: 4, turn: 45, line: [[0.06, 0.375], [0.14, 0.43], [0.25, 0.415], [0.37, 0.43], [0.46, 0.49], [0.475, 0.56]] },
+      { n: 4, turn: 45, line: [[0.06, 0.375], [0.14, 0.43], [0.25, 0.415], [0.38, 0.405], [0.49, 0.45], [0.515, 0.515]] },
     ],
-    dish: 0.14, arm: 0.022, column: [[0.03, 0.3], [0.13, 0.32], [0.16, 0.345], [0.06, 0.37], [0.04, 0.42], [0.085, 0.47], [0.07, 0.52], [0.035, 0.55], [0.09, 0.6], [0.1, 0.63], [0.04, 0.66], [0.03, 0.72], [0.07, 0.755], [0.03, 0.79], [0.02, 0.9], [0.035, 0.975], [0.01, 0.995]],
-    skirt: [{ r: 0.14, n: 8, to: 0.075 }, { r: 0.27, n: 12, to: 0.085 }, { r: 0.42, n: 16, to: 0.115 }, { r: 0.58, n: 16, to: 0.155 }, { r: 0.74, n: 16, to: 0.21 }], drop: 0.074,
+    dish: 0.14, arm: 0.0265, column: [[0.03, 0.3], [0.13, 0.32], [0.16, 0.345], [0.06, 0.37], [0.04, 0.42], [0.085, 0.47], [0.07, 0.52], [0.035, 0.55], [0.09, 0.6], [0.1, 0.63], [0.04, 0.66], [0.03, 0.72], [0.07, 0.755], [0.03, 0.79], [0.02, 0.9], [0.035, 0.975], [0.01, 0.995]],
+    skirt: [{ r: 0.12, n: 10, to: 0.045 }, { r: 0.25, n: 16, to: 0.065 }, { r: 0.38, n: 20, to: 0.095 }, { r: 0.52, n: 24, to: 0.13 }, { r: 0.66, n: 24, to: 0.17 }, { r: 0.8, n: 24, to: 0.215 }], drop: 0.06,
     sleeve: { r: 0.0215, h: 0.07, colour: "#5d6168" }, flame: 0.082, swag: 0.06,
-    crown: { n: 6, tip: 0.07, line: [[0.03, 0.66], [0.07, 0.76], [0.1, 0.88], [0.17, 0.965], [0.28, 0.98], [0.38, 0.94], [0.415, 0.88]] },
+    crown: { n: 8, tip: 0.07, line: [[0.03, 0.66], [0.07, 0.76], [0.1, 0.88], [0.17, 0.965], [0.28, 0.98], [0.38, 0.94], [0.415, 0.88]] },
+    sprays: [{ z: 0.6, r: 0.32, n: 12 }, { z: 0.72, r: 0.27, n: 12 }],
   },
   // 35091's inside: a bowl of plain arms, dark sleeves, two bursts of twigs hung with leaves up the stem.
   "caged": {
@@ -107,13 +118,37 @@ export const TRACED_CRYSTAL: Record<string, TracedCrystal> = {
   },
 };
 
+/** A small clear chandelier on another's stem: its cup, a ring of S arms, a little lit shade on each, drops under all. */
+function mini(k: Kit, R: number, H: number, m: { z: number; r: number; n: number; shade: string }): void {
+  const clear: MaterialRef = { ...crystalMaterial(), glass: "clear-solid", opacity: 0.4, noShadow: true };
+  const own: Kit = { ...k, stone: CRYSTAL, drop: undefined };
+  const q = m.r * R;
+  // One size of drop on them all: every size is one more shape for the browser to keep.
+  const pear = R * 0.035;
+  const O = vec3(0, 0, 0);
+  put(own, "column", turned(curveOf([[0.04, -0.5], [0.2, -0.42], [0.34, -0.25], [0.16, -0.12], [0.12, 0.02], [0.24, 0.12], [0.3, 0.26], [0.1, 0.36], [0.08, 0.6]], 3), q, q, vec3(0, 0, m.z * H), clear, 24, { count: 10, depthMm: q * 0.02 }));
+  const path = curveOf([[0.14, -0.05], [0.3, 0.16], [0.5, 0.1], [0.68, -0.1], [0.84, -0.04], [0.88, 0.12]], 4);
+  for (let i = 0; i < m.n; i++) {
+    const deg = (360 * i) / m.n + 10;
+    repeat(own, "arms", `mini:${Math.round(q)}`, { shape: "tube", points: path.map(([r, z]) => vec3(r * q, 0, z * q)), r: q * 0.042, radialSegments: 7, tubularSegments: 24, at: O, material: clear }, vec3(0, 0, m.z * H), deg);
+    const e = (deg * Math.PI) / 180;
+    const p = vec3(0.88 * q * Math.cos(e), 0.88 * q * Math.sin(e), m.z * H + 0.16 * q);
+    repeat(own, "bobeches", `mini-dish:${Math.round(q)}`, turned([[0.1, -0.3], [0.5, -0.1], [1, 0.3], [0.95, 0.34], [0.2, 0.1]], q * 0.15, q * 0.15, O, clear, 20), p);
+    put(own, "armShades", turned([[1, 0], [0.62, 1]], q * 0.19, q * 0.36, vec3(p.x, p.y, p.z + q * 0.1), { colour: m.shade, kind: "fabric", twoSided: true, pattern: { kind: "pleats", sizeMm: 9 } }, 24));
+    dishDrops(own, p, q * 0.15, 5, pear, deg);
+    for (const s of [0.45, 0.7]) strand(own, [[s * q, m.z * H - q * 0.1], [s * q, m.z * H - q * 0.32]], deg, pear);
+  }
+  for (let i = 0; i < 8; i++) strand(own, [[0.22 * q, m.z * H - q * 0.36], [0.16 * q, m.z * H - q * (0.6 + (i % 2) * 0.12)]], i * 45, pear);
+}
+
 /** A traced piece at the row's own size, in its glass. */
 export function tracedCrystal(ctx: ItemContext, look: ArmedLook, t: TracedCrystal): ItemBuild {
   const R = Math.min(ctx.widthMm, ctx.depthMm) / 2;
   const H = ctx.heightMm > 0 ? ctx.heightMm : 2 * R;
   const plain = cutArm(look.arms);
-  const glass: MaterialRef = plain.kind === "crystal" && plain.glass === "tinted" ? { ...plain, opacity: 0.8 } : plain;
-  const stone = look.stone("crystal", CRYSTAL);
+  const glass: MaterialRef = t.smoke ? metalMaterial(t.smoke.arms) : plain.kind === "crystal" && plain.glass === "tinted" ? { ...plain, opacity: 0.8 } : plain;
+  const own = look.stone("crystal", CRYSTAL);
+  const stone: MaterialRef = t.smoke ? { ...own, colour: t.smoke.stones } : own;
   const metal = glass.kind === "metal" ? glass : look.frame.kind === "metal" ? look.frame : metalMaterial("#C0C4C8");
   const b: ItemBuild = { parts: [], material: metal, instanced: [], emitters: [] };
   const k: Kit = { b, stone, bead: Math.max(4.5, R * (t.drop > 0.05 ? 0.014 : 0.0095)) };
@@ -139,6 +174,8 @@ export function tracedCrystal(ctx: ItemContext, look: ArmedLook, t: TracedCrysta
     for (let i = 0; i < ring.n; i++) {
       const deg = (360 * i) / ring.n + (ring.turn ?? 0);
       repeat(k, "arms", `traced:${fine(R)}:${fine(H)}:${j}:${ring.n}`, { shape: "tube", points: path.map(([r, h]) => vec3(r * R, 0, h * H)), r: t.arm * R, radialSegments: 8, tubularSegments: 30, at: O, material: glass }, O, deg);
+      // Wound with two cords of fine beads, which is what glitters on it.
+      if (t.smoke) for (const o of [0, Math.PI]) repeat(k, "arms", `wound:${fine(R)}:${fine(H)}:${j}:${o > 0}`, { shape: "tube", points: curveOf(ring.line, 12).map(([r, h], i) => vec3(r * R, Math.cos(i * 0.85 + o) * t.arm * R, h * H + Math.sin(i * 0.85 + o) * t.arm * R)), r: t.arm * R * 0.3, radialSegments: 4, tubularSegments: 150, at: O, material: metalMaterial("#a4a8b2") }, O, deg);
       const p = on(q, deg, z);
       p.z += dish * 0.34;
       at.push(p);
@@ -159,13 +196,20 @@ export function tracedCrystal(ctx: ItemContext, look: ArmedLook, t: TracedCrysta
       if (t.swag) garland(k, vec3(a.x, a.y, a.z - dish * 0.1), vec3(c.x, c.y, c.z - dish * 0.1), Math.min(t.swag * H, Math.hypot(a.x - c.x, a.y - c.y) * 0.34));
       if (t.chains && j === t.rings.length - 1) garland(k, on(0.05, (360 * i) / at.length + (ring.turn ?? 0), 0.95), vec3(a.x * 0.96, a.y * 0.96, a.z), H * 0.05);
       // In from the lower rings to the stem.
-      if (j < t.rings.length - 1 || !t.chains) garland(k, on(0.06, (360 * i) / at.length + (ring.turn ?? 0), z + 0.13), vec3(a.x * 0.93, a.y * 0.93, a.z), H * 0.045);
+      if (!t.cone && (j < t.rings.length - 1 || !t.chains)) garland(k, on(0.06, (360 * i) / at.length + (ring.turn ?? 0), z + 0.13), vec3(a.x * 0.93, a.y * 0.93, a.z), H * 0.045);
     });
     if (t.chains && j === t.rings.length - 2) for (let i = 0; i < t.chains; i++) {
       const a = at[Math.floor((i * at.length) / t.chains)];
       garland(k, on(0.045, (360 * i) / t.chains, 0.93), vec3(a.x * 0.96, a.y * 0.96, a.z), H * 0.06);
     }
   });
+
+  if (t.cone) for (let i = 0; i < t.cone.n; i++) {
+    const { from, to, n } = t.cone;
+    const wide = i % 2 ? 1 : 0.55;
+    strand(k, [[from[0] * R, from[1] * H], [(from[0] + (to[0] - from[0]) * wide) * R, to[1] * H]], (360 * i) / n);
+  }
+  for (const m of t.minis ?? []) mini(k, R, H, m);
 
   // The strands under the lowest arms, each from the arm (or a string between two) it hangs on.
   const low = curveOf(t.rings[0].line, 6);
