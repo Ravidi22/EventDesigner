@@ -206,12 +206,12 @@ function EditBox({ message, busy, onSave, onCancel }: { message: CommentMessage;
   return (
     <div className="mt-1">
       <textarea aria-label="עריכת ההודעה" autoFocus value={text} maxLength={MAX_BODY} rows={3} onChange={(e) => setText(e.target.value)} className={boxedControlClassName + " w-full resize-none px-3 py-2"} />
-      <div className="mt-1.5 flex gap-2">
-        <Button size="sm" disabled={busy || !text.trim()} onClick={() => onSave(text)}>
-          שמירה
-        </Button>
+      <div className="mt-1.5 flex justify-end gap-2">
         <Button size="sm" variant="outline" onClick={onCancel}>
           ביטול
+        </Button>
+        <Button size="sm" disabled={busy || !text.trim()} onClick={() => onSave(text)}>
+          שמירה
         </Button>
       </div>
     </div>

@@ -103,6 +103,14 @@ export interface StartOffer extends ClientStart {
   saved: SavedTables[];
 }
 
+/** What an open event page asks again while it stands open: the studio may show the quote, or send a new
+ *  one, at any minute. No price is in it. */
+export interface ClientStatus {
+  prices: ClientPrices;
+  /** The issued quote's stamp and where it stands. Null: none was sent, or the studio shows none. */
+  quote: { issuedAt: number; answer: QuoteAnswer } | null;
+}
+
 export interface ClientQuotePhoto {
   id: string;
   src: string;

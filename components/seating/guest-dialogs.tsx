@@ -43,14 +43,14 @@ export function GuestDialog({ guest, groups, onSave, onClose }: { guest: Guest |
       onClose={onClose}
       footer={
         <>
-          <Button size="sm" disabled={!name.trim()} onClick={() => save(false)}>
-            שמירה
-          </Button>
           {!guest && (
             <Button size="sm" variant="ghost" disabled={!name.trim()} onClick={() => save(true)}>
               שמירה והוספת עוד
             </Button>
           )}
+          <Button size="sm" disabled={!name.trim()} onClick={() => save(false)}>
+            שמירה
+          </Button>
         </>
       }
     >
@@ -125,10 +125,10 @@ export function GroupDialog({ group, labels, taken, onSave, onClose }: { group: 
       onClose={onClose}
       footer={
         <>
+          {clash && <ModalStatus tone="alert">כבר יש קבוצה בשם הזה</ModalStatus>}
           <Button size="sm" disabled={!name.trim() || clash} onClick={save}>
             שמירה
           </Button>
-          {clash && <ModalStatus tone="alert">כבר יש קבוצה בשם הזה</ModalStatus>}
         </>
       }
     >
@@ -177,16 +177,7 @@ export function SidesDialog({ labels, eventType, onSave, onClose }: { labels: re
       onClose={onClose}
       footer={
         <>
-          <Button
-            size="sm"
-            disabled={same}
-            onClick={() => {
-              onSave([one.trim(), two.trim()]);
-              onClose();
-            }}
-          >
-            שמירה
-          </Button>
+          {same && <ModalStatus tone="alert">שני הצדדים צריכים שמות שונים</ModalStatus>}
           {!one && !two && (
             <Button
               size="sm"
@@ -199,7 +190,16 @@ export function SidesDialog({ labels, eventType, onSave, onClose }: { labels: re
               {offered[0]} ו{offered[1]}
             </Button>
           )}
-          {same && <ModalStatus tone="alert">שני הצדדים צריכים שמות שונים</ModalStatus>}
+          <Button
+            size="sm"
+            disabled={same}
+            onClick={() => {
+              onSave([one.trim(), two.trim()]);
+              onClose();
+            }}
+          >
+            שמירה
+          </Button>
         </>
       }
     >
@@ -222,10 +222,11 @@ export function ClearDialog({ total, locked, onClear, onClose }: { total: number
       onClose={onClose}
       footer={
         <>
-          <Button size="sm" onClick={onClose}>
+          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
+          <Button size="sm" variant="ghost" onClick={onClose}>
             ביטול
           </Button>
-          <button
+          <Button
             type="button"
             disabled={busy || typed.trim() !== String(total)}
             onClick={async () => {
@@ -235,12 +236,12 @@ export function ClearDialog({ total, locked, onClear, onClose }: { total: number
               setError(failed);
               setBusy(false);
             }}
-            className="ms-auto inline-flex h-9 items-center justify-center gap-1.5 rounded-pill px-4 text-[13px] font-bold text-alert-ink transition-colors hover:bg-alert-tint disabled:cursor-not-allowed disabled:opacity-50"
+            size="sm"
+            variant="destroy"
           >
             <Trash2 className="h-[15px] w-[15px]" strokeWidth={2} />
             מחיקת הרשימה
-          </button>
-          {error && <ModalStatus tone="alert">{error}</ModalStatus>}
+          </Button>
         </>
       }
     >

@@ -341,7 +341,7 @@ export function SketchPickStage({ onDone }: { onDone: () => void }) {
         </aside>
       </div>
 
-      {/* Replacing what is drawn asks first — ביטול is the filled answer (ConfirmDialog's contract). */}
+      {/* Replacing what is drawn asks first — ביטול has the first focus (ConfirmDialog's contract). */}
       <ConfirmDialog
         open={asking}
         title="להחליף את הסקיצה הנוכחית?"

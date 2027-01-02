@@ -130,7 +130,7 @@ export const EVENT_READ_TOOLS = {
       {
         title: "Read a venue",
         description:
-          "One venue: its zones (name, kind, width × depth in metres, area in m², ceiling height in cm, capacity) and its fixed features (stages, bars, columns, pools… with sizes in cm and their zone), and how many default tables it has. Read-only: a venue is edited in Eve.",
+          "One venue: its zones (name, kind, width × depth in metres, area in m², ceiling height in cm, capacity, outlineCm = its corners), its fixed features (stages, bars, columns, pools… with sizes in cm, their zone and atCm = the middle), its openings (doors and windows, atCm = the middle), and how many default tables it has. Every atCm and outlineCm is cm from that zone's top-left corner. Read-only: a venue is edited in Eve.",
         inputSchema: { venueId: z.string().uuid().describe("The venue's id from list_venues.") },
         annotations: READ_ONLY,
       },

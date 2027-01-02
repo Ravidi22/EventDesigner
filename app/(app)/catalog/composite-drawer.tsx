@@ -341,20 +341,20 @@ export function CompositeDrawer({
         </div>
 
         <SaveError message={exit.error} />
-        <footer className="flex items-center gap-2 border-t border-border-soft bg-surface px-5 py-3.5">
-          <Button type="submit" disabled={exit.saving}>
-            {exit.saving ? "שומר…" : "שמירה"}
-          </Button>
-          <Button variant="ghost" onClick={exit.cancel}>
-            ביטול
-          </Button>
+        <footer className="flex items-center justify-end gap-2 border-t border-border-soft bg-surface px-5 py-3.5">
           {isEdit && onDelete && (
             // The drawer stays open behind the screen's question (QA PR-10).
-            <Button variant="danger" className="ms-auto" onClick={() => onDelete(draft.id)}>
+            <Button variant="danger" className="me-auto" onClick={() => onDelete(draft.id)}>
               <Trash2 className="h-4 w-4" strokeWidth={2} />
               מחיקה
             </Button>
           )}
+          <Button variant="ghost" onClick={exit.cancel}>
+            ביטול
+          </Button>
+          <Button type="submit" disabled={exit.saving}>
+            {exit.saving ? "שומר…" : "שמירה"}
+          </Button>
         </footer>
       </form>
       {/* Outside the form: an Enter in the editor's search box or a number field would otherwise

@@ -32,9 +32,9 @@ export const PHONE_BAR =
   "rail no-print relative z-10 -mx-3 -mb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0 px-2 pb-[env(safe-area-inset-bottom)] md:hidden";
 export const PHONE_BAR_ROW = "flex h-16 items-stretch";
 
-const tabClass =
+export const tabClass =
   "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-[11px] leading-4 text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ";
-const tabInside = (Icon: LucideIcon, label: string, active: boolean) => (
+export const tabInside = (Icon: LucideIcon, label: string, active: boolean) => (
   <>
     <span className={"flex h-7 w-14 items-center justify-center rounded-pill transition-colors " + (active ? "bg-cta text-on-cta" : "")}>
       <Icon className="h-5 w-5" strokeWidth={1.6} aria-hidden />
@@ -145,9 +145,9 @@ export function PhoneTabs({
   );
 }
 
-const SHEET_ROW =
+export const SHEET_ROW =
   "flex min-h-[52px] w-full items-center gap-4 rounded-md px-3 text-start text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ";
-const SHEET_ICON = "h-5 w-5 shrink-0";
+export const SHEET_ICON = "h-5 w-5 shrink-0";
 
 /** `replace`: the page takes the sheet's own place in the history (components/bottom-sheet.tsx). */
 function SheetLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
@@ -172,7 +172,7 @@ function SheetLink({ href, active, children }: { href: string; active: boolean; 
 
 /** Eve on the home screen (EVE-81): the browser's own question where it has one, the steps under the row on
  *  an iPhone. No row at all once installed, or where it cannot be. */
-function InstallRow() {
+export function InstallRow() {
   const way = useInstallWay();
   const [steps, setSteps] = useState(false);
   const id = useId();
@@ -204,7 +204,7 @@ function InstallRow() {
   );
 }
 
-function ThemeRow() {
+export function ThemeRow() {
   const dark = useTheme() === "dark";
   const Icon = dark ? Sun : Moon;
   return (

@@ -13,7 +13,7 @@ const PAD_MM = 600;
 const points = (poly: Poly) => poly.map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).join(" ");
 
 /** The event's zones from above: what stands in them, what is kept free, and these tables. */
-const LayoutThumb = memo(function LayoutThumb({ room, tables }: { room: KeepOut; tables: readonly DesignTable[] }) {
+export const LayoutThumb = memo(function LayoutThumb({ room, tables }: { room: KeepOut; tables: readonly DesignTable[] }) {
   const box = polysBox(room.regions);
   return (
     <svg viewBox={`${box.minX - PAD_MM} ${box.minY - PAD_MM} ${box.maxX - box.minX + PAD_MM * 2} ${box.maxY - box.minY + PAD_MM * 2}`} className="h-full w-full" aria-hidden>

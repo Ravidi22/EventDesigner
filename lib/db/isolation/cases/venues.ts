@@ -24,7 +24,7 @@ import { archiveDish, archiveMenuPackage, fetchMenu, saveDish, saveMenuPackage }
 import { acceptLinkInvite, cancelDesignerLink, declineLinkInvite, fetchDesignerSketch, fetchHostingForEvent, fetchStudioLinks, inviteDesigner, unlinkFromVenue } from "@/lib/event-links/actions";
 import { fetchClientAccess, fetchStartPreview, saveClientAccess } from "@/lib/client-portal/access-actions";
 import { NO_ACCESS } from "@/lib/client-portal/access";
-import { approveQuote, discardProposal, fetchClientQuote, fetchClientScene, fetchClientSketch, fetchMyEvents, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
+import { approveQuote, discardProposal, fetchClientQuote, fetchClientScene, fetchClientSketch, fetchClientStatus, fetchMyEvents, saveProposal, startProposal, submitProposal, withdrawProposal } from "@/lib/client-portal/actions";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { issuedQuotes } from "@/lib/db/schema";
@@ -96,6 +96,7 @@ export const VENUE_CASES: Cases = {
   "lib/client-portal/actions.ts#fetchClientSketch": { as: "clientB", call: (a) => fetchClientSketch(a.eventId) },
   "lib/client-portal/actions.ts#fetchClientScene": { as: "clientB", call: (a) => fetchClientScene(a.eventId) },
   "lib/client-portal/actions.ts#fetchClientQuote": { as: "clientB", call: (a) => fetchClientQuote(a.eventId) },
+  "lib/client-portal/actions.ts#fetchClientStatus": { as: "clientB", call: (a) => fetchClientStatus(a.eventId), expect: (r) => r instanceof Error },
   "lib/client-portal/actions.ts#approveQuote": { as: "clientB", call: async (a) => approveQuote(a.withdrawEventId, await issuedAtOf(a.withdrawEventId)) },
   "lib/client-portal/access-actions.ts#fetchClientAccess": { call: (a) => fetchClientAccess(a.eventId) },
   "lib/client-portal/access-actions.ts#fetchStartPreview": { call: (a) => fetchStartPreview(a.eventId) },

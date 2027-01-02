@@ -171,14 +171,14 @@ export function ProductViewer3D({ product, open, onClose, action }: ProductViewe
           </div>
         </div>
         <ModalFooter>
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            סגירה
+          </Button>
           {action && (
             <Button size="sm" variant="primary" disabled={action.disabled} onClick={action.onClick}>
               {action.label}
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={onClose}>
-            סגירה
-          </Button>
         </ModalFooter>
       </div>
     </dialog>

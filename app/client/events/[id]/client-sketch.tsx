@@ -16,7 +16,7 @@
 //   sent — waiting for the designer: the client's copy, read-only, and "משיכת ההצעה".
 import { keepOutBreaches, keepOutWords, meantAreas } from "@/lib/studio/keep-out";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Box, Armchair, ArrowRight, Eye, EyeOff, Loader2, Plus, Redo2, RotateCcw, Send, Shapes, Table2, Trash2, Undo2 } from "lucide-react";
+import { Box, Armchair, Eye, EyeOff, Loader2, Plus, Redo2, RotateCcw, Send, Shapes, Table2, Trash2, Undo2 } from "lucide-react";
 import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
 import { initHistory, type Action, type History } from "@/lib/design-document/actions";
 import { noTidy, sketchEdits } from "@/lib/studio/sketch-history";
@@ -26,7 +26,6 @@ import type { DesignDocumentContent, DesignTable, Placement, Point } from "@/lib
 import { eventPlan } from "@/lib/events/plan";
 import { formatPrice, formatUnitPrice } from "@/lib/catalog/format";
 import { primeCatalog } from "@/lib/catalog/storage";
-import { useRouter } from "next/navigation";
 import type { Product } from "@/lib/catalog/types";
 import { defaultVariantId, resolve, seatLookups } from "@/lib/studio/catalog-resolver";
 import { reserveLine, seatCount } from "@/lib/design-document/seat-count";
@@ -69,8 +68,11 @@ const labelOf = (variantId: string) => resolve(variantId)?.label;
 /** `trimmed`: the server took something out of the draft when it was sent, and it was not sent. */
 type SaveState = "saved" | "saving" | "error" | "stale" | "trimmed";
 
-/** `active`: this tab is the one on the screen. Off it, the sketch hears no keys. */
-export function ClientSketchView({ sketch, active = true }: { sketch: ClientSketch; active?: boolean }) {
+/** No draft, a draft in hand, or one that waits for the designer. */
+export type SketchMode = "view" | "edit" | "sent";
+
+/** `active`: this is the screen they are on. Off it, the sketch hears no keys. */
+export function ClientSketchView({ sketch, active = true, onMode }: { sketch: ClientSketch; active?: boolean; onMode?: (mode: SketchMode) => void }) {
   const eventId = sketch.event.id;
   const canEdit = sketch.event.role === "editor";
   // The rows the canvas resolves every placement against WHILE RENDERING (lib/catalog/storage.ts):
@@ -85,10 +87,13 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
   const openRows = useMemo(() => products.filter((p) => open.has(p.id)), [products, open]);
   /** …to place one at a time. A chair is chosen round a table, never set down by itself. */
   const placeable = useMemo(() => openRows.filter((p) => p.category !== "chairs"), [openRows]);
+  /** …by category, for the words that say what they may change. */
+  const openNames = useMemo(() => [...new Set(openRows.map((p) => CATEGORY_BY_ID[p.category]?.label).filter(Boolean))].join(", "), [openRows]);
   const plan = useMemo(() => eventPlan({ venueId: sketch.venueId ?? undefined, zoneIds: sketch.zoneIds }, sketch.geometry), [sketch]);
 
   const [proposal, setProposal] = useState<ProposalView | null>(sketch.proposal);
-  const mode: "view" | "edit" | "sent" = !proposal ? "view" : proposal.status === "submitted" ? "sent" : "edit";
+  const mode: SketchMode = !proposal ? "view" : proposal.status === "submitted" ? "sent" : "edit";
+  useEffect(() => onMode?.(mode), [mode, onMode]);
   const [history, setHistory] = useState<History>(() => initHistory(sketch.proposal?.content ?? sketch.designer.content));
   const doc = history.present;
   const base = proposal?.base ?? sketch.designer.content;
@@ -499,13 +504,13 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
     return p ? formatUnitPrice(p.price, p.unit) : null;
   };
   const ready = save === "saved";
-  const router = useRouter();
   const closed = new Set(proposal?.dropped.filter((c) => c.reason === "closed").map((c) => c.key)).size;
   const overridden = (proposal?.dropped.length ?? 0) - (proposal?.dropped.filter((c) => c.reason === "closed").length ?? 0);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
-      <div className="relative min-h-[60dvh] min-w-0 flex-1 overflow-hidden rounded-lg bg-surface shadow-card lg:min-h-0">
+    // One card, as the studio's: the plan, and its panel at the end side.
+    <div className="flex flex-1 flex-col rounded-lg bg-surface shadow-card max-md:mb-10 lg:min-h-0 lg:flex-row lg:overflow-hidden">
+      <div className="relative min-h-[52dvh] min-w-0 flex-1 overflow-hidden max-lg:rounded-t-lg lg:min-h-0">
         {/* Pinned to the card, not sized by it: below `lg` the card has only a min-height, which the plan's
             own `h-full` cannot measure, so the svg fell back to a strip 150px tall (EVE-216). */}
         <div className="absolute inset-0">
@@ -689,8 +694,8 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
       </div>
 
       {/* The side panel: where things stand, what changed, and sending it. Below the plan on a phone. */}
-      <aside className="flex w-full shrink-0 flex-col gap-3 scroll-slim lg:-m-1 lg:min-h-0 lg:w-[348px] lg:overflow-y-auto lg:p-1">
-        <section className="rounded-lg bg-surface p-4 shadow-card">
+      <aside aria-label="ההצעה שלכם" className="flex w-full shrink-0 flex-col border-border scroll-slim max-lg:border-t lg:min-h-0 lg:w-[320px] lg:overflow-y-auto lg:border-s">
+        <section className="border-b border-border-soft p-5 last:border-b-0">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="text-sm font-bold text-ink">{mode === "view" ? "הסקיצה של המעצב" : mode === "sent" ? "נשלח למעצב" : "ההצעה שלכם"}</h2>
             {mode === "edit" && <SaveLabel state={save} />}
@@ -719,6 +724,11 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
             <Button onClick={() => (sketch.start ? setChoosing(true) : void begin())} disabled={busy} className="mt-4 w-full">
               {preparing ? "מכינים…" : "הצעת שינויים בסקיצה"}
             </Button>
+          )}
+          {mode === "view" && canEdit && (
+            <p className="mt-3 text-[13px] leading-relaxed text-muted">
+              אפשר להזיז, להוסיף ולהסיר שולחנות{openNames && `, וגם לשנות ${openNames}`}. הסקיצה של המעצב לא משתנה עד שהוא מאשר.
+            </p>
           )}
           {mode === "view" && !canEdit && <p className="mt-3 text-[13px] text-muted">אפשר לצפות בסקיצה ולהתקרב אליה. להצעת שינויים - בקשו מהמעצב הרשאת עריכה.</p>}
 
@@ -782,13 +792,13 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
         </section>
 
         {closed > 0 && (
-          <section className="rounded-md bg-warn-tint p-4">
+          <section className="mx-5 mt-4 rounded-md bg-warn-tint p-4">
             <h3 className="text-[13px] font-bold text-warn-ink">חלק מהפריטים כבר לא פתוחים לשינוי</h3>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">{closed === 1 ? "שינוי אחד שלכם" : `${closed} שינויים שלכם`} היו בפריטים שהסטודיו סגר מאז, ולכן לא נשמרו.</p>
           </section>
         )}
         {editing && placeable.length > 0 && (
-          <section className="hidden rounded-lg bg-surface p-4 shadow-card lg:block">
+          <section className="hidden border-b border-border-soft p-5 last:border-b-0 lg:block">
             <h3 className="text-sm font-bold text-ink">הקטלוג שנפתח לכם</h3>
             <p className="mt-1 mb-3 text-[13px] text-muted">לחצו על פריט ואז על התוכנית, או גררו אותו אליה.</p>
             <div className="scroll-slim -mx-2 max-h-96 overflow-y-auto px-2">
@@ -797,7 +807,7 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
           </section>
         )}
         {proposal && overridden > 0 && (
-          <section className="rounded-md bg-warn-tint p-4">
+          <section className="mx-5 mt-4 rounded-md bg-warn-tint p-4">
             <h3 className="text-[13px] font-bold text-warn-ink">המעצב עדכן את הסקיצה בינתיים</h3>
             <p className="mt-1 text-[13px] leading-relaxed text-ink-soft">
               {overridden === 1 ? "שינוי אחד שלכם" : `${overridden} שינויים שלכם`} נגעו במה שהמעצב שינה מאז, ולכן לא נשמרו. אפשר לעשות אותם שוב.
@@ -813,10 +823,17 @@ export function ClientSketchView({ sketch, active = true }: { sketch: ClientSket
         )}
 
         {proposal && changes.length > 0 && (
-          <section className="rounded-lg bg-surface p-4 shadow-card">
+          <section className="border-b border-border-soft p-5 last:border-b-0">
             <h3 className="text-sm font-bold text-ink">מה שיניתם</h3>
             {/* Not before the last change is saved: the room is built from what the server holds. */}
-            <Button size="sm" variant="outline" disabled={!ready} onClick={() => router.push(`/client/events/${eventId}/scene?mine=1`)} className="mt-2 w-full">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!ready}
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- loaded whole, both ways: a sketch the router kept would be older than what was saved (client-shell.tsx)
+              onClick={() => window.location.assign(`/client/events/${eventId}/scene?mine=1`)}
+              className="mt-2 w-full"
+            >
               <Box className="h-4 w-4" strokeWidth={1.75} />
               ההצעה שלכם בתלת-ממד
             </Button>
@@ -1064,10 +1081,3 @@ function TableBar({
 }
 
 /** The back link in the header — exported for the page. */
-export function BackToEvents() {
-  return (
-    <a href="/client" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted hover:bg-bg hover:text-ink" aria-label="חזרה לאירועים שלי" title="חזרה לאירועים שלי">
-      <ArrowRight className="h-[18px] w-[18px]" strokeWidth={1.4} />
-    </a>
-  );
-}
