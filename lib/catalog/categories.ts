@@ -460,6 +460,9 @@ export const HALL_PASS_GROUPS: CategoryGroupId[] = ["grp-seating", "grp-stages",
  *  canvas, and taken off the design pass's rail. */
 export const HALL_PASS_CATEGORIES: string[] = ["rugs", "dance-floors"];
 
+/** The categories a stage may be built from: what the stage tool, and draw_stage, lay. */
+export const STAGE_PIECE_CATEGORIES: readonly string[] = ["stages", "stage-decks"];
+
 /** Is a row of this category one of `pass`'s — in its rail, on its canvas? An unknown category is
  *  shown rather than guessed away. */
 export function categoryInPass(category: string | undefined, pass: "hall" | "design"): boolean {
@@ -506,6 +509,12 @@ export const PLACES: readonly { layer: Layer; label: string; kinds: string }[] =
   { layer: "floor", label: "על הרצפה", kinds: "קיר · קשת · עמוד · מיצב" },
   { layer: "ceiling", label: "תלוי מהתקרה", kinds: "תקרה · ענן · חישוק" },
 ];
+
+/** A lamp this tall stands on the FLOOR: the category's own place is the table, and a floor lamp there
+ *  could only be dropped on one. Read off the row's height wherever a row is read, so the lamps already
+ *  in a catalog stand where they stand in the room without anyone re-filing them. */
+export const FLOOR_LAMP_MM = 1200;
+export const standingLayer = (category: string, layer: Layer, heightMm: number): Layer => (category === "lamps" && layer === "table" && heightMm >= FLOOR_LAMP_MM ? "floor" : layer);
 
 /** The categories a place setting is made of (EVE-132), in the order the rail lists them. */
 export const SETTING_PIECE_CATEGORIES: readonly string[] = ["plates", "tableware", "cutlery", "napkins", "napkin-rings", "menus", "placemats"];

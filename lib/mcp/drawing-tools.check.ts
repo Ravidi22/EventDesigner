@@ -8,7 +8,9 @@ import { FIXTURE_PRODUCTS } from "@/lib/scene/fixture";
 import { tableNumber } from "@/lib/design-document/groups";
 import { emptyStructure, type StructureFeature } from "@/lib/venues/structure";
 import type { ResolvedZone } from "@/lib/venues/zone";
+import type { Action } from "@/lib/design-document/actions";
 import { inCatalog } from "./catalog-scope";
+import { summarize } from "./catalog-view";
 import { applied, type Planned } from "./design-change";
 import { venueView } from "./event-view";
 import type { EventScope } from "./event-read";
@@ -19,6 +21,7 @@ import { planFixtures } from "./tools-fixtures";
 import { planEditItems } from "./tools-items";
 import { fitPicture, pointsTo, readTurn } from "./sketch-fit";
 import { planSketch, type SketchInput } from "./tools-sketch";
+import { planDrawRug, planDrawStage, type DrawStageInput } from "./tools-stages";
 import { planEditTables, planGroup, planNumbers, planTurn } from "./tools-tables";
 
 const assert = (ok: boolean, what: string) => {
@@ -181,6 +184,11 @@ const on = (d: DesignDocumentContent, id: string) => d.placements.filter((p) => 
 
 // ── a block and a composite as ONE thing ──
 {
+  // A chair is chosen in its shade, as a cloth is.
+  const white = { ...by("chair"), id: "chair-two", variants: [{ id: "v-chair-black", name: "שחור" }, { id: "v-chair-white", name: "לבן" }] } as unknown as Product;
+  const seated = (chairShade?: string) => inCatalog([...PRODUCTS, white], () => planDress({ ...scope(DOC), products: [...PRODUCTS, white] } as EventScope, { tables: { numbers: [2] }, chair: "chair-two", ...(chairShade ? { chairShade } : {}) }));
+  const chairSet = (x: Planned) => ("error" in x ? undefined : (x.actions as Action[]).find((q) => q.type === "setTableChair")) as { variantId?: string } | undefined;
+  assert(chairSet(seated("לבן"))?.variantId === "v-chair-white" && chairSet(seated())?.variantId === "v-chair-black" && "error" in seated("סגול"), "a table gets its chair in the shade that was named, and a shade the chair has not is refused");
   const d = good(run((s) => planDress(s, { tables: { all: true }, items: [{ productId: "arrangement" }, { productId: "cloth" }, { productId: "chandelier" }] })), "the room is dressed");
   const block = [...on(d, "a"), ...on(d, "b")];
   assert(block.filter((p) => p.variantId === "v-arr-blush").length === 1 && block.filter((p) => p.variantId === "v-cloth-plum").length === 2, "a block gets one centrepiece and a cloth on each table");
@@ -261,6 +269,11 @@ const on = (d: DesignDocumentContent, id: string) => d.placements.filter((p) => 
   assert(at(4).rotation === 90 && !!at(13), "…a long table turned as drawn, one with no number after the highest");
   // place_items lays them unturned, where these two would stand on each other: the case this tool was made for.
   refusedWith(run((s) => planPlace(s, { productId: "table-rect", count: 2, zone: "אולם", layout: "at", at: [{ xCm: 1000, yCm: 700 }, { xCm: 1160, yCm: 700 }] }), empty), "…two turned side by side, which place_items refuses");
+  // One table of two long ones end to end: both pieces carry its number.
+  const pair = run((s) => planSketch(s, { ...good3, tables: [{ productId: "table-rect", number: 5, ...spot(600, 300, 120, 0) }, { productId: "table-rect", number: 5, ...spot(842, 300, 120, 0) }] }), empty);
+  const joined = good(pair, "pieces sent with one number are placed");
+  assert(joined.tables.length === 2 && !!joined.tables[0].groupId && joined.tables[0].groupId === joined.tables[1].groupId && tableNumber(joined, joined.tables[1]) === 5 && pair.answer.placed === 1, "…as ONE table with that number");
+  refusedWith(run((s) => planSketch(s, { ...good3, tables: [{ productId: "table-rect", number: 5, ...spot(600, 300, 120, 0) }, { productId: "table-rect", number: 5, ...spot(1500, 300, 120, 0) }] }), empty), "…but two apart with one number are a mistake");
   const small = run((s) => planSketch(s, { ...good3, tables: [{ productId: "table-round", ...spot(600, 700, 60, 0) }] }), empty);
   good(small, "a table drawn small is placed");
   const [told] = small.answer.tables as { onSketchCm: number; sizeOff?: string }[];
@@ -270,13 +283,87 @@ const on = (d: DesignDocumentContent, id: string) => d.placements.filter((p) => 
   const drops = inCatalog(withDrop.products, () => planSketch(withDrop, { ...good3, tables: [{ productId: "table-drop", ...spot(500, 500, 160, 0) }, { productId: "table-drop", ...spot(1200, 500, -160, 0) }, { productId: "table-drop", ...spot(1900, 500, 0, 160) }] }) as never) as Planned;
   assert(!("error" in drops) && (drops.answer.tables as { degrees?: number }[]).map((t) => t.degrees ?? 0).join() === "0,180,90", "a drop-shaped table points where the sketch points it, never backwards");
   const wrong = inCatalog(PRODUCTS, () => planSketch(scope(empty), { ...good3, tables: [...good3.tables, { productId: "table-round", number: 12, ...spot(620, 720, 90, 0) }, { productId: "chair", number: 9, ...spot(2000, 300, 90, 0) }, { productId: "table-round", number: 8, ...spot(2380, 300, 90, 0) }] }) as never) as Planned;
-  assert("error" in wrong && (wrong.problems as string[]).length === 4, "every problem is told at once: a number twice, no such table, outside the zone, one on another");
+  assert("error" in wrong && (wrong.problems as string[]).length === 3, "every problem is told at once: no such table, outside the zone, one on another");
   refusedWith(run((s) => planSketch(s, { ...good3, tables: [{ productId: "table-round", number: 2, ...spot(1900, 1300, 90, 0) }] })), "a number the plan already has is refused");
   refusedWith(run((s) => planSketch(s, { ...good3, tables: [{ productId: "table-round", number: 30, ...spot(800, 700, 90, 0) }] })), "…and a place where a table stands");
 
   const walls = { ...emptyStructure(), nodes: [{ id: "n1", x: 24000, y: 16000 }, { id: "n2", x: 0, y: 16000 }], walls: [{ id: "w", a: "n1", b: "n2", kind: "wall" }], entrances: [{ id: "e", wallId: "w", distanceMm: 7000, widthMm: 1800 }], features: [pillar] } as never;
   const v = venueView({ id: "v", name: "מתחם" }, { all: [room], structure: walls, mmPerUnit: 1 });
   assert(v.openings[0]?.kind === "door" && v.openings[0].atCm.x === 1700 && v.openings[0].atCm.y === 1600 && v.features[0].atCm?.x === 1200 && v.zones[0].outlineCm?.length === 4, "get_venue gives the corners, the door and the fixed features a sketch is fitted by");
+}
+
+// ── stages and carpets ──
+{
+  const empty = { ...DOC, tables: [], groups: [], placements: [] } as DesignDocumentContent;
+  const rect = (x: number, y: number, widthCm: number, depthCm: number) => ({ kind: "rectangle" as const, atCm: { x, y }, widthCm, depthCm });
+  const stage = (parts: DrawStageInput["parts"], over: Partial<DrawStageInput> = {}) => run((s) => planDrawStage(s, { parts, ...over }, { riserMm: 200 }), empty);
+  const flat = stage([{ shape: rect(1200, 300, 976, 488), heightCm: 60 }], { front: "bottom", surfaceId: "rug", surfaceShade: "סגול" });
+  const p = good(flat, "a straight stage is drawn").placements[0];
+  assert(p.position.x === 12000 && p.position.y === 3000 && p.stage?.heightMm === 600 && p.stage.riserMm === 200 && p.stage.surfaceVariant === "v-rug-plum" && p.stage.skirtVariant === "v-skirt-black" && p.variantId === "deck-244x122", "…where it was asked for, at its height, carpeted, with the studio's own skirt and step");
+  assert((flat.answer.decks as { count: number }[])[0].count === 16 && flat.answer.areaM2 === 47.63, "…laid in sixteen decks of the catalog");
+  const front = p.stage!.outline[p.stage!.front];
+  const t = (p.rotation * Math.PI) / 180;
+  assert(Math.round(p.position.y + front.x * Math.sin(t) + front.y * Math.cos(t)) === 5440, "…its front to the side the audience is on");
+
+  // The stage of a real event: a low border, two wings, a strip behind them and three round steps down to the floor.
+  const many = stage([
+    { shape: rect(300, 800, 400, 900), heightCm: 40 },
+    { shape: rect(2000, 800, 400, 900), heightCm: 40 },
+    { shape: rect(1150, 1350, 2100, 200), heightCm: 60 },
+    { shape: { kind: "half_round", atCm: { x: 1150, y: 1250 }, widthCm: 600, bulges: "top" }, heightCm: 20 },
+    { shape: { kind: "half_round", atCm: { x: 1150, y: 1250 }, widthCm: 480, bulges: "top" }, heightCm: 40 },
+    { shape: { kind: "half_round", atCm: { x: 1150, y: 1250 }, widthCm: 360, bulges: "top" }, heightCm: 60 },
+  ]);
+  const s = good(many, "a stage of several heights is drawn").placements;
+  assert(s.length === 1 && s[0].stage?.heightMm === 200 && (many.answer.heightsCm as number[]).join() === "20,40,60", "…as ONE stage: the lowest its base, the rest levels on it");
+  const top = s[0].stage!.levels!.filter((l) => l.heightMm === 600);
+  assert(Math.min(...top[0].outline.map((q) => q.y)) - Math.min(...s[0].stage!.outline.map((q) => q.y)) > 0, "…its steps toward the room");
+  assert(top.length === 1 && !!top[0].smooth?.length, "…what touches at one height is one level, its round side still round");
+
+  // A wing reaching half over a lower one: the decks of the lower stop where the higher begins.
+  const over = stage([{ shape: rect(600, 400, 976, 488), heightCm: 20 }, { shape: rect(600, 888, 976, 488), heightCm: 40 }, { shape: rect(600, 644, 488, 488), heightCm: 60 }]);
+  const levels = good(over, "parts that overlap are drawn").placements[0].stage!.levels!;
+  assert(levels.length === 2 && (over.answer.decks as { count: number }[]).reduce((n, d) => n + d.count, 0) <= 32, "…and no deck is counted under another");
+
+  const edge = stage([{ shape: rect(100, 300, 400, 300), heightCm: 40 }]);
+  refusedWith(edge, "a part outside the zone is refused");
+  refusedWith(stage([{ shape: rect(400, 300, 400, 300), heightCm: 40 }, { shape: rect(1600, 300, 400, 300), heightCm: 40 }]), "two that do not touch are two stages");
+  refusedWith(stage([{ shape: rect(1200, 300, 976, 488), heightCm: 60 }], { surfaceId: "chair" }), "a chair covers no stage");
+  const none = { ...scope(empty), products: PRODUCTS.filter((x) => x.category !== "stage-decks" && x.category !== "stages") } as EventScope;
+  const bare = inCatalog(none.products, () => planDrawStage(none, { parts: [{ shape: rect(1200, 300, 976, 488), heightCm: 60 }] }));
+  assert("error" in bare, "with no decks in the catalog there is nothing to build it of");
+
+  const round = run((x) => planDrawRug(x, { productId: "rug", shade: "סגול", shape: { kind: "ellipse", atCm: { x: 1200, y: 800 }, widthCm: 640, depthCm: 640 } }), empty);
+  const r = good(round, "a round carpet is laid").placements[0];
+  assert(r.layer === "floor" && r.variantId === "v-rug-plum" && r.sizeMm?.widthMm === 6400 && r.outline?.length === 4 && Math.abs(Number(round.answer.areaM2) - 32.17) < 0.05, "…to its size, its m² a circle's");
+  const plain = good(run((x) => planDrawRug(x, { productId: "rug", shape: rect(1200, 800, 600, 300) }), empty), "a straight one is laid").placements[0];
+  assert(!plain.outline && plain.sizeMm?.widthMm === 6000 && plain.sizeMm.depthMm === 3000, "…as the rectangle the studio draws");
+  const whole = run((x) => planDrawRug(x, { productId: "rug", shape: { kind: "zone" } }), empty);
+  good(whole, "a whole zone is carpeted");
+  // The room stands on its carpet, and a table on a stage when somebody says where.
+  const carpeted = { ...empty, placements: good(whole, "…").placements } as DesignDocumentContent;
+  const dropped = run((x) => planPlace(x, { productId: "table-round", count: 1, layout: "at", at: [{ xCm: 1200, yCm: 800 }] }), carpeted);
+  assert(good(dropped, "a table is placed on the carpet").tables.length === 1, "…where it was asked for");
+  assert(good(run((x) => planPlace(x, { productId: "table-round", count: 4, layout: "grid" }), carpeted), "a grid of tables too").tables.length === 4, "…all four");
+  const onStage = { ...empty, placements: p ? [p] : [] } as DesignDocumentContent;
+  good(run((x) => planPlace(x, { productId: "table-round", count: 1, layout: "at", at: [{ xCm: 1200, yCm: 300 }] }), onStage), "a table stands on a stage at a point that was named");
+  // …and is drawn on it, whichever of the two came first.
+  const orders = (d: DesignDocumentContent) => ({ table: d.tables[0].order ?? 0, stage: d.placements[0].order ?? 1_000_000 });
+  const after = orders(good(run((x) => planPlace(x, { productId: "table-round", count: 1, layout: "at", at: [{ xCm: 1200, yCm: 300 }] }), onStage), "…"));
+  assert(after.table > after.stage, "a table placed on a stage is drawn on the stage");
+  const under = orders(good(run((x) => planDrawStage(x, { parts: [{ shape: rect(1200, 300, 976, 488), heightCm: 60 }] }, { riserMm: 200 }), { ...empty, tables: [table("t1", 1, 12000, 3000)] } as DesignDocumentContent), "a stage is drawn under a table"));
+  assert(under.table > under.stage, "…and the table stays in sight");
+  const aside = { ...onStage, tables: [table("t1", 1, 12000, 8000)] } as DesignDocumentContent;
+  const carried = orders(good(run((x) => planMove(x, { moves: [{ tableNumber: 1, atCm: { x: 1200, y: 300 } }] }), aside), "a table is moved onto a stage"));
+  assert(carried.table > carried.stage, "…and drawn on it");
+  const round2 = { ...empty, placements: [r], tables: [table("t1", 1, 2000, 1400)] } as DesignDocumentContent;
+  good(run((x) => planMove(x, { moves: [{ itemId: r.id, atCm: { x: 400, y: 400 } }] }), round2), "a carpet is moved past the tables");
+  assert(whole.answer.areaM2 === 384, "…wall to wall");
+  refusedWith(run((x) => planDrawRug(x, { productId: "sofa", shape: { kind: "zone" } }), empty), "a sofa is no carpet");
+
+  const banana = { ...by("table-rect"), id: "banana", dimensions: { diameterMm: 6500, widthMm: 3250, depthMm: 3250, heightMm: 750 }, appearance: { shape: "arc", arc: { sweepDeg: 90, bandMm: 1000 } } } as unknown as Product;
+  const told = summarize(banana, { seesMoney: false }).arc;
+  assert(told?.sweepDegrees === 90 && told.bandCm === 100 && !summarize(by("table-rect"), { seesMoney: false }).arc, "a curved table says how much of its ring it is");
 }
 
 console.log("drawing tools: ok");

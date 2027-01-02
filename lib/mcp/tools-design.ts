@@ -6,7 +6,7 @@
 // Tables joined into a block, and the parts of a placed composite, are ONE thing here as they are in
 // the studio: named by any part, moved, dressed and taken off whole (EVE-224).
 //
-// What an AI does NOT draw (D4): stages and their parts, rugs and dance floors, curtains, drapes,
+// Stages, rugs and dance floors are ./tools-stages.ts. What an AI does NOT draw (D4): curtains, drapes,
 // sails and LED strips (they hang on a wall or a rail drawn by hand) and aisles. It says so, and the
 // person draws them in Eve.
 //
@@ -42,7 +42,7 @@ import { hangPointOf, hangTargetsOf, positionHungAt, tableUnderHang } from "@/ap
 import { arrangedStructure } from "@/lib/design-document/features";
 import { clipOf, isTableSet } from "@/lib/catalog/composition";
 import { tagComposite } from "@/lib/design-document/composites";
-import { floorStack, landOnTop } from "@/lib/design-document/stacking";
+import { autoStack, floorStack, landOnTop, type StackRef } from "@/lib/design-document/stacking";
 import { pasteInto } from "@/lib/studio/clipboard";
 import { defaultSetFor, laysNewTables } from "@/lib/studio/default-set";
 import { isRailed } from "@/lib/studio/rail";
@@ -79,10 +79,20 @@ function sizeOf(scope: Pick<EventScope, "products">, id: string): { w: number; h
   return { w: d?.diameterMm || d?.widthMm || 600, h: d?.diameterMm || d?.depthMm || 600 };
 }
 
+const CHAIR_SHADE = z.string().max(80).optional().describe("A shade of that chair, by name. Omit = its first.");
+
+/** The chair a call names, in the shade it names. */
+function chairOf(scope: EventScope, id: string, shade?: string): { variantId: string; name: string } | { error: string } {
+  const chair = liveProduct(scope, id);
+  if (!chair || chair.category !== "chairs") return { error: "הכיסא צריך להיות מוצר פעיל בקטגוריית כיסאות." };
+  const variantId = variantOf(chair, shade);
+  return typeof variantId === "string" ? { variantId, name: chair.name } : variantId;
+}
+
 /** Everything standing on the floor, as boxes in mm, each with the id of what it is — what a new or
  *  moved item must keep clear of. Never a flower area: it lies under everything (EVE-211), and tables
- *  stand in a garden. */
-export function floorBoxes(scope: Pick<EventScope, "doc" | "products">): (Occupied & { id: string })[] {
+ *  stand in a garden. What lies UNDER other things says so: what stands on it goes through `inTheWay`. */
+export function floorBoxes(scope: Pick<EventScope, "doc" | "products">): FloorBox[] {
   const mmPer = scope.doc.calibration?.mmPerUnit || 1;
   const tables = scope.doc.tables.map((t) => {
     const w = t.sizeMm?.widthMm ?? t.diameterMm ?? t.widthMm ?? 1800;
@@ -95,10 +105,19 @@ export function floorBoxes(scope: Pick<EventScope, "doc" | "products">): (Occupi
       const s = sizeOf(scope, p.variantId);
       const w = p.sizeMm?.widthMm ?? s.w;
       const d = p.sizeMm?.depthMm ?? s.h;
-      return { id: p.id, x: p.position.x * mmPer, y: p.position.y * mmPer, widthMm: w, depthMm: d };
+      const under = p.stage ? ("stage" as const) : RUGS.includes(resolve(p.variantId)?.product.category ?? "") ? ("rug" as const) : undefined;
+      return { id: p.id, x: p.position.x * mmPer, y: p.position.y * mmPer, widthMm: w, depthMm: d, ...(under ? { under } : {}) };
     });
   return [...tables, ...items];
 }
+
+/** What is laid on the floor and walked on. */
+export const RUGS: readonly string[] = ["rugs", "dance-floors"];
+
+export type FloorBox = Occupied & { id: string; under?: "rug" | "stage" };
+/** The boxes a thing has to keep clear of. A carpet or a dance floor is never one: the room stands on
+ *  it. A stage is one for a layout Eve makes, and not for a point somebody named: tables stand on stages. */
+export const inTheWay = (boxes: readonly FloorBox[], named: boolean): FloorBox[] => boxes.filter((b) => b.under !== "rug" && !(named && b.under === "stage"));
 
 /** Room for a table's chairs beside an area kept free of tables. */
 const CHAIRS_MM = 450;
@@ -133,7 +152,7 @@ export const DESIGN_TOOLS = {
           "Layouts: grid (fills the zone, centred, kept clear of the walls and of what stands there), row (one row across the zone, at rowYCm or the middle), center (the zone's middle), at (one point per item, cm from the zone's top-left corner - the frame get_event_design's atCm reads in).",
           "Tables laid by grid, row or center go round the areas kept free of tables. clearAreas marks such areas for this event (a dance floor, a service passage, an emergency exit), alone or with products.",
           "All or none: when they do not all fit, nothing is placed and the answer says how many would. Before a change the drawing as it was is kept as a version (undo_last_change puts it back).",
-          "Not drawn by you: stages, rugs, dance floors, curtains, drapes, sails, LED strips and aisles - the person draws those in Eve. Items ON tables go through dress_tables, a saved table design through apply_table_design.",
+          "Not drawn by you: stages (draw_stage), rugs and dance floors (draw_rug), and curtains, drapes, sails, LED strips and aisles, which the person draws in Eve. Items ON tables go through dress_tables, a saved table design through apply_table_design.",
         ].join(" "),
         inputSchema: {
           eventId: EVENT_ID,
@@ -147,6 +166,7 @@ export const DESIGN_TOOLS = {
           gapCm: z.number().min(0).max(2000).optional().describe("Space between two of them, edge to edge (tables: without their chairs). Defaults: tables 150, other items 50."),
           seats: z.number().int().min(0).max(60).optional().describe("A table's seats, when not the row's own."),
           chair: PRODUCT_ID.optional().describe("The chair round each new table (a chairs row)."),
+          chairShade: CHAIR_SHADE,
           chairRows: z.object({ rows: z.number().int().min(1).max(60), perRow: z.number().int().min(1).max(60), aisleCm: z.number().min(0).max(600).optional() }).optional().describe("For a chairs row: a ceremony block of rows."),
           clearAreas: z
             .array(z.object({ reason: z.enum(CLEAR_REASONS), atCm: z.object({ x: z.number().min(0).max(100_000), y: z.number().min(0).max(100_000) }), widthCm: z.number().min(50).max(20_000), depthCm: z.number().min(50).max(20_000) }))
@@ -188,6 +208,7 @@ export const DESIGN_TOOLS = {
             .max(20)
             .optional(),
           chair: PRODUCT_ID.optional(),
+          chairShade: CHAIR_SHADE,
           placeSetting: PRODUCT_ID.optional(),
           clearFirst: z.boolean().optional(),
         },
@@ -299,12 +320,32 @@ export interface PlaceInput {
   gapCm?: number;
   seats?: number;
   chair?: string;
+  chairShade?: string;
   chairRows?: { rows: number; perRow: number; aisleCm?: number };
 }
 
 /** What a call may hold: things to place, areas to keep free of tables, or both. */
 type PlaceCall = Partial<Pick<PlaceInput, "productId" | "count" | "layout">> &
   Omit<PlaceInput, "productId" | "count" | "layout"> & { clearAreas?: { reason: ClearReason; atCm: Point; widthCm: number; depthCm: number }[] };
+/** What a change just put on the floor, seen: on top of what it lands on, and what already stands on
+ *  it still on top of it — a table on a stage is not drawn under the stage, whichever came first. The
+ *  studio's own rule for a new thing (`landNew`). Returns what to add to the change, or nothing. */
+export function onTop(scope: EventScope, actions: readonly Action[], refs: StackRef[]): Action[] {
+  const doc = applied(scope.doc, actions);
+  const stack = floorStack(doc, classifyStack);
+  const assign = landOnTop(stack, stackBoxesOf(doc, scope.plan.structure, stack), refs);
+  return assign.length ? [{ type: "restack", assign }] : [];
+}
+
+/** The same for what was moved: the studio's settle of a drag, which touches only what now stands on
+ *  something it did not stand on before. */
+function settled(scope: EventScope, actions: readonly Action[], refs: StackRef[]): Action[] {
+  const boxes = (d: DesignDocumentContent) => { const s = floorStack(d, classifyStack); return { s, b: stackBoxesOf(d, scope.plan.structure, s) }; };
+  const now = boxes(applied(scope.doc, actions));
+  const assign = autoStack(now.s, now.b, refs, boxes(scope.doc).b);
+  return assign.length ? [{ type: "restack", assign }] : [];
+}
+
 /** As many as lib/studio/actions.ts saves. */
 const MAX_CLEAR = 200;
 
@@ -393,7 +434,7 @@ function planItems(scope: EventScope, input: PlaceInput): Planned {
     marginMm: isTable ? TABLE_MARGIN_MM : ITEM_MARGIN_MM,
     at: input.at,
     rowYCm: input.rowYCm,
-    occupied: ceiling ? [] : [...floorBoxes(scope), ...(isTable && input.layout !== "at" ? clearBoxes(scope) : [])],
+    occupied: ceiling ? [] : [...inTheWay(floorBoxes(scope), input.layout === "at"), ...(isTable && input.layout !== "at" ? clearBoxes(scope) : [])],
   });
   if ("error" in laid) return laid;
 
@@ -407,10 +448,11 @@ function planItems(scope: EventScope, input: PlaceInput): Planned {
     const ids = made.map((t) => t.id);
     actions.push(...made.map((table) => ({ type: "addTable" as const, table })));
     if (input.chair) {
-      const chair = liveProduct(scope, input.chair);
-      if (!chair || chair.category !== "chairs") return { error: "הכיסא צריך להיות מוצר פעיל בקטגוריית כיסאות." };
-      actions.push({ type: "setTableChair", ids, variantId: defaultVariantId(chair) });
+      const chair = chairOf(scope, input.chair, input.chairShade);
+      if ("error" in chair) return chair;
+      actions.push({ type: "setTableChair", ids, variantId: chair.variantId });
     }
+    actions.push(...onTop(scope, actions, ids.map((id) => ({ kind: "table", id }))));
     return { actions, what: `${laid.points.length} × ״${product.name}״`, answer: { placed: laid.points.length, tables: numbers, zone: zone.name } };
   }
   const ids: string[] = [];
@@ -429,6 +471,7 @@ function planItems(scope: EventScope, input: PlaceInput): Planned {
     };
     actions.push({ type: "addPlacement", placement });
   }
+  actions.push(...onTop(scope, actions, ids.map((id) => ({ kind: "placement", id }))));
   return { actions, what: `${laid.points.length} × ״${product.name}״`, answer: { placed: laid.points.length, itemIds: ids, zone: zone.name } };
 }
 
@@ -452,7 +495,7 @@ function placeComposite(scope: EventScope, input: PlaceInput, product: Product, 
     marginMm: TABLE_MARGIN_MM,
     at: input.at,
     rowYCm: input.rowYCm,
-    occupied: [...floorBoxes(scope), ...(clip.tables.length && input.layout !== "at" ? clearBoxes(scope) : [])],
+    occupied: [...inTheWay(floorBoxes(scope), input.layout === "at"), ...(clip.tables.length && input.layout !== "at" ? clearBoxes(scope) : [])],
   });
   if ("error" in laid) return laid;
 
@@ -463,15 +506,16 @@ function placeComposite(scope: EventScope, input: PlaceInput, product: Product, 
     const id = crypto.randomUUID();
     const fresh = tagComposite(pasteInto(clip, { dx: Math.round(p.x / mmPer), dy: Math.round(p.y / mmPer), firstNumber: nextTableNumber(doc), newId: () => crypto.randomUUID() }), id);
     const put = clipActions({ ...fresh, composites: [{ id, productId: product.id }] });
-    doc = applied(doc, put);
+    const before = doc;
     // On top of what it lands on, like anything new in the studio.
-    const stack = floorStack(doc, classifyStack);
-    const assign = landOnTop(stack, stackBoxesOf(doc, scope.plan.structure, stack), [
-      ...fresh.tables.map((t) => ({ kind: "table" as const, id: t.id })),
-      ...fresh.placements.filter((x) => !x.tableId).map((x) => ({ kind: "placement" as const, id: x.id })),
-    ]);
-    const all: Action[] = [...put, ...(assign.length ? [{ type: "restack" as const, assign }] : [])];
-    if (assign.length) doc = applied(doc, all.slice(put.length));
+    const all: Action[] = [
+      ...put,
+      ...onTop({ ...scope, doc: before }, put, [
+        ...fresh.tables.map((t) => ({ kind: "table" as const, id: t.id })),
+        ...fresh.placements.filter((x) => !x.tableId).map((x) => ({ kind: "placement" as const, id: x.id })),
+      ]),
+    ];
+    doc = applied(before, all);
     actions.push(...all);
     ids.push(id);
   }
@@ -483,6 +527,7 @@ export interface DressInput {
   tables: TablesInput;
   items?: DressItemInput[];
   chair?: string;
+  chairShade?: string;
   placeSetting?: string;
   clearFirst?: boolean;
 }
@@ -571,9 +616,9 @@ export function planDress(scope: EventScope, input: DressInput): Planned {
   }
 
   if (input.chair) {
-    const chair = liveProduct(scope, input.chair);
-    if (!chair || chair.category !== "chairs") return { error: "הכיסא צריך להיות מוצר פעיל בקטגוריית כיסאות." };
-    actions.push({ type: "setTableChair", ids, variantId: defaultVariantId(chair) });
+    const chair = chairOf(scope, input.chair, input.chairShade);
+    if ("error" in chair) return chair;
+    actions.push({ type: "setTableChair", ids, variantId: chair.variantId });
     names.push(chair.name);
   }
   if (input.placeSetting) {
@@ -658,7 +703,7 @@ export function planMove(scope: EventScope, input: MoveInput): Planned {
       gapMm: 0,
       marginMm: 0,
       // A ceiling item keeps clear of nothing on the floor; it still has to hang inside the zone.
-      occupied: onFloor ? [...boxes.filter((b) => !named.has(b.id)), ...landed] : [],
+      occupied: onFloor && own?.under !== "rug" ? [...inTheWay(boxes, own?.under !== "stage").filter((b) => !named.has(b.id)), ...landed] : [],
     });
     if ("error" in laid) return { error: laid.error };
     const mm = laid.points[0];
@@ -680,6 +725,7 @@ export function planMove(scope: EventScope, input: MoveInput): Planned {
       if ((p.over ?? null) !== over) actions.push({ type: "setPlacementOver", id, over });
     }
   }
+  actions.push(...settled(scope, actions, moves.map((m) => ({ kind: m.kind, id: m.id }))));
   const count = things.length - skipped.length;
   return { actions, what: `הזזת ${count} פריטים`, answer: { moved: count, ...(skipped.length ? { lockedSkipped: skipped } : {}) } };
 }

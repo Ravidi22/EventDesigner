@@ -591,7 +591,8 @@ function layFresh(stage: StageBuild, deckOf: DeckLookup): StageLayout {
   for (const l of levels) {
     const own = pieces.filter((x) => x.level === l).map((x) => x.poly);
     // A level standing inside this one (a riser on a riser) is laid round, as the base lays round its levels.
-    const nested = levels.filter((o) => o !== l && o.outline.every((q) => insidePoly(q, l.outline) || onBoundary(q, l.outline, 2))).map((o) => o.outline);
+    // So is a HIGHER one that only reaches over part of it: what stands on top is the higher one's.
+    const nested = levels.filter((o) => o !== l && ((o.heightMm > l.heightMm && polygonsOverlap(o.outline, l.outline)) || o.outline.every((q) => insidePoly(q, l.outline) || onBoundary(q, l.outline, 2)))).map((o) => o.outline);
     const holes = [...recesses(stage, l.id, deckOf), ...own, ...nested];
     // A CURVED level (a half-round merged in at its own height) is built as a curved stage is — its
     // rim in pieces (lib/studio/stage-rim.ts), which the fill lays only for an outline it is not

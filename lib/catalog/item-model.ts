@@ -385,8 +385,10 @@ export interface ModelRead {
   triangles: number;
 }
 /** What an AI sent, for an item of `sizeCm` — the model to store, or what is wrong with it, in Hebrew,
- *  part by part. The design must BE the size the row says: a lamp of 73 cm measures 73. */
-export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"], trianglesMax = MODEL_TRIANGLES_MAX): ModelRead | { error: string } {
+ *  part by part. The design must BE the size the row says: a lamp of 73 cm measures 73. `byDiameter`: a row
+ *  whose category has one measure across (vases, lamps, chandeliers) is held to it by the design's LONGER
+ *  side alone, so an urn with two handles, a lamp on an arm and an oval chandelier are as narrow as they are. */
+export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"], trianglesMax = MODEL_TRIANGLES_MAX, byDiameter = false): ModelRead | { error: string } {
   if (!raw.length) return { error: "אין בעיצוב אף חלק." };
   if (raw.length > MODEL_PARTS_MAX) return { error: `יותר מדי חלקים - עד ${MODEL_PARTS_MAX}. חלק שחוזר נכתב פעם אחת עם repeat.` };
   const parts: ModelPart[] = [];
@@ -403,7 +405,8 @@ export function modelFrom(raw: readonly unknown[], sizeCm: ItemModel["sizeCm"], 
   const measuredCm = { width: max[0] - min[0], depth: max[1] - min[1], height: max[2] };
   if (min[2] < -slack(sizeCm.height)) return { error: `העיצוב יורד ${say(-min[2])} ס״מ מתחת לרצפה - התחתית היא z = 0.` };
   if (min[2] > slack(sizeCm.height)) return { error: `העיצוב מרחף ${say(min[2])} ס״מ מעל הרצפה - התחתית היא z = 0.` };
-  const off = (["width", "depth", "height"] as const).filter((k) => Math.abs(measuredCm[k] - sizeCm[k]) > slack(sizeCm[k]));
+  const narrow = !byDiameter ? null : measuredCm.width > measuredCm.depth ? "depth" : "width";
+  const off = (["width", "depth", "height"] as const).filter((k) => (k === narrow ? measuredCm[k] - sizeCm[k] : Math.abs(measuredCm[k] - sizeCm[k])) > slack(sizeCm[k]));
   const WORD = { width: "הרוחב", depth: "העומק", height: "הגובה" } as const;
   if (off.length) return { error: `העיצוב לא במידות המוצר: ${off.map((k) => `${WORD[k]} בעיצוב ${say(measuredCm[k])} ס״מ ובקטלוג ${say(sizeCm[k])}`).join(", ")}. תקנו את החלקים, או את מידות המוצר אם הן השגויות.` };
   const middle = [0, 1].some((i) => Math.abs(min[i] + max[i]) / 2 > slack(i ? sizeCm.depth : sizeCm.width));

@@ -13,6 +13,7 @@ import { CATALOG_TOOLS } from "./tools-catalog";
 import { EVENT_READ_TOOLS } from "./tools-events";
 import { EVENT_WRITE_TOOLS } from "./tools-event-write";
 import { AREA_TOOLS } from "./tools-areas";
+import { STAGE_TOOLS } from "./tools-stages";
 import { CLIENT_TOOLS } from "./tools-client";
 import { DESIGN_TOOLS } from "./tools-design";
 import { DRESSING_TOOLS } from "./tools-dressing";
@@ -86,6 +87,8 @@ export const TOOL_SCOPES = {
   arrange_table: "events:write",
   apply_table_design: "events:write",
   arrange_venue_fixtures: "events:write",
+  draw_stage: "events:write",
+  draw_rug: "events:write",
   draw_flower_area: "events:write",
   set_flower_area: "events:write",
   undo_last_change: "events:write",
@@ -118,7 +121,7 @@ export const AREA_TOOL_NAMES: ReadonlySet<ToolName> = new Set<ToolName>(["create
 // No cast (PR #91 review): a name in TOOL_SCOPES with no registration fails the build here, instead
 // of `REGISTER[name] is not a function` on every /api/mcp call of that scope. check:mcp-tools also
 // holds the other direction, a registration with no scope.
-const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...SKETCH_TOOLS, ...TABLE_TOOLS, ...ITEM_TOOLS, ...DRESSING_TOOLS, ...FIXTURE_TOOLS, ...AREA_TOOLS, ...QUOTE_TOOLS, ...CLIENT_TOOLS, ...SEATING_TOOLS, ...WORK_TOOLS, ...SUPPLY_TOOLS, ...MODEL_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
+const REGISTER = { ...CATALOG_TOOLS, ...EVENT_READ_TOOLS, ...EVENT_WRITE_TOOLS, ...DESIGN_TOOLS, ...SKETCH_TOOLS, ...TABLE_TOOLS, ...ITEM_TOOLS, ...DRESSING_TOOLS, ...FIXTURE_TOOLS, ...AREA_TOOLS, ...STAGE_TOOLS, ...QUOTE_TOOLS, ...CLIENT_TOOLS, ...SEATING_TOOLS, ...WORK_TOOLS, ...SUPPLY_TOOLS, ...MODEL_TOOLS } satisfies Record<ToolName, (server: McpServer) => void>;
 /** Every tool that has a registration, for check:mcp-tools. */
 export const REGISTERED_TOOLS: readonly string[] = Object.keys(REGISTER);
 
@@ -149,7 +152,7 @@ const EVENT_WRITE_LINES = [
   "What stands there is edited in place, never removed and placed again: edit_tables (another table in its place, size, height, seats), number_tables (numbers, reserve, out of the numbering), group_items (tables joined into one, or taken apart), turn_items (facing, mirrored), edit_items (shade, another product, hang height, over which table, the vase, chair rows, front or back).",
   "A picture of a hall's layout (a venue's sketch, a scan, a photo of a page): read its tables yourself and put them down with place_sketch_tables, in the picture's own units, with check: true first.",
   "One table at a time: dress it, place things with arrange_table, then apply_table_design gives its whole design to other tables or to a rhythm in the room (zigzag, every other). arrange_venue_fixtures moves the venue's own movable fixtures for this event alone.",
-  "Stages, rugs, dance floors, curtains, drapes and aisles are drawn by the person in Eve. If the drawing changed meanwhile your change is refused: read it again.",
+  "draw_stage draws a stage, straight, round or of several heights, from its parts and their heights above the floor; draw_rug lays a carpet or a dance floor to its size. Stairs, banquettes and railings on a stage's sides, curtains, drapes and aisles are added by the person in Eve. If the drawing changed meanwhile your change is refused: read it again.",
   "set_client_access opens or closes products, prices and starting layouts to the client; add_sketch_comment and resolve_sketch_comment write to the client as the person, who sees the words first.",
   "update_quote_draft fills the quote's draft (people who see money only); the quote's lines come from the drawing, and the person sends it from Eve.",
 ];

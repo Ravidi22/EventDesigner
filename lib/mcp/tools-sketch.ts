@@ -9,6 +9,7 @@
 // ⚠ SERVER ONLY.
 import * as z from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { groupAction } from "@/app/(app)/studio/moves";
 import { tableFootprint } from "@/components/footprint-shape";
 import type { Action } from "@/lib/design-document/actions";
 import { isUnnumbered, tableNumber } from "@/lib/design-document/groups";
@@ -18,12 +19,12 @@ import { footprintBounds } from "@/lib/studio/footprint";
 import { footprintPolygons, polysGap, type Poly } from "@/lib/studio/proximity";
 import { pointInPolygon } from "@/lib/venues/faces";
 import { inCatalog } from "./catalog-scope";
-import { changeDesign, type Planned } from "./design-change";
+import { applied, changeDesign, type Planned } from "./design-change";
 import { answer, EVENT_ID, liveProduct, PRODUCT_ID, variantOf, WRITE, zoneOf } from "./design-shared";
 import { readEventScope, type EventScope } from "./event-read";
 import { fitPicture, pointsTo, readTurn } from "./sketch-fit";
 import { json, refused } from "./tool-kit";
-import { floorBoxes, nextNumbers, tableMaker } from "./tools-design";
+import { floorBoxes, inTheWay, nextNumbers, onTop, tableMaker } from "./tools-design";
 import { NO_EVENT } from "./tools-events";
 
 type Register = (server: McpServer) => void;
@@ -34,6 +35,8 @@ const MAX_TABLES = 200;
 const FIT_MAX_CM = 100;
 /** Two tables that only touch are as the sketch drew them: each is held against the others this much smaller. */
 const TOUCH = 0.94;
+/** Pieces of one table stand this close on the sketch, or closer: they are drawn TOUCH smaller, and a sketch is drawn by hand. */
+const JOIN_MAX_MM = 400;
 /** A table drawn this far from its row's size is worth a second look. */
 const SIZE_OFF = 0.1;
 
@@ -49,9 +52,9 @@ export const SKETCH_TOOLS = {
           "Puts on the event's plan the tables you READ off a picture of a hall's layout: a venue's sketch from any program, a scan, a drawing by hand, a photo of a page. You say where things are IN THE PICTURE, in any one unit (pixels, or fractions of its width for both x and y), y down; Eve does the sums into the hall, also for a photo taken at an angle. Do not turn them into centimetres yourself.",
           "First: get_venue, for the zone's corners (outlineCm), its openings and features. search_catalog, for the table rows. get_event_design, for what stands there already.",
           "fit: points you can see in the picture AND know in the zone, 4 or more when the page is photographed at an angle, the farther apart the better. Corners of the walls are best; a door or a stage of get_venue does too. Check the doors and the stage before you pair corners: a sketch may be drawn turned round from Eve's plan, and four corners fit the wrong way round as well.",
-          "tables: for each, productId (by its shape and size, from the sketch's legend, its chairs or its size beside a wall), at = its middle, edge = a round table: a point on its rim; a table with one pointed or narrow end (a drop, a triangle, a half round): that end; any other: the middle of one of its SHORT sides. From edge Eve reads the table's turn and its size (onSketchCm: across a round one, along any other): when two rows are close, such as a 160 and a 180, compare it with them and send the nearer. number = as written on the sketch, left out when there is none or you cannot read it. seats when the sketch shows them.",
+          "tables: for each, productId (by its shape and size, from the sketch's legend, its chairs or its size beside a wall), at = its middle, edge = a round table: a point on its rim; a table with one pointed or narrow end (a drop, a triangle, a half round): that end; any other: the middle of one of its SHORT sides. From edge Eve reads the table's turn and its size (onSketchCm: across a round one, along any other): when two rows are close, such as a 160 and a 180, compare it with them and send the nearer. number = as written on the sketch, left out when there is none or you cannot read it. One table made of several pieces pushed together (two long ones end to end, curved pieces in a row, a long one with half rounds at its ends): send every piece with the SAME number, each touching another; they become one table. seats when the sketch shows them.",
           "ALWAYS call first with check: true. Nothing is drawn, and the answer lists each table as Eve would place it and every problem. Show the person a short list (how many of each table, the numbers, what you were not sure of, what has no match in their catalog) and call again without check once they agree. undo_last_change takes it all back.",
-          "A table with no match: ask the person, then use the nearest row (edit_tables can give it its own size where its row allows) or create_products. Not placed here: bars and furniture (place_items, layout at), a dance floor or a passage to keep free of tables (place_items, clearAreas), stages (the person draws them in Eve).",
+          "A table with no match: ask the person, then use the nearest row (edit_tables can give it its own size where its row allows) or create_products. Not placed here: bars and furniture (place_items, layout at), a dance floor or a passage to keep free of tables (place_items, clearAreas), stages (draw_stage), carpets (draw_rug).",
         ].join(" "),
         inputSchema: {
           eventId: EVENT_ID,
@@ -116,8 +119,6 @@ export function planSketch(scope: EventScope, input: SketchInput): Planned {
   const problems: string[] = [];
   const taken = new Set(doc.tables.filter((t) => !isUnnumbered(doc, t)).map((t) => tableNumber(doc, t)));
   const given = input.tables.flatMap((t) => t.number ?? []);
-  const twice = [...new Set(given.filter((n, i) => given.indexOf(n) !== i))];
-  if (twice.length) problems.push(`המספר ${twice.join(", ")} מופיע ביותר משולחן אחד.`);
   const already = [...new Set(given.filter((n) => taken.has(n)))];
   if (already.length) problems.push(`השולחנות ${already.join(", ")} כבר בשרטוט. הסירו אותם קודם, או שלחו רק את החדשים.`);
   // A table with no number takes the next one after every number there is, on the plan or on the sketch.
@@ -173,7 +174,7 @@ export function planSketch(scope: EventScope, input: SketchInput): Planned {
   });
 
   // What stands there already: tables by their own outline, the rest by its box.
-  const standing = floorBoxes(scope).map((b) => {
+  const standing = inTheWay(floorBoxes(scope), true).map((b) => {
     const t = doc.tables.find((x) => x.id === b.id);
     if (t) return { name: isUnnumbered(doc, t) ? "שולחן שכבר בשרטוט" : `שולחן ${tableNumber(doc, t)} שכבר בשרטוט`, poly: footprintPolygons(tableFootprint(t), { x: b.x, y: b.y }, t.rotation ?? 0, t.mirrored, TOUCH) };
     return { name: "פריט שכבר בשרטוט", poly: footprintPolygons({ kind: "rect", widthMm: b.widthMm, depthMm: b.depthMm }, b, 0, false, TOUCH) };
@@ -181,6 +182,13 @@ export function planSketch(scope: EventScope, input: SketchInput): Planned {
   made.forEach((a, i) => {
     for (const b of [...made.slice(i + 1), ...standing]) if (polysGap(a.poly, b.poly).distance === 0) problems.push(`${a.name} עולה על ${b.name}.`);
   });
+  // Pieces sent with one number are ONE table, so each has to reach all the others through pieces that touch.
+  const blocks = [...new Set(given)].map((n) => made.filter((m) => m.row.number === n)).filter((b) => b.length > 1);
+  for (const block of blocks) {
+    const reached = new Set([block[0]]);
+    for (const a of reached) for (const b of block) if (!reached.has(b) && polysGap(a.poly, b.poly).distance <= JOIN_MAX_MM) reached.add(b);
+    if (reached.size < block.length) problems.push(`המספר ${block[0].row.number} מופיע על ${block.length} שולחנות שלא נוגעים זה בזה. לשולחן אחד מכמה חלקים הם צריכים לגעת, ולשולחנות נפרדים צריך מספר לכל אחד.`);
+  }
   const off = made.filter((m) => m.row.sizeOff).length;
   const shown = {
     zone: zone.name,
@@ -191,6 +199,9 @@ export function planSketch(scope: EventScope, input: SketchInput): Planned {
   if (problems.length) return { error: `שום שולחן לא הונח. ${problems.slice(0, 30).join(" ")}`, problems: problems.slice(0, 30), ...(problems.length > 30 ? { moreProblems: problems.length - 30 } : {}), ...shown };
 
   const actions: Action[] = made.map((m) => ({ type: "addTable", table: m.table }));
+  const laid = applied(doc, actions);
+  for (const block of blocks) actions.push(groupAction(laid, block.map((m) => ({ kind: "table" as const, id: m.table.id })), crypto.randomUUID()));
   if (chair) actions.push({ type: "setTableChair", ids: made.map((m) => m.table.id), variantId: defaultVariantId(chair) });
-  return { actions, what: `${made.length} שולחנות מסקיצה של האולם`, answer: { placed: made.length, ...shown } };
+  actions.push(...onTop(scope, actions, made.map((m) => ({ kind: "table", id: m.table.id }))));
+  return { actions, what: `${made.length} שולחנות מסקיצה של האולם`, answer: { placed: made.length - blocks.reduce((n, b) => n + b.length - 1, 0), ...(blocks.length ? { joined: blocks.map((b) => b[0].row.number) } : {}), ...shown } };
 }

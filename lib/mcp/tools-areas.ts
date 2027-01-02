@@ -124,7 +124,7 @@ const REFUSAL: Record<AreaProblem, (zone: string) => string> = {
 };
 
 /** The venue's walls in the room's millimetres, as the pen is held to them. */
-const wallsOf = (scope: EventScope): Point[][] => wallPolylines(scope.plan.structure).map((w) => w.map((q) => ({ x: q.x * scope.plan.mmPerUnit, y: q.y * scope.plan.mmPerUnit })));
+export const wallsOf = (scope: EventScope): Point[][] => wallPolylines(scope.plan.structure).map((w) => w.map((q) => ({ x: q.x * scope.plan.mmPerUnit, y: q.y * scope.plan.mmPerUnit })));
 
 /** A shape asked for in a zone's frame, in the room's millimetres, or why it may not be drawn. */
 export function shapeInZone(input: ShapeInput, zone: ZoneBox, walls: readonly (readonly Point[])[]): AreaShape | { error: string } {

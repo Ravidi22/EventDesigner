@@ -2161,10 +2161,9 @@ export function ceilingDrapeBody(
   return b;
 }
 
-/** Where a ceiling item's underside goes when its placement has no hang height: a guest's
- *  clearance under the ceiling, or HANG_OPEN_SKY_MM when nothing above it is roofed (spec §3.5).
- *  `heightMm` is the item's, reserved for a per-kind clearance (the spec's −600 for a pendant). */
+/** Where a ceiling item's underside goes when its placement has no hang height: a guest's clearance
+ *  under the ceiling, or HANG_OPEN_SKY_MM when nothing above it is roofed (spec §3.5). An item taller
+ *  than that clearance hangs from the ceiling by its own height: its top never goes through it. */
 export function ceilingUndersideMm(roofedMm: number | null, heightMm: number): number {
-  void heightMm;
-  return roofedMm ? Math.max(roofedMm - HANG_UNDER_CEILING_MM, 0) : HANG_OPEN_SKY_MM;
+  return roofedMm ? Math.max(roofedMm - Math.max(HANG_UNDER_CEILING_MM, heightMm), 0) : HANG_OPEN_SKY_MM;
 }

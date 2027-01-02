@@ -43,6 +43,10 @@ wrong([drum(73, 20)], /הרוחב/, "too wide is refused");
 wrong([drum(53, 17.5, [0, 0, 20])], /מרחף/, "floating is refused");
 wrong([drum(83, 17.5, [0, 0, -10])], /מתחת/, "through the floor is refused");
 wrong([drum(73, 17.5, [5, 0, 0])], /ממורכז/, "off its middle is refused");
+// A row measured by its diameter: the longer side is held to it, the other may be narrower and never wider.
+const handles = { shape: "rod", points: [[10, 0, 30], [17.5, 0, 40], [10, 0, 50]], thickness: 0.1, repeat: [{ count: 2, around: true }] };
+assert("error" in modelFrom([drum(73, 12), handles], sizeCm) && !("error" in modelFrom([drum(73, 12), handles], sizeCm, MODEL_TRIANGLES_MAX, true)), "an urn with two handles is as deep as its body");
+assert("error" in modelFrom([drum(73, 12)], sizeCm, MODEL_TRIANGLES_MAX, true) && "error" in modelFrom([drum(73, 20), handles], sizeCm, MODEL_TRIANGLES_MAX, true), "…and never smaller or wider than it says");
 wrong([], /אף חלק/, "nothing is refused");
 wrong([drum(73), { shape: "ball" }], /חלק 2/, "a part that lacks its measure is named");
 wrong([drum(73), { shape: "ball", radius: 1, at: [0, 0, 30], repeat: [{ count: 200, around: true }, { count: 10, step: [0, 0, 1] }] }], new RegExp(String(MODEL_SOLIDS_MAX)), "too many copies are refused");

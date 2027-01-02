@@ -342,6 +342,7 @@ assert(bareRod.parts.some((p) => p.shape === "cylinder" && p.rTop === 40) && bar
 assert(onRod.parts.filter((p) => p.shape === "cylinder").length === 2, "…and the rod bends round its corner, one length per stretch");
 
 assert(ceilingUndersideMm(4000, 600) === 2800, "under a 4 m ceiling a chandelier's underside is at 2.8 m");
+assert(ceilingUndersideMm(6000, 1900) === 4100 && ceilingUndersideMm(6000, 1000) === 4800, "…and one taller than that clearance hangs its own height below the ceiling, never through it");
 assert(ceilingUndersideMm(null, 600) === 3000, "under open sky it hangs at 3 m");
 assert(ceilingUndersideMm(800, 600) === 0, "…and never below the floor");
 
