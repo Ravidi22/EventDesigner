@@ -22,14 +22,14 @@ const disc: FlowerDrawSpec = { form: "shape", w: 600, h: 600, lines, seed: 4, sh
 const dome = flowersOf(coverBuild(disc, () => ({ zMm: 0, heightMm: 320 }), tag));
 const mid = dome.reduce((a, b) => (rOf(b) < rOf(a) ? b : a));
 assert(dome.length > 60 && dome.every((r) => zOf(r) > 0 && zOf(r) <= 320) && zOf(mid) > 280, `a disc 32 cm high is a dome, its middle on top (${dome.length} heads, the middle at ${Math.round(zOf(mid))})`);
-assert(dome.filter((r) => rOf(r) > 285 && r.parts[0].shape === "bloom").every((r) => (r.at.tiltDeg ?? 0) > 40), "…its rim heads leaning out");
+assert(dome.filter((r) => rOf(r) > 285 && r.parts[0].shape === "bloom").every((r) => (r.at.tiltDeg ?? 0) > 25), "…its rim heads leaning out, each its own way");
 
 // A wreath: a ring's band is a half-round ridge, heads looking out of both rims.
 const o = circle(500);
 const h = circle(350).reverse();
 const ring: FlowerDrawSpec = { form: "shape", w: 1000, h: 1000, lines, seed: 4, shade: "#e8bcce", cover: [{ poly: [...o, o[0], h[h.length - 1], ...h, h[h.length - 1]] }] };
 const wreath = flowersOf(coverBuild(ring, () => ({ zMm: 0, heightMm: 150 }), tag));
-assert(wreath.length > 80 && wreath.every((r) => rOf(r) > 320 && rOf(r) < 550 && zOf(r) <= 165), `a wreath lies on its band, 15 cm high (${wreath.length} heads)`);
+assert(wreath.length > 80 && wreath.every((r) => rOf(r) > 295 && rOf(r) < 575 && zOf(r) <= 165), `a wreath lies on its band, 15 cm high (${wreath.length} heads)`);
 
 // The same ring 3 m tall is a SLEEVE: walls dressed level under level to the floor.
 const sleeve = flowersOf(coverBuild(ring, () => ({ zMm: 0, heightMm: 3000 }), tag));
@@ -66,8 +66,8 @@ const post = flowersOf(faceCoverBuild(disc, limb, tag, 2));
 assert(post.some((r) => r.at.at.y > 40) && post.some((r) => r.at.at.y < -40), "a narrow face is flowered front and back");
 
 // Every arrangement above is built exactly as before a flower area came to share this builder (EVE-211):
-// the fingerprint was taken on the code of 19fb3ff4, and again when a low piece came to be packed (2027-01-02).
-const BEFORE = "80fbdb18f047891b";
+// the fingerprint was taken on the code of 19fb3ff4, and again when a low piece came to be packed, and packed loose (2027-01-02).
+const BEFORE = "9eb072c3d4425476";
 const built = [...[0, 2200].flatMap((zMm) => [150, 320, 3000].flatMap((heightMm) => [disc, ring, { ...ring, spiral: 3 }, line].map((s) => coverBuild(s, () => ({ zMm, heightMm }), tag)))), faceCoverBuild(disc, wallPanel, tag, 1), faceCoverBuild(disc, limb, tag, 2)]
   .map((x) => JSON.stringify(x, (_, v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)));
 const print = createHash("sha256").update(built.join("\n")).digest("hex").slice(0, 16);

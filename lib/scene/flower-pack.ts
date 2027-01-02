@@ -38,17 +38,22 @@ const HALF_FROM_MM = 34;
 const BUD_MOST_MM = 60;
 const TRIES = 26;
 /** A head sinks this share of itself into the surface, give or take the second. */
-const SINK = 0.3;
-const RAGGED = 0.34;
+const SINK = 0.12;
+const RAGGED = 0.3;
 /** A mophead lies deeper than the rest, and they crowd over its edge: it is the ground a florist sets roses in. */
 const MOP_SINK = 0.26;
 /** Among leaves a head on the steep side comes out by this share of itself: the leaves hang over it there. */
 const FOOT_OUT = 0.3;
 const MOP_ROOM = 0.82;
-/** …and among leaves it stands out of them. */
-const PROUD = 0.1;
+/** Three in ten stand out of the rest on their stems, by these shares of themselves; three in ten lie back among
+ *  them, half hidden. An even skin of heads is a ball, whatever its outline. */
+const STANDS = [0.4, 0.95] as const;
+/** …on a small piece no further than this of the root of its area: a rose floated over a wreath's hole. */
+const STAND_MOST = 0.055;
+const LIES = [0.3, 0.75] as const;
+const EACH_WAY = 0.3;
 /** How far a head looks away from straight out, at most. */
-const TURN_DEG = 20;
+const TURN_DEG = 30;
 /** A piece too large for the heads it may have is given larger ones, at most this much. */
 const GROWN = 1.4;
 /** A flower of which there are few stands in groups of this many, as one hand puts them in. */
@@ -58,12 +63,19 @@ const FEW = 0.25;
 const COVER = 0.74;
 /** …and, where leaves have their share, all the flowers' faces together of the flowers' share: they overlap. */
 const LAID = 1.35;
+const LAID_FULL = 1.6;
+/** Steeper than this is the underside, over the vase: no leaves fill it, so the flowers do. */
+const UNDER_DEG = 108;
 /** Flowers of one kind lie in patches about this wide. */
 const PATCH_MM = 130;
 
 /** The lobes of a piece: how broad and how high, of the root of its area. */
 const LOBE_WIDE = 0.085;
-const LOBE_HIGH = 0.06;
+const LOBE_HIGH = 0.085;
+/** …and of its height: a low wreath's lobes are low. */
+const LOBE_OF_HEIGHT = 0.2;
+/** …all of it drawn in by this much of that, so what stands proud reaches the piece's own line. */
+const LOBE_IN = 0.12;
 
 const round = (v: number, by = 100) => Math.round(v * by) / by;
 
@@ -234,19 +246,19 @@ export function packedOnce<T>(owner: object, key: string, make: () => Packed<T>[
 
 /** A surface as a hand makes it, never turned on a lathe: broad lobes stand out to it and hollows lie between, a
  *  fraction of its own size. Sideways it may pass its own line; its height stays the row's. */
-function lobed({ area, at }: Surface, seed: number): Surface {
+function lobed({ area, at }: Surface, seed: number): Surface & { low: number; top: number } {
   const size = Math.sqrt(area);
   const [a, b, c] = [seed % 6.3, (seed * 1.7) % 6.3, (seed * 2.9) % 6.3];
   const by = size * LOBE_WIDE;
   const zs = Array.from({ length: 160 }, (_, i) => at((i + 0.5) / 160, (i * 0.618034) % 1).z);
   const [low, top] = [Math.min(...zs), Math.max(...zs)];
   return {
-    area,
+    area, low, top,
     at: (u, v) => {
       const q = at(u, v);
       const n = (q.tilt * Math.PI) / 180;
-      const wave = Math.sin(q.x / by + a + 0.8 * Math.sin(q.z / by + c)) + Math.sin(q.y / by + b + 0.8 * Math.sin(q.x / by)) + Math.sin(q.z / by + c);
-      const out = size * LOBE_HIGH * (wave / 3 + 0.15);
+      const wave = 0.7 * Math.sin(q.x / (by * 2.6) + c) * Math.sin(q.y / (by * 2.6) + a) + Math.sin(q.x / by + a + 0.8 * Math.sin(q.z / by + c)) + Math.sin(q.y / by + b + 0.8 * Math.sin(q.x / by)) + Math.sin(q.z / by + c);
+      const out = Math.min(size * LOBE_HIGH, (top - low) * LOBE_OF_HEIGHT) * (wave / 3 - LOBE_IN);
       return { ...q, x: round(q.x + Math.cos(q.th) * Math.sin(n) * out), y: round(q.y + Math.sin(q.th) * Math.sin(n) * out), z: round(Math.min(Math.max(top, q.z), Math.max(Math.min(low, q.z), q.z + Math.cos(n) * out))) };
     },
   };
@@ -256,7 +268,7 @@ function lobed({ area, at }: Surface, seed: number): Surface {
  *  its leaves' (./flower-green.ts). */
 export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], seed: number, max: number, full = 1): Packed<T>[] {
   const rnd = rng(seed);
-  const { area, at: spot } = lobed(surface, seed);
+  const { area, at: spot, low, top } = lobed(surface, seed);
   const given = kinds.filter((k) => k.r > 0 && k.share > 0).sort((a, b) => b.r - a.r);
   const stems = given.reduce((n, k) => n + k.share, 0);
   const each = given.reduce((n, k) => n + k.share * Math.PI * k.r * k.r, 0) / Math.max(1, stems);
@@ -291,16 +303,19 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
     // What stands proud looks out at you, never up at the ceiling.
     const tilt = Math.max(k.proud ? 58 : 0, q.tilt) + (rnd() - 0.5) * 2 * TURN_DEG;
     const turn = ((rnd() - 0.5) * 2 * TURN_DEG * Math.PI) / 180;
-    const sink = k.r * (mop ? MOP_SINK + (rnd() - 0.5) * RAGGED : full < 1 ? PROUD * 2 * rnd() : Math.max(0, SINK + (rnd() - 0.5) * 2 * RAGGED));
+    const which = rnd();
+    const far = rnd();
+    const layer = mop ? MOP_SINK + (rnd() - 0.5) * RAGGED * 2
+      : which < EACH_WAY && !k.proud ? -(STANDS[0] + (STANDS[1] - STANDS[0]) * far)
+      : which > 1 - EACH_WAY && q.tilt < UNDER_DEG ? LIES[0] + (LIES[1] - LIES[0]) * far
+      : SINK + (far - 0.5) * 2 * RAGGED;
     const n = (q.tilt * Math.PI) / 180;
-    const deep = sink - k.r * (k.proud ?? 0);
-    // Sideways only: no head leaves the piece's height.
-    const aside = full < 1 && !mop ? deep - k.r * FOOT_OUT * Math.sin(n) : deep;
+    const deep = Math.max(-STAND_MOST * Math.sqrt(area), k.r * (layer - (k.proud ?? 0) - (full < 1 && !mop ? FOOT_OUT * Math.sin(n) : 0)));
     out.push({
       src: k.src, r: k.r,
-      x: round(q.x - Math.cos(q.th) * Math.sin(n) * aside),
-      y: round(q.y - Math.sin(q.th) * Math.sin(n) * aside),
-      z: round(q.z - Math.cos(n) * deep),
+      x: round(q.x - Math.cos(q.th) * Math.sin(n) * deep),
+      y: round(q.y - Math.sin(q.th) * Math.sin(n) * deep),
+      z: round(Math.min(Math.max(top, q.z), Math.max(Math.min(low, q.z), q.z - Math.cos(n) * deep))),
       outRad: round(q.th + turn, 1e4),
       tiltDeg: round(tilt, 10),
     });
@@ -353,12 +368,13 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
   });
   const steps = Math.min(6000, Math.ceil(area / (least * least * 0.5)));
   // With leaves among them the gaps are the leaves': the heads stop at their own share of it.
-  const most = full < 1 ? area * full * LAID : Infinity;
+  const most = full < 1 ? area * full * LAID : area * LAID_FULL;
   for (let i = 0; i < steps * 2 && out.length < max && laid < most; i++) {
     // All over it from the start: where the heads run out, they run out everywhere a little.
-    const q = spot((0.5 + (i % steps) * 0.7548776662) % 1, (i * 0.5698402909) % 1);
+    // A little off the even walk each time: kept to, it lays equal heads in rows.
+    const q = spot((0.5 + (i % steps) * 0.7548776662 + rnd() * 0.05) % 1, (i * 0.5698402909 + rnd() * 0.12) % 1);
     // A mix with small flowers has filled them already.
-    if (full < 1 && (i * 0.6180339887) % 1 > full * full) continue;
+    if (full < 1 && q.tilt < UNDER_DEG && (i * 0.6180339887) % 1 > full * full) continue;
     if (i >= steps) {
       if (last.r < HALF_FROM_MM) break;
       if (room(q, half.r) >= SQUEEZED) put(q, half);

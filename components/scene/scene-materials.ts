@@ -1313,15 +1313,17 @@ const throughPetals: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
 /** A flower's head (`MaterialRef.head`) lit as one round thing: each fragment's normal leans from its own petal's
  *  toward out of the head's middle, whichever face of the petal is seen. By the petal alone a rose was a dark cup in a bright
  *  rim, and a hydrangea torn paper. */
-const HEAD_ROUND = 0.6;
+const HEAD_ROUND = 0.42;
 const roundHead: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
-  shader.vertexShader = `varying vec3 vHead;\nvarying float vHeadUp;\n${shader.vertexShader.replace(
+  shader.vertexShader = `varying vec3 vHead;\nvarying float vHeadUp;\nvarying vec2 vHeadOwn;\n${shader.vertexShader.replace(
     "#include <begin_vertex>",
-    "#include <begin_vertex>\n  vec3 headOut = position + vec3( 0.0, 0.0001, 0.0 );\n  #ifdef USE_INSTANCING\n    headOut = mat3( instanceMatrix ) * headOut;\n  #endif\n  vHead = normalMatrix * headOut;\n  vHeadUp = normalize( position + vec3( 0.0, 0.0001, 0.0 ) ).y;",
+    "#include <begin_vertex>\n  vec3 headOut = position + vec3( 0.0, 0.0001, 0.0 );\n  #ifdef USE_INSTANCING\n    headOut = mat3( instanceMatrix ) * headOut;\n    vHeadOwn = fract( sin( vec2( dot( instanceMatrix[3].xyz, vec3( 12.99, 78.23, 37.72 ) ), dot( instanceMatrix[3].xyz, vec3( 39.35, 11.14, 83.16 ) ) ) ) * 4375.85 );\n  #else\n    vHeadOwn = vec2( 0.5 );\n  #endif\n  vHead = normalMatrix * headOut;\n  vHeadUp = normalize( position + vec3( 0.0, 0.0001, 0.0 ) ).y;",
   )}`;
-  // Its underside lies among the others, in their shade.
-  const shaded = shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb *= mix( 0.5, 1.0, smoothstep( -0.7, 0.22, vHeadUp ) );");
-  shader.fragmentShader = `varying vec3 vHead;\nvarying float vHeadUp;\n${shaded.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n  normal = normalize( mix( normal, normalize( vHead ), ${HEAD_ROUND.toFixed(2)} ) );`)}`;
+  // Its underside lies among the others, in their shade; and no two of a kind are one tone: some open paler, some deeper.
+  const shaded = shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb *= mix( 0.5, 1.0, smoothstep( -0.7, 0.22, vHeadUp ) );\n  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * mix( vec3( 1.0, 0.8, 0.84 ), vec3( 1.06, 1.1, 1.08 ), vHeadOwn.x ), 0.9 ) * mix( 0.9, 1.05, vHeadOwn.y );");
+  // Light goes through a petal and comes back from the next: a flower is never as grey as paint in the same shade.
+  const through = shaded.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n  reflectedLight.indirectDiffuse *= 1.5;\n  reflectedLight.directDiffuse *= 1.15;");
+  shader.fragmentShader = `varying vec3 vHead;\nvarying float vHeadUp;\nvarying vec2 vHeadOwn;\n${through.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n  normal = normalize( mix( normal, normalize( vHead ), ${HEAD_ROUND.toFixed(2)} ) );`)}`;
 };
 
 /** Leaves and the mass under packed flowers (MaterialRef.under): a grey sheen there reads as a hole with a ball in it. */

@@ -15,13 +15,13 @@ const heads = packSurface(ball, kinds, 7, 700);
 const nearest = (all: readonly Packed<string>[]) => Math.min(...all.flatMap((a, i) => all.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) / (a.r + b.r))));
 assert(heads.length > 80 && heads.some((h) => h.src === "big") && heads.some((h) => h.src === "small"), `a mix is packed of all it has (${heads.length})`);
 assert(nearest(heads) > 0.45, `no head stands in another (${nearest(heads).toFixed(2)})`);
-assert(heads.every((h) => Math.abs(Math.hypot(h.x, h.y, h.z - 300) - 300) < h.r + 75), "every head is on the surface, its lobes at most 7 cm out");
+assert(heads.every((h) => Math.abs(Math.hypot(h.x, h.y, h.z - 300) - 300) < h.r + 105), "every head is near the surface: standing out of it by less than itself, its lobes at most 10 cm");
 // No bare green: from every way out, a head is near.
-// Against the ball itself: where a lobe stands out of it, its heads do too.
+// Against the ball itself, 3 cm in: where a hollow lies under it, or a head lies back among the others, they do too.
 let bare = 0;
 for (let i = 0; i < 400; i++) {
   const q = ball.at((i + 0.5) / 400, (i * 0.618034) % 1);
-  if (!heads.some((h) => Math.hypot(h.x - q.x, h.y - q.y, h.z - q.z) < h.r * 1.25)) bare++;
+  if (!heads.some((h) => Math.hypot(h.x - q.x, h.y - q.y, h.z - q.z) < h.r * 1.25 + 30)) bare++;
 }
 assert(bare / 400 < 0.1, `…and next to nothing of it is bare (${bare} of 400)`);
 const top = heads.reduce((a, b) => (b.z > a.z ? b : a));
@@ -33,9 +33,9 @@ assert(packSurface(ball, [], 7, 20).length === 0, "no flowers, no heads");
 
 const along = packSurface(garland(1800, 300, 180, false, 3), kinds, 3, 700);
 const across = packSurface(garland(1800, 300, 180, true, 3), kinds, 3, 700);
-assert(along.every((h) => Math.abs(h.x) <= 950 && Math.abs(h.y) <= 190 && h.z > -60 && h.z < 200), "a garland keeps to its length, its width and its height");
+assert(along.every((h) => Math.abs(h.x) <= 950 && Math.abs(h.y) <= 235 && h.z > -60 && h.z < 200), "a garland keeps to its length, its width and its height");
 assert(along.some((h) => h.x > 700) && along.some((h) => h.x < -700), "…and runs from end to end");
-assert(across.some((h) => h.y > 700) && across.every((h) => Math.abs(h.x) <= 190), "…turned, along the other way");
+assert(across.some((h) => h.y > 700) && across.every((h) => Math.abs(h.x) <= 235), "…turned, along the other way");
 
 // The gaps are filled by the mix: a few small berries among many roses stay a few.
 const bunch = packSurface(ball, [{ src: "mophead", r: 80, share: 4 }, { src: "rose", r: 38, share: 40 }, { src: "berry", r: 28, share: 8 }], 7, 700);

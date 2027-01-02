@@ -47,6 +47,8 @@ export function flowersShare(spec: Spec): number {
 const SPRIG_MM = 155;
 const SPRIG_COVERS = 0.16;
 const SPRIGS_MAX = 320;
+/** Every third sprig stands out through the flowers instead of lying along them, this far from the surface. */
+const OUT_DEG = 72;
 
 export interface Sprig {
   plant: string;
@@ -79,7 +81,7 @@ export function sprigsOver(spec: Spec, surface: Surface, seed: number): Sprig[] 
     const turn = (rnd() - 0.5) * 2.4;
     const len = Math.round(cut * (0.75 + 0.5 * rnd()));
     // Along the surface, outward and down it: a sprig grows along its own +x.
-    const at: Transform = { ...transform(vec3(q.x, q.y, q.z), (q.th * 180) / Math.PI - 90), tiltDeg: Math.round(Math.min(110, q.tilt * 0.9) * 10) / 10, spinDeg: Math.round(((turn + Math.PI / 2) * 1800) / Math.PI) / 10 };
+    const at: Transform = { ...transform(vec3(q.x, q.y, q.z), (q.th * 180) / Math.PI - 90), tiltDeg: Math.round((i % 3 ? Math.min(110, q.tilt * 0.9) : q.tilt - OUT_DEG + 30 * rnd()) * 10) / 10, spinDeg: Math.round(((turn + Math.PI / 2) * 1800) / Math.PI) / 10 };
     return { plant: line.plant, col: line.col, turn: i + turn, len, at };
   });
 }

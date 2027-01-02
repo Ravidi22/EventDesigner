@@ -528,7 +528,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     let zB = 1;
     while (zB > zA && !wide(zB)) zB -= 0.02;
     // Under packed flowers it stops short of the top, where a leaf would stand over them.
-    const span = Math.max(0.02, zB - zA - (packed ? 0.14 : 0)) * H;
+    const span = Math.max(0.02, zB - zA - (packed ? 0.07 : 0)) * H;
     const levels = clamp(Math.round(span / (rim * 0.55)), 1, 8);
     const gap = span / levels;
     const masses: Extract<Part, { shape: "blob" }>[] = [];
@@ -601,7 +601,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
       }
     }
   } else if (F) {
-    const massTop = H * (packed ? 0.72 : form === "cushion" ? 0.78 : 0.8);
+    const massTop = H * (packed ? 0.79 : form === "cushion" ? 0.78 : 0.8);
     const a = (massTop + MASS_SINK * H) / 2;
     const r = rim * (packed ? PACKED_MASS : full ? MASS_FULL : MASS_SHARE);
     // The mass is plain and dark (shaded by its own clumps); the LEAVES are cards of the trees' leaf
@@ -735,28 +735,27 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     const drop = Math.max(100, opts.dropMm ?? FALL_DROP_MM);
     // A runner set back from the edge goes on along the table to it, never down through the top.
     const edgeAt = (sgn: number) => Math.max(runL / 2, (sgn > 0 ? opts.edges?.end : opts.edges?.start) ?? 0) + CLOTH_OUT_MM;
-    // Broad over the edge, a little narrower as it hangs, and broadest where it pours out over the floor.
-    const [w, h, heap] = [runD * 0.5, Math.min(runD * 0.5, 210), runD * 2.1];
-    const sway = (spec.seed % 2 ? 1 : -1) * runD * 0.12;
+    // One drape, widening all the way: broad over the edge, broader as it hangs, broadest where it runs out
+    // over the floor and thins. (It pinched in the middle and ended in a second pile, 2027-01-02.)
+    const [w, h, heap] = [runD * 0.5, Math.min(runD * 0.5, 210), runD * 1.9];
+    const sway = (spec.seed % 2 ? 1 : -1) * runD * 0.1;
     const from = (edge: number) => Math.min(runL / 2, edge) - runD * 0.7;
     const pathTo = (edge: number): TrailStep[] => [
       { x: from(edge), z: 0, w: w * 0.85, h: H },
       // It is heaped up before the edge, where the hand that laid it leant the long stems.
-      ...[{ x: edge - runD * 1.5, z: 0, w: w * 0.95, h: H * 1.02 }, { x: edge - runD * 0.68, z: 0, w: w * 1.3, h: H * 1.25 }].filter((p) => p.x > from(edge) + 5),
-      { x: edge - runD * 0.15, z: 0, w: w * 1.22, h: H * 1.14 },
-      { x: edge + 5, z: -5, w: w * 1.1, h: (H + h) / 2 },
-      { x: edge + 20, z: -60, w: w * 0.98, h },
-      { x: edge + 20, z: -drop * 0.42, y: sway * 0.6, w: w * 0.86, h: h * 0.8 },
-      { x: edge + 25, z: -drop + h * 1.3, y: sway, w: w * 1.12, h: h * 1.1 },
-      { x: edge + 70, z: -drop + h * 0.4, y: sway, w: w * 1.5, h: h * 1.2 },
-      // Two heaps of it, the first the higher, and its end rounded.
-      { x: edge + 180, z: -drop, y: sway * 0.6, w: w * 1.75, h: h * 1.6 },
-      { x: edge + heap * 0.46, z: -drop, y: -sway * 0.4, w: w * 1.45, h: h * 1.05 },
-      { x: edge + heap * 0.68, z: -drop, y: -sway * 1.2, w: w * 1.35, h: h * 1.35 },
-      { x: edge + heap * 0.86, z: -drop, y: -sway * 1.5, w: w * 1.05, h: h * 0.85 },
-      { x: edge + heap * 0.96, z: -drop, y: -sway * 1.6, w: w * 0.65, h: h * 0.5 },
-      { x: edge + heap, z: -drop, y: -sway * 1.6, w: w * 0.2, h: h * 0.25 },
-    ];
+      ...[{ x: edge - runD * 1.5, z: 0, w: w * 0.95, h: H * 1.02 }, { x: edge - runD * 0.68, z: 0, w: w * 1.2, h: H * 1.25 }].filter((p) => p.x > from(edge) + 5),
+      { x: edge - runD * 0.15, z: 0, w: w * 1.24, h: H * 1.14 },
+      { x: edge + 5, z: -5, w: w * 1.26, h: (H + h) / 2 },
+      { x: edge + 22, z: -60, w: w * 1.28, h: h * 1.05 },
+      { x: edge + 55, z: -drop * 0.42, y: sway * 0.5, w: w * 1.55, h: h * 1.05 },
+      { x: edge + 130, z: -drop * 0.7, y: sway * 0.8, w: w * 1.78, h: h * 1.15 },
+      { x: edge + 230, z: -drop + h * 0.35, y: sway * 0.8, w: w * 1.88, h: h * 1.2 },
+      { x: edge + 350, z: -drop, y: sway * 0.5, w: w * 1.92, h: h * 1.15 },
+      { x: edge + heap * 0.66, z: -drop, y: 0, w: w * 1.85, h: h * 0.9 },
+      { x: edge + heap * 0.84, z: -drop, y: -sway * 0.5, w: w * 1.5, h: h * 0.65 },
+      { x: edge + heap * 0.95, z: -drop, y: -sway * 0.8, w: w * 0.9, h: h * 0.45 },
+      { x: edge + heap, z: -drop, y: -sway * 0.8, w: w * 0.3, h: h * 0.25 },
+    ].sort((a, b) => a.x - b.x);
     for (const sgn of spec.fall === "both" ? [1, -1] : spec.fall === "start" ? [-1] : [1]) {
       const phi = (alongX ? 0 : Math.PI / 2) + (sgn < 0 ? Math.PI : 0);
       const edge = edgeAt(sgn);
