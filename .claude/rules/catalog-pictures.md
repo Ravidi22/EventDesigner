@@ -31,7 +31,7 @@ Per-category pictures on the plan and recipes in the 3D room. For a new category
   - Glass (`lib/catalog/glass.ts`, `check:glass`): relief is pressed into the lathe GEOMETRY (`reliefLathe`), never a texture. The Mood `studio` (`ITEM_STUDIO_SETTINGS`) is never in `MOODS`.
   - `lib/catalog/lamp.ts` (`check:lamp`), `lib/catalog/chair.ts` (`check:chair`); rattan is always `basket`.
   - Sami's "אהילים" rows typed as lamps ARE lamps. A fabric pendant is a LAMPSHADE, never `PENDANT_GLASS`'s closed cone/cylinder. A traced profile is read off a ROUND base only. A `chandeliers` row with no `arms` draws five — say `arms: 1`.
-  - No recipe edits while a headless shoot runs; re-seed after the before-shots.
+  - No recipe edits during a headless shoot; re-seed after the before-shots.
 
 - **Catalog textures and the default image (`lib/catalog/textures.ts`, `MapAppearance.texture`).**
   - Textures fill outline-drawn items only, never a symbol item or anything overhead. `wood` and `marble` are catalog-only, NOT in `SURFACE_MATERIALS`. Don't texture stages and decks — the user asked for them empty.
