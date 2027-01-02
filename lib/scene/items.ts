@@ -665,12 +665,12 @@ const PROFILE_IS_PICTURE: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["chande
 /** The pictures laid along their own outline, whatever it is — never into a box (lib/catalog/
  *  picture-frame.ts): a bar and a banquette along their band, a pergola and a dance floor on theirs. */
 const FOLLOWS_OUTLINE: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["bar", "bench", "pergola", "dance-floor"]);
-/** The pictures whose versions (SYMBOL_STYLES — a chesterfield sofa, a palm, a fluted column…) the
+/** The pictures whose versions (SYMBOL_STYLES — a palm, a fluted column…) the
  *  ROOM does not build yet: each is one body in 3D whatever style the plan draws (a planned catalog
  *  round). The shape editor labels their tiles "plan only" rather than promising the 3D (SH-3, QA
  *  2026-11-20); the self-check below holds this list to the recipes, so a style built later says
  *  the label is stale. */
-export const PLAN_ONLY_STYLES: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["sofa", "tree", "column", "fountain"]);
+export const PLAN_ONLY_STYLES: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["tree", "column", "fountain"]);
 
 /** A build moved by (dx, dy) in the item's frame — a picture standing in its first shape's box. */
 function shifted(b: ItemBuild, dx: number, dy: number): ItemBuild {

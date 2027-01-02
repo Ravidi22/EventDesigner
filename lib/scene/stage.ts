@@ -252,8 +252,8 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
   // A built platform's sides are its stone, not a cloth.
   const runs = opts.built ? [] : openEdges(p, deckOf, wallDistance);
   if (runs.length) {
-    const parts: Part[] = runs.map((r) => ({ shape: "ribbon", path: r.path, h: r.dropMm, at: vec3(0, 0, levelTop(r.level) - r.dropMm), pleatMm: SKIRT_PLEAT_MM, amplitudeMm: SKIRT_AMPLITUDE_MM }));
-    out.body(`${id}:skirt`, { type: "skirt", id, label: "חצאית" }, rowMaterial(stage.skirtVariant, SKIRT_TONE, "fabric"), parts, [at]);
+    const parts: Part[] = runs.map((r) => ({ shape: "ribbon", path: r.path, h: r.dropMm, at: vec3(0, 0, levelTop(r.level) - r.dropMm), pleatMm: SKIRT_PLEAT_MM, amplitudeMm: SKIRT_AMPLITUDE_MM, hung: { style: "skirt", side: -1 } }));
+    out.body(`${id}:skirt`, { type: "skirt", id, label: "חצאית" }, { ...rowMaterial(stage.skirtVariant, SKIRT_TONE, "fabric"), shaded: true }, parts, [at]);
   }
 
   // 5. Railings, when the studio's rule asks for them.

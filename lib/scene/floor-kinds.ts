@@ -35,14 +35,14 @@ import { evenInset } from "@/lib/studio/footprint";
 import { hexOf } from "./materials";
 import { flatRing, signedDistance } from "@/lib/studio/label-anchor";
 import type { ChuppahFinish, Product, RevolvePoint } from "@/lib/catalog/types";
-import type { ArchStyle, SymbolKind } from "@/lib/catalog/symbols";
+import type { ArchStyle, SofaStyle, SymbolKind } from "@/lib/catalog/symbols";
 import { type FlowerDrawSpec, type FlowerForm, defaultMix, seedOf } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { BOTTLE_PITCH_MM, MITRE_LIMIT, type Strip, barDrawing, bottleRadiusMm, counterShelfMm, counterTopMm } from "@/lib/catalog/bar-draw";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { type BenchBlock, type BenchLayout, benchLayout } from "@/lib/design-document/bench";
 import { FALLBACK_CHAIR, chairRowsLayout } from "@/lib/design-document/chair-rows";
-import { sofaArmMm, sofaCushionCount } from "@/lib/catalog/sofa";
+import { sofaCloth, sofaParts } from "./sofas";
 import { type ClimbHost, climbRisers, climbTreads, riserHeightMm, treadDepthMm } from "@/lib/venues/climb";
 import { pergolaFromStyle, pergolaGeometry, pergolaLines, pergolaPostOf } from "@/lib/venues/pergola";
 import { CHUPPAH_FINISH_COLOUR, CLOUD_LENS, chuppahLayout, chuppahOf, cloudFlowers, cloudPieces } from "@/lib/catalog/chuppah";
@@ -57,15 +57,15 @@ import { treeEnvelopeParts, treeParts } from "./plants";
 import { applyTransform, compose, turn } from "./frame";
 import { turnSweep } from "./sweep";
 import { BILLIARD_CLOTH, BILLIARD_POCKET, BILLIARD_WOOD, billiardLayout } from "@/lib/catalog/game-tables";
-import { clothMaterial, foliageMaterial, glossMaterial, materialRefOf, metalMaterial, swatchMaterial, waterMaterial } from "./materials";
+import { domedCloth, slungCloth } from "./hanging";
+import { swagsOver } from "./overhead";
+import { airyMaterial, clothMaterial, foliageMaterial, glossMaterial, hungMaterial, materialRefOf, metalMaterial, swatchMaterial, waterMaterial } from "./materials";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, transform, vec3 } from "./types";
 
 // ── the constants ───────────────────────────────────────────────────────────────────────────────
 
 /** A sofa's plinth, its cushion, and the seat they make (spec §3.4: cushions at 450). */
 /** Where a sofa's cushions top out (spec §3.4). */
-const SOFA_SEAT_Z_MM = 450;
-const SOFA_PLINTH_MM = 150;
 const SOFA_CUSHION_MM = 120;
 /** A banquette's slab and legs. */
 const BENCH_SLAB_MM = 60;
@@ -96,8 +96,8 @@ const BACK_BAR_MM = 1500;
 const BOTTLE_MM = 300;
 const BOTTLE_GLASS = "#7fa6b8";
 /** A chuppah's canopy sags this much between its poles; its posies hang at 2/3 of its height. */
-const CANOPY_SAG_MM = 60;
-const CANOPY_INSET = 0.9;
+const CANOPY_SAG_MAX_MM = 260;
+const CANOPY_HEM_MM = 240;
 export const POSY_SHARE = 2 / 3;
 /** A sheer is the cloth at this opacity; open slats stand this far apart. */
 export const SHEER_OPACITY = 0.45;
@@ -397,31 +397,9 @@ function sofaBody(ctx: ItemContext): ItemBuild {
     const { parts, material } = chairParts("stool", w, d, h, tone);
     return { parts, material, instanced: [], emitters: [] };
   }
-  const back = Math.min(d * 0.28, 260);
-  // The plan's arms and cushion count (lib/catalog/sofa.ts) — the count the sofa is seated by.
-  const arm = sofaArmMm(w, d);
-  const innerW = w - arm * 2;
-  const n = sofaCushionCount(w, d);
-  const gap = 25;
-  const cw = (innerW - gap * (n + 1)) / n;
-  const cy = -d / 2 + back + gap;
-  const ch = d / 2 - cy - gap;
-  const body = matte(tone);
-  const frame = matte(darkened(tone));
-  const b = make(body);
-  // A sofa's cushions top at 450 (spec §3.4) — not a chair's "half its height" rule, which would
-  // sink an 800 sofa's seat to 400; only a very low piece comes down to 0.6 of its height.
-  const seatZ = Math.min(SOFA_SEAT_Z_MM, h * 0.6);
-  const plinth = Math.min(SOFA_PLINTH_MM, seatZ * 0.33);
-  const cushion = Math.min(SOFA_CUSHION_MM, seatZ - plinth);
-  b.parts.push(box(w, d, plinth, vec3(0, 0, 0), frame));
-  // The seat deck under the cushions, between the arms and in front of the back.
-  b.parts.push(box(innerW, d - back, Math.max(1, seatZ - cushion - plinth), vec3(0, back / 2, plinth), body));
-  b.parts.push(box(w, back, Math.max(1, h - plinth), vec3(0, -d / 2 + back / 2, plinth), body));
-  for (const sx of [-1, 1]) b.parts.push(box(arm, d, Math.max(1, h * 0.65 - plinth), vec3(sx * (w / 2 - arm / 2), 0, plinth), body));
-  if (cw > 40 && ch > 40) {
-    for (let i = 0; i < n; i++) b.parts.push(box(cw, ch, cushion, vec3(-w / 2 + arm + gap + i * (cw + gap) + cw / 2, cy + ch / 2, seatZ - cushion), body));
-  }
+  const ask = { style: ctx.drawStyle as SofaStyle | undefined, widthMm: w, depthMm: d, heightMm: h, tone };
+  const b = make(sofaCloth(ask));
+  b.parts.push(...sofaParts(ask));
   return b;
 }
 
@@ -487,7 +465,7 @@ function benchBody(ctx: ItemContext): ItemBuild {
     const ys = q.map((p) => p.y);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), yA = Math.min(...ys), yB = Math.max(...ys);
     if (x1 - x0 < 20 || yB - yA < 20) continue;
-    b.parts.push(box(x1 - x0 - 10, yB - yA, cushion, vec3((x0 + x1) / 2, (yA + yB) / 2, sofaZ - cushion), body));
+    b.parts.push({ ...box(x1 - x0 - 10, yB - yA, cushion, vec3((x0 + x1) / 2, (yA + yB) / 2, sofaZ - cushion), body), bevelMm: 30 } as Part);
   }
   return b;
 }
@@ -968,7 +946,8 @@ function chuppahBody(ctx: ItemContext): ItemBuild {
   const L = chuppahLayout(w, d, round, c, drawn);
   const eaveZ = h * L.eave;
   const cloth = clothMaterial(tone);
-  const sheer: MaterialRef = { ...clothMaterial(tone), opacity: SHEER_OPACITY };
+  const sheer: MaterialRef = { ...airyMaterial(tone), opacity: SHEER_OPACITY };
+  const roof = airyMaterial(tone);
   const post = chuppahPostMaterial(c.finish, tone);
   const tag = tagOf(ctx, "flowers");
   let b = make(cloth);
@@ -989,13 +968,21 @@ function chuppahBody(ctx: ItemContext): ItemBuild {
 
   // The roof.
   if (c.roof === "cloth" || c.roof === "sheer") {
-    const mat = c.roof === "cloth" ? cloth : sheer;
+    const mat = c.roof === "cloth" ? roof : sheer;
     if (round && c.profile) b.parts.push(roofSheet(c.profile, w / 2, d / 2, L.eave, h, mat));
-    else
-      for (const outline of footprintOutlines(ctx.footprint)) {
-        b.parts.push(plane(outline, vec3(0, 0, h), mat, "both"));
-        b.parts.push(plane(scaleOutline(outline, CANOPY_INSET, CANOPY_INSET), vec3(0, 0, h - CANOPY_SAG_MM), mat, "both"));
-      }
+    else {
+      // Laid over the beams from front to back, sagging between them, its two ends falling in front of them;
+      // on a frame that is not four-sided, over its rim all round.
+      const over = h + beam + 3;
+      const corners = frame.slice(0, -1);
+      const sag = Math.min(CANOPY_SAG_MAX_MM, d * 0.08);
+      const hem = Math.min(CANOPY_HEM_MM, h * 0.1);
+      const cloth =
+        corners.length === 4 && !drawn && !round
+          ? slungCloth({ a: [corners[3], corners[2]], b: [corners[0], corners[1]], z: over, sagMm: sag, hemMm: hem, outMm: L.postR + 12 })
+          : domedCloth(corners, over, sag, hem);
+      b.parts.push({ shape: "sheet", rows: cloth.rows, shade: cloth.shade, at: vec3(0, 0, 0), material: mat });
+    }
   } else if (c.roof === "flowers") {
     // A cloud of flowers (lib/catalog/chuppah.ts cloudFlowers — the plan's own): on a round one's
     // roof section when it has one, else a lens on the frame — one per square-ish stretch of a long
@@ -1053,10 +1040,10 @@ function chuppahBody(ctx: ItemContext): ItemBuild {
         const a = out - 1.2 + (2.4 * i) / 6;
         return { x: p.x + (L.postR + 35) * Math.cos(a), y: p.y + (L.postR + 35) * Math.sin(a) };
       });
-      b.parts.push({ shape: "ribbon", path, h: eaveZ, at: vec3(0, 0, 0), pleatMm: 70, amplitudeMm: 18, material: sheer });
+      b.parts.push({ shape: "ribbon", path, h: eaveZ, at: vec3(0, 0, 0), pleatMm: 70, amplitudeMm: 18, hung: { style: "sheer" }, material: sheer });
     }
     const drop = Math.min(500, h * 0.18);
-    b.parts.push({ shape: "ribbon", path: frame, h: drop, at: vec3(0, 0, eaveZ - drop), pleatMm: 160, amplitudeMm: 40, material: sheer });
+    b.parts.push(...swagsOver(frame, eaveZ + beam, drop / 0.3, 1, L.postR).map((p) => ({ ...p, material: sheer })));
   }
 
   // Hung: on cables from the frame up to the ceiling (a metre and a half, under open sky).
@@ -1152,7 +1139,7 @@ function rotundaBody(ctx: ItemContext): ItemBuild {
   const angles = Array.from({ length: N }, (_, i) => 90 + (360 / N) * (i + 0.5));
   const col = m * 0.075;
   const stone = glossMaterial(ROTUNDA_STONE);
-  const cloth = clothMaterial(ROTUNDA_CLOTH);
+  const cloth = hungMaterial(ROTUNDA_CLOTH);
   const b = make(stone);
   for (const outline of footprintOutlines(ctx.footprint)) b.parts.push(extrude(outline, 40, vec3(0, 0, 0), matte(tone)));
   const colTop = h * 0.92;
@@ -1168,7 +1155,7 @@ function rotundaBody(ctx: ItemContext): ItemBuild {
   for (const [a0, a1] of back) {
     const steps = 6;
     const path = Array.from({ length: steps + 1 }, (_, i) => at(a0 + ((a1 - a0) * i) / steps, 0.92));
-    b.parts.push({ shape: "ribbon", path, h: h * 0.9, at: vec3(0, 0, 0), pleatMm: 150, amplitudeMm: 40, material: cloth });
+    b.parts.push({ shape: "ribbon", path, h: h * 0.9, at: vec3(0, 0, 0), pleatMm: 150, amplitudeMm: 40, hung: {}, material: cloth });
   }
   return b;
 }
@@ -1479,6 +1466,10 @@ function pergolaConnectors(g: NonNullable<ReturnType<typeof pergolaGeometry>>, b
   return out;
 }
 
+/** A pergola's cloth roof: how far apart the battens it is slung over stand, and how deep it sags between. */
+const FABRIC_WAVE_MM = 1300;
+const FABRIC_SAG_MM = 170;
+
 /** A pergola — the venue's own (ctx.pergola, envelope.ts featureBodies) or a hired row (its post
  *  from categoryFields.postMm, its roof its drawing style) — from the geometry the plan draws: a
  *  square post at every post of pergolaGeometry, from the floor to the beams; a beam along every
@@ -1515,7 +1506,23 @@ export function pergolaBody(ctx: ItemContext): ItemBuild {
   } else if (spec.roof === "solid") {
     b.parts.push(extrude({ outline: g.outline }, SOLID_ROOF_MM, vec3(0, 0, beamTop), wood));
   } else if (spec.roof === "fabric") {
-    b.parts.push(plane({ outline: ring }, vec3(0, 0, beamTop + 5), clothMaterial(ctx.tone), "both"));
+    // Slung from batten to batten across the beams, a soft wave between every two.
+    const cloth = airyMaterial(ctx.tone);
+    if (ring.length === 4) {
+      const [q0, q1, q2, q3] = ring;
+      const far = Math.hypot(q3.x - q0.x, q3.y - q0.y);
+      const waves = Math.max(1, Math.round(far / FABRIC_WAVE_MM));
+      const slung = slungCloth({ a: [q0, q1], b: [q3, q2], z: beamTop + 8, sagMm: FABRIC_SAG_MM, waves });
+      b.parts.push({ shape: "sheet", rows: slung.rows, shade: slung.shade, at: vec3(0, 0, 0), material: cloth });
+      const between = (p: Point, q: Point, t: number): Point => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+      for (let k = 1; k < waves; k++) {
+        const [p, q] = [between(q0, q3, k / waves), between(q1, q2, k / waves)];
+        b.parts.push(rodPart(vec3(p.x, p.y, beamTop - 22), vec3(q.x, q.y, beamTop - 22), 16, wood));
+      }
+    } else {
+      const domed = domedCloth(ring, beamTop + 8, FABRIC_SAG_MM * 1.4, 0);
+      b.parts.push({ shape: "sheet", rows: domed.rows, shade: domed.shade, at: vec3(0, 0, 0), material: cloth });
+    }
   }
   // Lattice panels: battens up from a bottom rail to the beam, along the beam line.
   for (const i of spec.closedSides ?? []) {

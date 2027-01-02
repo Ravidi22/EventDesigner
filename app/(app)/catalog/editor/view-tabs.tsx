@@ -18,14 +18,16 @@ const VIEW_TABS = [
 export function ViewTabs({ view, onChange, roomShown, onRoomShown }: { view: EditorView; onChange: (v: EditorView) => void; roomShown: boolean; onRoomShown: (shown: boolean) => void }) {
   const side = view === "front" || view === "side";
   return (
-    <div className="absolute top-4 start-4 z-20 flex items-center gap-1 rounded-md bg-surface p-1 shadow-floating">
-      <div className="w-[300px]">
-        <Segmented label="מבט" hideLabel value={view} options={VIEW_TABS} onChange={onChange} />
+    <div className="absolute top-4 start-4 z-20 flex items-center gap-2">
+      <div className="w-[308px]">
+        <Segmented label="מבט" hideLabel value={view} options={VIEW_TABS} onChange={onChange} floating />
       </div>
       {side && (
-        <IconButton label="החדר מאחורי השרטוט" pressed={roomShown} onClick={() => onRoomShown(!roomShown)}>
-          {roomShown ? <Eye className="h-[18px] w-[18px]" strokeWidth={1.4} /> : <EyeOff className="h-[18px] w-[18px]" strokeWidth={1.4} />}
-        </IconButton>
+        <span className="flex rounded-full border border-border bg-surface p-0.5 shadow-floating">
+          <IconButton label="החדר מאחורי השרטוט" pressed={roomShown} onClick={() => onRoomShown(!roomShown)}>
+            {roomShown ? <Eye className="h-[18px] w-[18px]" strokeWidth={1.4} /> : <EyeOff className="h-[18px] w-[18px]" strokeWidth={1.4} />}
+          </IconButton>
+        </span>
       )}
     </div>
   );
