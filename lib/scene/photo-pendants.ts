@@ -162,32 +162,34 @@ const leafFall: ShadeRecipe = (b, { R, H, chainMm }) => {
   const make = (len: number, k: number): Part => {
     // Three casts of the glass, so that a drop stands out from its neighbour.
     const [edge, heart] = ([["#8c6a3c", "#d6b57c"], ["#73542c", "#bd985c"], ["#a07f4e", "#e6cb96"]] as const)[k];
-    const milk: MaterialRef = { colour: edge, kind: "lit", opacity: 0.9, hot: { colour: heart, zMm: -Math.round(len * 0.66), mm: Math.round(len * 0.3) } };
-    const half = len * 0.15;
+    const milk: MaterialRef = { colour: edge, kind: "lit", opacity: 0.9, hot: { colour: heart, zMm: -Math.round(len * 0.78), mm: Math.round(len * 0.34) } };
+    const half = len * 0.128;
     const n = 12;
     const spine: Point2[] = Array.from({ length: n + 1 }, (_, i) => ({ r: Math.sin((i / n) * Math.PI * 0.9) * len * (0.05 + 0.04 * k), z: (-len * i) / n }));
     const wide = (t: number) => Math.max(half * 0.06, half * (t < 0.64 ? 0.14 + 0.86 * Math.sin((t / 0.64) * (Math.PI / 2)) ** 1.5 : Math.max(0.16, 1 - 0.84 * ((t - 0.64) / 0.36) ** 1.25)));
     return tagged("crystal", petal(spine, wide, 0, milk, 0.62, 6));
   };
-  const long = H * 0.132;
+  const long = H * 0.102;
   const leaves = [0, 1, 2].map((k) => make(long * (0.94 + 0.06 * k), k));
   const row = (r: number, z: number, j: number) => {
-    const n = Math.max(4, Math.round((2 * Math.PI * r) / 0.082));
+    const n = Math.max(4, Math.round((2 * Math.PI * r) / 0.074));
     for (let i = 0; i < n; i++) {
       const deg = ((i + (j % 2) * 0.5) * 360) / n;
       const k = Math.floor(rnd() * 3);
-      laid(b, `leaf46355-${Math.round(R)}-${Math.round(H)}-${k}`, leaves[k], at3(r * R, deg, z * H - rnd() * H * 0.004), deg + (rnd() - 0.5) * 44);
+      laid(b, `leaf46355-${Math.round(R)}-${Math.round(H)}-${k}`, leaves[k], at3(r * R, deg, z * H - rnd() * H * 0.003), deg + (rnd() - 0.5) * 34);
     }
   };
   const band = (r: number, z: number, h: number) => b.parts.push(tagged("frame", lathe([{ r: r * R - 7, z: -h }, { r: r * R + 4, z: -h }, { r: r * R + 4, z: h }, { r: r * R - 7, z: h }, { r: r * R - 7, z: -h }], vec3(0, 0, z * H), { ...GOLD, twoSided: true }, { segments: 72 })));
   // A flat gilt wheel on top, its widest; from it the drops fall in even tiers to a point.
   band(0.96, 0.985, H * 0.007);
-  const tiers = 12;
+  const tiers = 17;
   for (let j = 0; j < tiers; j++) {
     const t = j / (tiers - 1);
-    const r = 0.97 * (1 - t ** 1.7) + 0.06;
-    const z = 0.978 - t * 0.816;
+    const r = 0.97 * (1 - t ** 1.4) + 0.06;
+    const z = 0.978 - t * 0.842;
     row(Math.min(0.97, r), z, j);
+    // A second row close inside each: glass behind glass, which is what gives it its depth.
+    if (r > 0.3) row(Math.min(0.97, r) * 0.88, z, j + 1);
     if (j) b.parts.push(tagged("frame", torus(Math.min(0.97, r) * R, 2, vec3(0, 0, z * H), GOLD, { segments: 48 })));
   }
   for (const r of [0.34, 0.66]) b.parts.push(tagged("frame", torus(r * R, 4, vec3(0, 0, H * 0.985), GOLD, { segments: 56 })));

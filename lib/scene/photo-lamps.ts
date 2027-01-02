@@ -319,55 +319,68 @@ const ringNet = (r0: number, r1: number, z0: number, z1: number, n: number, rows
   for (let i = 0; i < n * 2; i++) put(b, "stem", rod(at3(r1 * R, ((i + 0.5) * 180) / n, z1 * H), at3(r1 * 1.06 * R, ((i + 0.5) * 180) / n, (z1 + 0.018) * H), 2, m, 5));
 };
 
-/** A globe of mosaic glass, lit from inside (46235): three fields of splintered mirror glass, a broad white zigzag of
- *  small beads down each side of a field, two thinner ones beside it with slanting lozenges between, and courses of small
- *  tiles over the poles. */
+/** Which way the first of the globe's stars looks. */
+const STAR_TURN = 32;
+/** A globe of mosaic glass, lit from inside (46235): three great eight-pointed stars round it, each a nest of white
+ *  outlines laid in small beads with slanting lozenges between, splintered mirror glass in the field round them, and
+ *  courses of small tiles over the poles. */
 const crackled = (zc: number, r: number): Extra => (b, { R, H }) => {
   const q = r * R;
   const c = vec3(0, 0, zc * H);
   const e1 = 1.2;
+  const rad = Math.PI / 180;
   // The grout: pale, the light in it.
   put(b, "shade.outside", lathe(Array.from({ length: 29 }, (_, i) => { const e = -e1 + (i / 28) * 2 * e1; return { r: q * 0.985 * Math.cos(e), z: q * 0.985 * Math.sin(e) }; }), c, { colour: "#efd3ae", kind: "lit", hot: { colour: "#fff0d8", zMm: 0, mm: Math.round(q * 1.1) } }, { segments: 48 }));
   const on = (deg: number, e: number, k = 1): Vec3 => { const p = polar(q * k * Math.cos(e), deg); return vec3(p.x, p.y, c.z + q * k * Math.sin(e)); };
   const rnd = seededBy(46235);
   const tile = (pts: readonly (readonly [number, number])[], colour: string, k = 1) => put(b, "shade.outside", sheet([[on(...pts[0], k), on(...pts[1], k)], [on(...pts[3], k), on(...pts[2], k)]], { colour, kind: "lit", twoSided: true }));
-  // How far from a field's middle the edge of it runs, by height: out at the top, in, out, in, out.
   const pole = 0.78;
-  const tri = (v: number) => Math.abs((((v % 1) + 1) % 1) * 2 - 1) * 2 - 1;
-  const edge = (e: number) => 25.5 - 11.5 * tri(e / 0.66);
-  const turn = 80;
   const [amber, pale] = [["#b8742c", "#d9a04a", "#94581c", "#ecc06c"], ["#fff6d8", "#ffe9b0", "#fffdf2", "#f7d48a"]];
   const pick = (list: readonly string[]) => list[Math.floor(rnd() * list.length)];
-  for (let f = 0; f < 3; f++) {
-    const mid = f * 120 + turn;
-    // Splinters, each from a net of points thrown about.
-    const [cols, rows] = [15, 24];
-    const jog = Array.from({ length: rows + 1 }, () => Array.from({ length: cols + 2 }, () => [(rnd() - 0.5) * 0.85, (rnd() - 0.5) * 0.85]));
-    const node = (i: number, j: number): [number, number] => [(i + jog[j][i][0] + (j % 2) * 0.5 - cols / 2) * 5, (-1 + (2 * (j + jog[j][i][1])) / rows) * pole];
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++)
-      for (const t of j % 2 ? [[[i, j], [i + 1, j], [i + 1, j + 1]], [[i, j], [i + 1, j + 1], [i, j + 1]]] : [[[i, j], [i + 1, j], [i, j + 1]], [[i + 1, j], [i + 1, j + 1], [i, j + 1]]]) {
-        const pts = t.map(([a, d]) => node(a, d));
-        const [md, me] = [(pts[0][0] + pts[1][0] + pts[2][0]) / 3, (pts[0][1] + pts[1][1] + pts[2][1]) / 3];
-        if (Math.abs(md) > edge(me) - 5) continue;
-        const [p0, p1, p2] = pts.map(([d, e]): [number, number] => [mid + md + (d - md) * 0.8, me + (e - me) * 0.8]);
-        tile([p0, p1, p2, p2], rnd() < 0.24 ? pick(amber) : pick(pale));
-      }
-    // Beside it, course by course: the zigzags white, the lozenges between them gold and brown.
-    const lines = 42;
-    for (let j = 0; j < lines; j++) {
-      const [e0, e2] = [-pole + (j / lines) * 2 * pole, -pole + ((j + 1) / lines) * 2 * pole];
-      const [a0, a2] = [edge(e0), edge(e2)];
-      const gap = (e2 - e0) * 0.1;
-      for (const s of [-1, 1]) for (const [from, to, white] of [[-4.4, -1.5, 1], [-1.1, 1.8, 1], [2.2, 4, 1], [4.8, 8.2, 0], [9.2, 12.8, 0], [14, 16.6, 1], [17, 19.4, 1], [20.6, 24, 0], [25, 28.6, 0], [29.8, 32.4, 1], [33.4, 36.8, 0]] as const) {
-        if (Math.max(a0, a2) + to > 60.5 || (!white && j % 2)) continue;
-        const tall = white ? 1 : 1.75;
-        const e3 = e0 + (e2 - e0) * tall;
-        const a3 = edge(e3);
-        const d = (a: number) => mid + s * a;
-        tile([[d(a0 + from), e0 + gap], [d(a0 + to), e0 + gap], [d(a3 + to), e3 - gap], [d(a3 + from), e3 - gap]], white ? (from < 4 ? "#fffaf0" : "#fff3dc") : pick(rnd() < 0.7 ? amber : pale), 1.003);
-      }
+  const stars = [0, 1, 2].map((f) => f * 120 + STAR_TURN);
+  // A star's edge, by the angle round its middle: a point at each eighth, a hollow between two. Degrees over the glass.
+  const reach = (round: number) => {
+    const t = Math.abs((((round / 45) % 1) + 1.5) % 1 - 0.5) * 2;
+    const [tip, hollow] = [51, 33.5];
+    // A straight side from a point to a hollow.
+    const g = (1 - t) * 22.5 * rad;
+    return (tip * hollow * Math.sin(22.5 * rad)) / (tip * Math.sin(22.5 * rad - g) + hollow * Math.sin(g)) || tip;
+  };
+  /** From a star's own compass (how far from its middle, which way) to the globe. */
+  const from = (mid: number, far: number, round: number): [number, number] => {
+    const [d, w] = [far * rad, round * rad];
+    const e = Math.asin(Math.sin(d) * Math.sin(w));
+    return [mid + Math.atan2(Math.sin(d) * Math.cos(w), Math.cos(d)) / rad, e];
+  };
+  const inStar = (deg: number, e: number, more: number) => stars.some((mid) => {
+    const a = (((deg - mid + 180) % 360) + 360) % 360 - 180;
+    const [x, y, z] = [Math.cos(e) * Math.cos(a * rad), Math.cos(e) * Math.sin(a * rad), Math.sin(e)];
+    return Math.acos(Math.max(-1, Math.min(1, x))) / rad < reach(Math.atan2(z, y) / rad) + more;
+  });
+  // Splinters, from a net of points thrown about.
+  const [cols, rows] = [72, 24];
+  const jog = Array.from({ length: rows + 1 }, () => Array.from({ length: cols }, () => [(rnd() - 0.5) * 0.85, (rnd() - 0.5) * 0.85]));
+  const node = (i: number, j: number): [number, number] => { const [x, y] = jog[j][i % cols]; return [(i + x + (j % 2) * 0.5) * 5, (-1 + (2 * (j + y)) / rows) * pole]; };
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++)
+    for (const t of j % 2 ? [[[i, j], [i + 1, j], [i + 1, j + 1]], [[i, j], [i + 1, j + 1], [i, j + 1]]] : [[[i, j], [i + 1, j], [i, j + 1]], [[i + 1, j], [i + 1, j + 1], [i, j + 1]]]) {
+      const pts = t.map(([a, d]) => node(a, d));
+      const [md, me] = [(pts[0][0] + pts[1][0] + pts[2][0]) / 3, (pts[0][1] + pts[1][1] + pts[2][1]) / 3];
+      if (inStar(md, me, 1.6)) continue;
+      const [p0, p1, p2] = pts.map(([d, e]): [number, number] => [md + (d - md) * 0.8, me + (e - me) * 0.8]);
+      tile([p0, p1, p2, p2], rnd() < 0.34 ? pick(amber) : pick(pale));
+    }
+  // The stars, ring in ring. `[from, to, white]` as shares of the star's own reach.
+  for (const mid of stars) for (const [k0, k1, white] of [[0.935, 1, 1], [0.865, 0.925, 1], [0.765, 0.845, 0], [0.665, 0.745, 0], [0.59, 0.645, 1], [0.49, 0.57, 0], [0.42, 0.47, 1], [0.31, 0.4, 0], [0.24, 0.29, 1], [0.1, 0.22, 0]] as const) {
+    const n = Math.max(8, Math.round(((k0 + k1) * (white ? 92 : 44)) / 8) * 8);
+    for (let i = 0; i < n; i++) {
+      const [a, w] = [(i * 360) / n, 360 / n];
+      const lean = white ? 0 : w * 0.35;
+      const [u, v] = [a + w * 0.06, a + w * 0.94];
+      const at = (k: number, o: number) => from(mid, reach(o) * k, o);
+      tile([at(k0, u), at(k0, v), at(k1, v + lean), at(k1, u + lean)], white ? (k0 > 0.8 ? "#fffaf0" : "#fff3dc") : pick(rnd() < 0.72 ? amber : pale), 1.003);
     }
   }
+  for (const mid of stars) for (let i = 0; i < 8; i++) tile([from(mid, 0.4, i * 45), from(mid, 3.6, i * 45 - 18), from(mid, 4.4, i * 45), from(mid, 3.6, i * 45 + 18)], "#fffaf0", 1.003);
   // Over the poles: small tiles in courses, mostly pale.
   for (const s of [-1, 1]) for (let j = 0; j < 8; j++) {
     const e = pole + 0.025 + j * 0.05;
@@ -375,6 +388,7 @@ const crackled = (zc: number, r: number): Extra => (b, { R, H }) => {
     for (let i = 0; i < n; i++) {
       const [a, w] = [((i + (j % 2) * 0.5) * 360) / n, (360 / n) * (0.33 + rnd() * 0.1)];
       const lean = (rnd() - 0.5) * w;
+      if (inStar(a, s * e, 1)) continue;
       tile([[a - w, s * (e - 0.019)], [a + w, s * (e - 0.019)], [a + w + lean, s * (e + 0.019)], [a - w + lean, s * (e + 0.019)]], pick(rnd() < 0.35 ? amber : pale));
     }
   }
@@ -508,8 +522,8 @@ export const PHOTO_LAMPS: Record<string, Trace> = {
       { m: CREAM, hard: true, line: [[0.6, 0], [0.61, 0.006], [0.61, 0.036], [0.6, 0.042]] },
       { m: CREAM, line: [[0.6, 0.041], [0.61, 0.046], [0.57, 0.052], [0.55, 0.066], [0.46, 0.088], [0.35, 0.1], [0.34, 0.108], [0.24, 0.114], [0.16, 0.128], [0.15, 0.142], [0.19, 0.152], [0.19, 0.166]] },
     ],
-    // Every wire runs out over the top and bends back in to the ring.
-    extra: all(cage([[0.17, 0.163], [0.18, 0.24], [0.22, 0.286], [0.34, 0.318], [0.36, 0.334], [0.27, 0.355], [0.19, 0.376], [0.22, 0.395], [0.33, 0.41], [0.47, 0.438], [0.53, 0.475], [0.68, 0.496], [0.86, 0.512], [0.89, 0.527], [0.85, 0.565], [0.76, 0.645], [0.71, 0.735], [0.75, 0.825], [0.87, 0.9], [0.95, 0.945], [0.995, 0.978], [0.99, 0.994], [0.94, 0.992], [0.8, 0.958]], 20, 2.4, [[0.79, 0.955], [0.19, 0.377]], 9), filamentBulb(0.475, 0.3, 0.165, CREAM), vineBand(0.61, 0.021, 0.014)),
+    // Every wire folds over at the top and runs in, level, to the ring: the lamp ends in one flat rim.
+    extra: all(cage([[0.17, 0.163], [0.18, 0.24], [0.22, 0.286], [0.34, 0.318], [0.36, 0.334], [0.27, 0.355], [0.19, 0.376], [0.22, 0.395], [0.33, 0.41], [0.47, 0.438], [0.53, 0.475], [0.68, 0.496], [0.86, 0.512], [0.89, 0.527], [0.85, 0.565], [0.76, 0.645], [0.71, 0.735], [0.75, 0.825], [0.87, 0.9], [0.955, 0.95], [0.995, 0.98], [0.985, 0.994], [0.93, 0.997], [0.78, 0.997]], 20, 2.4, [[0.78, 0.997], [0.19, 0.377]], 9), filamentBulb(0.475, 0.3, 0.165, CREAM), vineBand(0.61, 0.021, 0.014)),
   },
   "16916": {
     stand: [{ m: CREAM, line: [[0.55, 0], [0.56, 0.01], [0.5, 0.018], [0.51, 0.03], [0.44, 0.038], [0.3, 0.06], [0.17, 0.085], [0.1, 0.115], [0.1, 0.13], [0.14, 0.138], [0.1, 0.147], [0.14, 0.156], [0.085, 0.168], [0.095, 0.185], [0.068, 0.2], [0.064, 0.4], [0.064, 0.6], [0.11, 0.61], [0.078, 0.62], [0.125, 0.645], [0.13, 0.665], [0.09, 0.688], [0.13, 0.698], [0.08, 0.708], [0.11, 0.718], [0.05, 0.73]] }],

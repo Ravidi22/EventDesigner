@@ -145,12 +145,19 @@ const terra: ShadeRecipe = (b, { R, H, chainMm }) => {
   const cord = "#f4ece0";
   // Two bands with nothing between them but a thin cord: a smooth ribbon, and close under it a deep fringed one that
   // stands a little off the cloth.
-  const sash = (z0: number, z1: number, off0: number, off1: number) => b.parts.push(tagged("trim", lathe([0, 0.5, 1].map((t) => { const z = (z0 + (z1 - z0) * t) * H; return { r: radiusAt(line, z) * 1.014 + off0 + (off1 - off0) * t, z }; }), ORIGIN, { colour: BLACK, kind: "matte", twoSided: true}, { segments: 96 })));
-  sash(0.5, 0.546, 4, 3);
-  sash(0.438, 0.494, R * 0.022, 5);
-  fringe(b, round(radiusAt(line, 0.44 * H) * 1.014 + R * 0.022, () => 0.443 * H, 120), H * 0.02, BLACK, { hankMm: 12, threads: 9, seed: 6 });
-  fringe(b, round(radiusAt(line, 0.544 * H) * 1.014 + 4, () => 0.55 * H, 120), H * 0.008, BLACK, { hankMm: 12, threads: 9, seed: 5 });
-  cordRound(b, radiusAt(line, H * 0.496) * 1.014 + 8, () => H * 0.496, R * 0.0075, cord);
+  // They hang from the seams, so each dips a little between two and stands off the cloth there.
+  const dipAt = (a: number) => Math.sin((((a % 36) + 36) % 36) / 36 * Math.PI);
+  const sash = (z0: number, z1: number, off0: number, off1: number) => b.parts.push(tagged("trim", { shape: "sheet", facing: "own", at: ORIGIN, material: { colour: BLACK, kind: "matte", twoSided: true }, rows: [0, 0.5, 1].map((t) => Array.from({ length: 201 }, (_, i) => {
+    const a = i * 1.8;
+    const z = (z0 + (z1 - z0) * t - 0.013 * dipAt(a)) * H;
+    const p = polar(radiusAt(line, z) * (1.008 + 0.012 * dipAt(a)) + off0 + (off1 - off0) * t, a);
+    return vec3(p.x, p.y, z);
+  })) } as Part));
+  const swag = (z: number) => (a: number) => (z - 0.013 * dipAt(a)) * H;
+  sash(0.512, 0.55, 4, 3);
+  sash(0.478, 0.508, R * 0.02, 5);
+  fringe(b, round(radiusAt(line, 0.478 * H) * 1.014 + R * 0.02, swag(0.481), 200), H * 0.014, BLACK, { hankMm: 9, threads: 9, seed: 6 });
+  cordRound(b, radiusAt(line, H * 0.51) * 1.014 + 7, swag(0.51), R * 0.0065, cord);
   const r = line[0].r;
   // The hem: a broad black band that follows the scallops, a white cord under it, then the fringe.
   const wall = (up: number) => radiusAt(line, line[0].z + H * up) * 1.014 + 2;
