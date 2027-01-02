@@ -17,13 +17,13 @@ Why, and how each rule breaks: `docs/decisions/catalog.md`, same bold titles.
 
 Writes start with `catalogActor()`; crew's one is `saveStockCount` (studio only, signed in first); a row save keeps stock unless `stockChanged` (EVE-182/192/196, rules/billing.md).
 
-- **The built-in kit (2026-11-07, spec docs/superpowers/specs/2026-11-07-built-in-kit-design.md; the user: "some elements don't need an option to create products from them — one built-in product… created at the user's creation, after it fully customisable, he can add a price, shades").**
+- **The built-in kit (2026-11-07, spec docs/superpowers/specs/2026-11-07-built-in-kit-design.md).**
   - Built-ins are base-library rows marked `builtIn: true` (`STANDARD_KIT`), installed for STUDIOS only. `Product.builtIn` is DERIVED from the row's id (`markBuiltIns`): never stored, never set for a supplier.
   - lib/catalog/built-in.ts (`check:built-in`): a studio makes or imports no row in a `CategoryDef.builtIn` category (`saveProduct`/`importProducts` throw); a supplier may. Rugs and curtains are NOT built-in-only.
   - A built-in is never duplicated (`canDuplicate`), deleted or archived (`removeProduct` answers `{ error }`). Every שכפול is `productCopy` (uncounted, private; EVE-196).
   - A dance floor (`dance-floors`) is laid and billed as a rug but drawn by CATEGORY, never inside `RugPattern` (`check:dance-floor`).
 
-- **The catalog's grid cards are one height (2027-01-02).** Fixed rows in `product-card.tsx`, shared with its skeleton; a new line on the card gets a row there, never free height. Category + מובנה and layer + sourcing are two rows: together they overflow a 190px card.
+- **The catalog's grid cards are one height (2027-01-02).** A new line gets a fixed row in `product-card.tsx` and its skeleton.
 
 - **The base library is copied, not shared (`lib/catalog/standard/`).**
   - Each studio gets its OWN rows (`npm run catalog:standard` backfills); nothing crosses organisations.
