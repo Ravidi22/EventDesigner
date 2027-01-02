@@ -77,7 +77,7 @@ function StyleTiles({ kind, product, onPick, off, lead, title }: { kind: SymbolK
   const count = symbolCount(product, kind);
   const n = set.styles.length + (lead ? 1 : 0);
   const cols = n <= 2 ? "grid-cols-2" : n === 3 ? "grid-cols-3" : "grid-cols-4";
-  // The room builds one body for every version of these yet (lib/scene/items.ts PLAN_ONLY_STYLES,
+  // A kind whose versions the room builds as one body (none now; lib/scene/items.ts PLAN_ONLY_STYLES,
   // SH-3): the tiles say so rather than promise the 3D.
   const planOnly = PLAN_ONLY_STYLES.has(kind);
   return (

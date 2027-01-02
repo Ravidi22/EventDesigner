@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Armchair, ArrowUpFromLine, Frame, Layers, Paintbrush, Ruler, Shapes, Sparkles, Trash2, Type } from "lucide-react";
+import { Armchair, ArrowUpFromLine, Frame, Layers, Paintbrush, PanelsTopLeft, Ruler, Shapes, Sparkles, Trash2, Type } from "lucide-react";
 import { FRONT_THICK_MM, type MapAppearance, type MapShape, type Product, ROUND_FIELD, usesDiameter } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import { resolveFootprint, roundSizeMm } from "@/lib/studio/footprint";
 import { useHistory } from "@/lib/studio/use-history";
 import { drawnBounds, drawnPieces, lookOf, patchedPart, shapesOf, squareSide } from "@/lib/catalog/shape-list";
+import { COUNTER_OPTIONS, counterMaterialOf, FRONT_STYLE_LABEL, frontStyleOf, frontStylesOf, takesFrontStyle } from "@/lib/catalog/front-style";
 import { categoryHasSymbol, curtainStyleOf, drawStyleOf, symbolCount, symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { aisleViewOf } from "@/lib/studio/catalog-resolver";
 import { seatsAround } from "@/lib/studio/seating";
@@ -23,6 +24,8 @@ import { BODY_UNREAD } from "@/lib/catalog/body-profiles";
 import type { SelectedRef } from "@/lib/studio/use-outline-editor";
 import { isGlassy, itemBaseZ, opensInStudio, itemScene, itemSceneKey } from "@/lib/scene/item-scene";
 import { FoldRow } from "@/components/fold-row";
+import { PanelRow } from "@/components/inspector-bar";
+import { Select } from "@/components/select";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/button";
 import { SeatSidesPicker } from "@/components/seat-sides-picker";
@@ -1634,6 +1637,21 @@ export function AppearanceModal({
                 : undefined
             }
           />
+        </FoldRow>
+      )}
+      {!designed && (takesFrontStyle(preview) || preview.category === "bars") && (
+        <FoldRow {...g("joinery")} icon={PanelsTopLeft} title={preview.category === "bars" ? "חזית ומשטח" : "חזית"} summary={takesFrontStyle(preview) ? FRONT_STYLE_LABEL[frontStyleOf(preview) ?? "plain"] : undefined}>
+          {takesFrontStyle(preview) && <Segmented
+            label="איך החזית בנויה"
+            value={frontStyleOf(preview) ?? "plain"}
+            options={(["plain", ...frontStylesOf(preview.category)] as const).map((v) => [v, FRONT_STYLE_LABEL[v]] as [typeof v, string])}
+            onChange={(v) => setAppearance({ frontStyle: v === "plain" ? undefined : v })}
+          />}
+          {preview.category === "bars" && (
+            <PanelRow label="משטח הבר" stack>
+              <Select aria-label="משטח הבר" value={counterMaterialOf(preview) ?? ""} options={COUNTER_OPTIONS} onChange={(v) => setAppearance({ counterMaterial: v || undefined })} />
+            </PanelRow>
+          )}
         </FoldRow>
       )}
       {designed ? extrasCard(ROOT) : partCard(ROOT)}

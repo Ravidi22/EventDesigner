@@ -13,7 +13,9 @@ import { revolveProfileMm } from "@/lib/element/revolve";
 import { elementGeometry, sameFootprint, type ElementGeometry, type ResolvedPart } from "@/lib/element/geometry";
 import type { ElementDefinition } from "@/lib/element/types";
 import type { ItemBuild } from "./collect";
-import { type MaterialRef, type Part, vec3 } from "./types";
+import { type MaterialRef, type Part, transform, vec3 } from "./types";
+import { frontRelief, laidOn } from "./front-relief";
+import { frontStyleOf, takesFrontStyle } from "@/lib/catalog/front-style";
 import { dressedIn, materialRefOf } from "./materials";
 import { isMaterial } from "@/lib/catalog/material";
 import { fillFrom, withTone, type Finish } from "@/lib/catalog/finish";
@@ -192,10 +194,23 @@ export function ownBodyParts(
   return { parts: [...elementParts(own, body, opts.variantId, budget), ...laid], rest: { kind: "multi", parts: kept.flatMap((p) => p.pieces) }, materials, whole };
 }
 
+/** A backdrop wall's joinery (lib/catalog/front-style.ts), over the face of its own panel. */
+function wallFront(product: Product | undefined, parts: readonly Part[], body: MaterialRef): Part[] {
+  const style = frontStyleOf(product);
+  const wall = parts[0];
+  if (!style || !product || !takesFrontStyle(product) || wall?.shape !== "panel" || wall.bendDeg) return [];
+  const at = transform(vec3(wall.at.x, wall.at.y, wall.at.z), wall.rotDeg ?? 0);
+  // A printed wall keeps its picture on its board; the mouldings are in its plain colour.
+  const own = wall.material ?? body;
+  const wood: MaterialRef = own.image ? { colour: own.colour, kind: own.kind } : own;
+  return frontRelief(style, { widthMm: wall.widthMm, heightMm: wall.faceHeightMm }, wood).map((p) => laidOn(p, wall.thicknessMm / 2, at, wall.rotDeg ?? 0));
+}
+
 /** The fallback body through the element model: the item's parts, each in its own surface, on the
  *  body's material. Null when the element model does not describe this footprint. */
 export function elementBody(product: Product | undefined, footprint: Footprint, body: MaterialRef, variantId?: string): ItemBuild | null {
   const el = elementOf(product, footprint);
   if (!el) return null;
-  return { parts: elementParts(el.geometry, body, variantId), material: body, instanced: [], emitters: [] };
+  const parts = elementParts(el.geometry, body, variantId);
+  return { parts: [...parts, ...wallFront(product, parts, body)], material: body, instanced: [], emitters: [] };
 }
