@@ -66,6 +66,10 @@ export const RAIL_HEIGHT_MM = 1000;
 export const RAIL_POST_R_MM = 20;
 export const RAIL_POST_EVERY_MM = 1200;
 export const RAIL_MM = 40;
+/** The bars under a railing's rail, at their heights, and the plate each post is bolted down by. */
+export const RAIL_BARS: readonly number[] = [120, 400, 680];
+const RAIL_BAR_MM = 20;
+const RAIL_FOOT_R_MM = 55;
 
 export interface StageChair {
   style: ChairStyle;
@@ -449,7 +453,8 @@ export function cornerPieceParts(c: CornerPiece, shapes: readonly { item: StageS
 
 // --- railings --------------------------------------------------------------------------------
 
-/** Posts along a run — at both ends and every RAIL_POST_EVERY_MM between — and a rail on top. */
+/** Posts along a run — at both ends and every RAIL_POST_EVERY_MM between — and a rail on top, with
+ *  three lighter bars under it. */
 export function railParts(run: EdgeRun, topZ: number): Part[] {
   const parts: Part[] = [];
   const path = run.path;
@@ -465,13 +470,15 @@ export function railParts(run: EdgeRun, topZ: number): Part[] {
     const f = (s - cum[k]) / (cum[k + 1] - cum[k] || 1);
     const q = { x: path[k].x + (path[k + 1].x - path[k].x) * f, y: path[k].y + (path[k + 1].y - path[k].y) * f };
     parts.push({ shape: "cylinder", rTop: RAIL_POST_R_MM, rBottom: RAIL_POST_R_MM, h: RAIL_HEIGHT_MM, at: vec3(q.x, q.y, topZ), segments: 12 });
+    parts.push({ shape: "cylinder", rTop: RAIL_FOOT_R_MM, rBottom: RAIL_FOOT_R_MM, h: 8, at: vec3(q.x, q.y, topZ), segments: 16 });
   }
   for (let k = 0; k + 1 < path.length; k++) {
     const a = path[k];
     const b = path[k + 1];
     const w = Math.hypot(b.x - a.x, b.y - a.y);
     if (w <= 0) continue;
-    parts.push({ shape: "box", w, d: RAIL_MM, h: RAIL_MM, at: vec3((a.x + b.x) / 2, (a.y + b.y) / 2, topZ + RAIL_HEIGHT_MM - RAIL_MM), rotDeg: headingDeg(a, b) });
+const rail = (z: number, thick: number): Part => ({ shape: "box", w, d: thick, h: thick, at: vec3((a.x + b.x) / 2, (a.y + b.y) / 2, topZ + z), rotDeg: headingDeg(a, b) });
+    parts.push(rail(RAIL_HEIGHT_MM - RAIL_MM, RAIL_MM), ...RAIL_BARS.map((z) => rail(z, RAIL_BAR_MM)));
   }
   return parts;
 }

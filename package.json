@@ -375,6 +375,8 @@
     "check:scene-wash": "tsx lib/scene/wash.check.ts",
     "check:scene-hanging": "tsx lib/scene/hanging.check.ts",
     "check:scene-sofas": "tsx lib/scene/sofas.check.ts",
+    "check:scene-front-relief": "tsx lib/scene/front-relief.check.ts",
+    "check:scene-standing-forms": "tsx lib/scene/standing-forms.check.ts",
     "check:scene-contact": "tsx lib/scene/contact.check.ts",
     "check:scene-frame": "tsx lib/scene/frame.check.ts",
     "check:scene-boundary": "tsx lib/scene/boundary.check.ts",

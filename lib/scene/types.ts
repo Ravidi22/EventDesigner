@@ -171,6 +171,8 @@ export interface MaterialRef {
   /** Every part in it carries its own shade (./hanging.ts): dark in a fold's hollow, where no light of the
    *  room's can be that fine. */
   shaded?: true;
+  /** A rug's or a runner's face: cut pile, brushed this way and that (scene-rules.ts SurfaceDetail). */
+  pile?: true;
   /** 0–1; absent = opaque. Glass and halos use it. */
   opacity?: number;
   /** Seen from both faces — a lamp shade, a pendant's shade open underneath: its inside shows. */
