@@ -62,6 +62,8 @@ export const BACKDROP_TONE = "#efece6";
 export const SKIRT_TONE = "#2b2a2e";
 export const SKIRT_PLEAT_MM = 120;
 export const SKIRT_AMPLITUDE_MM = 25;
+/** A carpeted stage's outer edge no higher than this is wrapped in the carpet rather than skirted. */
+export const WRAPPED_STEP_MM = 250;
 export const RAIL_HEIGHT_MM = 1000;
 export const RAIL_POST_R_MM = 20;
 export const RAIL_POST_EVERY_MM = 1200;
@@ -255,8 +257,13 @@ function buildStage(p: StagePlacement, id: string, out: SceneCollector, opts: St
   const wallDistance = wallDistanceOf(opts.structure);
   // A built platform's sides are its stone, not a cloth.
   const runs = opts.built ? [] : openEdges(p, deckOf, wallDistance);
-  if (runs.length) {
-    const parts: Part[] = runs.map((r) => ({ shape: "ribbon", path: r.path, h: r.dropMm, at: vec3(0, 0, levelTop(r.level) - r.dropMm), pleatMm: SKIRT_PLEAT_MM, amplitudeMm: SKIRT_AMPLITUDE_MM, hung: { style: "skirt", side: -1 } }));
+  // A carpeted stage's levels and its low edges are wrapped in its carpet: nobody hangs a pleated cloth a hand high, and seen
+  // from above its pleats read as a row of teeth along the step.
+  const wrapped = carpet ? runs.filter((r) => !!r.level || r.dropMm <= WRAPPED_STEP_MM) : [];
+  if (wrapped.length) out.body(`${id}:wrap`, { type: "stage", id, label: "במה" }, { ...deckTop, twoSided: true }, wrapped.map((r) => ({ shape: "ribbon", path: r.path, h: r.dropMm, at: vec3(0, 0, levelTop(r.level) - r.dropMm) })), [at]);
+  const skirted = runs.filter((r) => !wrapped.includes(r));
+  if (skirted.length) {
+    const parts: Part[] = skirted.map((r) => ({ shape: "ribbon", path: r.path, h: r.dropMm, at: vec3(0, 0, levelTop(r.level) - r.dropMm), pleatMm: SKIRT_PLEAT_MM, amplitudeMm: SKIRT_AMPLITUDE_MM, hung: { style: "skirt", side: -1 } }));
     out.body(`${id}:skirt`, { type: "skirt", id, label: "חצאית" }, { ...rowMaterial(stage.skirtVariant, SKIRT_TONE, "fabric"), shaded: true }, parts, [at]);
   }
 

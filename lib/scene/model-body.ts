@@ -4,7 +4,8 @@
 // wears its group's finish (lib/catalog/model-groups.ts) and names the group, so a click picks it.
 //
 // Pure. Run: npm run check:item-model
-import { workedIn, copyPlaces, FRINGE_FOLD, fringeLine, modelBox, placed, ringSteps, rodSteps, roundSteps, stoneOf, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
+import { workedIn, copyPlaces, FRINGE_FOLD, fringeLine, modelBox, placed, ringSteps, rodSteps, roundSteps, stoneOf, type ItemModel, type ModelPart, type P3, CURTAIN_FOLD, curtainLevels } from "@/lib/catalog/item-model";
+import { foldedCloth, GATHERS } from "./hanging";
 import { drawnPattern, type Pattern } from "@/lib/catalog/finish";
 import { finishedPart, modelFinish, modelGroups } from "@/lib/catalog/model-groups";
 import { PIPING_SECTION, pipingOf, softGrid } from "@/lib/catalog/soft-shapes";
@@ -43,6 +44,7 @@ function surfaceOf(p: ModelPart, tone: string, pattern: Pattern | undefined, kz:
   // The designer's pattern, else the design's own stitching; "plain" takes that off too.
   const worn = fittedRound(p, pattern ? drawnPattern(pattern) : workedIn(p));
   const dressed = dressedIn(ref, { ...(worn ? { pattern: worn } : {}), ...(p.shine && !p.glows ? { shine: p.shine } : {}) });
+  if (p.shape === "curtain") return { ...dressed, kind: "fabric", shaded: true, twoSided: true };
   return p.shape === "turned" ? { ...dressed, twoSided: true } : dressed;
 }
 
@@ -118,6 +120,8 @@ function piped(p: Extract<ModelPart, { shape: "cushion" | "shell" }>, thick: num
   return { shape: "tube", points, r: (thick / 2) * scale.kr, radialSegments: PIPING_SECTION, tubularSegments: points.length * 2, closed: true, at, material };
 }
 
+/** How far a carved head stands off a body, of the body's radius. */
+const MASK_DEPTH = 0.2;
 function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, scale: Scale): Part {
   const { k, kz, kr } = scale;
   const rot = turn ? { rotDeg: turn } : {};
@@ -129,6 +133,10 @@ function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, scal
       const corner = p.sides ? 1 / Math.cos(Math.PI / p.sides) : 1;
       const profile = up.map(([r, z]) => ({ r: r * k * corner, z: z * kz }));
       if (p.sides) return { shape: "lathe", profile, at, segments: p.sides, phiStartDeg: 180 / p.sides - turn, faceted: true, material };
+      if (p.relief?.style === "masks" && material.pattern?.kind === "chased") {
+        const r = Math.max(...profile.map((q) => q.r));
+        return { shape: "lathe", profile, at, relief: { kind: "carved", count: Math.round((2 * Math.PI * r) / ((material.pattern.sizeMm * k) / 10)) || 1, depthMm: r * MASK_DEPTH }, material };
+      }
       if (p.flutes) return { shape: "lathe", profile, at, relief: { kind: "fluted", count: p.flutes.count, depthMm: p.flutes.depth * k }, material };
       return { shape: "lathe", profile, at, segments: roundSteps(Math.max(...up.map(([r]) => r))), material };
     }
@@ -162,6 +170,19 @@ function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, scal
       const { rows, laid } = softGrid(p);
       const to = softPoint(turn, scale);
       return { shape: "sheet", closed: true, rows: rows.map((r) => r.map(to)), laid: laid.map((r) => r.map(([x, y]) => ({ x: x * k, y: y * k }))), at, material };
+    }
+    case "curtain": {
+      const [c, s] = [Math.cos((turn * Math.PI) / 180) * k, Math.sin((turn * Math.PI) / 180) * k];
+      const path = [p.from, p.to].map(([x, y]) => ({ x: x * c - y * s, y: x * s + y * c }));
+      const cuts = curtainLevels(p);
+      const grid = foldedCloth({
+        path,
+        levels: cuts.map((l) => ({ t: 1 - l.z / p.height, z: l.z * kz, from: l.from * k, to: l.to * k })),
+        gather: { ...GATHERS.sheer, pitchMm: CURTAIN_FOLD * 10, deepMm: 34, hollow: 0.42 },
+        mostMm: 46,
+        round: 10,
+      });
+      return { shape: "sheet", rows: grid.rows, shade: { left: grid.left, right: grid.right }, at, material };
     }
     case "fringe": {
       const [c, s] = [Math.cos((turn * Math.PI) / 180) * k, Math.sin((turn * Math.PI) / 180) * k];

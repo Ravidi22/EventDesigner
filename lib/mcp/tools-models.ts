@@ -36,6 +36,7 @@ const COMMON = {
     .optional()
     .describe("Stitched upholstery: sunken seams with the padding swelling between them. Never draw seams as rods."),
   brushed: z.literal(true).optional().describe("A worn, mottled velvet or suede: pale veins and darker clouds in the part's colour. With material velvet."),
+  woven: z.literal("cane").optional().describe("Woven cane, seen through its holes: a chair's cane back or seat, a screen. On a thin plate, shell or cushion in the straw's colour. Never draw the weave with rods."),
   relief: z
     .object({ style: z.enum(CHASED_STYLES), size: z.number().min(CRAFT_MM.chased.min / 10).max(CRAFT_MM.chased.max / 10).optional().describe("One repeat, cm.") })
     .optional()
@@ -110,6 +111,15 @@ export const MODEL_PART = z.discriminatedUnion("shape", [
     crown: z.number().min(0).max(30).optional().describe("How far each face swells in its middle, cm."),
     ...COMMON,
   }),
+  z.object({
+    shape: z.literal("curtain"),
+    from: P2.describe("[x, y] where its top edge begins."),
+    to: P2.describe("[x, y] where its top edge ends."),
+    height: size.describe("Of the cloth, cm: it falls to the z of `at` (the floor when omitted)."),
+    tie: z.object({ z: n.describe("Height of the tie, cm."), along: n.describe("Where the gathered cloth is held: cm from `from` along its line, past either end too."), width: z.number().min(1).max(200).describe("How wide it is there, usually 8-16.") }).optional().describe("Swept to one side and held, as at a chuppah's column. Omit = it hangs straight."),
+    foot: P2.optional().describe("How far the cloth spreads on the floor: [from, to], cm along the same line."),
+    ...COMMON,
+  }).describe("A cloth hanging in soft folds: a chuppah's or an arch's curtain. Never build one from shells or rods."),
   z.object({
     shape: z.literal("fringe"),
     length: z.number().min(0.5).max(200).describe("How far the strands hang down from `at`, cm."),

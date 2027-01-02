@@ -402,7 +402,7 @@ function drawMasks(pen: Pen, base: string): void {
   const n = Math.min(W, 768);
   const field = maskField(n), light = maskLight(field, n);
   const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const [mid, dark, high] = [base, tint(base, "#2c1808", 0.82), tint(base, "#fffaf0", 0.55)].map(rgb);
+  const [mid, dark, high] = [base, tint(base, "#3a2210", 0.62), tint(base, "#fffaf0", 0.55)].map(rgb);
   const [colour, height] = [pen.c.createImageData(W, H), pen.h.createImageData(W, H)];
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {

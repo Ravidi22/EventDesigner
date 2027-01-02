@@ -168,11 +168,19 @@ function seenOf(p: ModelPart, c: Copy, fine: number): Seen[] {
         return { kind: "solid", d: b.d, pts: b.pts, covers: false, z: Math.max(...row.map((q) => q[2])) + (k - 2) * 0.01 };
       });
     }
+    case "curtain": {
+      const [a, b] = [put([p.from[0], p.from[1], 0]), put([p.to[0], p.to[1], 0])];
+      const band = bandOf([a, b], CURTAIN_BAND);
+      return [{ kind: "solid", d: band.d, pts: band.pts, covers: false }];
+    }
     case "fringe":
       // It hangs straight down from the edge it is sewn to, so from above it is that edge.
       return [];
   }
 }
+
+/** How deep a hanging cloth's folds stand, from above, cm. */
+const CURTAIN_BAND = 7;
 
 const spread = (pts: readonly P2[]): number => {
   const [xs, ys] = [pts.map(([x]) => x), pts.map(([, y]) => y)];
@@ -199,6 +207,8 @@ function heightOf(p: ModelPart, c: Copy): { low: number; high: number } {
       return of(p.upright ? p.outline.map(([, h]) => h) : [0, p.thickness]);
     case "shell":
       return of(p.rows.flat().map((q) => q[2]));
+    case "curtain":
+      return of([0, p.height]);
     case "fringe":
       return of([-p.length, 0]);
   }

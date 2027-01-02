@@ -30,6 +30,7 @@
 // is plan +y (down the plan), which is three's +z; a tilt of 45° on a part 1000 high puts its top
 // at 707 up and 707 toward +y. A mirrored instance (x → −x) leaves the lean alone, because a turn
 // about x commutes with a mirror across x. `check:scene-viewer` holds the 707/707 case.
+import { MASK_COLS, MASK_ROWS, maskHeight } from "./craft-mask";
 import {
   BoxGeometry,
   BufferGeometry,
@@ -566,7 +567,7 @@ const frac = (v: number) => v - Math.floor(v);
 
 /** How far the surface is pushed OUT at angle `phi` and height `y` (mm), for a body whose widest
  *  radius is `R` — a fraction of `depth` (negative = in). */
-export function reliefAt(kind: NonNullable<LatheRelief["kind"]>, n: number, phi: number, y: number, R: number, height: number): number {
+export function reliefAt(kind: Exclude<NonNullable<LatheRelief["kind"]>, "carved">, n: number, phi: number, y: number, R: number, height: number): number {
   const cell = (2 * Math.PI * R) / n;
   switch (kind) {
     case "ribbed":
@@ -599,12 +600,45 @@ export function reliefAt(kind: NonNullable<LatheRelief["kind"]>, n: number, phi:
   }
 }
 
+/** A turned body carved all round with faces and garlands: every vertex pushed out by the same field its
+ *  pattern is painted from (./craft-mask.ts), columns and rows close together only where a face is. */
+function carvedLathe(profile: { r: number; z: number }[], relief: LatheRelief): BufferGeometry {
+  const n = Math.max(1, Math.round(relief.count));
+  const rMax = Math.max(...profile.map((p) => p.r)), repeat = (2 * Math.PI * rMax) / n;
+  const along = [0];
+  for (let j = 1; j < profile.length; j++) along.push(along[j - 1] + Math.hypot(profile[j].r - profile[j - 1].r, profile[j].z - profile[j - 1].z));
+  const total = along[along.length - 1];
+  const at = (s: number) => {
+    let j = 1;
+    while (j < profile.length - 1 && along[j] < s) j++;
+    const [a, b] = [profile[j - 1], profile[j]], t = (s - along[j - 1]) / Math.max(1e-6, along[j] - along[j - 1]);
+    return { r: a.r + (b.r - a.r) * t, z: a.z + (b.z - a.z) * t, nr: b.z - a.z, nz: a.r - b.r };
+  };
+  const ups = [...MASK_ROWS.map((v) => v * repeat).filter((s) => s < total - 1), total];
+  const cols = [...Array.from({ length: n }, (_, k) => MASK_COLS.map((c) => (k + c) / n)).flat(), 1];
+  const g = latheGeometry(ups.map(at), cols.length - 1);
+  const [pos, uv] = [g.getAttribute("position"), g.getAttribute("uv")];
+  cols.forEach((c, i) => {
+    const phi = c * Math.PI * 2;
+    ups.forEach((s, j) => {
+      const p = at(s), len = Math.hypot(p.nr, p.nz) || 1;
+      const out = relief.depthMm * maskHeight(c * n, s / repeat);
+      const [r, z] = [p.r + (out * p.nr) / len, p.z + (out * p.nz) / len];
+      pos.setXYZ(i * ups.length + j, m(r) * Math.sin(phi), m(z), m(r) * Math.cos(phi));
+      uv.setXY(i * ups.length + j, m(c * 2 * Math.PI * rMax), m(s));
+    });
+  });
+  g.computeVertexNormals();
+  return g;
+}
+
 /** A lathe with its surface pressed (LatheRelief): built at enough segments and rows for the pattern,
  *  every vertex pushed out along its radius by reliefAt (faded to nothing near the axis), the lip's
  *  ring scalloped or waved; cut glass is faceted (each face its own normal). */
 function reliefLathe(profile: { r: number; z: number }[], segments: number, relief: LatheRelief): BufferGeometry {
   if (profile.length < 2) return new BufferGeometry();
   const kind = relief.kind;
+  if (kind === "carved") return carvedLathe(profile, relief);
   const n = Math.max(3, Math.round(relief.count));
   // One half of a body split at a seam (a lamp's foot and stem, a vase's foot and its outside) is pressed
   // in the WHOLE body's frame (LatheRelief.whole) — its zones, its pattern and its lip where they were — so
