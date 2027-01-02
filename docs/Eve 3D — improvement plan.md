@@ -2,6 +2,8 @@
 
 Dec 10, 2026 · @Alik · revised the same day after a review against the code
 
+> **Status, 2 January 2027.** Rounds 1 to 4 of this plan were built on 10 and 11 December 2026 (pull requests 34, 35, 37, 40), and round 5, a faster rebuild of a large hall, with them (41). This page is kept as the reasoning of that time and no longer describes the code: a hall now has light aimed at its tables, candles that warm what is near them and shadows on every floor (305), a product's window has a glow (273), and weaker computers get a lighter picture (236, 239). Ambient occlusion in the live view, the whole build in a worker, path tracing and an AI photo pass were not built. What was done since is in [3d-improvements.md](3d-improvements.md); what holds today is in `.claude/rules/scene-*.md`.
+
 ## Summary
 
 Eve's 3D engineering is already strong. The builder is pure, bodies are instanced, shaders compile behind a gate, frames render on demand, and the scene has Neutral tone mapping, an IBL environment, a procedural sky and a working export. What still reads as "game" comes from five gaps:

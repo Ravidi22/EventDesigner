@@ -42,7 +42,7 @@ Per-category pictures on the plan and recipes in the 3D room. For a new category
   - `StyleFields`' ✕ clears colour and opacity in ONE change (`onClear`) — two changes in a row both read the old style.
   - Picture styles are ONE registry, `SYMBOL_STYLES` in `lib/catalog/symbols.ts`, read through `drawStyleOf`. What a category always drew is stored as NO style, so no row changes by itself.
   - A table's chairs are `SeatChair`, counted by its `seats` multiplier — no per-table chair product, deliberately (it would double what procurement orders).
-  - A chandelier is one layout for the plan AND the room (`lib/catalog/chandelier.ts`, `check:chandelier`; `chandelierBody` in `lib/scene/overhead.ts` builds EVERY style): `MapAppearance.chandelier` = `ChandelierSpec`, absent = the style's own, which `chandelierPatch` never stores. Tiers and beads are FRACTIONS of R and h. A drum shade is `emissive`, never `glow`.
+  - A chandelier is one layout for the plan AND the room (`lib/catalog/chandelier.ts`, `check:chandelier`; `chandelierBody` in `lib/scene/overhead.ts` builds EVERY style): `MapAppearance.chandelier` = `ChandelierSpec`, absent = the style's own, which `chandelierPatch` never stores. Tiers and beads are FRACTIONS of R and h. A drum shade is `lit`, never `glow`.
   - A chandelier's body is its SILHOUETTE, never a solid: `PROFILE_IS_PICTURE` (`lib/scene/items.ts`, `check:item-scene`) leaves the base's profile to the picture, and holds `flowers`, `centerpiece` and `chuppah` too. Every caller passes the row's variants to `chandelierDrawOf(appearance, variants)`.
   - ONE tier of plain arms with a silhouette SWEEPS its arms along it (`sweptArms`, `armSweep`, EVE-145): candles on the plan's ring at the widest height inside `ARM_SWEEP`'s band, each arm out of the column's foot and up the outline. The plan is the same for every silhouette (pinned in `check:chandelier`). Scroll/rococo arms (`scrollArmsOf`, carried by `chandelierDrawOf`), more tiers and other styles lay their tiers as before.
   - Pendants: `arms` is the globes; the base's body is the GLASS'S SHAPE (`PENDANT_GLASS`), not an envelope.
@@ -68,7 +68,7 @@ Per-category pictures on the plan and recipes in the 3D room. For a new category
   - `newSwag` writes `waves: 1` and a depth (`swagSagFor`); a run drawn AGAIN keeps its own (`redrawnCloth`); a run with no `waves` is the old scalloped run to the digit.
   - `RunRail.heightBMm` gives each end its own height, absent = level; a canopy's runs and an LED run are level. The quote still bills the plan's straight line, not `runClothLengthMm`.
   - The depth is a HANDLE on the plan (ceiling-cloth-node.tsx): `sagFromPoint` sets whole centimetres, and `clothRuns` holds any depth 20 cm off the floor (`maxSagMm`).
-  - The pane frames cloth by its RAIL (`clothSubject`, `lib/scene/focus.ts`) — a placement's `position` is left behind when an end is dragged.
+  - The pane frames cloth by its RAIL (`clothSpan`, `lib/scene/headroom.ts`) — a placement's `position` is left behind when an end is dragged.
 
 - **A tablecloth row's picture is laid on the 3D cloth (2026-12-18, EVE-133).** `clothLookMaterial` (lib/scene/tables.ts, `check:tables`): `appearance.textureImage` at its repeat, as a rug's, a clear PNG laid OVER its colour (`surfacePicture`, swept, EVE-165). Plan, print, B&W: the COLOUR stands in; hem bands keep their own.
 
