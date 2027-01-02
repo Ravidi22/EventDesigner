@@ -369,10 +369,11 @@ function patternTexture(texture: SceneTexture, base: string, anisotropy: number)
 export const DETAIL: Record<SurfaceDetail, { tileMm: number; bump: number }> = {
   plaster: { tileMm: 700, bump: 0.6 },
   weave: { tileMm: 220, bump: 0.3 },
+  pile: { tileMm: 900, bump: 1.2 },
 };
 
-/** The weave map's middle value. */
-const WEAVE_MEAN = 0.88;
+/** The middle value of the maps that tint what wears them. */
+const DETAIL_MEAN: Partial<Record<SurfaceDetail, number>> = { weave: 0.88, pile: 0.86 };
 
 /** A surface detail's map: grey values (not a colour — read linear), tileable, drawn once. PLASTER is
  *  a soft mottle of large faint blots under a fine stipple, light (0.75–1) so as a roughness map it
@@ -419,6 +420,27 @@ function detailTexture(kind: SurfaceDetail, anisotropy: number): CanvasTexture |
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
+  } else if (kind === "pile") {
+    // CUT PILE: the nap first, brushed light and dark in soft patches a hand across, then every tuft.
+    ctx.fillStyle = grey(0.86);
+    ctx.fillRect(0, 0, SIZE, SIZE);
+    for (let i = 0; i < 60; i++) {
+      const [x, y, r] = [rnd() * SIZE, rnd() * SIZE, SIZE * (0.06 + rnd() * 0.14)];
+      const v = rnd() < 0.5 ? 0.97 : 0.74;
+      wrapped((dx, dy) => {
+        const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+        g.addColorStop(0, grey(v, 0.3));
+        g.addColorStop(1, grey(v, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+      });
+    }
+    const step = SIZE / 128;
+    for (let i = 0; i < 128; i++)
+      for (let j = 0; j < 128; j++) {
+        ctx.fillStyle = grey(rnd() < 0.5 ? 1 : 0.62, 0.1 + rnd() * 0.22);
+        ctx.fillRect((i + rnd() * 0.5) * step, (j + rnd() * 0.5) * step, step * 0.7, step * 0.7);
+      }
   } else {
     // LINEN: threads 4 mm apart (as fine as the map holds), no two of one weight, and here and there a
     // slub, a thicker stretch of one thread, running down the cloth or across it.
@@ -2400,9 +2422,9 @@ export class MaterialCache {
         if (detail === "plaster") mat.roughnessMap = relief;
         // Threads are seen from across the room as well, where a bump has long gone flat: they tint the
         // cloth too, its own colour kept on the whole. A pattern or a picture is already its colour.
-        if (detail === "weave" && !mat.map && !ref.image) {
+        if (DETAIL_MEAN[detail] && !mat.map && !ref.image) {
           mat.map = relief;
-          mat.color.multiplyScalar(1 / WEAVE_MEAN);
+          mat.color.multiplyScalar(1 / DETAIL_MEAN[detail]);
         }
       }
     }

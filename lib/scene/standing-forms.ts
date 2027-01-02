@@ -132,6 +132,15 @@ export function treeOfStyle(style: TreeStyle | undefined, rx: number, ry: number
 
 // ── columns ──────────────────────────────────────────────────────────────────────────────────────
 
+/** A shaft with `count` hollow flutes meeting in sharp edges, `depthMm` deep: (radius, height) up its length.
+ *  A skin of its own, with only the points a flute needs; a relief lathe took twenty times as many. */
+function fluted(rows: [number, number][], count: number, depthMm: number, material: MaterialRef): Part {
+  // Across one flute: its edge, down into the hollow and up again. The edge is there twice, once for each side.
+  const HOLLOW: [number, number][] = [[0, 0], [0.16, 0.62], [0.5, 1], [0.84, 0.62], [1, 0]];
+  const skin = rows.map(([r, z]) => Array.from({ length: count }, (_, i) => HOLLOW.map(([t, deep]) => ({ ...polar(r - deep * depthMm, ((i + t) * 360) / count), z }))).flat());
+  return { shape: "sheet", closed: true, rows: skin, at: O, material };
+}
+
 /** A column `w` × `d`, `h` high, in its style. `flat`: its own outline where it is not square or round. */
 export function columnOfStyle(style: ColumnStyle | undefined, w: number, d: number, h: number, round: boolean, stone: MaterialRef): Part[] {
   const R = Math.min(w, d) / 2;
@@ -190,12 +199,12 @@ export function columnOfStyle(style: ColumnStyle | undefined, w: number, d: numb
       const bell = h - slab - Math.min(h * 0.055, R * 0.46);
       const b = base - plinth;
       const swell = (t: number) => 0.74 * (1 - 0.14 * t ** 1.8 + 0.02 * Math.sin(Math.PI * t));
-      const shaft = Array.from({ length: 13 }, (_, i): [number, number] => [swell(i / 12), base + ((bell - base) * i) / 12]);
+      const shaft = Array.from({ length: 7 }, (_, i): [number, number] => [swell(i / 6), base + ((bell - base) * i) / 6]);
       const slabOf = (k: number, hh: number, z: number): Part => ({ ...(box(2 * R * k, 2 * R * k, hh, vec3(0, 0, z), stone) as Extract<Part, { shape: "box" }>), bevelMm: 4 });
       return [
         ...(round ? [turnedIn(at(pts([0, 0], [1, 0], roll([1, 0], [1, plinth * 0.96], 0.12), [0.9, plinth], [0, plinth])), stone)] : [slabOf(1, plinth, 0)]),
         turnedIn(at(pts([0, plinth], roll([0.88, plinth], [0.88, plinth + b * 0.42], 0.42), roll([0.8, plinth + b * 0.46], [0.77, plinth + b * 0.68], -0.25), roll([0.79, plinth + b * 0.7], [0.77, base], 0.42), [0, base])), stone),
-        { ...(turnedIn(at(shaft), stone, 40) as Extract<Part, { shape: "lathe" }>), relief: { kind: "fluted", count: 20, depthMm: Math.max(3, R * 0.055), zMin: 0.015, zMax: 0.985 } },
+        fluted(shaft.map(([r, z]) => [r * R, z]), 20, Math.max(3, R * 0.055), stone),
         turnedIn(at(pts([0, bell - 2], [0.66, bell - 2], roll([0.66, bell], [0.66, bell + (h - bell) * 0.12], 0.5), [0.65, bell + (h - bell) * 0.16], roll([0.65, bell + (h - bell) * 0.2], [0.93, h - slab], -0.2, 8), [0, h - slab])), stone),
         ...(round ? [turnedIn(at(pts([0, h - slab], [0.97, h - slab], [1, h - slab * 0.8], [1, h], [0, h])), stone)] : [slabOf(1, slab, h - slab)]),
       ];
@@ -221,7 +230,7 @@ function thread(a: Vec3, deg: number, reach: number, rise: number, z: number, r:
     const drop = a.z - z;
     return vec3(a.x + p.x, a.y + p.y, a.z + 4 * rise * t * (1 - t) - drop * t * t);
   });
-  return { shape: "tube", points, r, radii: points.map((_, i) => r * (1 - 0.45 * (i / 8))), radialSegments: 5, tubularSegments: 14, smooth: true, at: O, material: SPRAY };
+  return { shape: "tube", points, r, radii: points.map((_, i) => r * (1 - 0.45 * (i / 8))), radialSegments: 3, tubularSegments: 7, smooth: true, at: O, material: SPRAY };
 }
 /** A ring where falling water meets the pool. */
 const splash = (x: number, y: number, z: number, r: number): Part => ({ shape: "torus", r, tube: Math.max(2, Math.min(9, r * 0.03)), at: vec3(x, y, z), segments: 20, material: SPRAY });
