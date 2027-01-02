@@ -7,7 +7,9 @@
 //   limed     the plain timber, its growth lines softer, under pale rubbed-through PATCHES, long thin
 //             white STREAKS along the member (a third in clusters) and white-filled PORES
 //   brushed   the open grain a little stronger, under dense pale brush STREAKS (most in clusters)
-//   washed    soft light and dark patches, faint lines and a few pale streaks
+//   washed    a wash of pale paint rubbed back into long clouds, the wood's own pores through it
+//
+// and "plain", solid timber with no finish of its own
 //   tortoise  no growth lines: reddish-brown ZONES and smoky BURN patches strung along the cane
 //   figured   bolder figure: narrow bands and strong growth lines
 //
@@ -24,11 +26,15 @@ import { tint } from "@/lib/scene/pattern";
 /** The canvas's side, px. */
 export const GRAIN_SIZE = 512;
 
+/** What a canvas is drawn for: a finish, or solid timber with none of its own. */
+export type Figuring = Grain | "plain";
+
 /** One repeat of each grain, mm: across (u) × along the member (v). */
-export const GRAIN_REPEAT_MM: Record<Grain, { w: number; h: number }> = {
+export const GRAIN_REPEAT_MM: Record<Figuring, { w: number; h: number }> = {
+  plain: { w: 160, h: 640 },
   limed: { w: 120, h: 600 },
   brushed: { w: 120, h: 600 },
-  washed: { w: 120, h: 600 },
+  washed: { w: 160, h: 640 },
   figured: { w: 120, h: 600 },
   tortoise: { w: 160, h: 480 },
 };
@@ -111,65 +117,30 @@ function streak(ctx: Ctx, x: number, y: number, len: number, width: number, angl
 
 // --- the timber under a finish ---------------------------------------------------------------------
 
-interface Figure {
-  /** Broad soft bands of figure: how many, how wide (mm) and how far toward black or white. */
-  bands: number;
-  bandMm: Range;
-  bandTint: Range;
-  /** One growth line's darkness and width (mm). */
-  line: (rnd: Rnd) => { t: number; width: number };
-  /** Gaps between growth lines, mm. */
-  gapMm: Range;
-}
-
-/** The plain timber's lines (./scene-materials.ts "timber"): about one in six strong, the rest faint —
- *  their darkness times `k`. */
-const timberLine =
-  (k: number) =>
-  (rnd: Rnd): { t: number; width: number } => {
-    const strong = rnd() < 0.18;
-    return { t: k * (strong ? 0.24 + rnd() * 0.1 : 0.08 + rnd() * 0.1), width: strong ? 1 + rnd() * 0.8 : 0.5 + rnd() * 0.7 };
-  };
-
-/** The plain timber's figure, its lines `k` times as dark. */
-const plainFigure = (k: number): Figure => ({ bands: 6, bandMm: [10, 36], bandTint: [0, 0.07], line: timberLine(k), gapMm: [4, 24] });
-
-/** Figured: narrow, stronger bands and bold growth lines throughout (§13). */
-const FIGURED: Figure = { bands: 9, bandMm: [6, 16], bandTint: [0.1, 0.18], line: (rnd) => ({ t: 0.18 + rnd() * 0.17, width: 1.2 + rnd() * 1.4 }), gapMm: [4, 18] };
-
-/** Bands, then growth lines wavering ±9 mm down the repeat, some with a lighter earlywood band beside
- *  them — the plain timber's drawing, by `fig`. Each line ends where it began, so it tiles along. */
-function timberFigure(ctx: Ctx, base: string, w: number, h: number, rnd: Rnd, fig: Figure): void {
-  for (let i = 0; i < fig.bands; i++) {
-    const x = rnd() * w;
-    const bw = within(rnd, fig.bandMm);
-    const t = within(rnd, fig.bandTint);
-    ctx.fillStyle = tint(base, rnd() < 0.5 ? "#000000" : "#ffffff", t);
-    for (const dx of [-w, 0, w]) ctx.fillRect(x + dx, 0, bw, h);
+/** Solid timber as a photograph shows it close up (2027-01-02, laid flat off the Kiss chairs' seats): soft
+ *  clouds of tone along the board, growth lines with no edge to them, and a great many short fine pores. The
+ *  broad bands and ruled lines it replaces read as planks glued side by side. `clouds` = how strong. */
+function boardFigure(ctx: Ctx, w: number, h: number, rnd: Rnd, clouds: number): void {
+  for (let i = 0; i < 22; i++) {
+    const [x, y, ry, rx, dark, a] = [rnd() * w, rnd() * h, within(rnd, [70, 190]), within(rnd, [7, 26]), rnd() < 0.5, clouds * within(rnd, [0.05, 0.13])];
+    wrapped(w, h, (dx, dy) => softEllipse(ctx, x + dx, y + dy, rx, ry, 0, dark ? "#3a1c08" : "#fff3dc", a, 0));
   }
-  let x = rnd() * 10;
-  while (x < w) {
-    const { t, width } = fig.line(rnd);
-    ctx.strokeStyle = tint(base, "#000000", t);
-    ctx.lineWidth = width;
-    const a = (rnd() - 0.5) * 18;
-    const b = (rnd() - 0.5) * 18;
-    const line = (off: number) => {
+  for (let x = rnd() * 6; x < w; x += within(rnd, [3, 11])) {
+    const [a, b, t, wide] = [(rnd() - 0.5) * 14, (rnd() - 0.5) * 14, within(rnd, [0.015, 0.045]), within(rnd, [1.2, 3.4])];
+    // Three strokes over each other, each narrower: a line that fades out to both sides.
+    for (const k of [1, 0.6, 0.25]) {
+      ctx.strokeStyle = rgba("#3a1c08", t);
+      ctx.lineWidth = wide * k;
       for (const dx of [-w, 0, w]) {
         ctx.beginPath();
-        ctx.moveTo(x + dx + off, 0);
-        ctx.bezierCurveTo(x + dx + off + a, h * 0.33, x + dx + off + b, h * 0.66, x + dx + off, h);
+        ctx.moveTo(x + dx, 0);
+        ctx.bezierCurveTo(x + dx + a, h * 0.33, x + dx + b, h * 0.66, x + dx, h);
         ctx.stroke();
       }
-    };
-    line(0);
-    if (rnd() < 0.4) {
-      ctx.strokeStyle = tint(base, "#ffffff", 0.04 + rnd() * 0.06);
-      ctx.lineWidth = 1.5 + rnd() * 2.5;
-      line(2);
     }
-    x += within(rnd, fig.gapMm);
   }
+  streaks(ctx, w, h, rnd, { count: 1100, clustered: 0.5, group: [3, 7], gapMm: [0.4, 1.6], widthMm: [0.35, 0.7], lenMm: [6, 34], share: [0.05, 0.15], colour: "#3a1c08", wanderDeg: 1 });
+  streaks(ctx, w, h, rnd, { count: 260, clustered: 0.3, group: [2, 4], gapMm: [0.6, 2], widthMm: [0.4, 0.9], lenMm: [8, 40], share: [0.05, 0.13], colour: "#fff3dc", wanderDeg: 1 });
 }
 
 // --- the marks a finish lays over it --------------------------------------------------------------
@@ -290,91 +261,74 @@ function spots(
 
 /** Draw `grain` in `base` over its repeat, filling a GRAIN_SIZE canvas (any 2D context — a scratch
  *  render draws it too). */
-export function drawGrain(ctx: Ctx, grain: Grain, base: string): void {
+export function drawGrain(ctx: Ctx, grain: Figuring, base: string): void {
   const { w, h } = GRAIN_REPEAT_MM[grain];
   const rnd = seeded(`grain:${grain}`);
   ctx.setTransform(GRAIN_SIZE / w, 0, 0, GRAIN_SIZE / h, 0, 0);
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, w, h);
   switch (grain) {
+    case "plain":
+      boardFigure(ctx, w, h, rnd, 1);
+      break;
     case "limed":
       // §1: the timber, its lines at 0.6; 12–18 rubbed patches; ~140 white streaks, a third in clusters
       // of 3–5; ~300 white-filled pores.
-      timberFigure(ctx, base, w, h, rnd, plainFigure(0.6));
-      patches(ctx, w, h, rnd, { count: [12, 18], lenMm: [40, 140], acrossMm: [6, 18], share: [0.14, 0.24], colour: LIME });
-      streaks(ctx, w, h, rnd, { count: 140, clustered: 1 / 3, group: [3, 5], gapMm: [2, 4], widthMm: [1, 2.2], lenMm: [15, 70], share: [0.4, 0.65], colour: LIME, wanderDeg: 3 });
-      pores(ctx, w, h, rnd, 300, [0.4, 0.9], [0.3, 0.5], LIME);
+      // (Redrawn off Kiss 1800, 2027-01-02: the lime lies IN the pores — short hair-fine flecks, hundreds of
+      // them — where long white dashes read as scratches.)
+      boardFigure(ctx, w, h, rnd, 1.1);
+      patches(ctx, w, h, rnd, { count: [12, 18], lenMm: [40, 140], acrossMm: [6, 18], share: [0.07, 0.15], colour: LIME });
+      streaks(ctx, w, h, rnd, { count: 620, clustered: 0.6, group: [3, 8], gapMm: [0.8, 2.6], widthMm: [0.35, 0.95], lenMm: [4, 24], share: [0.18, 0.48], colour: LIME, wanderDeg: 2 });
+      pores(ctx, w, h, rnd, 300, [0.3, 0.7], [0.25, 0.5], LIME);
       break;
     case "brushed":
       // §2: the open grain at 1.2; patches 10–18 %; ~220 dense brush streaks, 60 % in groups of 4–8.
-      timberFigure(ctx, base, w, h, rnd, plainFigure(1.2));
-      patches(ctx, w, h, rnd, { count: [12, 18], lenMm: [40, 140], acrossMm: [6, 18], share: [0.1, 0.18], colour: BRUSH });
-      streaks(ctx, w, h, rnd, { count: 220, clustered: 0.6, group: [4, 8], gapMm: [1.5, 3], widthMm: [0.6, 1.4], lenMm: [10, 90], share: [0.45, 0.7], colour: BRUSH, wanderDeg: 3 });
+      // (Finer since 2027-01-02, off Kiss 1857: the white lies in brushed-open pores, thread by thread.)
+      boardFigure(ctx, w, h, rnd, 1.3);
+      patches(ctx, w, h, rnd, { count: [12, 18], lenMm: [40, 140], acrossMm: [6, 18], share: [0.08, 0.16], colour: BRUSH });
+      streaks(ctx, w, h, rnd, { count: 560, clustered: 0.7, group: [4, 9], gapMm: [0.9, 2.4], widthMm: [0.35, 0.9], lenMm: [8, 60], share: [0.22, 0.52], colour: BRUSH, wanderDeg: 2 });
       break;
     case "washed":
-      // §8: soft light and dark patches ±6–10 %, lines at 0.6, ~40 pale streaks.
-      timberFigure(ctx, base, w, h, rnd, plainFigure(0.6));
-      for (let i = 0; i < 16; i++) {
-        const x = rnd() * w;
-        const y = rnd() * h;
-        const ry = within(rnd, [40, 140]) / 2;
-        const rx = within(rnd, [10, 30]) / 2;
-        const toward = rnd() < 0.5 ? "#000000" : "#ffffff";
-        const a = within(rnd, [0.06, 0.1]);
-        wrapped(w, h, (dx, dy) => softEllipse(ctx, x + dx, y + dy, rx, ry, 0, toward, a, 0.2));
-      }
-      streaks(ctx, w, h, rnd, { count: 40, clustered: 0, group: [1, 1], gapMm: [0, 0], widthMm: [1, 2], lenMm: [20, 60], share: [0.25, 0.35], colour: WASH, wanderDeg: 3 });
+      // §8, redrawn off the seat of Kiss 1396 (2027-01-02): the board, and a wash of paint rubbed back into
+      // long pale clouds, thin where the wood shows through, its pores still dark.
+      patches(ctx, w, h, rnd, { count: [13, 13], lenMm: [90, 260], acrossMm: [14, 44], share: [0.18, 0.36], colour: "#ffe9c2" });
+      patches(ctx, w, h, rnd, { count: [9, 9], lenMm: [90, 240], acrossMm: [14, 40], share: [0.05, 0.11], colour: "#4a3222" });
+      boardFigure(ctx, w, h, rnd, 1);
+      streaks(ctx, w, h, rnd, { count: 60, clustered: 0.3, group: [2, 4], gapMm: [1, 3], widthMm: [0.6, 1.6], lenMm: [14, 60], share: [0.2, 0.4], colour: WASH, wanderDeg: 2 });
       break;
     case "tortoise":
-      // §5, reworked after Round 24 (crisp, even speckles read as leopard print; the photo's burns are
-      // large, elongated, smoky patches over darker reddish-brown zones). No growth lines. First the
-      // ZONES, long soft reddish-brown clouds over about a third of the cane; then the BURNS, each a
-      // string of overlapping soft ellipses along the cane, denser where they overlap, so a burn is a
-      // smoky patch with a darker core; then a few small crisp specks.
-      spots(ctx, w, h, rnd, {
-        areaShare: 0.45,
-        lenMm: [50, 140],
-        acrossMm: [12, 30],
-        clustered: 0,
-        group: [1, 1],
-        spreadMm: { across: 0, along: 0 },
-        colour: () => AMBER,
-        alpha: [0.35, 0.6],
-        hard: () => 0.2,
-      });
-      spots(ctx, w, h, rnd, {
-        areaShare: 0.24,
-        lenMm: [8, 30],
-        acrossMm: [4, 10],
-        clustered: 0.8,
-        group: [4, 9],
-        spreadMm: { across: 4, along: 22 },
-        colour: () => tint(BURN_DARK, BURN_LIGHT, rnd()),
-        alpha: [0.7, 0.95],
-        hard: () => 0.45,
-      });
-      spots(ctx, w, h, rnd, {
-        areaShare: 0.02,
-        lenMm: [2, 6],
-        acrossMm: [1.5, 4],
-        clustered: 0.5,
-        group: [2, 4],
-        spreadMm: { across: 3, along: 6 },
-        colour: () => BURN_DARK,
-        alpha: [0.8, 1],
-        hard: (r) => Math.max(0, 1 - 0.5 / r),
-      });
+      // §5, redrawn off Kiss 1745 close up (2027-01-02; crisp dark speckles read as leopard print, in this round
+      // as in Round 24): a cane smoked over a flame — long soft clouds of red-brown down it, the darkest of them
+      // narrow, hair-fine fibres all along, and a scorch here and there with no edge to it.
+      spots(ctx, w, h, rnd, { areaShare: 0.62, lenMm: [60, 170], acrossMm: [8, 24], clustered: 0, group: [1, 1], spreadMm: { across: 0, along: 0 }, colour: () => AMBER, alpha: [0.4, 0.75], hard: () => 0.1 });
+      spots(ctx, w, h, rnd, { areaShare: 0.4, lenMm: [50, 130], acrossMm: [5, 14], clustered: 0, group: [1, 1], spreadMm: { across: 0, along: 0 }, colour: () => "#ffbe62", alpha: [0.3, 0.6], hard: () => 0 });
+      spots(ctx, w, h, rnd, { areaShare: 0.2, lenMm: [24, 100], acrossMm: [4, 11], clustered: 0.7, group: [3, 6], spreadMm: { across: 5, along: 26 }, colour: () => tint(BURN_DARK, BURN_LIGHT, rnd()), alpha: [0.5, 0.85], hard: () => 0.15 });
+      streaks(ctx, w, h, rnd, { count: 500, clustered: 0.5, group: [3, 6], gapMm: [0.5, 2], widthMm: [0.3, 0.6], lenMm: [12, 60], share: [0.06, 0.16], colour: BURN_DARK, wanderDeg: 1 });
+      spots(ctx, w, h, rnd, { areaShare: 0.006, lenMm: [2, 7], acrossMm: [0.8, 2], clustered: 0.5, group: [2, 4], spreadMm: { across: 3, along: 6 }, colour: () => BURN_DARK, alpha: [0.5, 0.8], hard: () => 0.4 });
       break;
     case "figured":
-      // §13: narrow bands at ±10–18 % and bold growth lines. The cathedral arches on wide faces are not
-      // drawn: a texture cannot tell a wide face from a leg (it would draw them round every leg too).
-      timberFigure(ctx, base, w, h, rnd, FIGURED);
+      // §13, redrawn off the legs and rims of Kiss 281 and 1799 (2027-01-02): oak and elm are ring-porous — the
+      // board, a few stronger growth lines each made of hundreds of short dark pores, close together in its
+      // early wood and thinning out from it. The ruled bands it replaces read as stripes painted on. (No
+      // cathedral arches: a texture cannot tell a wide face from a leg.)
+      boardFigure(ctx, w, h, rnd, 1.25);
+      for (let x = rnd() * 8; x < w; x += within(rnd, [7, 19])) {
+        const [a, b, strong] = [(rnd() - 0.5) * 12, (rnd() - 0.5) * 12, within(rnd, [0.12, 0.3])];
+        for (let k = 0; k < 130; k++) {
+          const v = rnd();
+          const bend = 3 * v * (1 - v) * ((1 - v) * a + v * b);
+          const off = rnd() ** 2 * 5;
+          ctx.fillStyle = rgba("#2e1606", strong * (1 - off / 8) * within(rnd, [0.6, 1.2]));
+          const [len, wide] = [within(rnd, [8, 34]), within(rnd, [0.4, 0.95])];
+          wrapped(w, h, (dx, dy) => streak(ctx, x + bend + off + dx, v * h + dy, len, wide, 0));
+        }
+      }
       break;
   }
 }
 
 /** The texture a part in `grain` wears, in `base`, laid at its real repeat. Null with no document. */
-export function grainTexture(grain: Grain, base: string, anisotropy: number): CanvasTexture | null {
+export function grainTexture(grain: Figuring, base: string, anisotropy: number): CanvasTexture | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = GRAIN_SIZE;

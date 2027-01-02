@@ -20,6 +20,7 @@ import { panelPoint } from "@/lib/element/front";
 import { flattenEdge } from "@/lib/studio/footprint";
 import type { BuiltOutline } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
+import { barStock } from "@/lib/scene/bar-line";
 import type { BodyNode, MaterialRef, Part, Scene, Transform } from "@/lib/scene/types";
 
 export interface V3 {
@@ -395,7 +396,7 @@ export function solidsOf(scene: Scene): Solid[] {
         const rims = local.rims.map((r) => ({ ...r, pts: r.pts.map(w), normal: instanceNormal(inst, partNormal(part, r.normal)) }));
         const box = boxAround([...hulls.flat(), ...faces.flat()]);
         if (!box) continue;
-        out.push({ ...(part.piece !== undefined ? { piece: part.piece } : {}), part, material: part.material ?? body.material, hulls, faces, rims, organic: ORGANIC.has(part.shape), box });
+        out.push({ ...(part.piece !== undefined ? { piece: part.piece } : {}), part, material: part.material ?? body.material, hulls, faces, rims, organic: ORGANIC.has(part.shape) && !(part.shape === "sheet" && barStock(part)), box });
       }
     }
   }

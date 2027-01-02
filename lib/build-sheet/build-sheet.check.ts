@@ -479,8 +479,8 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   assert(!!armWant && arm[0].form === armWant, `…its form in words (${arm[0].form})`);
   assert(!/₪|מחיר|עלות|unitPrice|cost[P]rice|supplier/.test(JSON.stringify(stemmed.concat(arm))) && !JSON.stringify(stemmed.concat(arm)).includes("—"), "the lamp's parts say no price, cost or long dash");
 }
-// ── a chair's legs (plan 2026-12-16 part shapes 7, Task 11): reshaped, they are bent rods — one line ×4
-//    where the four legs are one leg, a line per rake where the row builds its front and rear legs apart ──
+// ── a chair's legs (plan 2026-12-16 part shapes 7, Task 11): reshaped, they are bent rods — a line
+//    per rake, the front pair and the rear ──
 {
   const withA = (p: Product, a: object): Product => ({ ...p, appearance: { ...p.appearance!, ...a } as MapAppearance });
   const sabre = { preset: "sabre" };
@@ -489,8 +489,8 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   const plainLegs = buildSheetOf(dining).parts.filter((p) => p.key.startsWith("legs"));
   const legs = buildSheetOf(withA(dining, { forms: { legs: sabre }, sizes: { legs: { reachMm: 60 } } })).parts.filter((p) => p.key.startsWith("legs"));
   const card = legs[0]?.card;
-  assert(legs.length === 1 && legs[0].qty === 4 && card?.kind === "rod" && !!sabreWords && legs[0].form === sabreWords, `a dining chair, its legs sabre and splayed 6 cm: ONE bent rod ×4, "${sabreWords}" (${legs.map((p) => `${p.name}: ${p.form} ×${p.qty} ${cardWords(p.card)}`).join(" / ")})`);
-  assert(card?.kind === "rod" && plainLegs.length === 1 && plainLegs[0].card.kind === "rod" && card.length > plainLegs[0].card.length, `…longer than the straight leg it was (${cardWords(plainLegs[0].card)} → ${cardWords(card)})`);
+  assert(legs.length === 2 && legs.every((p) => p.qty === 2 && p.form === sabreWords) && card?.kind === "rod" && !!sabreWords && legs[0].form === sabreWords, `a dining chair, its legs sabre and splayed 6 cm: bent rods, ×2 in front and ×2 behind (its rear legs rake), "${sabreWords}" (${legs.map((p) => `${p.name}: ${p.form} ×${p.qty} ${cardWords(p.card)}`).join(" / ")})`);
+  assert(card?.kind === "rod" && plainLegs.length === 2 && plainLegs[0].card.kind === "rod" && card.length > plainLegs[0].card.length, `…longer than the straight leg it was (${cardWords(plainLegs[0].card)} → ${cardWords(card)})`);
   const kiss = parityRows().find((r) => r.key === "kiss/chiavari")!.product;
   const kissLegs = buildSheetOf(withA(kiss, { forms: { legs: sabre }, sizes: { legs: { reachMm: 40 } } })).parts.filter((p) => p.key.startsWith("legs"));
   const lengths = kissLegs.map((p) => (p.card.kind === "rod" ? p.card.length : NaN));
