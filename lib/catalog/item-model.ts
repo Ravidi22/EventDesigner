@@ -18,8 +18,9 @@ import type { MapAppearance } from "./types";
 export type P2 = [number, number];
 export type P3 = [number, number, number];
 
-/** Copies of a part: `count` in a row, each `step` further — or `around` the item's middle, evenly. */
-export type ModelRepeat = { count: number; step: P3 } | { count: number; around: true };
+/** Copies of a part: `count` in a row, each `step` further — or `around` the item's middle, or the upright
+ *  line at `about`, evenly. */
+export type ModelRepeat = { count: number; step: P3 } | { count: number; around: true; about?: P2 };
 
 interface ModelPartBase {
   /** What the designer calls it ("אהיל"): solids of one name are one part in the item editor (model-groups.ts). */
@@ -117,7 +118,9 @@ function cleanRepeat(v: unknown): ModelRepeat[] | null {
     if (!r || count === null) return null;
     const step = r.around === true ? null : tuple(r.step, 3);
     if (r.around !== true && !step) return null;
-    out.push(step ? { count: Math.round(count), step: step as P3 } : { count: Math.round(count), around: true });
+    const about = step || r.about === undefined ? undefined : tuple(r.about, 2);
+    if (about === null) return null;
+    out.push(step ? { count: Math.round(count), step: step as P3 } : { count: Math.round(count), around: true, ...(about && (about[0] || about[1]) ? { about: about as P2 } : {}) });
   }
   return out;
 }
@@ -287,8 +290,15 @@ const fluteSteps = (count: number): number => Math.min(320, Math.max(24, count *
 
 const STONE_CM = 4;
 /** A small piece of cut crystal: a thin upright box is a prism hanging in a chandelier, a small ball a bead. */
-export const stoneOf = (p: ModelPart): "prism" | "bead" | undefined =>
-  p.material !== "crystal" || p.glows || p.relief ? undefined : p.shape === "ball" && p.radius * 2 <= STONE_CM ? "bead" : p.shape === "box" && Math.max(p.size[0], p.size[1]) <= STONE_CM && p.size[2] >= 2 * Math.max(p.size[0], p.size[1]) ? "prism" : undefined;
+export const stoneOf = (p: ModelPart): "prism" | "bead" | "drop" | undefined => {
+  if (p.material !== "crystal" || p.glows || p.relief) return undefined;
+  if (p.shape === "ball") return p.radius * 2 <= STONE_CM ? "bead" : undefined;
+  if (p.shape === "box") return Math.max(p.size[0], p.size[1]) <= STONE_CM && p.size[2] >= 2 * Math.max(p.size[0], p.size[1]) ? "prism" : undefined;
+  if (p.shape !== "turned") return undefined;
+  // A pear drop: a small turned stone that comes to a point at both its ends.
+  const wide = 2 * Math.max(...p.profile.map(([r]) => r)), zs = p.profile.map(([, z]) => z);
+  return wide <= STONE_CM && Math.max(...zs) - Math.min(...zs) >= 1.5 * wide && p.profile[0][0] === 0 && p.profile[p.profile.length - 1][0] === 0 ? "drop" : undefined;
+};
 
 export const copiesOf = (p: ModelPart): number => (p.repeat ?? []).reduce((n, r) => n * r.count, 1);
 
@@ -365,7 +375,9 @@ export function copyPlaces(p: ModelPart): Copy[] {
       out.map((c) => {
         if ("step" in r) return { turn: c.turn, move: [c.move[0] + r.step[0] * i, c.move[1] + r.step[1] * i, c.move[2] + r.step[2] * i] as P3 };
         const deg = (360 / r.count) * i;
-        return { turn: c.turn + deg, move: spun(c.move, deg) };
+        const [ax, ay] = r.about ?? [0, 0];
+        const [mx, my, mz] = spun([c.move[0] - ax, c.move[1] - ay, c.move[2]], deg);
+        return { turn: c.turn + deg, move: [mx + ax, my + ay, mz] as P3 };
       }),
     );
   return out;

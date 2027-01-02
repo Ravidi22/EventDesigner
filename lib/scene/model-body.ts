@@ -12,7 +12,7 @@ import { frontFace } from "@/lib/studio/footprint";
 import type { ItemBuild } from "./collect";
 import { make } from "./item-primitives";
 import type { ItemContext } from "./item-context";
-import { barDrop, octagonBead } from "./gems";
+import { barDrop, octagonBead, pearDrop } from "./gems";
 import { dressedIn, ENVELOPE, materialRefOf, metalMaterial } from "./materials";
 import { type MaterialRef, type Part, type Vec3, vec3 } from "./types";
 
@@ -74,6 +74,11 @@ export function modelBody(ctx: ModelStand, model: ItemModel): ItemBuild {
       }
       if (material.cut && p.shape === "ball") {
         b.instanced.push(octagonBead(p.radius * kr, { at: place, material, piece }));
+        continue;
+      }
+      if (material.cut && p.shape === "turned") {
+        const zs = p.profile.map(([, z]) => z), top = Math.max(...zs);
+        b.instanced.push(pearDrop(2 * Math.max(...p.profile.map(([r]) => r)) * k, (top - Math.min(...zs)) * kz, { at: { ...place, z: place.z + top * kz }, material, piece }));
         continue;
       }
       const body = solid(p, place, turn, material, { k, kz, kr });

@@ -82,7 +82,7 @@ function spanOf(p: ModelPart, itemR: number): Span {
   }
   if (p.shape === "rod") {
     const rs = p.points.map((q) => Math.hypot(q[0] + x, q[1] + y));
-    if (!p.repeat || p.repeat.every((r) => "around" in r)) return { ...base, r0: Math.max(0, Math.min(...rs) - p.thickness / 2), r1: Math.max(...rs) + p.thickness / 2, shell: false };
+    if (!p.repeat || p.repeat.every((r) => "around" in r && !r.about)) return { ...base, r0: Math.max(0, Math.min(...rs) - p.thickness / 2), r1: Math.max(...rs) + p.thickness / 2, shell: false };
   }
   const { min: a, max: b } = modelBox([{ ...p, at: undefined, repeat: undefined }]);
   const half = Math.min(b[0] - a[0], b[1] - a[1]) / 2;

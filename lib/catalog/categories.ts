@@ -141,6 +141,9 @@ export interface CategoryDef {
   defaultLayer: Layer;
   icon: LucideIcon;
   dims: DimsMode;
+  /** Seeded round, yet often made longer than wide (a lamp on an arm, an oval chandelier over a bar): an AI may give
+   *  its width and depth in place of a diameter. */
+  oblong?: true;
   fields: CategoryField[]; // count-multipliers only (F-4.3); always numeric
   anchor?: Anchor; // absent = "free"
   sizing?: Sizing; // absent = "fixed"
@@ -298,7 +301,7 @@ export const CATEGORIES: CategoryDef[] = [
   { id: "dried-flowers", label: "פרחים יבשים", group: "grp-flowers", defaultLayer: "table", icon: Wheat, dims: "round", fields: [], needsHeight: false, defaultStock: "consumable", defaultSpareRate: 10, supplierOnly: true },
   // A new chandelier starts at the height its 3D is built at when it has none (CHANDELIER_H_MM), so
   // חזית opens on a silhouette to drag instead of a box 0 high (EVE-121).
-  { id: "chandeliers", label: "שנדליירים", group: "grp-ceiling-design", defaultLayer: "ceiling", icon: Lightbulb, dims: "round", defaultHeightMm: CHANDELIER_H_MM, fields: [{ key: "arms", label: "כמות קנים", suffix: "נרות" }] },
+  { id: "chandeliers", label: "שנדליירים", group: "grp-ceiling-design", defaultLayer: "ceiling", icon: Lightbulb, dims: "round", oblong: true, defaultHeightMm: CHANDELIER_H_MM, fields: [{ key: "arms", label: "כמות קנים", suffix: "נרות" }] },
   // Cloth in the air (spec 2026-11-07 §6.3/§6.4, lib/studio/ceiling-cloth.ts): a SAIL tied at three or
   // four corners — a wall, a corner of a thing, a post of its own — billed by the square metre of its
   // polygon; a CEILING DRAPE swagged from A to B, or laid over an area as parallel swags, billed by
@@ -310,7 +313,7 @@ export const CATEGORIES: CategoryDef[] = [
   { id: "candlesticks", label: "פמוטים", group: "grp-table-design", defaultLayer: "table", icon: Flame, dims: "box", fields: [{ key: "arms", label: "כמות קנים", suffix: "נרות" }] },
   // Table lamps — a turned base under a linen shade, set along a knights table like candlesticks.
   // Not a candlestick: nothing burns and nothing is packed per arm, so no count-multiplier.
-  { id: "lamps", label: "מנורות", aliases: ["מנורות ואהילים"], group: "grp-table-design", defaultLayer: "table", icon: Lamp, dims: "round", fields: [] },
+  { id: "lamps", label: "מנורות", aliases: ["מנורות ואהילים"], group: "grp-table-design", defaultLayer: "table", icon: Lamp, dims: "round", oblong: true, fields: [] },
   { id: "rugs", label: "שטיחים", group: "grp-accessories", defaultLayer: "floor", icon: Frame, dims: "box", fields: [], sizing: "stretch", needsHeight: false, defaultPriceUnit: "m2" },
   // A dance floor (רחבת ריקודים — the built-in kit, spec 2026-11-07 §2): laid, stretched, rounded at
   // its corners and stacked exactly as a rug is (a stretch floor row is the canvas's CarpetNode), drawn

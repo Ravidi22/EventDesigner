@@ -52,10 +52,10 @@ const COMMON = {
     .optional()
     .describe("Written by Eve's own editor on a contour or a fringe the person sewed to the part of that name. Never write it yourself; when you send a design you read with get_product, keep these parts as they are (move them with their part if you move its edge)."),
   repeat: z
-    .array(z.union([z.object({ count: z.number().int().min(1).max(200), step: P3 }), z.object({ count: z.number().int().min(1).max(200), around: z.literal(true) })]))
+    .array(z.union([z.object({ count: z.number().int().min(1).max(200), step: P3 }), z.object({ count: z.number().int().min(1).max(200), around: z.literal(true), about: P2.optional() })]))
     .max(2)
     .optional()
-    .describe("Copies: {count, step} = in a row; {count, around: true} = evenly round the item's upright axis. Two = the first row repeated by the second."),
+    .describe("Copies: {count, step} = in a row; {count, around: true} = evenly round the item's upright axis, or round the upright line at about: [x, y] (one of several chandeliers in a row). Two = the first row repeated by the second."),
 };
 const SOFT = {
   crown: z.number().min(-20).max(50).optional().describe("How far its middle swells over its edge, cm (a seat: 1.5-3; below 0 = dished)."),

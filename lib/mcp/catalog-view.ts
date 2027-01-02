@@ -49,7 +49,7 @@ export interface CategoryInfo {
 }
 
 const measuredBy = (c: CategoryDef): CategoryInfo["measuredBy"] =>
-  c.front ? "width-height" : c.sizing === "stretch" ? "height-only" : c.dims === "round" ? "diameter" : c.dims === "box" ? "width-depth" : "diameter-or-width-depth";
+  c.front ? "width-height" : c.sizing === "stretch" ? "height-only" : c.dims === "round" && !c.oblong ? "diameter" : c.dims === "box" ? "width-depth" : "diameter-or-width-depth";
 
 /** Where a product of a category stands — DERIVED from its layer, anchor and sizing, never typed per
  *  category (a hand-written line per category would drift from what the plan does with it). */
