@@ -376,6 +376,7 @@
     "check:client-product": "tsx lib/client-portal/safe-product.check.ts",
     "check:scene": "tsx lib/scene/wiring.check.ts",
     "check:scene-wash": "tsx lib/scene/wash.check.ts",
+    "check:scene-light": "tsx components/scene/room-light.check.ts",
     "check:scene-hanging": "tsx lib/scene/hanging.check.ts",
     "check:scene-sofas": "tsx lib/scene/sofas.check.ts",
     "check:scene-front-relief": "tsx lib/scene/front-relief.check.ts",

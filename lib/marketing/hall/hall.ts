@@ -99,5 +99,6 @@ export function hallScene(look: HallLook): Scene {
     ...P.pillar("pc", 170, true, [at(1.35, 3.15), at(1.5, 3.05), at(4.05, 5.35), at(4.2, 5.25), at(3.85, 5.85, 400), at(3.7, 5.95, 400), at(3.45, 6.6, 600), at(3.55, 6.75, 600), at(3.35, 6.8, 600), ...Array.from({ length: 11 }, (_, i) => at(5.1 - i * 0.16, 7.6 + i * 0.5, 600)), at(-0.45, 6.6, 600), at(-0.62, 6.7, 600), at(-0.3, 6.75, 600)]),
     ...P.pillar("pb", 150, false, [...Array.from({ length: 6 }, (_, i) => at(-3.35 + (i % 2) * 0.12, 13.35 + Math.floor(i / 2) * 0.42, [750, 950, 1150][Math.floor(i / 2)])), ...Array.from({ length: 6 }, (_, i) => at(-1.45 - (i % 2) * 0.12, 13.35 + Math.floor(i / 2) * 0.42, [750, 950, 1150][Math.floor(i / 2)])), ...Array.from({ length: 12 }, (_, i) => at(-1 + i * 0.36, 12.35 - (i % 3) * 0.08, 600))]),
   ]);
-  return { ...scene, nodes: [...scene.nodes, ...n] };
+  // Its light is in its own pieces, tuned to the film.
+  return { ...scene, pools: undefined, nodes: [...scene.nodes, ...n] };
 }
