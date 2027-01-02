@@ -23,6 +23,8 @@ import type { SetupRules } from "@/lib/production/setup-rules";
 import { saveSettings } from "@/lib/settings/actions";
 import { useLetterheadImages } from "./letterhead-images";
 import { ClientMessagesSection } from "./client-messages-section";
+import { InquiryFormSection } from "./inquiry-form-section";
+import { mayLeave } from "@/lib/ui/leave-guard";
 import { StagesSection } from "./stages-section";
 import type { StageRules } from "@/lib/settings/actions";
 import { TeamSection } from "./team-section";
@@ -102,6 +104,8 @@ export function SettingsScreen({
   const section: SectionId = picked ?? (sections.some((s) => s.id === fromHash) ? (fromHash as SectionId) : "business");
 
   const go = (id: SectionId) => {
+    // The inquiry form is saved by a button: another section would drop what was not saved.
+    if (id === section || !mayLeave()) return;
     setSection(id);
     try {
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${id}`);
@@ -304,6 +308,7 @@ function SettingsSection({
       )}
       {section === "setup" && <SetupSection initialRules={setupRules} onRules={(r) => put({ setupRules: r })} editable={studioWide} />}
       {section === "messages" && <ClientMessagesSection owner={owner} />}
+      {section === "inquiries" && <InquiryFormSection owner={owner} />}
       {section === "stages" && <StagesSection initialRules={stageRules} onRules={(r) => put({ stageRules: r })} editable={studioWide} />}
       {section === "team" && (
         <TeamSection initialMembers={members} initialMe={me} emailEnabled={emailEnabled} onMembers={(m) => put({ members: m })} onSharing={() => go("sharing")} />

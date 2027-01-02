@@ -15,6 +15,9 @@ import { hasPasswordLogin } from "@/lib/auth/logins";
 import { FirstStepsCard } from "@/components/first-steps";
 import { readFirstSteps } from "@/lib/onboarding/reads";
 import { nudgeWaits } from "@/lib/onboarding/steps";
+import { readInquiries } from "@/lib/inquiries/reads";
+import { ROLE_CAPABILITIES } from "@/lib/team/types";
+import { InquiriesCard } from "./inquiries-card";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -50,16 +53,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // Above it, what a new business does first (EVE-37), until it has done it. Read together, and waited
   // for: a card arriving later would push the whole screen down. The reminder waits for the first REAL
   // event (EVE-209, nudgeWaits): on day one there is nothing in the account to protect yet.
-  const [passwordOnly, firstSteps] = await Promise.all([
+  // First of all, a couple who wrote from the studio's own website (lib/inquiries). Names and prices: not crew's.
+  const org = session.kind === "studio" && session.organizationKind === "studio" && ROLE_CAPABILITIES[session.role].money ? session.organizationId : null;
+  const [passwordOnly, firstSteps, waiting] = await Promise.all([
     session.kind === "studio" && session.role === "owner" && !session.twoFactor ? hasPasswordLogin(session.userId) : false,
     readFirstSteps(session),
+    // A failed read costs the card, never the page.
+    org ? readInquiries(org, { waiting: true }).catch(() => []) : [],
   ]);
   // Both wait on the same thing: the business's first real event (a studio's event, a venue's booking).
   const waits = nudgeWaits(firstSteps);
   const nudge = passwordOnly && !waits;
   const notice =
-    nudge || firstSteps ? (
+    nudge || firstSteps || org ? (
       <>
+        {/* Mounted with none waiting too: its drawer outlives the last row. */}
+        {org && <InquiriesCard waiting={waiting} />}
         {/* On a phone, once there is a real event, the event and the calendar lead: the reminder and then
             what is left of the steps come after them (EVE-215). */}
         {firstSteps && (

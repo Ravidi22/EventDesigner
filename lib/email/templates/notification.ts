@@ -11,6 +11,7 @@ const ACTION: Partial<Record<NotificationKind, string>> = {
   "comment.added": "לתגובה",
   "comment.added_client": "לתגובה",
   "quote.approved": "לפרטי האירוע",
+  "inquiry.received": "לפנייה",
   "link.invited": "לפרטי ההזמנה",
   "order.sent": "להזמנה",
   "order.answered": "להזמנות שלי",
@@ -37,6 +38,8 @@ function paragraphs(kind: NotificationKind, p: NotificationPayload): string[] {
       return [p.reply ? `"${p.reply}"` : "", "אפשר להשיב בסקיצה, ליד הסימון של התגובה."].filter(Boolean);
     case "quote.approved":
       return ["ההצעה אושרה באזור הלקוח, והאירוע מסומן עכשיו כמאושר.", "בפרטי האירוע, תחת הצעת המחיר, רשום מתי ניתן האישור ולאיזו הצעה."];
+    case "inquiry.received":
+      return ["הפנייה מחכה לכם במסך הפניות, עם הפרטים לחזרה והפריטים שסומנו.", "משם אפשר לפתוח אירוע עם טיוטת הצעת מחיר שהפריטים כבר בתוכה."];
     case "link.invited":
       return [
         `${p.actorName || "אולם"} ביקשו שתעצבו את האירוע${p.eventLabel ? ` של ${p.eventLabel}` : ""}.`,

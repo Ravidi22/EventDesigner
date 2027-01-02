@@ -103,6 +103,8 @@ jobs:
       - run: npm run db:verify:quote-email
       # The automatic client messages (EVE-233): off until the owner turns one on, each client once, and the timer's door.
       - run: npm run db:verify:client-messages
+      # The public inquiry form: a stranger's inquiry arrives, its limits, and the event it is opened as.
+      - run: npm run db:verify:inquiries
       # Crew and the catalog, with real owner, designer and crew users: crew reads no price or cost
       # (catalog, marketplace, source status, a venue's menu, a supplier's incoming orders), every
       # catalog and supplier write refuses crew, the stock-only save and deleting an event still

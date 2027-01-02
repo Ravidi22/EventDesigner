@@ -11,9 +11,10 @@
 // PURE: no I/O, so the settings screen, the writer and the self-check read the same table.
 import type { NotificationKind } from "./types";
 
-export type EmailGroup = "proposals" | "links" | "orders" | "payments";
+export type EmailGroup = "inquiries" | "proposals" | "links" | "orders" | "payments";
 
 export const EMAIL_GROUP: Partial<Record<NotificationKind, EmailGroup>> = {
+  "inquiry.received": "inquiries",
   "proposal.submitted": "proposals",
   "proposal.resolved": "proposals",
   "comment.added": "proposals",
@@ -26,6 +27,7 @@ export const EMAIL_GROUP: Partial<Record<NotificationKind, EmailGroup>> = {
 };
 
 export const EMAIL_GROUPS: readonly { id: EmailGroup; label: string; hint: string }[] = [
+  { id: "inquiries", label: "פניות מהאתר", hint: "זוג סימן פריטים ושלח את טופס הפנייה שלכם" },
   { id: "proposals", label: "לקוחות: הסקיצה והצעת המחיר", hint: "לקוח שלח שינויים בסקיצה, כתב עליה תגובה או אישר את הצעת המחיר" },
   { id: "links", label: "הזמנות מאולמות", hint: "אולם ביקש שתעצבו אירוע אצלו" },
   { id: "orders", label: "הזמנות מספקים", hint: "הזמנה נשלחה אליכם, או שספק השיב על הזמנה שלכם" },
@@ -38,7 +40,7 @@ export const EMAIL_GROUPS: readonly { id: EmailGroup; label: string; hint: strin
 export function emailGroupsFor(orgKind: "studio" | "supplier" | "venue"): EmailGroup[] {
   if (orgKind === "supplier") return ["orders"];
   if (orgKind === "venue") return ["payments"];
-  return ["proposals", "links", "orders", "payments"];
+  return ["inquiries", "proposals", "links", "orders", "payments"];
 }
 
 /** The switches ONE PERSON has: a client only the answer to their changes, a business's member their
@@ -50,5 +52,5 @@ export function emailGroupsOf(person: { kind: "studio" | "client"; orgKind: "stu
 }
 
 export function isEmailGroup(value: unknown): value is EmailGroup {
-  return value === "proposals" || value === "links" || value === "orders" || value === "payments";
+  return value === "inquiries" || value === "proposals" || value === "links" || value === "orders" || value === "payments";
 }

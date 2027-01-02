@@ -25,7 +25,7 @@ export const SITEVERIFY_URL = `${TURNSTILE_ORIGIN}/turnstile/v0/siteverify`;
 
 /** What a token was minted FOR. The widget stamps it, Cloudflare reports it back, and the server
  *  refuses a token minted on the other form — a pass earned on /forgot does not open an account. */
-export type BotCheckAction = "signup" | "forgot";
+export type BotCheckAction = "signup" | "forgot" | "inquiry";
 
 /** Cloudflare's own limit on a token's length; anything longer is not one. */
 const TOKEN_MAX = 2048;
