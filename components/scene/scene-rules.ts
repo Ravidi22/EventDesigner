@@ -171,6 +171,16 @@ export function renderOrderOf(rank: number): number {
  *  drawn over the last 2 cm of every hem and chair foot too: a grey band under each cloth. */
 export const CONTACT_ORDER = -0.5;
 
+/** The room's walls and ceiling go LAST of the solid things. They stand behind everything, and three sorts
+ *  a body by its middle, so a wall was often drawn whole first and then hidden under a curtain of its own
+ *  width: every one of its pixels was lit for nothing. Before the sky (1000). A wall one sees through keeps
+ *  its place among the see-through things, where the order does show. */
+export const SHELL_ORDER = 5;
+export function shellOrder(body: Pick<BodyNode, "tag" | "material">): number | undefined {
+  const shell = body.tag.type === "wall" || body.tag.type === "ceiling";
+  return shell && body.material.opacity === undefined && body.material.kind !== "glass" ? SHELL_ORDER : undefined;
+}
+
 // --- picking --------------------------------------------------------------------------------------
 
 /** A press that travels less than this, down to up, is a CLICK and picks a part; anything further
