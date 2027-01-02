@@ -65,6 +65,7 @@ import { clothMaterial, hexOf, swatchMaterial } from "./materials";
 import { MATERIAL_TONE } from "@/lib/catalog/material";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
+import { FRINGE_CORD_MM, fringeMaterial, fringeTrim, gatheredTop } from "./cloth-trim";
 import { type MaterialRef, type NodeTag, type Part, type SceneInput, type Transform, transform, vec3 } from "./types";
 
 // --- the rules, as numbers ------------------------------------------------------------------------
@@ -297,6 +298,9 @@ export function clothLookMaterial(look: ClothLook): MaterialRef {
   return m;
 }
 
+/** A cord along a table's edge stands this much over its cloth. */
+const CREST_OVER_MM = 2;
+
 /** A cloth's three parts as bodies (EVE-130), in the table's frame:
  *  - TOP: one sheet over the table, its edge the rim CLOTH_DROP_MM past the top's (the plan's
  *    ClothDrape stroke, `offsetOutline`).
@@ -352,7 +356,27 @@ export function clothParts(footprint: Footprint, tableHeightMm: number, contourM
 function clothBodies(out: SceneCollector, key: string, tag: NodeTag, view: ClothView, footprint: Footprint, heightMm: number, at: Transform): void {
   const { contourMm, insetMm } = clothBuildSizes(view);
   const b = clothBuild(footprint, heightMm, contourMm, insetMm);
-  out.body(`cloth:${key}`, tag, clothLookMaterial(view.top), b.top, [at]);
+  const pieces = footprintOutlines(footprint);
+  const trimmed = view.fringe.on && view.fringe.heightMm > 0;
+  const gathered = view.top.gathered ? pieces.map((p) => gatheredTop(offsetOutline(p, CLOTH_DROP_MM - (trimmed ? 1 : CLOTH_EDGE_MM), 6), heightMm)) : [];
+  // Flat where it isn't gathered: none of it, or a piece it can't be (./cloth-trim.ts).
+  const flat = b.top.filter((_, i) => !gathered[i]);
+  if (flat.length) out.body(`cloth:${key}`, tag, clothLookMaterial(view.top), flat, [at]);
+  for (const tone of ["first", "second"] as const) {
+    const wedges = gathered.flatMap((g) => g?.[tone] ?? []);
+    const look = tone === "first" ? view.top : { ...view.top, colour: view.top.colour2 };
+    if (wedges.length) out.body(`cloth-${tone}:${key}`, tag, { ...clothLookMaterial(look), shaded: true }, wedges, [at]);
+  }
+  if (trimmed) {
+    // Under the קונטור, or its cord on the table's own edge; never past the floor.
+    const topZ = contourMm > 0 ? Math.max(0, heightMm - contourMm) + FRINGE_CORD_MM : heightMm + CREST_OVER_MM;
+    const deep = Math.min(view.fringe.heightMm, topZ);
+    if (deep > FRINGE_CORD_MM) {
+      const trims = pieces.map((p) => fringeTrim((o) => offsetOutline(p, CLOTH_DROP_MM + o, 6), topZ, deep));
+      out.body(`cloth-cord:${key}`, tag, clothMaterial(view.fringe.colour), trims.flatMap((t) => t.cord), [at]);
+      out.body(`cloth-fringe:${key}`, tag, fringeMaterial(view.fringe.colour, deep), trims.flatMap((t) => t.strands), [at]);
+    }
+  }
   if (b.contour.length) out.body(`cloth-contour:${key}`, tag, { ...clothLookMaterial(view.contour), shaded: true }, b.contour, [at]);
   if (b.skirt.length) out.body(`cloth-skirt:${key}`, tag, { ...clothLookMaterial(view.skirt.on ? view.skirt : view.top), shaded: true }, b.skirt, [at]);
 }

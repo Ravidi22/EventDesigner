@@ -56,7 +56,9 @@ export type NotificationKind =
   /** To the event's clients: the studio opened items to them, or turned prices on. Never on a close. */
   | "client.access_changed"
   /** EVE-74. To the studio: a client approved the quote in their own area. */
-  | "quote.approved";
+  | "quote.approved"
+  /** To the studio: a couple sent its public inquiry form (lib/inquiries). `changes` = the items marked. */
+  | "inquiry.received";
 
 /** Whose bell a notification rings in. Every kind is written to exactly ONE side, so a notification's
  *  event id names an event in that side's own world — the studio's event, the hall's booking, the
@@ -89,6 +91,7 @@ export const KIND_SIDE: Record<NotificationKind, NotificationSide> = {
   "comment.resolved_client": "client",
   "client.access_changed": "client",
   "quote.approved": "studio",
+  "inquiry.received": "studio",
   "link.accepted": "venue",
   "link.declined": "venue",
   "proposal.resolved": "client",
@@ -221,6 +224,11 @@ export function notificationText(n: Pick<AppNotification, "kind" | "payload">): 
       return { title: p.number ? `תגובה ${p.number} סומנה כפתורה` : "תגובה סומנה כפתורה", detail: p.eventLabel };
     case "quote.approved":
       return { title: `${p.actorName || "הלקוח"}: הצעת המחיר אושרה`, detail: p.eventLabel };
+    case "inquiry.received":
+      return {
+        title: `פנייה חדשה ${fromName(p.actorName || "הטופס באתר")}`,
+        detail: [p.dueDate ? `ל־${shortDay(p.dueDate)}` : "", p.changes ? count(p.changes, "פריט אחד", "פריטים") : ""].filter(Boolean).join(" · ") || undefined,
+      };
     case "client.access_changed":
       return {
         title: p.opened?.includes("items") ? "הסטודיו פתח לכם עוד אפשרויות בסקיצה" : "הסטודיו פתח לכם את המחירים",
@@ -267,6 +275,8 @@ export function notificationHref(n: Pick<AppNotification, "kind" | "eventId" | "
     case "seating.locked":
     case "seating.unlocked":
       return n.eventId ? `/client/events/${n.eventId}?tab=seating` : "/client";
+    case "inquiry.received":
+      return "/inquiries";
     case "order.sent":
       return "/orders";
     case "order.answered":

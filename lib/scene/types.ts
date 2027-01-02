@@ -268,6 +268,8 @@ export interface FringePattern {
    *  2026-12-28: "the waves cut at the bottom" — a light scalloped edge under the rust strands). Absent
    *  = the strands one colour to their tips. */
   tip?: { mm: number; colour: string };
+  /** A tablecloth's fringe (./cloth-trim.ts): thick twisted cords, each strand's lay showing. */
+  cords?: true;
 }
 
 /** A ribbon CUT IN WAVES (wave 2 2026-12-28 — Sami 054/056/068, Ravid: "the waves cut at the bottom"):

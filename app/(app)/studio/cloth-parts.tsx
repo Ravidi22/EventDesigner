@@ -11,7 +11,7 @@
 import { RotateCcw } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import type { Placement } from "@/lib/design-document/types";
-import { CLOTH_PARTS, CLOTH_PART_LABEL, CONTOUR_MAX_MM, SKIRT_INSET_MAX_MM, clothViewOf, type ClothLook, type ClothPart } from "@/lib/catalog/cloth";
+import { CLOTH_PARTS, CLOTH_PART_LABEL, CONTOUR_MAX_MM, FRINGE_MAX_MM, SKIRT_INSET_MAX_MM, clothViewOf, type ClothLook, type ClothPart } from "@/lib/catalog/cloth";
 import type { Surface } from "@/lib/catalog/textures";
 import { ColourPopover } from "@/components/colour-picker";
 import { Note, PanelRow } from "@/components/inspector-bar";
@@ -34,11 +34,12 @@ const BARE = "#efeafb";
 const HINT: Record<ClothPart, string> = {
   top: "הבד שעל פני השולחן.",
   contour: "הפס שיורד ישר משפת השולחן.",
+  fringe: "שרוך עם חוטים שזורים, תלוי סביב שפת השולחן.",
   skirt: "נכנסת פנימה מתחת לשפת השולחן ומשם יורדת ישר לרצפה, כדי שהכיסאות ייכנסו מתחת לשפה.",
 };
 
 /** "כמו בקטלוג": every field of the part back to its row's (a field the part has not is no change). */
-const RESET: Record<string, null> = { on: null, colour: null, texture: null, textureImage: null, heightMm: null, insetMm: null };
+const RESET: Record<string, null> = { on: null, colour: null, texture: null, textureImage: null, heightMm: null, insetMm: null, gathered: null, colour2: null };
 
 const toCm = (mm: number) => Math.round(mm / 10);
 const toMm = (cm: number) => Math.round(Math.max(0, cm)) * 10;
@@ -99,20 +100,39 @@ export function ClothParts({
             </div>
             {on && (
               <>
-                <PanelRow label="צבע וטקסטורה">
+                <PanelRow label={part === "fringe" ? "צבע" : "צבע וטקסטורה"}>
                   <span className="flex items-center gap-2">
-                    <span className="text-xs text-muted">{surfaceLabel(surfaceOfLook(look))}</span>
+                    {part !== "fringe" && <span className="text-xs text-muted">{surfaceLabel(surfaceOfLook(look))}</span>}
                     <ColourPopover
-                      label={`צבע ה${label}`}
+                      label={part === "fringe" ? "צבע הפרנזים" : `צבע ה${label}`}
                       value={look.colour}
                       {...colourWrites(writes, clothColourWrite(clothIds, part))}
-                      extraTab={{
-                        label: "טקסטורה",
-                        content: <SurfacePicker value={surfaceOfLook(look)} color={look.colour} onChange={(s) => onCloth(part, surfacePatch(s))} idPrefix={`${id}-surface`} />,
-                      }}
+                      extraTab={
+                        part === "fringe"
+                          ? undefined
+                          : {
+                              label: "טקסטורה",
+                              content: <SurfacePicker value={surfaceOfLook(look)} color={look.colour} onChange={(s) => onCloth(part, surfacePatch(s))} idPrefix={`${id}-surface`} />,
+                            }
+                      }
                     />
                   </span>
                 </PanelRow>
+                {part === "top" && (
+                  <PanelRow label="אסוף מהמרכז">
+                    <Switch checked={view.top.gathered} onChange={(next) => onCloth("top", { gathered: next })} label="אסוף מהמרכז" />
+                  </PanelRow>
+                )}
+                {part === "top" && view.top.gathered && (
+                  <PanelRow label="גוון שני">
+                    <ColourPopover label="הגוון השני של המשטח" value={view.top.colour2} {...colourWrites(writes, clothColourWrite(clothIds, "top", "colour2"))} />
+                  </PanelRow>
+                )}
+                {part === "fringe" && (
+                  <PanelRow label="אורך (ס״מ)" htmlFor={`${id}-height`}>
+                    <NumberField id={`${id}-height`} decimals={0} min={1} max={FRINGE_MAX_MM / 10} step={1} commitOnBlur value={toCm(view.fringe.heightMm)} onChange={(cm) => onCloth(part, { heightMm: toMm(cm) })} className="w-20" />
+                  </PanelRow>
+                )}
                 {part === "contour" && (
                   <PanelRow label="גובה (ס״מ)" htmlFor={`${id}-height`}>
                     <NumberField id={`${id}-height`} decimals={0} min={0} max={CONTOUR_MAX_MM / 10} step={1} commitOnBlur value={toCm(view.contour.heightMm)} onChange={(cm) => onCloth(part, { heightMm: toMm(cm) })} className="w-20" />
@@ -123,7 +143,7 @@ export function ClothParts({
                     <NumberField id={`${id}-inset`} decimals={0} min={0} max={SKIRT_INSET_MAX_MM / 10} step={5} commitOnBlur value={toCm(view.skirt.insetMm)} onChange={(cm) => onCloth(part, { insetMm: toMm(cm) })} className="w-20" />
                   </PanelRow>
                 )}
-                <Note>{part === "skirt" && view.skirt.insetMm === 0 ? "0 - חצאית ישרה, יורדת ישר משפת השולחן." : HINT[part]}</Note>
+                <Note>{part === "skirt" && view.skirt.insetMm === 0 ? "0 - חצאית ישרה, יורדת ישר משפת השולחן." : part === "top" && view.top.gathered ? "הבד אסוף בקפלים דקים ממרכז השולחן אל השפה, לסירוגין בשני הגוונים." : HINT[part]}</Note>
               </>
             )}
           </section>

@@ -70,6 +70,12 @@ export function revalidateEventStage(): void {
   revalidate("/dashboard");
 }
 
+/** The dashboard's card of the waiting ones, and the screen of them all. */
+export function revalidateInquiries(): void {
+  revalidate("/inquiries");
+  revalidate("/dashboard");
+}
+
 /** The diary lives on the dashboard alone. */
 export function revalidateAppointments(): void {
   revalidate("/dashboard");

@@ -90,7 +90,8 @@ export const aisleWrite =
   (ids: string[]) =>
   (patch: AislePatch): DesignEdit => [{ type: "setPlacementAisle", ids, patch }];
 
-/** A cloth part's colour (EVE-130, lib/catalog/cloth.ts), on one cloth or a block's cloths at once. */
+/** A cloth part's colour (EVE-130, lib/catalog/cloth.ts), on one cloth or a block's cloths at once —
+ *  or a gathered top's second one (`field`). */
 export const clothColourWrite =
-  (ids: string[], part: ClothPart) =>
-  (colour: string): DesignEdit => [{ type: "setPlacementCloth", ids, part, patch: { colour } }];
+  (ids: string[], part: ClothPart, field: "colour" | "colour2" = "colour") =>
+  (colour: string): DesignEdit => [{ type: "setPlacementCloth", ids, part, patch: { [field]: colour } }];
