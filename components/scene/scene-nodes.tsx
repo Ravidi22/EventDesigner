@@ -53,6 +53,7 @@ import { MaterialCache, refsOf } from "./scene-materials";
 import { BOUNCE_BY_MOOD, CONTACT_BY_MOOD, GLOW_BY_MOOD, LIT_BY_MOOD, OUTLINE_PX, WASH_BY_MOOD, splitMirrored } from "./scene-rules";
 import { CONTACT_ORDER, HALO_BY_MOOD, castsShadow, floorRank, hasFarBox, lodMatters, lodVisibility, renderOrderOf, shellOrder, surfaceDetailOf } from "./scene-rules";
 import { DealtMesh, FormDealer, hasForms, judgedHeight, stretchOf, trianglesOf } from "./scene-forms";
+import type { RoomLight } from "./room-light";
 import { useCameraSettle } from "./scene-settle";
 
 /** The picture's height at its full pixel ratio, also while it is drawn with fewer (MotionQuality). */
@@ -61,6 +62,13 @@ const fullHeight = (s: { size: { height: number }; viewport: { dpr: number } }):
 /** What a shadow may fall on. Receiving is one lookup per fragment; casting is what costs, and
  *  the builder decides that per body. */
 const RECEIVES = new Set<NodeType>(["ground", "floor", "ceiling", "wall", "deck", "stage", "table", "cloth", "feature"]);
+/** In an event's hall it falls on everything: a carpet is an `item`, and until 2027-01-02 no table and no chair
+ *  threw a shadow on a carpeted floor. A product by itself is drawn as it was matched to its photograph. */
+const receives = (type: NodeType, hall: boolean): boolean => (hall && type !== "contact") || RECEIVES.has(type);
+
+/** Hung, as a whole, above people's heads. */
+const OVERHEAD_MM = 2200;
+const isOverhead = (b: DrawnBody): boolean => b.tag.type === "item" && b.instances.length > 0 && b.instances.every((t) => t.at.z > OVERHEAD_MM);
 
 const scratchM = new Matrix4();
 const scratchC = new Color();
@@ -71,6 +79,8 @@ const lengthMm = (metres: number) => fromWorld(metres, 0, 0).x;
 interface Caches {
   geometry: GeometryCache;
   material: MaterialCache;
+  /** An event's hall, lit by ./room-light.ts. */
+  hall: boolean;
 }
 
 // --- level of detail ------------------------------------------------------------------------------
@@ -328,12 +338,14 @@ const BodyView = memo(function BodyView({
 }) {
   const built = caches.geometry.get(body);
   const n = body.instances.length;
-  const castShadow = body.castShadow ?? true;
+  // A chair's shadow on the floor is most of what says where a hall's light comes from.
+  const castShadow = (caches.hall && body.tag.type === "chair") || (body.castShadow ?? true);
   // `roof`: a ceiling that casts, whose shadow the light rig turns off under a roof (light-rig.ts) —
   // on EVERY mesh of it (one or many instances, near or far), or a far proxy would still shade the
   // hall. One built not to cast is never marked, so the rig never turns its shadow on.
-  const roof = body.tag.type === "ceiling" && castShadow;
-  const receiveShadow = RECEIVES.has(body.tag.type);
+  // What hangs over people's heads is the same: the lamps that light the tables are aimed from beside it.
+  const roof = castShadow && (body.tag.type === "ceiling" || (caches.hall && isOverhead(body)));
+  const receiveShadow = receives(body.tag.type, caches.hall);
   const rank = floorRank(body);
   const renderOrder = body.material.kind === "contact" && body.material.floor ? CONTACT_ORDER : rank === null ? shellOrder(body) : renderOrderOf(rank);
   const offsetRank = rank ?? 0;
@@ -476,6 +488,10 @@ const HALO_MAX_PX = 44;
 const STUDIO_HALO_MAX_PX = 260;
 /** A portrait's glow is amber where it thins out over the dark backdrop, or it reads as grey fog. */
 const warmHalo = (colour: string) => new Color(colour).multiply(new Color(1, 0.5, 0.2));
+/** …and a flame's in a room is amber, not the lemon that adding its yellow to cream made. */
+const hallHalo = (colour: string) => new Color(colour).multiply(new Color(0.9, 0.46, 0.16));
+/** A flame a centimetre wide still glows a hand wide in a dark room; drawn at its own size nobody saw it lit. */
+const FLAME_M = 0.07;
 const clampHalo = (most: number) => (shader: { vertexShader: string }) => {
   shader.vertexShader = shader.vertexShader.replace("#include <fog_vertex>", `gl_PointSize = min( gl_PointSize, ${most.toFixed(1)} );
 #include <fog_vertex>`);
@@ -496,7 +512,7 @@ const EmitterCloudView = memo(function EmitterCloudView({ cloud, mood, caches }:
   if (opacity <= 0 || !map) return null;
   return (
     <points geometry={geometry} frustumCulled={false} renderOrder={10}>
-      <pointsMaterial map={map} color={mood === "studio" ? warmHalo(cloud.colour) : cloud.colour} size={cloud.sizeM * 2.2} sizeAttenuation transparent opacity={opacity} blending={AdditiveBlending} depthWrite={false} toneMapped={false} onBeforeCompile={mood === "studio" ? clampStudioHalo : clampHallHalo} customProgramCacheKey={() => (mood === "studio" ? "halo-studio" : "halo")} key={mood === "studio" ? "studio" : "hall"} />
+      <pointsMaterial map={map} color={mood === "studio" ? warmHalo(cloud.colour) : caches.hall ? hallHalo(cloud.colour) : cloud.colour} size={Math.max(cloud.sizeM, caches.hall ? FLAME_M : 0) * 2.2} sizeAttenuation transparent opacity={opacity} blending={AdditiveBlending} depthWrite={false} toneMapped={false} onBeforeCompile={mood === "studio" ? clampStudioHalo : clampHallHalo} customProgramCacheKey={() => (mood === "studio" ? "halo-studio" : "halo")} key={mood === "studio" ? "studio" : "hall"} />
     </points>
   );
 });
@@ -521,6 +537,7 @@ export function SceneNodes({
   outlineColour,
   lodRef,
   physicalGlass = false,
+  hall = null,
 }: {
   scene: Scene;
   mood: Mood;
@@ -539,6 +556,8 @@ export function SceneNodes({
   outlineColour?: string;
   /** A product's own room: see-through glass is physical (MaterialCache, DECIDE 3b). Fixed per viewer. */
   physicalGlass?: boolean;
+  /** The event's own light, in every lit material (./room-light.ts). Fixed per viewer. */
+  hall?: RoomLight | null;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
@@ -550,8 +569,8 @@ export function SceneNodes({
   // three on its next draw, so a StrictMode double-mount costs an upload, never a blank frame.
   const gl = useThree((s) => s.gl);
   const caches = useMemo<Caches>(
-    () => ({ geometry: new GeometryCache(), material: new MaterialCache(invalidate, gl.capabilities.getMaxAnisotropy(), physicalGlass) }),
-    [invalidate, gl, physicalGlass],
+    () => ({ geometry: new GeometryCache(), material: new MaterialCache(invalidate, gl.capabilities.getMaxAnisotropy(), physicalGlass, null, hall), hall: hall !== null }),
+    [invalidate, gl, physicalGlass, hall],
   );
   // Read by what runs between renders: a form just made is drawn, and a camera's detail asked for again.
   const detail = useRef([lodScale, areaScale] as const);

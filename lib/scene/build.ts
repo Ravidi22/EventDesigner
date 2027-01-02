@@ -51,6 +51,7 @@ import { vesselOf } from "@/lib/catalog/vessel";
 import { type ItemContext } from "./item-context";
 import { aisleRunnerBody, floorKindBody, rugBody, RUG_BAND_MM } from "./floor-kinds";
 import { printBody } from "./rug-print";
+import { lightPools } from "./light-plan";
 import { danceFloorBody } from "./dance-floor";
 import { hexOf } from "./materials";
 import { ceilingUndersideMm, curtainBody, hungFlowersBody, tiedBackBody, tiedRodBody } from "./overhead";
@@ -125,7 +126,7 @@ export function buildScene(input: SceneInput): Scene {
       else floorPlacement(input, out, p, elevation, roofOf(p.position));
     });
   }
-  return { nodes: out.nodes(), bounds: input.plan.bounds, roofedMm, walls: sightWalls(input.structure, input.plan.all), stats: out.stats() };
+  return { nodes: out.nodes(), bounds: input.plan.bounds, roofedMm, walls: sightWalls(input.structure, input.plan.all), pools: lightPools(input.doc), stats: out.stats() };
 }
 
 /** The scene's drawn FLOWER AREAS (EVE-211), each with its share of what they may draw together. */

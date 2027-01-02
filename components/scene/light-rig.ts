@@ -16,6 +16,7 @@
 import { pointInPolygon } from "@/lib/venues/faces";
 import type { Point } from "@/lib/studio/hall";
 import type { Mood, Scene, Vec3 } from "@/lib/scene/types";
+import type { RoomLevels } from "./room-light";
 
 export interface Rig {
   sky: string;
@@ -166,9 +167,52 @@ export const PRODUCT_DAY: Rig = {
   sun: { colour: "#ffffff", intensity: 0.9, elevationDeg: 45 },
 };
 
-/** The rig a viewer lights with: an event mood's own, or a product's day (`ownRoom`). */
-export function rigOf(mood: Mood, ownRoom: boolean): Rig {
+/** How a hall is lit for an event (room-light.ts, docs/decisions/scene-3d.md "A hall is lit as an event is
+ *  lit"). Its key is nearly WHITE and its candles amber: in a photograph of a hall that difference is most of
+ *  what reads as real, and a warm key over warm candles was one brown. */
+export interface HallLight {
+  house: HouseSpec;
+  interior: Rig["interior"];
+  environment: number;
+  levels: RoomLevels;
+}
+export const HALL_LIGHT: Record<"day" | "evening" | "night", HallLight> = {
+  day: {
+    house: { colour: "#fff8ef", intensity: 1.4, elevationDeg: 60, skyShare: 0.3 },
+    interior: { colour: "#fff6ec", intensity: 0.7 },
+    environment: 0.45,
+    levels: { between: 0.6, betweenFill: 0.95, floor: 0.9, ceiling: 4.5, outside: 0, warm: 0.12, walls: 20 },
+  },
+  evening: {
+    house: { colour: "#fdf8f2", intensity: 2.3, elevationDeg: 52, skyShare: 0.15 },
+    interior: { colour: "#cdd0ee", intensity: 0.62 },
+    environment: 0.2,
+    levels: { between: 0.2, betweenFill: 0.75, floor: 0.75, ceiling: 1.6, outside: 0.9, warm: 0.65, walls: 26 },
+  },
+  night: {
+    house: { colour: "#f9f7f8", intensity: 2.9, elevationDeg: 48, skyShare: 0.1 },
+    interior: { colour: "#ecebf2", intensity: 0.36 },
+    environment: 0.1,
+    levels: { between: 0.03, betweenFill: 0.22, floor: 0.75, ceiling: 1.5, outside: 2, warm: 0.7, walls: 30 },
+  },
+};
+/** No hall light: every lit program as if the map were not there. */
+const EVEN: RoomLevels = { between: 1, betweenFill: 1, floor: 1, ceiling: 0, outside: 0, warm: 0, walls: 0 };
+
+/** The rig a viewer lights with: an event mood's own, or a product's day (`ownRoom`). `hall`: the room is an
+ *  event's, lit as one under its roof. */
+export function rigOf(mood: Mood, ownRoom: boolean, hall = false): Rig {
+  if (hall && mood !== "studio") return HALL_RIGS[mood];
   return ownRoom && mood === "day" ? PRODUCT_DAY : RIGS[mood];
+}
+const HALL_RIGS = Object.fromEntries((["day", "evening", "night"] as const).map((m) => [m, { ...RIGS[m], house: HALL_LIGHT[m].house, interior: HALL_LIGHT[m].interior, environment: HALL_LIGHT[m].environment }])) as Record<"day" | "evening" | "night", Rig>;
+
+/** The room's levels at `t` (0 = the camera under the sky, 1 = under a roof). The candles and the walls are lit
+ *  wherever the camera stands; only how the one directional light is shared out follows it. */
+export function roomLevelsAt(mood: Mood, t: number): RoomLevels {
+  if (mood === "studio") return EVEN;
+  const l = HALL_LIGHT[mood].levels;
+  return { ...l, outside: l.outside * (1 - t), between: lerp(1, l.between, t), betweenFill: lerp(1, l.betweenFill, t) };
 }
 
 /** How long the rig takes to cross from the sun to the house light (or back) as the camera passes

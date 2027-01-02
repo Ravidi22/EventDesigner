@@ -41,6 +41,7 @@ import { isCraft, type CraftPattern } from "@/lib/catalog/finish";
 import { craftTextures, type CraftTextures } from "./craft-patterns";
 import { CORD_MM, FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, ClothWash, MaterialRef, Mood, SceneTexture } from "@/lib/scene/types";
+import type { RoomLight } from "./room-light";
 import { BOUNCE_BY_MOOD, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail, WASH_BY_MOOD } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
 import { CUT_BY_MOOD, LAMPLIT_METAL, cutCrystal, cutLevel, cutVessel, isCutVessel, lampMetal, VESSEL_BY_MOOD, vesselLevel } from "./cut-crystal";
@@ -2062,6 +2063,8 @@ export class MaterialCache {
     private readonly anisotropy = 4,
     private readonly physicalGlass = false,
     private loader: PictureLoader | null = null,
+    /** An event's own light (./room-light.ts), in the program of every lit material. */
+    private readonly hall: RoomLight | null = null,
   ) {}
 
   /** A picture through /api/files, laid at `tileMm` and `rotationDeg` (`laid`) — one load per (url,
@@ -2359,7 +2362,7 @@ export class MaterialCache {
     this.cutAt.lamps.value = lamps;
     this.cutAt.air.value = air;
     const vessel = VESSEL_BY_MOOD[mood];
-    this.vesselAt.lamps.value = vessel.lamps;
+    this.vesselAt.lamps.value = vessel.lamps * (this.hall && mood !== "day" ? 0.5 : 1); // a hall is darker than a product's room: full, a vase is a white blot
     this.vesselAt.edge.value = vessel.edge;
     this.vesselAt.shade.value = vessel.shade;
     this.lamplit = lamplit;
@@ -2506,6 +2509,7 @@ export class MaterialCache {
       mat.polygonOffsetFactor = offset;
       mat.polygonOffsetUnits = offset;
     }
+    this.hall?.light(mat);
     this.materials.set(key, mat);
     // Worn with a made picture: let go with it when the scene no longer has it (`sweepPictures`).
     const made = madeKeyOf(ref);
