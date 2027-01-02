@@ -144,20 +144,21 @@ async function main() {
     const list = await fetchGuestList(eventId);
     check("the whole paste is on the list", done.added === 6 && list.guests.length === 6 && people(list.guests) === 15, { done, people: people(list.guests), rows: parsed.rows });
     check("its sides and categories with it", JSON.stringify([list.sideLabels, list.groups.map((g) => [g.name, g.side])]) === JSON.stringify([["צד הכלה", "צד החתן"], [["חברים מהעבודה", 1], ["משפחה", 2]]]), [list.sideLabels, list.groups]);
-    check("a phone number was not stored", !JSON.stringify(list).includes("1234567"));
+    check("a phone beside a name is the guest's phone", list.guests.find((g) => g.name === "אבי מזרחי")?.phone === "050-1234567" && list.guests.filter((g) => g.phone).length === 1, list.guests.map((g) => [g.name, g.phone]));
     const again = previewRows(parseGuestList(PASTE).rows, list.guests);
     check("the same paste again adds nobody", again.every((r) => r.act === "skip"));
     const taken = ok(await importGuests(eventId, rowsOf(previewRows(parseGuestList("סבתא רחל (2)").rows, list.guests).map((r) => ({ ...r, act: "update" as const })))), "update");
     check("…and an update takes the count, keeping the category", taken.added === 0 && taken.updated === 1 && (await fetchGuestList(eventId)).guests.some((g) => g.name === "סבתא רחל" && g.count === 2 && !!g.groupId));
     const bad = await importGuests(eventId, [{ name: "טוב", count: 1, group: null, side: null, meal: null, note: "", update: null }, { name: "רע", count: 99, group: null, side: null, meal: null, note: "", update: null }]);
     // ── the same list, twice: a retry, and two people side by side ──
-    const sent = importRows(previewRows([{ id: id(), name: "אורי גל", count: 2, counted: true, group: null, side: null, meal: null, note: "טל׳ 050-1234567", line: 1 }], []));
+    const sent = importRows(previewRows([{ id: id(), name: "אורי גל", count: 2, counted: true, group: null, side: null, meal: null, note: "טל׳ 050-1234567", phone: "", line: 1 }], []));
     const first = ok(await importGuests(eventId, sent), "import a line");
     const retry = ok(await importGuests(eventId, sent), "…again, its answer lost");
     const twin = ok(await importGuests(eventId, sent.map((r) => ({ ...r, id: id(), name: "אורי  גל" }))), "…and from another phone");
     check("an import sent twice, or by two people, lands once", first.added === 1 && retry.added === 0 && retry.already === 1 && twin.added === 0 && twin.already === 1 && first.skipped.length === 0 && retry.skipped[0] === sent[0].id && twin.skipped.length === 1 && (await fetchGuestList(eventId)).guests.length === 7, { first, retry, twin });
     const uri = (await fetchGuestList(eventId)).guests.find((g) => g.name === "אורי גל")!;
-    check("the server drops a phone by itself", uri.note === "");
+    check("a note keeps no phone", uri.note === "");
+    check("a phone that is none is refused, and one typed plainly is kept in one form", !!errorOf(await saveGuest(eventId, uri.id, { phone: "12" })) && (ok(await saveGuest(eventId, uri.id, { phone: "0521112233" }), "a phone"), (await fetchGuestList(eventId)).guests.find((g) => g.id === uri.id)?.phone === "052-1112233"));
     ok(await importGuests(eventId, [{ ...sent[0], id: id(), again: true }]), "another of the same name, asked for");
     const both = (await fetchGuestList(eventId)).guests.filter((g) => g.name === "אורי גל");
     check("…and one the person asked for is added", both.length === 2);
@@ -247,7 +248,17 @@ async function main() {
     ok(await withdrawProposal(eventId), "take it back");
 
     // ── who may not ──
+    // A phone is for whoever invites: the studio's makers and the client who edits. Everyone else reads none.
+    const noPhone = async () => {
+      const v = await fetchSeating(eventId);
+      return !v.phones && !/\d{3}-?\d{7}/.test(JSON.stringify(v.list)) && !/\d{3}-?\d{7}/.test(JSON.stringify(await fetchGuestList(eventId)));
+    };
+    actAsUserForScript(editor);
+    check("a client who edits reads the phones", !(await noPhone()));
+    actAsUserForScript(designer);
+    check("…and a designer", !(await noPhone()) && (await exportGuestsCsv(eventId)).includes("050-1234567"));
     actAsUserForScript(viewer);
+    check("a viewer reads no phone, on the screen or in the sheet", (await noPhone()) && !/1234567|טלפון/.test(await exportGuestsCsv(eventId)));
     check("a viewer reads and cannot write", !canEditSeating(await fetchSeating(eventId)) && (await throws(() => seatGuests(eventId, [lone], null))) && (await throws(() => clearGuestList(eventId, 19))));
     actAsUserForScript(crew);
     const bare = await fetchSeatedCounts(eventId);
@@ -286,6 +297,7 @@ async function main() {
     actAsUserForScript(hallUser);
     const seen = await fetchSeating(eventId);
     check("the linked hall reads the list and changes nothing", seen.side === "venue" && seen.list.guests.length === 8 && !canEditSeating(seen) && !seen.canManage && (await throws(() => seatGuests(eventId, [lone], null))) && (await throws(() => lockSeating(eventId))));
+    check("…without a phone", (await noPhone()) && !/1234567|טלפון/.test(await exportGuestsCsv(eventId)));
     const meals = await fetchHallMeals(booking);
     check("…and its booking is told the meals: portions by kind, and no name", !!meals && JSON.stringify(meals) === JSON.stringify(mealsOf(seen.list.guests)) && Object.values(meals).every((n) => typeof n === "number"));
     actAsUserForScript(hallBUser);

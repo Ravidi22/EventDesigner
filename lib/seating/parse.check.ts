@@ -1,7 +1,7 @@
 // npm run check:guest-parse — the self-check of ./parse.ts, kept beside it so it never ships in the browser bundle.
 import { cleanText, parseGuestList, parseMeal, type ParsedParty } from "./parse";
-import { dropContacts } from "./contacts";
-import { checked, groupNameOf, importRowsOf, nameOf, noteOf } from "./input";
+import { dropContacts, normalPhone } from "./contacts";
+import { checked, groupNameOf, importRowsOf, nameOf, noteOf, phoneOf } from "./input";
 import { assignGroups, tooManyGroups } from "./import-plan";
 import { asksHowMany, compareGuests, foldName } from "./sort";
 import { MAX_GROUPS } from "./types";
@@ -23,8 +23,9 @@ const one = (line: string) => brief(rows(line)).join(" | ");
   const r = parseGuestList("שם מלא\tכמות\tקבוצה\tצד\tמנה\tהערות\tטלפון\nדני לוי\t2\tחברים מהעבודה\tצד החתן\tטבעוני\tליד הבמה\t050-1234567\nרותי כהן\t\tמשפחה\tמשותף\tרגיל\t\t\n");
   eq(brief(r.rows), ["דני לוי×2", "רותי כהן×1"], "an Excel paste with Hebrew headers");
   eq([r.rows[0].group, r.rows[0].side, r.rows[0].meal, r.rows[0].note], ["חברים מהעבודה", "צד החתן", "vegan", "ליד הבמה"], "…its group, side, meal and note");
-  eq([r.rows[1].side, r.rows[1].meal, r.contactsDropped], [null, null, true], "…shared, a regular meal, and a phone column said and dropped");
-  eq(JSON.stringify(r).includes("1234567"), false, "no phone number comes back from a table");
+  eq([r.rows[1].side, r.rows[1].meal, r.contactsDropped], [null, null, true], "…shared, a regular meal, and a phone column said");
+  eq(r.rows.map((p) => p.phone), ["050-1234567", ""], "…its phones are their parties'");
+  eq(JSON.stringify(r.rows.map((p) => ({ ...p, phone: "" }))).includes("1234567"), false, "…and in no other field");
 }
 eq(brief(rows("שם פרטי\tשם משפחה\tמס' מוזמנים\nדני\tלוי\t3\nנועה\tבן דוד\t1")), ["דני לוי×3", "נועה בן דוד×1"], "first and last name columns are joined");
 eq(brief(rows("אורחים\tקבוצה\nדני לוי\tצבא\nמשפחת כהן (5)\tמשפחה")), ["דני לוי×1", "משפחת כהן×5"], "a guests column with no other name column is the names; a count inside the name counts");
@@ -121,6 +122,18 @@ for (const phone of PHONES) {
   }
   for (const [what, read] of [["name", nameOf], ["note", noteOf], ["category", groupNameOf]] as const) eq(read(`דני כהן ${phone}`), "דני כהן", `the server strips a ${what} too: ${phone}`);
 }
+// ── the phone's own field (2027-01-02) ──
+for (const [typed, want] of [
+  ["0501234567", "050-1234567"], ["050 123 45 67", "050-1234567"], ["+972 (0)50-1234567", "050-1234567"], ["00972501234567", "050-1234567"], ["972501234567", "050-1234567"], ["501234567", "050-1234567"],
+  ["03-1234567", "03-1234567"], ["31234567", "03-1234567"], ["077-1234567", "077-1234567"], ["+44 7911 123456", "+447911123456"], ["0044 7911 123456", "+447911123456"], ["1-700-123-456", "1700123456"],
+  ["050-1234567 / 052-7654321", "050-1234567"], ["12345", null], ["", null], ["1".repeat(40), null],
+] as const) eq(normalPhone(typed), want, `a phone is written one way: ${typed}`);
+for (const p of ["050-1234567", "03-1234567", "+447911123456", "1700123456"]) eq(phoneOf(phoneOf(p)), p, `…and once written stays: ${p}`);
+eq([checked(() => ({ p: phoneOf("לא יודע") })), checked(() => ({ p: phoneOf("123") })), checked(() => ({ p: phoneOf("  ") }))], [{ error: "מספר הטלפון לא תקין" }, { error: "מספר הטלפון לא תקין" }, { p: "" }], "what is no phone is refused, and none is none");
+eq(rows("דני לוי 050-1234567\nמשפחת כהן 5, 052-7654321\nרון").map((p) => [p.name, p.count, p.phone]), [["דני לוי", 1, "050-1234567"], ["משפחת כהן", 5, "052-7654321"], ["רון", 1, ""]], "a phone beside a name in a plain list");
+eq(rows("סבא יוסי 2 050-9998877\n1. 050-1234567 דני").map((p) => [p.name, p.phone]), [["סבא יוסי", "050-9998877"], ["דני", "050-1234567"]], "…never with the count that stands beside it");
+eq([rows("דני לוי, רותי כהן, משה בר 050-1234567").map((p) => p.phone), parseGuestList("דני לוי, רותי כהן, משה בר 050-1234567").contactsLost], [["", "", ""], true], "one phone for three people is nobody's, and that is said");
+eq([rows("שם\tנייד\nדני\t501234567\nרון\t31234567\nטל\tאין").map((p) => p.phone), parseGuestList("שם\tמייל\nדני\ta@b.co").contactsLost], [["050-1234567", "03-1234567", ""], true], "a column of phones that lost their zeros; a mail address is kept nowhere");
 eq(importRowsOf([{ name: "דני 050-1234567", count: 1, group: "צבא 050 1234 567", side: "צד הכלה 0501234567", meal: null, note: "להתקשר ל dani@example.com", update: null }]).map((r) => [r.name, r.group, r.side, r.note]), [["דני", "צבא", "צד הכלה", "להתקשר ל"]], "…every word of an import");
 {
   const wide = "\u{20000}"; // a letter of two units, which a cut at an even place after one unit splits

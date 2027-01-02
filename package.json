@@ -150,6 +150,7 @@
     "check:sofa": "tsx lib/catalog/sofa.check.ts",
     "check:seat-count": "tsx lib/design-document/seat-count.check.ts",
     "check:guest-parse": "tsx lib/seating/parse.check.ts",
+    "check:guest-file": "tsx lib/seating/workbook.check.ts",
     "check:guest-sort": "tsx lib/seating/sort.check.ts",
     "check:seating-units": "tsx lib/seating/units.check.ts",
     "check:seating-sheets": "tsx lib/seating/sheets.check.ts",

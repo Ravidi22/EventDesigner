@@ -12,7 +12,7 @@ const eq = (got: unknown, want: unknown, what: string) => {
 const U = (id: string, number: number, short: string, seats = 10, extra: Partial<SeatingUnit> = {}): SeatingUnit => ({ id, number, tableIds: [id], kind: "table", ref: id, short, label: `שולחן ${short}`, seats, ...extra });
 const units = [U("t2", 2, "2"), U("t1", 1, "1"), U("un", 1, "ללא מספר", 4, { unnumbered: true }), U("r", 7, "R", 10, { unnumbered: true, reserve: "R" }), U("gift", 3, "ללא מספר", 0, { unnumbered: true })];
 let p = 0;
-const G = (name: string, count: number, seatAt: string | null, extra: Partial<Guest> = {}): Guest => ({ id: `g${++p}`, groupId: null, name, count, seatAt, meal: null, note: "", position: p, ...extra });
+const G = (name: string, count: number, seatAt: string | null, extra: Partial<Guest> = {}): Guest => ({ id: `g${++p}`, groupId: null, name, count, seatAt, meal: null, note: "", phone: "", position: p, ...extra });
 const groups: GuestGroup[] = [{ id: "w", name: "חברים מהעבודה", side: 1, position: 0 }];
 const guests = [G("תמר", 1, "t1"), G("משפחת אלון", 5, "t1", { groupId: "w", meal: "vegan" }), G("David Cohen", 2, "t2", { meal: "gluten_free" }), G("בני", 3, null), G("גדי", 2, "gone"), G("אבי", 1, "r")];
 

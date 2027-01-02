@@ -131,16 +131,17 @@ export const ltrMark = (text: string): string => `\u2066${text}\u2069`;
 /** "8/10". */
 export const seatsText = (b: Pick<SeatingBlock, "seated" | "seats">): string => ltrMark(b.seats === null ? String(b.seated) : `${b.seated}/${b.seats}`);
 
-/** The list as spreadsheet rows, the header first: שם · כמות · קבוצה · צד · שולחן · מנה · הערה. */
-export function guestRows(guests: readonly Guest[], groups: readonly GuestGroup[], units: readonly SeatingUnit[], labels: readonly string[]): string[][] {
+/** The list as spreadsheet rows, the header first: שם · כמות · קבוצה · צד · שולחן · מנה · הערה, and טלפון
+ *  for whoever may see it. Every header is one ./parse.ts reads, so a list that was saved comes back in. */
+export function guestRows(guests: readonly Guest[], groups: readonly GuestGroup[], units: readonly SeatingUnit[], labels: readonly string[], phones = false): string[][] {
   const index = unitIndex(units);
   const byId = new Map(groups.map((g) => [g.id, g]));
   return [
-    ["שם", "כמות", "קבוצה", "צד", "שולחן", "מנה", "הערה"],
+    ["שם", "כמות", "קבוצה", "צד", "שולחן", "מנה", "הערה", ...(phones ? ["טלפון"] : [])],
     ...[...guests].sort(compareGuests()).map((g) => {
       const group = g.groupId ? byId.get(g.groupId) : undefined;
       const u = unitOf(g.seatAt, index);
-      return [g.name, String(g.count), group?.name ?? "", group ? (group.side ? sideName(labels, group.side) : "משותף") : "", u && u !== "orphan" ? u.short : "", g.meal ? SPECIAL_MEAL_LABEL[g.meal] : "", g.note];
+      return [g.name, String(g.count), group?.name ?? "", group ? (group.side ? sideName(labels, group.side) : "משותף") : "", u && u !== "orphan" ? u.short : "", g.meal ? SPECIAL_MEAL_LABEL[g.meal] : "", g.note, ...(phones ? [g.phone] : [])];
     }),
   ];
 }
