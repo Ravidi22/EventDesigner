@@ -356,7 +356,7 @@ Being allowed to ask gives nothing: what an app may do is on its tokens, from a 
 - Another shade changed nothing when Claude had coloured every part: docs/decisions/catalog-shapes-and-editor.md "A shade recolours the parts that are in it".
 - Metal with no colour of its own took a fixed metal in the room and the shade on the plan: the shade in both.
 
-Right already: the marketplace's copy and a duplicate carry the design, a resized item scales it, the quote and the packing list count it as any item. Left, as larger than a repair: sizing or adding one part by hand in Eve, a material or a pattern per shade from the AI, and designs for tables, stages, cloths and flowers.
+Right already: the marketplace's copy and a duplicate carry the design, a resized item scales it, the quote and the packing list count it as any item. Larger than a repair, and built apart the same day: sizing, moving, adding and taking off one part by hand (docs/decisions/catalog-shapes-and-editor.md). Left: a material or a pattern per shade from the AI, and designs for tables, stages, cloths and flowers.
 
 **Upholstery and chairs (2027-01-02).** docs/decisions/scene-3d.md "A design has padding and stitching".
 
