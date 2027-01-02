@@ -38,12 +38,7 @@ const cyls = (b: ItemBuild) => b.parts.filter((p): p is Extract<Part, { shape: "
 // A sofa 2000×900×800: the back reaches 800 along −y, two arms to 0.65 h, and — by the plan's
 // own count, round((2000 − 2·230)/650) — two cushions with their tops at 450.
 const sofa = floorKindBody("sofa", ctxOf({ kind: "rect", widthMm: 2000, depthMm: 900 }, 800, DEFAULT_TONE.sofa));
-assert(boxes(sofa).some((p) => p.at.y < 0 && near(top(p), 800) && p.w === 2000), "sofa: the back reaches 800 along −y");
-const arms = boxes(sofa).filter((p) => near(top(p), 520) && Math.abs(p.at.x) > 800);
-assert(arms.length === 2 && near(arms[0].w, 230), `sofa: two arms min(0.13 w, 230, 0.3 d) wide to 0.65 h (${arms.length})`);
-const cushions = boxes(sofa).filter((p) => near(top(p), 450));
-assert(cushions.length === Math.max(1, Math.round((2000 - 460) / 650)) && cushions.length === 2, `sofa: round((w − 2·arm)/650) cushions at 450 (${cushions.length})`);
-assert(boxes(floorKindBody("sofa", ctxOf({ kind: "rect", widthMm: 2400, depthMm: 900 }, 800, DEFAULT_TONE.sofa))).filter((p) => near(top(p), 450)).length === 3, "sofa: a 2.4 m one has three");
+assert(sofa.parts.filter((p) => p.shape === "sheet").length >= 8 && !boxes(sofa).length, "sofa: stuffed skins, no boxes (the six styles: check:scene-sofas)");
 assert(floorKindBody("sofa", ctxOf({ kind: "circle", diameterMm: 600 }, 450, DEFAULT_TONE.sofa)).parts.some((p) => p.shape === "cylinder" && p.rBottom === 300), "a round sofa is a pouf");
 
 // A banquette 3000×450, nobody's spec: the strip's top at 750, five chairs behind it (−y) facing it.
@@ -235,7 +230,9 @@ const chuppah = floorKindBody("chuppah", ctxOf({ kind: "rect", widthMm: 3000, de
 const poles = cyls(chuppah).filter((p) => near(p.rBottom, 30) && near(top(p), 2600) && !p.tiltDeg);
 assert(poles.length === 4 && poles.every((p) => near(Math.abs(p.at.x), 1500 - 216) && near(Math.abs(p.at.y), 1500 - 216)), `chuppah: four posts 6 cm thick, the plan's pole·1.6 in from the corners (${poles.length})`);
 assert(cyls(chuppah).filter((p) => near(p.tiltDeg ?? 0, 90) && near(p.at.z, 2600)).length === 4, "…a beam along the top of every side, so the cloth hangs from something");
-assert(chuppah.parts.filter((p) => p.shape === "plane").length === 2 && chuppah.parts.some((p) => p.shape === "plane" && near(p.at.z, 2600) && p.material?.kind === "fabric"), "chuppah: a cloth canopy at h, and its sag under it");
+const roofCloth = chuppah.parts.filter((p): p is Extract<Part, { shape: "sheet" }> => p.shape === "sheet" && p.material?.kind === "fabric");
+const roofZ = roofCloth.flatMap((p) => p.rows.flat().map((q) => q.z));
+assert(roofCloth.length === 1 && !!roofCloth[0].shade && Math.max(...roofZ) > 2600 && Math.max(...roofZ) < 2700 && Math.min(...roofZ) > 2000 && Math.min(...roofZ) < 2450, `chuppah: one cloth over its beams, sagging between them and falling in front (${Math.min(...roofZ).toFixed(0)}-${Math.max(...roofZ).toFixed(0)})`);
 assert(chuppah.instanced.some((r) => r.key.startsWith("flower:")) && chuppah.instanced.every((r) => r.at.at.y > 0), "chuppah: posies (heads and their leaves) on the front (+y) poles only");
 assert(chuppah.instanced.every((r) => r.at.at.z >= 2600 * POSY_SHARE - 1e-6), "…hung at 2/3 h");
 const roundChuppah = floorKindBody("chuppah", ctxOf({ kind: "circle", diameterMm: 3000 }, 2600, DEFAULT_TONE.chuppah));
@@ -344,7 +341,7 @@ assert(boxes(pergola).filter((p) => near(top(p), 2600 - SLAT_H_MM) && p.h !== 26
 const widePergola = floorKindBody("pergola", ctxOf({ kind: "rect", widthMm: 6000, depthMm: 4000 }, 2600, DEFAULT_TONE.pergola));
 assert(boxes(widePergola).filter((p) => p.w === 150 && p.d === 150).length === 4 && boxes(widePergola).filter((p) => p.h === SLAT_H_MM).length > slats.length, "pergola: laid 6 × 4 it keeps its 15cm posts and gains slats");
 const cloth = floorKindBody("pergola", ctxOf({ kind: "rect", widthMm: 4000, depthMm: 4000 }, 2600, "#f3ede2", { pergola: { postMm: 120, roof: "fabric", closedSides: [0] } }));
-assert(cloth.parts.filter((p) => p.shape === "plane").length === 1 && boxes(cloth).filter((p) => p.h === SLAT_H_MM).length === 0, "pergola: a cloth roof is one plane, no slats");
+assert(cloth.parts.filter((p) => p.shape === "sheet").length === 1 && boxes(cloth).filter((p) => p.h === SLAT_H_MM).length === 0, "pergola: a cloth roof is one slung cloth, no slats");
 assert(boxes(cloth).filter((p) => p.w === BATTEN_MM).length > 20, "pergola: a closed side is a lattice of battens");
 const roundPergola = floorKindBody("pergola", ctxOf({ kind: "circle", diameterMm: 6000 }, 2800, DEFAULT_TONE.pergola, { pergola: { postMm: 150, roof: "none" } }));
 assert(boxes(roundPergola).filter((p) => p.w === 150 && p.d === 150).length === 6 && boxes(roundPergola).every((p) => top(p) <= 2800 + 1e-6), "pergola: a round one on six posts, beams only, no higher than its height");
