@@ -4,6 +4,8 @@ paths:
   - "components/scene/scene-viewer.tsx"
   - "components/scene/scene-materials.ts"
   - "lib/scene/chairs.ts"
+  - "lib/scene/chair-*"
+  - "lib/scene/bar-line.ts"
   - "lib/scene/contact.ts"
   - "lib/scene/tables.ts"
   - "lib/scene/items.ts"
@@ -24,3 +26,4 @@ The long form is in `docs/decisions/scene-3d.md` under the same bold titles.
 - **A light is shown as its photograph shows it (2027-01-01).** `portrait` (`lib/scene/item-scene.ts`) frames a light large, a hanging one from below (`HELD_HIGH`); only a viewpoint with `breadth` may look up (`fromBelow`, `scene-camera.tsx`). Studio levels live in `light-rig.ts` and `scene-rules.ts` and must not move a hall's. Metal reflects `metalRoom()`, crystal `lampHall()`. Shared details: `lib/scene/lamp-details.ts`.
 - **A lamp that is on glows, in its glass and in the air round it (2027-01-01).** Bloom is the studio's alone (`components/scene/studio-glow.tsx`), and each pixel is capped before it spreads. `bulbHeart` lights every sheet of glass tagged `glass: "bulb"`. `marbled` and `plume` are crafts; a blended texture's clear pixels are white, never black. A row's `pieces.crystal.colour` recolours every part tagged `"crystal"`, over the recipe's own tones. A dense Empire basket is `lib/scene/empire.ts`; stones hung on an arm carry its `tie` (`InstanceRequest.tie`), or a reshaped arm leaves them behind.
 - **A lamp is measured off its photograph (2027-01-01).** Outlines in `photo-lamps.ts`, `photo-pendants.ts` and `crystal-traced.ts` are pixel readings of one photo: do not "tidy" their numbers, and read all of an item's photos in `sami-source.json` before drawing it. Recipes take the row's colours from the seed, never a constant of their own.
+- **A chair is measured by laying it over its photograph (2027-01-02).** The 19 chair models are `BUILD` in lib/scene/chair-models.ts, in the real chair's millimetres read off its photos, made of the kit in chair-kit.ts (`frameOf` scales them to the row's size). Never eyeball one: the model is drawn through the photo's own camera and the two overlaid. Squared members are `bandAlong`/`bar`: an open `sheet` that closes on itself, read back by bar-line.ts (legs, build sheet) and drawn ONCE, from outside (`isSolidBar`). Eve's own styles pass `lite`; `check:scene-forms` holds a laid table to its triangles. A chair row's size and colours are SAVED: a change in kiss.ts needs a live-data script.

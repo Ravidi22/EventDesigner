@@ -592,12 +592,17 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       // colour when it names one).
       const rnd = seeded(p.kind);
       const dark = p.colour ? patternColour(p.colour, base) : tint(base, "#000000", 0.18);
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 960; i++) {
         ctx.strokeStyle = i % 2 ? light : dark;
         ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.arc(rnd() * w, rnd() * h, 1.2 + rnd() * 1.4, 0, Math.PI * 2);
-        ctx.stroke();
+        const [x, y, r] = [rnd() * w, rnd() * h, 1.2 + rnd() * 1.4];
+        // Drawn again past each edge it crosses, so the cloth runs on across its repeats.
+        for (const dx of x < 3 ? [0, w] : x > w - 3 ? [0, -w] : [0])
+          for (const dy of y < 3 ? [0, h] : y > h - 3 ? [0, -h] : [0]) {
+            ctx.beginPath();
+            ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
       }
       break;
     }

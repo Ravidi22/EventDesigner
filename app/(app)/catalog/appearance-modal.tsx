@@ -84,7 +84,7 @@ import { ShellTopFigure, shellRibs } from "./editor/shell-form-view";
 import { SizeFields } from "./editor/size-fields";
 import { sizedByCandleSpec, sizeFieldsOf, type PartSize } from "@/lib/catalog/part-sizes";
 import { armEndSize, candleBuiltOf, partSizeOf, previewOf as previewOfDraft, seatDraft, sizedDraft, withSize } from "@/lib/catalog/part-size-edit";
-import { chairDesignOf, rearLegsInFrame, seatHeightOf } from "@/lib/catalog/chair";
+import { chairDesignOf, seatHeightOf } from "@/lib/catalog/chair";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { PartFormView, PartModeBanner, type PartFormGesture, type PartModeView } from "./editor/part-form-view";
 import { RodFormView } from "./editor/rod-form-view";
@@ -912,8 +912,6 @@ export function AppearanceModal({
           form={formFor(draft.appearance, key)}
           view={arm}
           labelOf={partLabelOf}
-          // A model whose rear legs are its frame (australian's hoop — lib/catalog/chair.ts REAR_LEGS_IN_FRAME, plan 2026-12-16 part shapes 7, G8).
-          note={kindU === "chair" && key === "legs" && rearLegsInFrame(chairDesignOf(draft.appearance)) ? "הרגליים האחוריות הן חלק מהמסגרת" : undefined}
           onPick={(form) => setForm(key, form)}
           onEdit={() => enterPartMode(key)}
           {...formLibraryOf(key)}

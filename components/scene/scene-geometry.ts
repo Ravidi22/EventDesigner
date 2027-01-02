@@ -746,6 +746,7 @@ function sheetGeometry(rows: Vec3[][], own = false): BufferGeometry {
   const C = R ? rows[0].length : 0;
   const g = new BufferGeometry();
   if (R < 2 || C < 2 || rows.some((r) => r.length !== C)) return g;
+  const solid = isSolidBar(rows);
   const pos: number[] = [];
   const uv: number[] = [];
   // Its `own` measure: across a row and up from row to row, each along the cloth itself (a petal that hangs).
@@ -753,7 +754,7 @@ function sheetGeometry(rows: Vec3[][], own = false): BufferGeometry {
   const mid = Math.floor(C / 2);
   const across = rows.map((row) => row.map((_, i) => (i < mid ? -1 : 1) * row.slice(Math.min(i, mid), Math.max(i, mid)).reduce((sum, q, k) => sum + step(q, row[Math.min(i, mid) + k + 1]), 0)));
   const up = rows.map((_, j) => rows.slice(0, j).reduce((sum, row, k) => sum + step(row[mid], rows[k + 1][mid]), 0));
-  for (let face = 0; face < 2; face++)
+  for (let face = 0; face < (solid ? 1 : 2); face++)
     rows.forEach((row, j) =>
       row.forEach((q, i) => {
         pos.push(m(q.x), m(q.z), m(q.y));
@@ -769,14 +770,37 @@ function sheetGeometry(rows: Vec3[][], own = false): BufferGeometry {
       const c = a + C;
       const d = c + 1;
       idx.push(a, c, b, b, c, d);
-      idx.push(N + a, N + b, N + c, N + b, N + d, N + c);
+      if (!solid) idx.push(N + a, N + b, N + c, N + b, N + d, N + c);
     }
   }
+  if (solid && volumeOf(pos, idx) < 0) for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]];
   g.setAttribute("position", new Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
+}
+
+/** Whether a sheet is the skin of a BAR (lib/scene/bar-line.ts): its last row comes back to its first, and
+ *  each of its ends is drawn in to a point or they meet. Nothing sees inside it, so it is drawn once, from
+ *  outside: half the triangles, and a surface the far forms can fold (lib/scene/simplify.ts), which two
+ *  faces on the same points are not. */
+function isSolidBar(rows: Vec3[][]): boolean {
+  const [R, C] = [rows.length, rows[0].length];
+  const same = (p: Vec3, q: Vec3, mm: number) => Math.abs(p.x - q.x) <= mm && Math.abs(p.y - q.y) <= mm && Math.abs(p.z - q.z) <= mm;
+  if (R < 5 || !rows[0].every((p, i) => same(p, rows[R - 1][i], 1e-6))) return false;
+  const point = (i: number) => rows.every((row) => same(row[i], rows[0][i], 0.05));
+  return (point(0) && point(C - 1)) || rows.every((row) => same(row[0], row[C - 1], 1e-6));
+}
+
+/** Six times the volume the triangles close in, positive where they face out (three's axes). */
+function volumeOf(pos: readonly number[], idx: readonly number[]): number {
+  let v = 0;
+  for (let k = 0; k < idx.length; k += 3) {
+    const [a, b, c] = [idx[k] * 3, idx[k + 1] * 3, idx[k + 2] * 3];
+    v += pos[a] * (pos[b + 1] * pos[c + 2] - pos[b + 2] * pos[c + 1]) + pos[a + 1] * (pos[b + 2] * pos[c] - pos[b] * pos[c + 2]) + pos[a + 2] * (pos[b] * pos[c + 1] - pos[b + 1] * pos[c]);
+  }
+  return v;
 }
 
 /** The skin of a solid (Part "sheet", `closed`): each row a loop, joined to itself with no seam in the
@@ -1340,19 +1364,19 @@ function tubeGeometry(part: Extract<Part, { shape: "tube" }>): BufferGeometry {
     }
   }
 
-  // Flat end caps on open tubes.
+  // Flat end caps on open tubes, each facing out along the tube (turned in, a cut rod was seen into).
   if (!closed) {
     // Start cap
     const sCenter = positions.length / 3;
     positions.push(pts[0].x, pts[0].y, pts[0].z);
     uvs.push(0, 0);
-    for (let j = 0; j < radialSegs; j++) indices.push(sCenter, j, j + 1);
+    for (let j = 0; j < radialSegs; j++) indices.push(sCenter, j + 1, j);
     // End cap
     const eRing = (count - 1) * ringStride;
     const eCenter = positions.length / 3;
     positions.push(pts[count - 1].x, pts[count - 1].y, pts[count - 1].z);
     uvs.push(0, arcLen[count - 1]);
-    for (let j = 0; j < radialSegs; j++) indices.push(eCenter, eRing + j + 1, eRing + j);
+    for (let j = 0; j < radialSegs; j++) indices.push(eCenter, eRing + j, eRing + j + 1);
   }
 
   const g = new BufferGeometry();
@@ -1730,14 +1754,16 @@ function sheetAlongUv(g: BufferGeometry, rows: Vec3[][]): BufferGeometry {
   const uv = g.getAttribute("uv");
   const R = rows.length;
   const C = R ? rows[0].length : 0;
-  if (!uv || R < 2 || C < 2 || uv.count !== 2 * R * C) return g;
+  if (!uv || R < 2 || C < 2 || (uv.count !== 2 * R * C && uv.count !== R * C)) return g;
   const dist = (p: Vec3, q: Vec3) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) / MM_PER_M;
   const mid = rows[Math.floor(R / 2)];
   const along = [0];
   for (let i = 1; i < C; i++) along.push(along[i - 1] + dist(mid[i - 1], mid[i]));
+  // Across it, by its middle: a bar's first and last columns are its closed ends, no width at all.
+  const half = Math.floor(C / 2);
   const across = [0];
-  for (let j = 1; j < R; j++) across.push(across[j - 1] + dist(rows[j - 1][0], rows[j][0]));
-  for (let face = 0; face < 2; face++)
+  for (let j = 1; j < R; j++) across.push(across[j - 1] + dist(rows[j - 1][half], rows[j][half]));
+  for (let face = 0; face < uv.count / (R * C); face++)
     for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) uv.setXY(face * R * C + j * C + i, across[j], along[i]);
   uv.needsUpdate = true;
   return g;
@@ -1763,7 +1789,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     if (onFace) panelFaceUv(g, part);
     if (material.texture === "timber" && !material.pattern) g = timberFrame(g, part);
     g.applyMatrix4(partMatrix(part.at, rotDegOf(part)));
-    if (material.pattern) g = part.shape === "sheet" && material.pattern.kind === "cane" ? sheetAlongUv(g, part.rows) : patternFrame(g, part.shape);
+    if (material.pattern) g = part.shape === "sheet" && material.pattern.kind === "cane" ? (part.facing === "own" ? g : sheetAlongUv(g, part.rows)) : patternFrame(g, part.shape);
     group.pieces.push(g);
     if (!onFace) group.fromAbove.push(g);
   }

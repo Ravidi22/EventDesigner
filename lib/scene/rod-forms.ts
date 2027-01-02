@@ -29,6 +29,7 @@ import { ROD_MIN_END, rodOrnamentOf, rodPathOf, type PartForm } from "@/lib/cata
 import type { PartSize } from "@/lib/catalog/part-sizes";
 import { chordFrame, sampledPath } from "@/lib/catalog/rod-path";
 import type { SymbolKind } from "@/lib/catalog/symbols";
+import { barLine, barStock } from "./bar-line";
 import type { EmitterRequest } from "./collect";
 import { vec3, type Part, type Vec3 } from "./types";
 
@@ -104,6 +105,10 @@ function endsOf(p: Part): [Vec3, Vec3] {
     }
     case "sweep":
       return p.path.length ? [plus(p.at, p.path[0]), plus(p.at, p.path[p.path.length - 1])] : [p.at, p.at];
+    case "sheet": {
+      const line = barLine(p);
+      return line ? [line[0], line[line.length - 1]] : [p.at, p.at];
+    }
     case "tube":
       return p.points.length ? [plus(p.at, p.points[0]), plus(p.at, p.points[p.points.length - 1])] : [p.at, p.at];
     default:
@@ -115,6 +120,7 @@ function endsOf(p: Part): [Vec3, Vec3] {
  *  by its rotDeg), any other primitive its two ends (`endsOf`). What `rodRuns` chains — and what a
  *  recipe reads to find where a part meets a run (lib/scene/chair-legs.ts). */
 export function primitivePoints(p: Part): Vec3[] {
+  if (p.shape === "sheet") return barLine(p) ?? endsOf(p);
   if (p.shape !== "tube" || !p.points.length) return endsOf(p);
   if (!p.rotDeg) return p.points.map((q) => plus(p.at, q));
   const c = Math.cos(rad(p.rotDeg));
@@ -136,6 +142,12 @@ function radiusOf(p: Part): number {
       return p.r;
     case "sweep":
       return p.r[0];
+    case "sheet": {
+      // A squared bar's: half its thinner side, where it is fullest.
+      const line = barLine(p);
+      if (!line) return 0;
+      return Math.max(...line.map((c, k) => Math.min(...p.rows.map((row) => dist(plus(p.at, row[k]), c)))));
+    }
     case "tube":
       return p.r;
     default:
@@ -258,7 +270,7 @@ export function rodRuns(parts: readonly Part[]): RodRun[] {
     // A part read from the top (PartDef.from — a chair's leg): its run starts at its higher end.
     if (fromTopAny(piece) && path.length > 1 && path[0].z < path[path.length - 1].z) path.reverse();
     const first = parts[indices[0]];
-    out.push({ piece, run, a: path[0], b: path[path.length - 1], end: path[path.length - 1], path, r: radiusOf(first), section: first.shape === "box" ? "square" : "round", bearingDeg: 0, indices });
+    out.push({ piece, run, a: path[0], b: path[path.length - 1], end: path[path.length - 1], path, r: radiusOf(first), section: first.shape === "box" || first.shape === "sheet" ? "square" : "round", bearingDeg: 0, indices });
   }
   const bearings = bearingsOf(out);
   out.forEach((r, i) => (r.bearingDeg = bearings[i]));

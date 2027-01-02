@@ -26,6 +26,7 @@ import { colourName } from "@/lib/catalog/strand-edit";
 import type { Product } from "@/lib/catalog/types";
 import { symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
 import { itemScene } from "@/lib/scene/item-scene";
+import { barStock } from "@/lib/scene/bar-line";
 import { FLAT_THICKNESS } from "@/lib/scene/sweep";
 import { NON_VISUAL_PART_KEYS } from "@/lib/scene/parity-keys";
 import { radiusAt } from "@/lib/scene/part-forms";
@@ -353,6 +354,11 @@ function cardOf(part: Part): PartCard {
       const thick = (i: number) => r1(2 * (part.radii?.[i] ?? part.r));
       return { kind: "rod", dTop: thick(part.points.length - 1), dBottom: thick(0), length: r1(length) };
     }
+    case "sheet": {
+      // A bent or tapered bar drawn as a skin (lib/scene/bar-line.ts); any other skin is cloth.
+      const bar = barStock(part);
+      return bar ? { kind: "bar", l: r1(bar.l), w: r1(bar.w), t: r1(bar.t) } : { kind: "mass" };
+    }
     default:
       return { kind: "mass" };
   }
@@ -456,6 +462,8 @@ export function signatureOf(s: Solid): string {
   // would never group: sign it by what a turn or a mirror on the plan leaves alone.
   if (p.shape === "sweep") return `${s.piece ?? "-"}|${JSON.stringify(norm({ ...p, path: undefined, profile: sweepProfile(p.path) }))}`;
   if (p.shape === "tube" && !p.closed) return `${s.piece ?? "-"}|${JSON.stringify(norm({ ...p, points: undefined, profile: sweepProfile(p.points) }))}`;
+  // A bar drawn as a skin: by its stock, so a pair made left and right is one part ×2.
+  if (p.shape === "sheet") return `${s.piece ?? "-"}|bar|${JSON.stringify(norm(barStock(p)))}`;
   return `${s.piece ?? "-"}|${JSON.stringify(norm(p))}`;
 }
 

@@ -29,7 +29,7 @@ assert(rep({ kind: "stripes", colours: [PATTERN_TONE, PATTERN_DARKER], widthsMm:
 assert(rep({ kind: "checks", colours: ["#000000", "#ffffff"], sizeMm: 40 }) === "80x80", "checks: two squares each way");
 assert(rep({ kind: "chevron", colours: [PATTERN_TONE, PATTERN_DARKER], sizeMm: 60, direction: "along" }) === "60x40", "chevron: today's 60 × 40");
 assert(rep({ kind: "dots", colours: ["#ffffff", "#000000"], dotMm: 8, gapMm: 20 }) === "28x28", "dots: a dot and its gap");
-assert(rep({ kind: "boucle" }) === "24x24" && rep({ kind: "basket" }) === "32x32" && rep({ kind: "basket", colour: "#112233" }) === "32x32", "bouclé 24, basket 32");
+assert(rep({ kind: "boucle" }) === "96x96" && rep({ kind: "basket" }) === "32x32" && rep({ kind: "basket", colour: "#112233" }) === "32x32", "bouclé 96, basket 32");
 assert(rep({ kind: "image", url: "/api/files/a.jpg", tileMm: 300, rotationDeg: 15 }) === "300x300", "a fabric photo repeats at its tile size");
 
 // — The words: resolved against the surface's colour, never handed on (ruling R13) —
