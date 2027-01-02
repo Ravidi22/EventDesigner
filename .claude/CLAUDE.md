@@ -18,7 +18,8 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `halls-venues` | /halls, walls and openings, venue features, zones, curtains, LED, pergolas, pools |
   | `catalog` | catalog rows, categories, built-ins, composites, flowers and vessels, aisles |
   | `catalog-shapes-and-editor` | footprints, the element model, front/elevation drawing, the item editor |
-  | `catalog-pictures` | how each category is drawn on the plan and built in 3D |
+  | `catalog-pictures` | each category's plan picture and 3D |
+  | `flowers-3d` | flowers and planting in 3D |
   | `catalog-csv` | the catalog's CSV import, template and export, and the formula guard on every CSV export |
   | `ceiling-cloth-rods` | ceiling drapes and the star tent, rods at the ceiling, curtains tied on a rod |
   | `scene-3d`, `scene-crystal`, `scene-surfaces` | `lib/scene` builder, `components/scene`, the 3D card, the product dialog, picture and video, client links |

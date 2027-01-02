@@ -1688,9 +1688,12 @@ export function hungFlowersBody(ctx: ItemContext): ItemBuild {
   const shaped = ctx.flowers.form === "shape";
   const b = flipZ(shaped ? shapedFlowersBody(ctx, tag) : flowerBuild(ctx.flowers, H, tag), H);
   if (ctx.flowers.form === "cascade") hangFall(b, ctx.flowers, H);
-  if (!shaped) b.parts.push(cyl(r, BASE_DISC_MM, vec3(0, 0, H - BASE_DISC_MM), b.material));
+  // A full GARLAND is its own base, and a long thing hangs by two cables, never by its middle.
+  const long = ctx.flowers.form === "runner" && !ctx.flowers.sparse;
+  if (!shaped && !long) b.parts.push(cyl(r, BASE_DISC_MM, vec3(0, 0, H - BASE_DISC_MM), b.material));
   if (ctx.flowers.trailMm) hangStrands(b, ctx.flowers.trailMm, H, tag);
-  b.parts.push(...chainParts(H, ctx.chainMm, r * 0.6, cable));
+  if (long) for (const s of [-0.34, 0.34]) b.parts.push(...chainParts(H * 0.9, ctx.chainMm && ctx.chainMm + H * 0.1, r * 0.2, cable).map((p) => ({ ...p, at: { ...p.at, x: p.at.x + (w >= d ? w * s : 0), y: p.at.y + (w >= d ? 0 : d * s) } })));
+  else b.parts.push(...chainParts(H, ctx.chainMm, r * 0.6, cable));
   return b;
 }
 

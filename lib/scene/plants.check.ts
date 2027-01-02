@@ -1,7 +1,7 @@
 // npm run check:plants — the self-check of ./plants.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import { TREE_CLUMPS } from "@/components/item-symbol";
 import { type LeafCard, type Part } from "./types";
-import { CARDS, cardSizeOf, DATES, hedgeParts, insideOf, MAX_HEDGE_BLOBS, PALM_LEAFLETS, PALM_TIERS, palmParts, plantTurn, POT_MATERIAL, potParts, shrubParts, TREE, treeParts, TRUNK } from "./plants";
+import { blossomOf, CARDS, cardSizeOf, DATES, HEDGE, hedgeParts, insideOf, PALM_LEAFLETS, PALM_TIERS, palmParts, plantTurn, POT_MATERIAL, potParts, shrubParts, TREE, treeParts, TRUNK } from "./plants";
 
 // ponytail: self-check. Run: npm run check:plants
 const assert = (ok: boolean, msg: string) => {
@@ -58,14 +58,27 @@ assert(blobs(palm).filter((b) => b.material === DATES).length === 3, "…and thr
 // Shrubs, pots, hedges.
 const shrub = shrubParts(600, 600, 0, 1000);
 const bushy = blobs(shrub);
-assert(bushy.length === 6 && bushy.every((p) => p.at.z - p.r * 0.88 >= -1e-6 && p.at.z + p.r * 0.88 <= 1000 + 1e-6), "a shrub: five lobes and a middle mass on the ground, to its height");
+const [bottom, top] = [Math.min(...bushy.map((p) => p.at.z - p.r * (p.squash ?? 1))), Math.max(...bushy.map((p) => p.at.z + p.r * (p.squash ?? 1)))];
+assert(bottom >= -1e-6 && bottom < 60 && top <= 1000 + 1e-6 && top > 940, `a shrub grows from the ground to its height (${Math.round(bottom)} to ${Math.round(top)})`);
+assert(bushy.every((b, i) => bushy.some((o, j) => i !== j && Math.hypot(b.at.x - o.at.x, b.at.y - o.at.y, b.at.z - o.at.z) < (b.r + o.r) * 0.8)), "…one bush: no clump of it hangs apart from the others");
 assert(cardsOf(shrub).length === 1 && cardsOf(shrub)[0].cards.length >= 12 && cardsOf(shrub)[0].cards.every((c) => c.size >= CARDS.minMm * 0.8 - 1), "…under leaf cards no smaller than a cluster");
 const pot = potParts(350, 350, 900);
-assert(pot[0].shape === "lathe" && pot[0].material === POT_MATERIAL && blobs(pot).length === 6 && cardsOf(pot).length === 1, "a pot: a terracotta lathe with a shrub in it");
+assert(pot[0].shape === "lathe" && pot[0].material === POT_MATERIAL && blobs(pot).length === bushy.length && cardsOf(pot).length === 1, "a pot: a terracotta lathe with a shrub in it");
+const earth = pot.find((p): p is Extract<Part, { shape: "cylinder" }> => p.shape === "cylinder");
+const rim = pot[0].shape === "lathe" ? Math.max(...pot[0].profile.map((q) => q.z)) : 0;
+assert(!!earth && earth.at.z + earth.h < rim && earth.at.z + earth.h > rim * 0.85, "…growing out of earth, just under its rim");
+assert(Math.min(...blobs(pot).map((p) => p.at.z - p.r * (p.squash ?? 1))) < rim, "…and out of the pot, not over it");
+// A colour no leaf has is a bush in flower of it: its leaves stay green.
+const blooms = (ps: Part[]) => ps.filter((p) => p.shape === "bloom");
+const pink = shrubParts(600, 600, 0, 1000, "#d98ca0");
+assert(blooms(shrub).length === 0 && blooms(pink).length > 30 && blooms(pink).every((p) => p.material?.colour === "#d98ca0"), `a pink shrub is a bush with pink blossoms (${blooms(pink).length})`);
+assert(blossomOf(cardsOf(pink)[0].material!.colour) === undefined, "…over green leaves");
 const hedge = hedgeParts(4000, 800, 1200);
-const hb = blobs(hedge);
-assert(hb.length >= 5 && hb.every((b) => near(b.at.z, 600) && near(b.r * (b.squash ?? 1), 600)), "a hedge: blobs as tall as it, along its length");
-assert(near(Math.min(...hb.map((b) => b.at.x)), -1600) && near(Math.max(...hb.map((b) => b.at.x)), 1600) && hb.every((b) => b.at.y === 0), "…from end to end, along its long side");
-assert(blobs(hedgeParts(800, 60000, 1200)).length === MAX_HEDGE_BLOBS, "a very long hedge spaces its blobs out");
+const box = hedge[0];
+assert(box.shape === "box" && box.w > 3850 && box.w < 4000 && box.d > 650 && box.d < 800 && box.h > 1100 && box.h < 1200, "a hedge: a clipped box of it, a skin of leaves short of its size");
+const skin = cardsOf(hedge)[0].cards;
+assert(blobs(hedge).length === 0 && skin.length > 150 && skin.some((c) => c.y > 350) && skin.some((c) => c.y < -350) && skin.some((c) => c.x > 1900) && skin.some((c) => c.x < -1900) && skin.some((c) => c.z > 1120), "…under leaf cards on its four sides and its top");
+assert(skin.every((c) => Math.abs(c.x) < 2100 && Math.abs(c.y) < 500 && c.z > 0), "…none of them off it");
+assert(cardsOf(hedgeParts(800, 60000, 1200))[0].cards.length <= HEDGE.max, "a very long hedge wears bigger tufts, not more of them");
 assert(plantTurn("a", 3000, 3000, 0) !== plantTurn("b", 3000, 3000, 0) && plantTurn("a", 4000, 800, 15) === 15, "round crowns turn by their id; a hedge keeps the plan's turn");
 console.log("scene plants ok");

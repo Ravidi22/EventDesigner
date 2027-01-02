@@ -28,6 +28,8 @@ function assert(cond: boolean, msg: string): void {
 const STRUCTURE_BLOOM = (id: string) => ["head", "spray", "bells", "spike", "drape", "ball", "cloud", "orchid"].includes(PLANT_BY_ID[id]?.structure ?? "");
 /** Models a VARIETY has of its own (VarietyDef.model): drawn in its plant's place, no plant themselves. */
 const VARIETY_MODELS = PLANTS.flatMap((p) => (p.varieties ?? []).flatMap((v) => (v.model ? [v.model] : [])));
+/** …a flower's has a head, a green's a sprig. */
+const FLOWER_VARIETIES = VARIETY_MODELS.filter((id) => HEADED_PLANTS.has(id));
 const MODELLED = [...PLANTS.map((p) => p.id), ...VARIETY_MODELS];
 const BULK = (id: string) => PLANT_BY_ID[id]?.structure === "bulk";
 
@@ -61,8 +63,8 @@ const tris = (m: BloomMesh) => m.indices.length / 3;
 // a stem, a green (a frond, a leaf, a blade, a branch, a twig, a pod, moss, hay) a sprig and a stem.
 for (const id of MODELLED) assert(STEM_PLANTS.has(id), `${id} has its whole stem`);
 for (const id of MODELLED) assert(HEADED_PLANTS.has(id) !== SPRIG_PLANTS.has(id), `${id} is a head or a sprig, never both`);
-assert(HEADED_PLANTS.size === 9 + 37 + 1 + 12 && SPRIG_PLANTS.size === 3 + 4 + 52 + 20 + VARIETY_MODELS.length && STEM_PLANTS.size === MODELLED.length, `59 heads and 79 greens in batches 1–4, and each variety's own model (${HEADED_PLANTS.size}, ${SPRIG_PLANTS.size})`);
-for (const id of HEADED_PLANTS) assert(STRUCTURE_BLOOM(id), `${id}'s head is a flower's (its structure blooms)`);
+assert(HEADED_PLANTS.size === 9 + 37 + 1 + 12 + FLOWER_VARIETIES.length && SPRIG_PLANTS.size === 3 + 4 + 52 + 20 + VARIETY_MODELS.length - FLOWER_VARIETIES.length && STEM_PLANTS.size === MODELLED.length, `59 heads and 79 greens in batches 1–4, and each variety's own model (${HEADED_PLANTS.size}, ${SPRIG_PLANTS.size})`);
+for (const id of HEADED_PLANTS) assert(STRUCTURE_BLOOM(id) || FLOWER_VARIETIES.includes(id), `${id}'s head is a flower's (its structure blooms)`);
 // The plants whose head is one fixed shape, the same whatever its seed (a spathe, an orchid's face).
 const FIXED = new Set(["calla", "phalaenopsis", "anthurium", "dendrobium", "vanda", "cymbidium"]);
 
@@ -165,8 +167,10 @@ for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as V3[
 // spirals (./petals.ts wrapPetalInto — their flat petals cut through each other and read as shards), the
 // rose stem's head ⌀96 and the lisianthus's ⌀74 with green buds, and the limonium's puffs are clumps of
 // a real size however short it is cut.
+// 2027-01-02 (photographs of real events beside the room, close up): the rose is lighter in its folds, the
+// hydrangea swells in lobes of broader sepals and the peony is a ruffled spiral.
 {
-  const FROZEN_1_2 = "326f0a92abeca57fbe9fa9d8770b8298a73e72ebc179592d7a7ece68a4d6362a";
+  const FROZEN_1_2 = "d39495c00ad8768b76ee932f3e39a95310a0b85067e501b3d460b462d6384a88";
   const h = createHash("sha256");
   const feed = (m: BloomMesh | null | undefined) => {
     if (!m) return void h.update("-|");
