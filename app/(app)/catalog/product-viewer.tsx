@@ -26,6 +26,7 @@ import { detectDevice } from "@/components/scene/device";
 import { MODAL_CLASS, ModalFooter, ModalHeader } from "@/components/modal-frame";
 import { Button } from "@/components/button";
 import { BackdropSwitch, NO_ZONES, PaneViewer, useFollowedFocus, useSceneBackdrop, useSettledScene, type SceneSubject } from "./scene-pane";
+import { ShadePicker } from "./shade-picker";
 import { productViewerKey, shownShade } from "./product-viewer-key";
 
 /** The caller's one verb in the footer — "עריכת הפריט" in the catalog, "הוספה לקטלוג שלי" in the
@@ -44,7 +45,7 @@ export interface ProductViewer3DProps {
   action?: ViewerAction;
 }
 
-/** The live shades a row is drawn in — what the chips offer. */
+/** The live shades a row is drawn in — what the shade picker offers. */
 const liveShades = (p: Product | null) => p?.variants.filter((v) => !v.archived) ?? [];
 
 export function ProductViewer3D({ product, open, onClose, action }: ProductViewer3DProps) {
@@ -113,28 +114,6 @@ export function ProductViewer3D({ product, open, onClose, action }: ProductViewe
       <div className="flex max-h-[calc(100dvh-2rem)] flex-col text-start">
         <ModalHeader tile={<Box className="h-[18px] w-[18px]" strokeWidth={1.75} />} title={product?.name ?? ""} titleId={titleId} facts={facts} onClose={onClose} />
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-5 pb-5 pt-4">
-          {shades.length >= 2 && (
-            <div role="group" aria-label="גוון" className="flex flex-wrap gap-1.5">
-              {shades.map((v) => {
-                const on = v.id === shade;
-                return (
-                  <button
-                    key={v.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setPicked({ id, shade: v.id })}
-                    className={
-                      "inline-flex h-[30px] items-center gap-1.5 rounded-pill border ps-1.5 pe-2.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent " +
-                      (on ? "border-accent-line bg-accent-wash font-bold text-accent-deep" : "border-border bg-canvas text-ink-soft hover:border-accent-line")
-                    }
-                  >
-                    <span aria-hidden className={"block h-[18px] w-[18px] rounded-full border border-ink/15 " + (v.swatch ? "" : "bg-inset")} style={v.swatch ? { background: v.swatch } : undefined} />
-                    {v.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
           <div className="relative h-[440px] shrink-0 overflow-hidden rounded-md bg-inset">
             {scene && (
               <PaneViewer
@@ -160,8 +139,22 @@ export function ProductViewer3D({ product, open, onClose, action }: ProductViewe
                 {pending ? "בונה את החלל…" : "אין מה להציג בתלת־ממד"}
               </div>
             )}
-            {/* On the picture, in the corner the item editor's 3D view keeps it in; the hint takes the foot. */}
-            <BackdropSwitch value={backdrop} onChange={pickBackdrop} tabbable={open} className="absolute top-3 end-3 z-10" />
+            {/* On the picture: the shade at the start, the backdrop in the corner the item editor's 3D view keeps
+                it in (the first in the DOM, so on a phone it keeps the top line and the shade goes under it);
+                the hint takes the foot. */}
+            <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-row-reverse flex-wrap items-start justify-between gap-2">
+              <BackdropSwitch value={backdrop} onChange={pickBackdrop} tabbable={open} className="pointer-events-auto shrink-0" />
+              {shades.length >= 2 && (
+                <ShadePicker
+                  label="גוון"
+                  options={shades.map((v) => ({ id: v.id, name: v.name || "ללא שם", swatch: v.swatch }))}
+                  value={shade ?? null}
+                  onChange={(next) => next !== null && setPicked({ id, shade: next })}
+                  floating
+                  className="pointer-events-auto max-w-full"
+                />
+              )}
+            </div>
             <span className="pointer-events-none absolute bottom-3 start-3 rounded-pill bg-surface/85 px-3 py-1 text-[11px] text-muted shadow-lifted">
               גרירה מסובבת · גלגלת מקרבת
             </span>
