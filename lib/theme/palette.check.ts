@@ -4,6 +4,7 @@
 // that fails looks fine to the person who chose it — so the arithmetic is done here.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ZONE_COLOURS } from "../venues/zone-colour";
 import { THEME_GROUND } from "./script";
 
 const css = readFileSync(join(__dirname, "../../app/globals.css"), "utf8");
@@ -59,6 +60,9 @@ const PAIRS: [ink: string, grounds: string[]][] = [
   ["magenta-ink", ["magenta-tint", "surface"]],
   ["blush-ink", ["blush-tint", "surface"]],
 ];
+// A zone's block in the calendar (EventCard): its words in ink and ink-soft.
+const ZONE_TINTS = ZONE_COLOURS.map((c) => `zone-${c}-tint`);
+for (const ink of ["ink", "ink-soft"]) PAIRS.push([ink, ZONE_TINTS]);
 
 let failed = 0;
 for (const [name, set] of Object.entries(SETS)) {

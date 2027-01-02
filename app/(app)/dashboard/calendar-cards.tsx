@@ -1,4 +1,7 @@
-import { CheckCircle2, Lock, Sparkles } from "lucide-react";
+import { Check, CheckCircle2, Hourglass, Lock, Moon, Pencil, PencilRuler, Sparkles, Sun, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ZONE_COLOUR_THEME } from "@/components/zone-colour";
+import { DAY_PART_LABEL, type DayPart } from "@/lib/events/day-part";
+import type { ColouredZone } from "@/lib/venues/zone-colour";
 import type { EventSummary } from "@/lib/events/types";
 import { zonesLabelOf } from "@/lib/events/types";
 import type { Appointment } from "@/lib/appointments/types";
@@ -19,6 +22,14 @@ export interface EventLook {
   progress?: number;
   /** A date that is no longer held — a lapsed option, an evening that did not close. */
   struck?: boolean;
+  /** The status's own glyph, when its tone's is not the right one. */
+  icon?: LucideIcon;
+  /** Set by useZoneLook (./zone-view.ts) on the calendar alone. `zones`: what the card is coloured by,
+   *  empty = the event has none yet, absent = nothing to colour by. */
+  zones?: ColouredZone[];
+  part?: DayPart;
+  /** Another event holds the same zone in the same part of that day. */
+  clash?: boolean;
 }
 
 // A diary entry in a day cell. THE SAME CARD AN EVENT GETS — same radius, same padding, same type
@@ -29,7 +40,7 @@ export interface EventLook {
 //
 // COLOUR IS THE KIND HERE, not the status — see KIND_CARD_THEME. The fill is the kind's tint, the
 // leading 3px rail is the kind's full hue, and the icon is its glyph. The glyph is the tell between
-// the species: an event always wears ✦, which no kind uses, so a wedding and a walkthrough sitting
+// the species: an event wears a sun or a moon (✦ where its hour is not read), which no kind uses, so a wedding and a walkthrough sitting
 // in one cell in two greens are still not the same object.
 //
 // A held meeting (`done`) goes grey with a tick rather than disappearing: the record of having met
@@ -137,16 +148,31 @@ export function BusyChip({ block, compact }: { block: BusyBlock; compact: boolea
   );
 }
 
-// THE DIARY CARD'S SHAPE (2026-10-30, the user: "improve it to look a bit more compact and more like
-// the meeting bubble"). Same rail, same leading glyph, same first line — name, then the hour — and
-// the same second line, here the zones with the status word at its end. The progress (a designer's
-// event only) is a slim bar under them: in a month cell without its number, which the tooltip still
-// carries; in a week cell, where the day is worked, with it. Four lines became two and a hairline.
+/** The status as a glyph, where its word has no room. Never the colour alone. */
+const TONE_ICON: Record<CardTone, LucideIcon> = { neutral: Pencil, accent: PencilRuler, warn: Hourglass, success: Check, alert: TriangleAlert };
+
+// ONE COLOUR, AND IT IS THE ZONE (2026-12-31, Ravid: "different colors to each zone, so it will be easy
+// to see what is what"; 2027-01-02: "should only be that, color = area"). The card is filled with its
+// first zone's colour (lib/venues/zone-colour.ts) and names it; no zone is the plain tray. Nothing else on
+// it is coloured: a second zone is its name in plain text, and the status a glyph in ink, with its word in
+// the tooltip, for a screen reader, and on the full-size card. Sun or moon leads: one zone can hold a
+// morning event and an evening one. Two events in one zone in one part of a day are said in words, by the
+// day's date and on the full-size card, and wear no outline.
+//
+// With no zones to colour by (`look.zones` absent: a venue nobody has divided yet) the ground and the
+// rail are the status's, as they were before.
 export function EventCard({ event: e, look, compact, onClick }: { event: EventSummary; look: EventLook; compact: boolean; onClick: () => void }) {
   const theme = STATUS_CARD_THEME[look.tone];
   const size = compact ? CHIP_SIZE.compact : CHIP_SIZE.full;
-  const where = zonesLabelOf(e);
-  const title = [e.clientName, where, e.time, look.progress !== undefined ? `${look.progress}%` : "", look.label].filter(Boolean).join(" · ");
+  const byZone = !!look.zones;
+  const [first, ...more] = look.zones ?? [];
+  const where = e.zonesLabel || (byZone ? "בלי אזור" : zonesLabelOf(e));
+  const what = [e.eventType, where].filter(Boolean).join(" · ");
+  const shown = first && more.length > 0 ? [e.eventType, first.name].filter(Boolean).join(" · ") : what;
+  const Part = look.part === "morning" ? Sun : look.part === "evening" ? Moon : Sparkles;
+  const Status = look.icon ?? TONE_ICON[look.tone];
+  const clash = look.clash && look.part ? `אירוע נוסף באותו אזור ב${DAY_PART_LABEL[look.part]}` : "";
+  const title = [e.clientName, what, e.time || (look.part ? DAY_PART_LABEL[look.part] : ""), look.progress !== undefined ? `${look.progress}%` : "", look.label, clash].filter(Boolean).join(" · ");
 
   return (
     <button
@@ -154,34 +180,36 @@ export function EventCard({ event: e, look, compact, onClick }: { event: EventSu
       onClick={onClick}
       title={title}
       className={
-        "flex flex-col border-s-[3px] text-start transition-transform hover:-translate-y-px hover:shadow-floating " +
-        size.card + " " + theme.bg + " " + theme.rail
+        "flex flex-col text-start transition-transform hover:-translate-y-px hover:shadow-floating " +
+        size.card + " " + (byZone ? (first ? ZONE_COLOUR_THEME[first.colour].tint : "bg-tray") : "border-s-[3px] " + theme.bg + " " + theme.rail)
       }
     >
-      <div className={"flex items-center " + (compact ? "gap-1.5" : "gap-2")}>
-        <Sparkles className={size.icon + " shrink-0 " + theme.text} strokeWidth={2} />
+      <div className={"flex w-full items-center " + (compact ? "gap-1.5" : "gap-2")}>
+        <Part className={size.icon + " shrink-0 " + (byZone ? "text-ink" : theme.text)} strokeWidth={2} aria-hidden />
         <span
           className={
             "min-w-0 flex-1 truncate font-semibold " + size.name + " " +
-            (look.struck ? "text-muted line-through" : "text-ink")
+            (look.struck ? "text-ink-soft line-through" : "text-ink")
           }
         >
           {e.clientName}
         </span>
-        {e.time && <span className={"nums shrink-0 font-semibold " + size.time + " " + theme.text}>{e.time}</span>}
+        {look.part && <span className="sr-only">{DAY_PART_LABEL[look.part]}</span>}
+        {e.time && <span className={"nums shrink-0 font-semibold " + size.time + " " + (byZone ? "text-ink" : theme.text)}>{e.time}</span>}
       </div>
-      <div className={"flex items-center " + (compact ? "gap-1.5" : "gap-2")}>
-        <span className={"min-w-0 flex-1 truncate text-ink-soft " + size.meta}>{where}</span>
-        <span className={"shrink-0 font-semibold " + size.meta + " " + theme.text}>{look.label}</span>
+      <div className={"flex w-full items-center " + (compact ? "gap-1.5" : "gap-2")}>
+        <span className={"min-w-0 flex-1 truncate text-ink-soft " + size.meta}>{shown}</span>
+        {byZone ? (
+          <span className={"flex shrink-0 items-center gap-1 font-semibold text-ink " + size.meta}>
+            <span className={compact ? "sr-only" : undefined}>{look.label}</span>
+            <Status className={size.icon + " shrink-0"} strokeWidth={2.25} aria-hidden />
+          </span>
+        ) : (
+          <span className={"shrink-0 font-semibold " + size.meta + " " + theme.text}>{look.label}</span>
+        )}
       </div>
-      {look.progress !== undefined && (
-        <div className="flex items-center gap-2">
-          <div className={"min-w-0 flex-1 overflow-hidden rounded-full bg-canvas/70 " + (compact ? "h-[3px]" : "h-1")}>
-            <div className={"h-full rounded-full " + theme.bar} style={{ width: `${look.progress}%` }} />
-          </div>
-          {!compact && <span className={"nums shrink-0 font-bold " + size.meta + " " + theme.text}>{look.progress}%</span>}
-        </div>
-      )}
+      {clash && <span className={compact ? "sr-only" : "font-semibold text-ink " + size.meta}>{clash}</span>}
+      {more.length > 0 && <span className={"w-full truncate text-ink-soft " + size.meta}>+ {more.map((z) => z.name).join(", ")}</span>}
     </button>
   );
 }

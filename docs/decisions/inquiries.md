@@ -2,7 +2,7 @@
 
 The long form of `.claude/rules/inquiries.md`. Spec: docs/superpowers/specs/2027-01-02-inquiry-form-design.md.
 
-- **A stranger's inquiry is a row of its own until the studio opens it (2027-01-02, migration 0049).** `inquiries` holds what was sent; `openInquiry` (lib/inquiries/actions.ts) writes the event, its `quote_drafts` row and the inquiry's `event_id` in ONE transaction (`writeEvent`'s `afterWrite`), claiming the inquiry with `event_id is null`. Two designers pressing at once get one event; the loser's transaction rolls back and it is handed the winner's id. Deleting the event sets `event_id` back to null, so the inquiry waits again.
+- **A stranger's inquiry is a row of its own until the studio opens it (2027-01-02, migration 0050).** `inquiries` holds what was sent; `openInquiry` (lib/inquiries/actions.ts) writes the event, its `quote_drafts` row and the inquiry's `event_id` in ONE transaction (`writeEvent`'s `afterWrite`), claiming the inquiry with `event_id is null`. Two designers pressing at once get one event; the loser's transaction rolls back and it is handed the winner's id. Deleting the event sets `event_id` back to null, so the inquiry waits again.
 
 - **The public page reads through an allow-list (2027-01-02).** `lib/inquiries/items.ts` names its columns one by one and `publicItem` names what leaves. Both folders are in `CLIENT_FACING`, so `check:costs` fails on a cost. The database walk is `lib/db/verify-inquiries.ts` and not in `lib/inquiries`, because it writes a cost price in order to prove that it does not leave.
 

@@ -46,6 +46,8 @@ import type { VenueStructure } from "@/lib/venues/structure";
 import { grantedVenueIds } from "@/lib/venues/granted";
 import type { DesignDocumentContent, DesignTable } from "@/lib/design-document/types";
 import { surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
+import { dayPartOf } from "@/lib/events/day-part";
+import { readEveningFrom } from "@/lib/settings/evening";
 import type { EventDemand, ProcurementItem, ProcurementLookup } from "./procurement";
 
 /** What an event row has to carry to be reduced. The callers select exactly these. */
@@ -53,6 +55,7 @@ export interface DemandEventRow {
   id: string;
   clientName: string;
   eventDate: string | null;
+  startTime: string | null;
   venueId: string | null;
   confirmedAt: Date | null;
 }
@@ -388,7 +391,7 @@ export async function assembleDemands(
   //
   // It reads the confirmation now. An event with a quote out but no answer stays in `potential`,
   // where the screen renders it greyed and totals it as exposure — which is what it is.
-  const [spareRows] = await Promise.all([
+  const [spareRows, eveningFrom] = await Promise.all([
     // packing_spares carries no organizationId — it is a leaf of one event, and the join is what
     // scopes it. Same reason as fetchSpares in lib/outputs/actions.ts.
     database
@@ -400,6 +403,7 @@ export async function assembleDemands(
       .from(packingSpares)
       .innerJoin(events, eq(events.id, packingSpares.eventId))
       .where(and(inArray(packingSpares.eventId, eventIds), eq(events.organizationId, organizationId))),
+    readEveningFrom(organizationId),
   ]);
 
   // Wall graphs, for the venues this person may actually open.
@@ -443,6 +447,7 @@ export async function assembleDemands(
         eventId: e.id,
         label: e.clientName,
         date: e.eventDate,
+        part: dayPartOf(e.startTime, eveningFrom),
         committed: committedEvents.has(e.id),
         drawn: !!doc,
         measured: !stretched || !!structure,

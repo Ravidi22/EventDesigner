@@ -10,8 +10,12 @@
 //             (lib/suppliers/to-order.ts) start naming somebody. They were constants; a studio that
 //             orders flowers ten days out and one that orders three days out do not share them.
 //
+// And one line of the calendar's: where its evening starts (lib/events/day-part.ts), which decides
+// whether two events in one zone, or one item in two events, meet.
+//
 // Pure; `check:setup-rules`. Stored whole in `studio_settings.setup_rules` (null = never set = the
 // defaults below, so a studio that never opened the screen follows the app's numbers).
+import { DEFAULT_EVENING_FROM } from "@/lib/events/day-part";
 import { cleanSetupDay, type SetupDay } from "@/lib/events/setup-day";
 
 export type SetupDefaults = Omit<SetupDay, "siteContact">;
@@ -26,9 +30,11 @@ export interface SetupRules {
   orderLeadDays: number;
   /** A confirmed event this many days away with nobody on its truck → choose crew. */
   crewSoonDays: number;
+  /** "HH:mm": an event that starts before it is a morning's, from it on an evening's. */
+  eveningFrom: string;
 }
 
-export type SetupWaitId = Exclude<keyof SetupRules, "defaults">;
+export type SetupWaitId = Exclude<keyof SetupRules, "defaults" | "eveningFrom">;
 
 export const DEFAULT_SETUP_RULES: SetupRules = {
   defaults: {},
@@ -36,6 +42,7 @@ export const DEFAULT_SETUP_RULES: SetupRules = {
   supplierWaitDays: 1,
   orderLeadDays: 7,
   crewSoonDays: 7,
+  eveningFrom: DEFAULT_EVENING_FROM,
 };
 
 /** The four waits, their bounds and words — one list the settings screen draws and `cleanSetupRules`
@@ -60,10 +67,11 @@ export function cleanSetupRules(value: unknown): SetupRules {
     const raw = v[w.id];
     if (typeof raw === "number" && Number.isFinite(raw)) out[w.id] = Math.round(Math.min(w.max, Math.max(w.min, raw)));
   }
+  if (typeof v.eveningFrom === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v.eveningFrom)) out.eveningFrom = v.eveningFrom;
   return out;
 }
 
 /** The rules equal the app's own — the screen's "ברירת מחדל" has nothing to do. */
 export function isDefaultSetupRules(r: SetupRules): boolean {
-  return Object.keys(r.defaults).length === 0 && SETUP_WAITS.every((w) => r[w.id] === DEFAULT_SETUP_RULES[w.id]);
+  return Object.keys(r.defaults).length === 0 && r.eveningFrom === DEFAULT_SETUP_RULES.eveningFrom && SETUP_WAITS.every((w) => r[w.id] === DEFAULT_SETUP_RULES[w.id]);
 }

@@ -12,6 +12,9 @@ import type { BusyBlock } from "@/lib/google/types";
 import { useBusy } from "@/lib/google/use-busy";
 import { useVenues } from "@/lib/venues/use-venues";
 import { useActiveVenueScope } from "@/lib/venues/use-active-venue-scope";
+import { dayPartOf } from "@/lib/events/day-part";
+import type { ColouredZone } from "@/lib/venues/zone-colour";
+import type { CalendarZones } from "./zone-view";
 import { CalendarCard } from "./calendar-card";
 import { TodayFocus } from "./today-focus";
 import { PhoneHome } from "./phone-home";
@@ -48,6 +51,9 @@ export interface StudioDashboardData {
   events: EventSummary[];
   appointments: Appointment[];
   busy: BusyBlock[];
+  /** What the calendar colours an event by (lib/venues/zone-colours-read.ts), and where its evening starts. */
+  zones: ColouredZone[];
+  eveningFrom: string;
   googleConnected: boolean;
   suggestGoogle: boolean;
 }
@@ -79,6 +85,8 @@ export function DashboardScreen({
           initialEvents={value.events}
           initialAppointments={value.appointments}
           initialBusy={value.busy}
+          zones={value.zones}
+          eveningFrom={value.eveningFrom}
           busyWindow={busyWindow}
           googleConnected={value.googleConnected}
           suggestGoogle={value.suggestGoogle}
@@ -96,6 +104,8 @@ function DashboardBody({
   initialEvents,
   initialAppointments,
   initialBusy,
+  zones,
+  eveningFrom,
   busyWindow,
   googleConnected,
   suggestGoogle = false,
@@ -106,6 +116,8 @@ function DashboardBody({
   initialAppointments: Appointment[];
   /** The signed-in designer's own Google entries, read on the server with everything else. */
   initialBusy: BusyBlock[];
+  zones: ColouredZone[];
+  eveningFrom: string;
   busyWindow: { from: string; to: string };
   /** Whether there is a connection with the pull switched on — see useBusy, which goes inert
    *  without one rather than asking the server the same empty question on every month click. */
@@ -183,13 +195,19 @@ function DashboardBody({
   const jumpTo = (iso: string) => setJump((j) => ({ iso, n: (j?.n ?? 0) + 1 }));
 
   // An event names its venue directly now (it occupies zones OF a venue), so scoping to the
-  // sidebar's active venue is a field read — no hall→venue lookup table in between.
+  // sidebar's active venue is a field read — no hall→venue lookup table in between. One with no venue
+  // yet shows on every venue's calendar, in grey: hidden, it was on none of them.
   const visibleEvents = useMemo(
-    () => events.filter((e) => !e.archived && e.venueId === activeVenueId),
+    () => events.filter((e) => !e.archived && (!e.venueId || e.venueId === activeVenueId)),
     [events, activeVenueId],
   );
 
-  // Meetings scope the same way, with one deliberate difference: a meeting that names NO venue shows
+  const where = useMemo<CalendarZones>(
+    () => ({ zones, venueId: activeVenueId, partOf: (e) => dayPartOf(e.time, eveningFrom) }),
+    [zones, activeVenueId, eveningFrom],
+  );
+
+  // Meetings scope the same way: a meeting that names NO venue shows
   // on every venue's dashboard rather than on none. That is the prospect case — a first meeting
   // booked before anyone has decided where the wedding will be — and hiding it until a property is
   // chosen would lose exactly the meeting where the property gets chosen.
@@ -279,6 +297,7 @@ function DashboardBody({
             events={visibleEvents}
             appointments={visibleAppointments}
             busy={busy}
+            where={where}
             onOpenEvent={setSelectedEvent}
             onOpenAppointment={editAppointment}
             addItems={addItems}
@@ -300,6 +319,7 @@ function DashboardBody({
       ) : (
         <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
           <TodayFocus
+            where={where}
             events={visibleEvents}
             appointments={visibleAppointments}
             busy={busy.byDate.get(toISODate(new Date())) ?? []}
@@ -318,6 +338,7 @@ function DashboardBody({
         events={visibleEvents}
         appointments={visibleAppointments}
         busy={busy}
+        where={where}
         onOpenEvent={setSelectedEvent}
         onOpenAppointment={editAppointment}
         addItems={addItems}

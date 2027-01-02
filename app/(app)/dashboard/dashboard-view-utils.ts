@@ -70,11 +70,10 @@ export const TONE_CLASS: Record<CardTone, string> = {
   alert: "bg-alert-tint text-alert-ink",
 };
 
-// Calendar event cards used to be themed per-hall, but that meant a card's color didn't match
-// its own status pill (a "design"-stage card could land on the amber hall theme, clashing with
-// its purple status text) — so the whole card (background, bar, time, percentage, status word)
-// is themed by STATUS_TONE instead, one consistent color per card, matching TONE_CLASS/StatusChip
-// everywhere else a status shows.
+// An event's STATUS as colours. The calendar's card is filled with its ZONE's colour
+// (components/zone-colour.tsx) and takes only the `rail` from here: once before the whole card was
+// coloured by the hall with the status written on it in its own hue, and the two clashed. Everything
+// else that draws an event (today, the week ahead, a venue with no zones) takes the whole theme.
 // `rail` is the 3px leading edge a diary card wears too (KIND_CARD_THEME), in the status's hue.
 export interface CardTheme {
   bg: string;
@@ -147,7 +146,7 @@ export const KIND_DOT: Record<AppointmentKind, string> = {
   tasting: "bg-warn",
 };
 
-// The glyph half of the same answer. An event card always wears ✦ (Sparkles), which no kind here
+// The glyph half of the same answer. An event card wears a sun, a moon or ✦, which no kind here
 // may take, so this is also what separates a diary card from an event at a glance — and it is what keeps the eight kinds
 // apart for anyone reading the grid without color, which is the whole point of not leaning on hue
 // alone. `done` swaps in a tick at the call site rather than being an entry here: it is a state, not

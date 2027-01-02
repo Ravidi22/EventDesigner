@@ -30,7 +30,7 @@ Procurement is derived from the drawings, never typed. The marketplace is the on
   - `Product.spareRate` (whole %) multiplies the ORDER line in `orderQuantity` (procurement.ts; readiness.ts reads the same) — consumables only, never rentals, never a usage log.
 
 - **Procurement is derived, never typed.** `lib/suppliers/procurement.ts` reduces the drawings in a date window; there is no "how much did I use" input anywhere and there must not be.
-  - `Product.stockKind` picks the reduction: `consumable` summed, `owned` peaked against `stockQty` on its busiest single day, `rented` listed per event.
+  - `Product.stockKind` picks the reduction: `consumable` summed, `owned` peaked against `stockQty` in its busiest morning or evening, `rented` listed per event.
   - Only events with an `issued_quotes` row feed the order; undrawn, unmeasured and unquoted events are counted and stated on screen, never absorbed.
 
 - **ספקים ורכש is two tabs and the marketplace (2026-12-03, the user's claude.ai/design board "Suppliers" 2a/2b, design project 191cd470… — Production/Suppliers/Marketplace/Billing.dc.html are its REDESIGN 1–4 of 4; all four built on the same branch (PR #14); branch feat/2026-12-03-suppliers-redesign).**
@@ -41,3 +41,5 @@ Procurement is derived from the drawings, never typed. The marketplace is the on
   - Every list bar is `components/control-bar.tsx`.
 
 - **גילוי ספקים** (/marketplace) has a shop | product toggle; the by-product comparison is `lib/marketplace/compare.ts` (`check:market-compare`).
+
+- **Owned stock is counted per morning and per evening, and the sketch warns while it is drawn (2026-12-31).** `EventDemand.part`; the peak is per `date|part`. `fetchStockElsewhere` + `shortStock` (lib/production/short-stock.ts) in the studio's `mode="full"` alone, never in the meeting: the line names another client.

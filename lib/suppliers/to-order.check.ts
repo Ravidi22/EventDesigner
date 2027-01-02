@@ -14,8 +14,8 @@ const ITEMS: Record<string, ProcurementItem> = {
 };
 
 const demands: EventDemand[] = [
-  { eventId: "a", label: "כץ", date: "2026-12-07", committed: true, drawn: true, measured: true, rows: [{ variantId: "roses", quantity: 10 }, { variantId: "chairs", quantity: 100 }, { variantId: "candles", quantity: 20 }] },
-  { eventId: "b", label: "מזרחי", date: "2026-12-17", committed: true, drawn: true, measured: true, rows: [{ variantId: "roses", quantity: 5 }, { variantId: "chairs", quantity: 50 }] },
+  { eventId: "a", label: "כץ", date: "2026-12-07", part: "evening", committed: true, drawn: true, measured: true, rows: [{ variantId: "roses", quantity: 10 }, { variantId: "chairs", quantity: 100 }, { variantId: "candles", quantity: 20 }] },
+  { eventId: "b", label: "מזרחי", date: "2026-12-17", part: "evening", committed: true, drawn: true, measured: true, rows: [{ variantId: "roses", quantity: 5 }, { variantId: "chairs", quantity: 50 }] },
 ];
 const report = procurementReport(demands, (id) => ITEMS[id], { from: "2026-12-02", to: "2027-01-01" });
 const TODAY = "2026-12-02";

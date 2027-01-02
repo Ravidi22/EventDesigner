@@ -6,6 +6,8 @@ import { fetchGoogleBusy, fetchGoogleStatus } from "@/lib/google/actions";
 import { defaultBusyWindow } from "@/lib/google/mapping";
 import { fetchBookings } from "@/lib/hosting/actions";
 import { fetchMenu } from "@/lib/menus/actions";
+import { fetchSetupRules } from "@/lib/settings/actions";
+import { readZoneColours } from "@/lib/venues/zone-colours-read";
 import { DashboardScreen, type StudioDashboardData } from "./dashboard-screen";
 import { VenueDashboard, type VenueDashboardData } from "./venue-dashboard";
 import { TwoStepNudge } from "@/components/two-step-nudge";
@@ -85,10 +87,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       fetchAppointments(),
       fetchGoogleBusy(busyWindow.from, busyWindow.to),
       fetchGoogleStatus(),
-    ]).then(([bookings, menu, appointments, busy, google]) => ({
+      session.organizationId ? readZoneColours(session.organizationId) : [],
+    ]).then(([bookings, menu, appointments, busy, google, zones]) => ({
       bookings,
       appointments,
       busy,
+      zones,
       dishes: menu.dishes,
       packages: menu.packages,
       googleConnected: google.connection?.pullEnabled ?? false,
@@ -108,10 +112,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     fetchAppointments(),
     fetchGoogleBusy(busyWindow.from, busyWindow.to),
     fetchGoogleStatus(),
-  ]).then(([events, appointments, busy, google]) => ({
+    session.organizationId ? readZoneColours(session.organizationId) : [],
+    fetchSetupRules(),
+  ]).then(([events, appointments, busy, google, zones, rules]) => ({
     events,
     appointments,
     busy,
+    zones,
+    eveningFrom: rules.eveningFrom,
     googleConnected: google.connection?.pullEnabled ?? false,
     suggestGoogle: google.configured && !google.connection?.pullEnabled,
   }));

@@ -1,5 +1,6 @@
 "use client";
 
+import { DAY_PART_LABEL } from "@/lib/events/day-part";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -393,7 +394,7 @@ function EventsAside({ progress, selected, onSelect, stock }: { progress: EventP
                 </div>
                 <div className="nums mt-1 text-xs text-muted">
                   {shortDay(s.peakDate)}
-                  {s.peakEvents > 1 && ` · ${s.peakEvents} אירועים באותו יום`}
+                  {s.peakEvents > 1 && ` · ${s.peakEvents} אירועים באותו ${DAY_PART_LABEL[s.peakPart]}`}
                 </div>
               </div>
             ))

@@ -419,6 +419,7 @@ export async function fetchProcurement(from: string, to: string): Promise<Procur
       id: events.id,
       clientName: events.clientName,
       eventDate: events.eventDate,
+      startTime: events.startTime,
       venueId: events.venueId,
       confirmedAt: events.confirmedAt,
     })

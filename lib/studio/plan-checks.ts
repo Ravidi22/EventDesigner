@@ -7,7 +7,7 @@ import type { ListRef } from "./plan-list";
 
 export interface CheckRow {
   key: string;
-  kind: "clearance" | "missing" | "keepout";
+  kind: "clearance" | "missing" | "keepout" | "stock";
   text: string;
   refs: ListRef[];
 }

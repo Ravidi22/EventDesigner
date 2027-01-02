@@ -23,6 +23,7 @@ import { outlineBounds, polygonAreaMm2, type Bounds } from "@/lib/studio/geometr
 import { faceAt, type Face } from "./faces";
 import type { StructureFeature, SurfaceMaterial } from "./structure";
 import { featuresBoundary } from "./feature-zones";
+import type { ZoneColour } from "./zone-colour";
 
 //   hall    — enclosed and roofed; walls, doors, ceiling height
 //   canopy  — a חופה: a real structure open to the sky
@@ -68,6 +69,8 @@ export interface Zone {
    *  the same materials as a `surface` feature). The tint above, if any, colours the material.
    *  Absent = no surface: the kind's tint, as every zone drew before this. */
   surface?: SurfaceMaterial;
+  /** Its colour in the calendar (./zone-colour.ts), never on the plan. Absent = automatic. */
+  calendarColour?: ZoneColour;
   createdAt: number;
 }
 

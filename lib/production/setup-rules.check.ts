@@ -22,4 +22,8 @@ assert(r.orderLeadDays === 60, "above the ceiling is the ceiling");
 assert(r.crewSoonDays === DEFAULT_SETUP_RULES.crewSoonDays, "a string is not a number");
 assert(!("organizationId" in r), "nothing else is kept");
 assert(!isDefaultSetupRules(r), "changed rules are not the default");
+assert(r.eveningFrom === "17:00", "no evening sent is five o'clock");
+const noon = cleanSetupRules({ eveningFrom: "15:30" });
+assert(noon.eveningFrom === "15:30" && !isDefaultSetupRules(noon), "the studio's own evening is kept and is a change");
+assert(cleanSetupRules({ eveningFrom: "25:00" }).eveningFrom === "17:00", "an hour that is not one is the default");
 console.log("setup-rules self-check passed");
