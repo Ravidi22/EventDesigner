@@ -268,13 +268,12 @@ const leafy = hung.parts.find((p): p is Extract<Part, { shape: "blob" }> => p.sh
 assert(!!leafy && near(partSpan(leafy)[0], 400 - 400 * 0.8, 400 * 0.05), "…and the filler the heads sit in hangs from the top, flipped with them, its underside above the lowest heads");
 // A modelled green (the eucalyptus) is its sprig (./plant-mesh.ts), flipped as a leaf is.
 const leaves = hung.instanced.filter((r) => r.key.startsWith("leaf:") || r.key.startsWith("sprig:"));
+const upLeaves = upright.instanced.filter((r) => r.key.startsWith("leaf:") || r.key.startsWith("sprig:"));
 assert(
   leaves.length > 0 &&
-    leaves.every((r) => {
-      const [lo, hi] = partSpan(r.parts[0]);
-      return near(r.at.at.z, 400 - 400 * 0.45 - hi - lo);
-    }),
-  "the leaves droop at 0.55 h from the top, moved by their own span",
+    leaves.length === upLeaves.length &&
+    leaves.every((r, i) => near(r.at.at.z, 400 - upLeaves[i].at.at.z) && near(looks(r), -looks(upLeaves[i]), 1e-9)),
+  "the sprigs laid over the surface turn over with it: each has its foot mirrored and looks down where it looked up",
 );
 const hungChained = hungFlowersBody(ctxOf(600, 400, { flowers: spec, chainMm: 2000 }));
 const cable = hungChained.parts.filter((p) => p.shape === "cylinder" && p.at.z === 400);

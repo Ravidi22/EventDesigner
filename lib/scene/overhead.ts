@@ -1628,7 +1628,8 @@ function flipInstance(r: InstanceRequest, H: number): InstanceRequest {
   const at = { ...r.at, at: vec3(r.at.at.x, r.at.at.y, H - r.at.at.z - hi - lo) };
   if (r.parts[0]?.shape === "bloom") at.tiltDeg = 180 - (r.at.tiltDeg ?? 0);
   // A flower area's foliage (./flower-area.ts) turns over too, about its own middle: its leaves look down.
-  else if (r.key.startsWith("area-mass")) return { ...r, at: { ...at, at: vec3(at.at.x, at.at.y, H - r.at.at.z), tiltDeg: 180 - (r.at.tiltDeg ?? 0) } };
+  // So does a sprig laid along the surface (./flower-green.ts), about its foot, or it grew back into the mass.
+  else if (r.key.startsWith("area-mass") || (r.key.startsWith("sprig:") && r.at.tiltDeg !== undefined)) return { ...r, at: { ...at, at: vec3(at.at.x, at.at.y, H - r.at.at.z), tiltDeg: 180 - (r.at.tiltDeg ?? 0) } };
   return { ...r, at };
 }
 

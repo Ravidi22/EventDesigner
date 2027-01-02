@@ -109,6 +109,8 @@ export interface WrapPetal {
   h: number;
   roll: number;
   corner: number;
+  /** How much its top edge drops toward the sides (absent 0.3; a shut heart's lips run nearly level). */
+  sides?: number;
   tuck: number;
   /** How soon it bellies out (absent 0.85; less = a fuller cup, seen from the side). */
   belly?: number;
@@ -132,7 +134,7 @@ export function wrapPetalInto(m: BloomMesh, p: WrapPetal): void {
       const u = (2 * j) / (cols - 1) - 1;
       const e = Math.abs(u);
       // Its top edge is an arc: the sides stop short of the middle.
-      const t = v * (1 - 0.3 * e * e * e);
+      const t = v * (1 - (p.sides ?? 0.3) * e * e * e);
       const th = p.az + u * p.half * (0.55 + 0.45 * Math.sin((Math.PI / 2) * Math.min(1, v * 1.6)));
       const lip = Math.max(0, (v - 0.55) / 0.45);
       let rho = p.foot + (p.rad - p.foot) * Math.pow(Math.sin((t * Math.PI) / 2), p.belly ?? 0.85) + p.tuck * u * v;
