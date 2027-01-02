@@ -1,13 +1,19 @@
 // Self-check for a design made of parts (lib/catalog/item-model.ts, lib/scene/model-body.ts,
 // lib/mcp/tools-models.ts). Run: npm run check:item-model
 import assert from "node:assert/strict";
-import { MODEL_CATEGORIES, MODEL_SOLIDS_MAX, MODEL_TRIANGLES_MAX, cleanModel, cleanPart, modelBox, modelFrom, type ItemModel, type P3 } from "@/lib/catalog/item-model";
+import { CHAIR_TRIANGLES_MAX, MODEL_CATEGORIES, MODEL_SOLIDS_MAX, MODEL_TRIANGLES_MAX, cleanModel, cleanPart, modelBox, modelFrom, type ItemModel, type P3 } from "@/lib/catalog/item-model";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import type { Product } from "@/lib/catalog/types";
-import { FLUTED_LAMP } from "@/lib/catalog/item-model.sample";
+import { FLUTED_LAMP, QUILTED_CHAIR } from "@/lib/catalog/item-model.sample";
 import { MODEL_PART, modelRefusal, modelSizeOf } from "@/lib/mcp/tools-models";
 import { bodyGeometry } from "@/components/scene/scene-geometry";
+import { softGrid } from "@/lib/catalog/soft-shapes";
+import { primeCatalog } from "@/lib/catalog/storage";
+import type { DesignDocumentContent } from "@/lib/design-document/types";
+import { SceneCollector } from "./collect";
 import { itemScene } from "./item-scene";
+import { puffAt } from "./craft";
+import { tableNodes } from "./tables";
 import type { BodyNode } from "./types";
 
 const lamp: Product = {
@@ -92,7 +98,7 @@ const big = drawn(bodyOf({ ...designed, dimensions: { heightMm: 1460, diameterMm
 near(big.h, 1460, 3, "a resized row scales its design");
 near(big.w, 700, 16, "…on the plan too");
 assert(bodyOf(lamp).parts.length < 10, "a row with no model keeps its picture");
-assert(modelRefusal(lamp) === null && /כיסאות/.test(modelRefusal({ ...lamp, category: "chairs" }) ?? "") && !!modelRefusal({ ...lamp, archived: true }) && !!modelRefusal({ ...lamp, dimensions: { heightMm: 0, diameterMm: 350 } }), "a chair, an archived row and one with no height take none");
+assert(modelRefusal(lamp) === null && /שולחנות/.test(modelRefusal({ ...lamp, category: "tables" }) ?? "") && !!modelRefusal({ ...lamp, archived: true }) && !!modelRefusal({ ...lamp, dimensions: { heightMm: 0, diameterMm: 350 } }), "a table, an archived row and one with no height take none");
 assert([...MODEL_CATEGORIES].every((c) => CATEGORY_BY_ID[c]), "every category named exists");
 
 // A centrepiece and a game table stand as their designs — a centrepiece hung from the ceiling too, never as a cloud of flowers.
@@ -113,6 +119,9 @@ for (const part of [
   { shape: "rod", points: [[0, 0, 0], [6, 0, 6]], thickness: 1, turn: 40, at: [1, 2, 3] },
   { shape: "plate", outline: [[0, 0], [8, 0], [8, 5]], thickness: 1, turn: 25, at: [2, 0, 1] },
   { shape: "plate", outline: [[0, 0], [8, 0], [8, 5]], thickness: 1, upright: true, turn: 25, at: [2, 0, 1] },
+  { shape: "cushion", outline: [[10, 8], [-10, 8], [-10, -8], [10, -8]], thickness: 6, crown: 1, at: [1, 2, 3], turn: 20 },
+  { shape: "cushion", outline: [[10, 0], [-10, 0], [-10, 20], [10, 20]], thickness: 6, rounded: 1, upright: true, piping: 1, at: [0, 2, 3] },
+  { shape: "shell", rows: [[[-10, 0, 0], [0, -6, 0], [10, 0, 0]], [[-12, 0, 20], [0, -8, 20], [12, 0, 20]]], thickness: 3, crown: 1, piping: 1, turn: 90, at: [0, 2, 1] },
 ] as unknown[]) {
   const p = cleanPart(part)!;
   const m = modelBox([p]);
@@ -124,5 +133,61 @@ for (const part of [
   near(got.h, m.max[2] * 10, 5, `top of ${what}`);
   near(got.floor, m.min[2] * 10, 5, `bottom of ${what}`);
 }
+
+// ── the upholstered chair of the photograph ──
+for (const p of QUILTED_CHAIR) assert(MODEL_PART.safeParse(p).success, `the tool's own schema takes ${JSON.stringify(p).slice(0, 80)}`);
+const chairCm = { width: 50, depth: 56, height: 87 };
+const chairRead = modelFrom(QUILTED_CHAIR, chairCm, CHAIR_TRIANGLES_MAX);
+if ("error" in chairRead) throw new Error(chairRead.error);
+assert.deepEqual(cleanModel(JSON.parse(JSON.stringify(chairRead.model))), chairRead.model, "a chair stored is the chair read back");
+const chairRow: Product = {
+  ...lamp, id: "designed-chair", name: "כיסא", category: "chairs", layer: "floor", dimensions: { widthMm: 500, depthMm: 560, heightMm: 870 },
+  variants: [{ id: "designed-mocha", name: "מוקה", swatch: "#9c867c" }, { id: "designed-red", name: "אדום", swatch: "#a03030" }], appearance: { shape: "rect", content: "none", model: chairRead.model },
+};
+const bodies = (nodes: { kind: string }[]) => nodes.filter((x): x is BodyNode => x.kind === "body" && (x as BodyNode).tag.type === "chair");
+const alone = itemScene(chairRow).scene.nodes.filter((x): x is BodyNode => x.kind === "body" && x.parts.some((p) => p.piece?.startsWith("model:")));
+assert(alone.length === 1, "a designed chair standing alone is its design");
+const chairBox = drawn(alone[0]);
+near(chairBox.h, 870, 5, "…87 cm high");
+near(chairBox.w, 500, 10, "…50 wide");
+assert(chairBox.triangles <= chairRead.triangles * 1.1 && chairBox.triangles >= chairRead.triangles * 0.8, `…its triangles as counted (${chairRead.triangles}, ${Math.round(chairBox.triangles)})`);
+
+const round: Product = { id: "designed-table", name: "שולחן", category: "tables", layer: "floor", dimensions: { diameterMm: 1800, heightMm: 750 }, categoryFields: { seats: 8 }, styleTags: [], variants: [] } as unknown as Product;
+// An old reshaping of Eve's own chair, left on the row, never touches the design.
+const reshaped: Product = { ...chairRow, id: "designed-reshaped", variants: [{ id: "designed-reshaped-1", name: "מוקה", swatch: "#9c867c" }], appearance: { ...chairRow.appearance!, forms: { legs: { preset: "sabre" }, seat: { preset: "round" } } } } as unknown as Product;
+primeCatalog([chairRow, reshaped, round]);
+const ring = (...chairs: string[]) => {
+  const doc: DesignDocumentContent = { calibration: { mmPerUnit: 1 }, tables: chairs.map((chairVariantId, i) => ({ id: `t${i}`, type: "round", number: i + 1, position: { x: 5000 + i * 4000, y: 5000 }, rotation: 0, seats: 8, variantId: "designed-table", chairVariantId })), placements: [] };
+  const out = new SceneCollector();
+  tableNodes({ doc, author: true }, out, () => 0);
+  return bodies(out.nodes());
+};
+const seated = ring("designed-mocha", "designed-mocha");
+assert(seated.length === 1 && seated[0].instances.length === 16, "round two tables it is ONE geometry, at every seat");
+assert.deepEqual(seated[0].parts, alone[0].parts, "…and the very chair that stands alone");
+assert(ring("designed-mocha", "designed-red").length === 2, "two shades are two chairs");
+assert.deepEqual(ring("designed-reshaped-1")[0].parts, seated[0].parts, "a reshaping of Eve's own chair does not reach a design");
+// It faces its table: the back is the far side.
+const seat = seated[0].instances[0];
+const back = softGrid(cleanPart(QUILTED_CHAIR.find((p) => (p as { shape: string }).shape === "shell"))! as never).rows.flat().map(([, y]) => y);
+assert(back.reduce((sum, y) => sum + y, 0) / back.length < -10, "its back stands behind the sitter");
+const turned = ((seat.rotationDeg ?? 0) * Math.PI) / 180;
+const toTable = [5000 - seat.at.x, 5000 - seat.at.y];
+assert(-Math.sin(turned) * toTable[0] + Math.cos(turned) * toTable[1] > 0, "its front is turned to the table");
+
+// Its cloth: measured along the surface, so a stitching keeps its size round the wings.
+const shell = softGrid(cleanPart({ shape: "shell", rows: [0, 20].map((z) => [-90, -45, 0, 45, 90].map((a) => [20 * Math.sin((a * Math.PI) / 180), 20 - 20 * Math.cos((a * Math.PI) / 180), z])), thickness: 2 }) as never);
+const half = shell.laid[6].slice(0, shell.laid[6].length / 2).map(([x]) => x);
+near(Math.max(...half) - Math.min(...half), 19.5 * Math.PI, 2, "a half circle of cloth is as long as its arc (its inner face, a centimetre in)");
+// A border leaves the edge and the far face plain: two parts of one skin, every cell in exactly one.
+const bordered = cleanPart({ shape: "shell", rows: [0, 20, 40].map((z) => [-20, 0, 20].map((x) => [x, 0, z])), thickness: 4, quilt: { size: 5, border: 4 } })!;
+const halves = bodyOf(withModel({ ...lamp, dimensions: { heightMm: 730, diameterMm: 350 } }, { sizeCm, parts: [bordered] })).parts.filter((p) => p.shape === "sheet");
+assert(halves.length === 2 && halves[0].material?.pattern?.kind === "quilted" && !halves[1].material?.pattern, "stitched inside its border, plain outside it");
+const [stitched, bare] = halves.map((p) => (p.shape === "sheet" ? p.only! : []));
+assert(stitched.some((r) => r.some(Boolean)) && stitched.every((r, j) => r.every((on, i) => on !== bare[j][i])), "…every cell in one of them");
+assert(stitched.every((r) => r.slice(r.length / 2).every((on) => !on)), "…and the far face plain");
+near(puffAt("diamonds", 0.5, 0), 1, 1e-9, "a puff is full at its middle");
+near(puffAt("diamonds", 0.5, 0.5), 0, 1e-5, "…and sunk in its seam");
+assert(!cleanPart({ shape: "shell", rows: [[[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 0, 1], [1, 0, 1]]], thickness: 1 }) && !cleanPart({ shape: "cushion", outline: [[0, 0], [1, 0], [1, 1]], thickness: 1, piping: "x" }) && !cleanPart({ shape: "ball", radius: 1, quilt: { size: 900 } }), "a shell of uneven rows, a piping and a stitching that are no measure are refused");
 
 console.log("item-model: all checks passed");

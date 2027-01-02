@@ -8,7 +8,7 @@ import { patchFinish } from "./finish-edit";
 import type { Finish } from "./finish";
 import { cleanPart, modelFrom, type ItemModel } from "./item-model";
 import { FLUTED_LAMP, UNNAMED_LAMP } from "./item-model.sample";
-import { carriedFinishes, cleanModelFinishes, modelAsShown, modelFields, modelGroups } from "./model-groups";
+import { carriedFinishes, cleanModelFinishes, designFinish, modelAsShown, modelFields, modelGroups } from "./model-groups";
 import type { MapAppearance, Product } from "./types";
 
 const sizeCm = { width: 35, depth: 35, height: 73 };
@@ -86,5 +86,19 @@ const kept = cleanModelFinishes({ ...green.appearance!, finishes: { ...green.app
 assert.deepEqual(Object.keys(kept.finishes!).sort(), [key("פס האהיל"), "shade"].sort(), "a finish on a part that is not there goes; Eve's own picture keeps its own");
 const { model: _gone, ...plain } = green.appearance!;
 assert(!cleanModelFinishes(plain, "lamps").finishes, "back to Eve's picture, the design's finishes go");
+
+// ── a part's own stitching is a pattern like any other ──
+{
+  const model = { sizeCm: { width: 10, depth: 10, height: 10 }, parts: [cleanPart({ name: "גב", shape: "box", size: [10, 10, 10], colour: "#a08a80", quilt: { size: 5.5 }, brushed: true })!] };
+  const base = { shape: "rect", content: "none", model } as unknown as MapAppearance;
+  const g = modelGroups(model, "chairs")[0];
+  assert.deepEqual(designFinish(g).pattern, { kind: "quilted", style: "diamonds", sizeMm: 55, brushed: true }, "the editor reads the design's stitching as its pattern");
+  const wide = { ...base, finishes: { [g.key]: { pattern: { kind: "quilted", style: "squares", sizeMm: 80 } } } } as unknown as MapAppearance;
+  const shown = modelAsShown(wide, "chairs")![0];
+  assert(shown.quilt?.size === 8 && shown.quilt.style === "squares" && !shown.brushed, "what the designer stitched is what an AI reads back");
+  assert(!modelAsShown({ ...base, finishes: { [g.key]: { pattern: { kind: "plain" } } } } as unknown as MapAppearance, "chairs")![0].quilt, "plain takes it off");
+  const resent = { ...base, model: { ...model, parts: [{ ...shown, quilt: { size: 10, style: "squares" as const } }] } } as unknown as MapAppearance;
+  assert(!carriedFinishes(wide, resent, "chairs").finishes, "a stitching the AI changes since is the AI's");
+}
 
 console.log("model-groups: all checks passed");

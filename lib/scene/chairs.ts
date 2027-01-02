@@ -6,6 +6,7 @@ import type { ChairStyle } from "@/lib/catalog/symbols";
 import type { Material } from "@/lib/catalog/material";
 import { partBox } from "@/lib/build-sheet/solids";
 import { chairDesignKey, chairDesignOf, cushionOf, seatZOf, type ChairCushion, type ChairDesign, type ChairModel } from "@/lib/catalog/chair";
+import { MODEL_CATEGORIES, storedModel, type ItemModel } from "@/lib/catalog/item-model";
 import { chairPatternOf, resolveIn, type Finish } from "@/lib/catalog/finish";
 import { ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { shineApplies } from "@/components/scene/scene-rules";
@@ -15,6 +16,8 @@ import { clothMaterial, glassMaterial, materialRefOf, metalMaterial } from "./ma
 import { rod } from "./cage";
 import { panelPoint } from "@/lib/element/front";
 import { namedLegs } from "./chair-legs";
+import { modelBody } from "./model-body";
+import { hashOf } from "./part-forms";
 import { type MaterialRef, type NodeTag, type Part, type Transform, type Vec3, tagRest, tagged, transform, vec3 } from "./types";
 import { CHIAVARI_LEG_R_MM, LEG_MM, SEAT_THICK_MM, along, box, cyl, darkened, extrude, isRound, lathe, matte, polar, rad, refKey, seatHeight, sphere, tagOf, tube, turned } from "./item-primitives";
 
@@ -45,6 +48,8 @@ export interface ChairLook {
   /** Its construction (lib/catalog/chair.ts — the supplier gaps round 5): seat height and shape, skirt,
    *  legs. Absent = the style's. */
   design?: ChairDesign;
+  /** A design made of parts by an AI app (lib/catalog/item-model.ts): the whole chair, in place of its style. */
+  model?: { design: ItemModel; row: Product; shade?: string; tone: string };
   /** Two chairs with the same key share one geometry. */
   key: string;
 }
@@ -715,14 +720,18 @@ function poufParts(w: number, d: number, h: number, look: ChairLook): { parts: P
  *  standing on its own is. The row's material is the finish model's root (materialOf(…, 0)'s answer). */
 export function chairLookOfRow(row: Product | undefined, variantId: string | undefined, tone: string): ChairLook {
   const finishes = chairFinishesOf(row?.appearance, variantId ?? row?.id);
-  return chairLookOf(tone, finishes.resolved[ROOT]?.material, finishes, chairDesignOf(row?.appearance) ?? "none");
+  const look = chairLookOf(tone, finishes.resolved[ROOT]?.material, finishes, chairDesignOf(row?.appearance) ?? "none");
+  const design = row && MODEL_CATEGORIES.has(row.category) ? storedModel(row.appearance) : null;
+  if (!row || !design) return look;
+  const { finishes: worn, shadeFinishes } = row.appearance ?? {};
+  return { ...look, model: { design, row, tone, ...(variantId ? { shade: variantId } : {}) }, key: `model:${hashOf(JSON.stringify([design, tone, worn, variantId && shadeFinishes?.[variantId]]))}` };
 }
 
 /** A chair to be instanced: same style, size and look → one geometry for the whole room. `look` is a
  *  tone (today's chair) or its parts' finishes (chairLookOf). */
 export function chairRequest(style: ChairStyle, widthMm: number, depthMm: number, heightMm: number, look: string | ChairLook, at: Transform, tag: NodeTag): InstanceRequest {
   const L = typeof look === "string" ? chairLookOf(look) : look;
-  const { parts, material } = chairParts(style, widthMm, depthMm, heightMm, L);
+  const { parts, material } = L.model ? modelBody({ product: L.model.row, tone: L.model.tone, widthMm, depthMm, heightMm, ...(L.model.shade ? { resolved: { variant: { id: L.model.shade } } } : {}) }, L.model.design) : chairParts(style, widthMm, depthMm, heightMm, L);
   return { key: `chair:${style}:${L.key}:${Math.round(widthMm)}x${Math.round(depthMm)}x${Math.round(heightMm)}`, parts, material, tag, at, castShadow: false };
 }
 
