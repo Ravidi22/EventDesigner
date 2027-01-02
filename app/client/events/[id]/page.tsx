@@ -32,7 +32,7 @@ export default async function ClientEventPage({ params, searchParams }: { params
   if (!sketch || !status) {
     // A studio that closed its business answers as for an unknown event; say why (EVE-22).
     const gone = await closedStudioEvent(id);
-    if (gone) return <StudioClosed studioName={gone.studioName} />;
+    if (gone) return <StudioClosed person={{ name: session.name, email: session.email, needsPassword }} studioName={gone.studioName} />;
     notFound();
   }
   return <ClientEvent sketch={sketch} status={status} person={{ name: session.name, email: session.email, needsPassword }} others={mine.length > 1} />;

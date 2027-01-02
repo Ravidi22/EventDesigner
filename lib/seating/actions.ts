@@ -23,7 +23,7 @@ import { patchEvent } from "@/lib/events/actions";
 import { eventClientRecipients, notify, studioRecipients } from "@/lib/notifications/write";
 import { managingActor, namesActor, seatingActor, writingActor, type SeatingActor } from "./access";
 import { assignGroups, assignSides, tooManyGroups } from "./import-plan";
-import { checked, countOf, groupNameOf, idList, idOf, importRowsOf, mealOf, nameOf, noteOf, Refused, sideLabelsOf, sideOf } from "./input";
+import { checked, countOf, groupNameOf, idList, idOf, importRowsOf, mealOf, nameOf, noteOf, phoneOf, Refused, sideLabelsOf, sideOf } from "./input";
 import { readCounts, readEventFacts, readList, readStamp, readUnits } from "./reads";
 import type { SpecialMeal } from "@/lib/hosting/types";
 import { guestRows, mealsOf } from "./sheets";
@@ -34,7 +34,7 @@ import type { SeatedCounts, SeatingError, SeatingList, SeatingPlan, SeatingStamp
 import { LOCKED, type Tx, withoutValues, writeList } from "./write";
 
 type Written = { revision: number };
-type GuestFacts = { name: string; count: number; groupId: string | null; meal?: string | null; note?: string };
+type GuestFacts = { name: string; count: number; groupId: string | null; meal?: string | null; note?: string; phone?: string };
 const GONE = "הרשומה כבר לא קיימת";
 const FULL_OF_GROUPS = `רשימה יכולה להכיל עד ${MAX_GROUPS} קבוצות`;
 const NO_GROUP = "הקבוצה כבר לא קיימת";
@@ -47,7 +47,7 @@ const groupsOf = (a: SeatingActor) => and(eq(guestGroups.eventId, a.eventId), eq
 export async function fetchSeating(eventId: string): Promise<SeatingView> {
   const actor = await namesActor(eventId);
   const [event, list] = await Promise.all([readEventFacts(actor), readList(actor)]);
-  return { eventId: actor.eventId, side: actor.side, mayWrite: actor.write, canManage: actor.manage, event, list };
+  return { eventId: actor.eventId, side: actor.side, mayWrite: actor.write, phones: actor.phones, canManage: actor.manage, event, list };
 }
 
 /** The designer's event behind one of the venue's own bookings, while the link is active. */
@@ -106,7 +106,7 @@ export async function fetchSeatedCounts(eventId: string): Promise<SeatedCounts> 
 export async function exportGuestsCsv(eventId: string): Promise<string> {
   const actor = await namesActor(eventId);
   const [list, units] = await Promise.all([readList(actor), readUnits(actor)]);
-  return `\uFEFF${guestRows(list.guests, list.groups, units, list.sideLabels)
+  return `\uFEFF${guestRows(list.guests, list.groups, units, list.sideLabels, actor.phones)
     .map((r) => r.map(csvField).join(","))
     .join("\r\n")}\r\n`;
 }
@@ -129,7 +129,7 @@ async function ownGroup(tx: Tx, actor: SeatingActor, value: unknown): Promise<st
 
 /**
  * A pasted list, as the preview left it: all of it or none. A line with `update` takes its facts into the
- * party already on the list (its count always; a category, a meal and a note only when the line has one);
+ * party already on the list (its count always; a category, a meal, a phone and a note only when the line has one);
  * every other line is a new party. Nothing is ever deleted by a paste (DECIDE 5).
  *
  * Sent twice, it lands once: a new line comes with its id. And a new line whose name is on the list by
@@ -175,6 +175,7 @@ export async function importGuests(eventId: string, rows: unknown): Promise<(Wri
       count: l.count ?? 1,
       meal: l.meal,
       note: l.note,
+      phone: l.phone,
       position: first + i,
       createdBy: actor.userId,
     }));
@@ -183,18 +184,18 @@ export async function importGuests(eventId: string, rows: unknown): Promise<(Wri
     for (let i = 0; i < values.length; i += 500) added += (await tx.insert(guests).values(values.slice(i, i + 500)).onConflictDoNothing().returning({ id: guests.id })).length;
     // One statement for all of them: a trip to the database each would hold the list for seconds. Two lines
     // for one party are one change, the later line's word over the earlier's.
-    const changes = new Map<string, { id: string; count?: number; group_id?: string; meal?: string; note?: string }>();
+    const changes = new Map<string, { id: string; count?: number; group_id?: string; meal?: string; note?: string; phone?: string }>();
     for (const l of placed) {
       if (!l.update) continue;
       const groupId = groupOf(l.group, l.sideNo);
-      changes.set(l.update, { ...changes.get(l.update), id: l.update, ...(l.count === null ? {} : { count: l.count }), ...(groupId ? { group_id: groupId } : {}), ...(l.meal ? { meal: l.meal } : {}), ...(l.note ? { note: l.note } : {}) });
+      changes.set(l.update, { ...changes.get(l.update), id: l.update, ...(l.count === null ? {} : { count: l.count }), ...(groupId ? { group_id: groupId } : {}), ...(l.meal ? { meal: l.meal } : {}), ...(l.note ? { note: l.note } : {}), ...(l.phone ? { phone: l.phone } : {}) });
     }
     const updated = changes.size;
     if (updated) {
-      const said = sql`jsonb_to_recordset(${JSON.stringify([...changes.values()])}::text::jsonb) as said(id uuid, count smallint, group_id uuid, meal text, note text)`;
+      const said = sql`jsonb_to_recordset(${JSON.stringify([...changes.values()])}::text::jsonb) as said(id uuid, count smallint, group_id uuid, meal text, note text, phone text)`;
       const hit = await tx
         .update(guests)
-        .set({ count: sql`coalesce(said.count, ${guests.count})`, groupId: sql`coalesce(said.group_id, ${guests.groupId})`, meal: sql`coalesce(said.meal, ${guests.meal})`, note: sql`coalesce(said.note, ${guests.note})`, updatedAt: new Date() })
+        .set({ count: sql`coalesce(said.count, ${guests.count})`, groupId: sql`coalesce(said.group_id, ${guests.groupId})`, meal: sql`coalesce(said.meal, ${guests.meal})`, note: sql`coalesce(said.note, ${guests.note})`, phone: sql`coalesce(said.phone, ${guests.phone})`, updatedAt: new Date() })
         .from(said)
         .where(and(mineOf(actor), sql`${guests.id} = said.id`))
         .returning({ id: guests.id });
@@ -214,7 +215,7 @@ export async function addGuest(eventId: string, guest: { id: string } & GuestFac
   const actor = await writingActor(eventId);
   if (!guest || typeof guest !== "object") throw new Error("guest must be an object");
   const id = idOf(guest.id, "guest.id");
-  const read = checked(() => ({ name: nameOf(guest.name), count: countOf(guest.count), meal: mealOf(guest.meal), note: noteOf(guest.note) }));
+  const read = checked(() => ({ name: nameOf(guest.name), count: countOf(guest.count), meal: mealOf(guest.meal), note: noteOf(guest.note), phone: phoneOf(guest.phone) }));
   if ("error" in read) return read;
   return writeList(actor, async (tx) => {
     const facts = { ...read, groupId: await ownGroup(tx, actor, guest.groupId) };
@@ -239,6 +240,7 @@ export async function saveGuest(eventId: string, guestId: string, change: Partia
     ...(change.count === undefined ? {} : { count: countOf(change.count) }),
     ...(change.meal === undefined ? {} : { meal: mealOf(change.meal) }),
     ...(change.note === undefined ? {} : { note: noteOf(change.note) }),
+    ...(change.phone === undefined ? {} : { phone: phoneOf(change.phone) }),
   }));
   if ("error" in read) return { error: read.error };
   return writeList(actor, async (tx) => {
@@ -265,7 +267,7 @@ export async function splitGuest(eventId: string, guestId: string, take: number,
     await tx.update(guests).set({ count: party.count - take, updatedAt: new Date() }).where(and(mineOf(actor), eq(guests.id, id)));
     const added = await tx
       .insert(guests)
-      .values({ id: fresh, organizationId: actor.organizationId, eventId: actor.eventId, groupId: party.groupId, name: read.name ?? party.name, count: take, meal: party.meal, note: party.note, position: party.position, createdBy: actor.userId })
+      .values({ id: fresh, organizationId: actor.organizationId, eventId: actor.eventId, groupId: party.groupId, name: read.name ?? party.name, count: take, meal: party.meal, note: party.note, phone: party.phone, position: party.position, createdBy: actor.userId })
       .onConflictDoNothing()
       .returning({ id: guests.id });
     if (!added.length) throw new Error("this guest is not on this event's list");

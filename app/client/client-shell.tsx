@@ -21,7 +21,7 @@ import { Tooltip } from "@/components/tooltip";
 import { Wordmark } from "@/components/wordmark";
 import { signOut } from "@/lib/auth/actions";
 import { formatEventDate } from "@/lib/events/types";
-import { useKeyboardOpen, usePhone } from "@/lib/ui/use-phone";
+import { useKeyboardOpen, usePhone, useTight } from "@/lib/ui/use-phone";
 
 export interface ClientPerson {
   name: string | null;
@@ -70,7 +70,7 @@ export function ClientShell({
   screens,
   title,
   flush = false,
-  scrolls = !flush,
+  drawing = false,
   children,
 }: {
   person: ClientPerson;
@@ -79,14 +79,18 @@ export function ClientShell({
   title: string;
   /** A screen that fills the room under the top bar and scrolls inside itself. */
   flush?: boolean;
-  /** On a phone the page runs on under the bar's rounded corners, and its foot is deeper than they are. */
-  scrolls?: boolean;
+  /** A drawing, a document or the room: on a phone it takes the screen edge to edge, as in the studio
+   *  (components/app-shell.tsx, EVE-217). */
+  drawing?: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
   const phone = usePhone();
   const typing = useKeyboardOpen();
-  const [collapsed, setCollapsed] = useState(false);
+  // A tablet's side menu starts as icons beside a drawing, until they open it.
+  const tight = useTight();
+  const [folded, setFolded] = useState<boolean | null>(null);
+  const collapsed = folded ?? (drawing && tight);
   const [more, setMore] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -125,7 +129,7 @@ export function ClientShell({
       {phone !== true && (
         <SidePanel
           collapsed={collapsed}
-          onToggle={() => setCollapsed((c) => !c)}
+          onToggle={() => setFolded(!collapsed)}
           label="סרגל הצד"
           className="rail no-print shrink-0 py-6 max-md:hidden"
           expandedClassName="w-[258px] px-4"
@@ -189,12 +193,12 @@ export function ClientShell({
           <NotificationBell side="client" />
         </header>
 
-        <main ref={setMainEl} id="main" tabIndex={-1} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8")}>
+        <main ref={setMainEl} id="main" tabIndex={-1} className={"min-h-0 flex-1 overflow-auto print:block print:overflow-visible" + (flush ? "" : " max-md:scroll-pb-8") + (drawing ? " not-print:max-md:-mx-3 not-print:max-md:-my-3" : "")}>
           {children}
         </main>
 
         {phone !== false && (
-          <nav aria-label="ניווט ראשי" className={PHONE_BAR + " rounded-t-lg" + (scrolls ? " -mt-[34px]" : "") + (typing ? " hidden" : "")}>
+          <nav aria-label="ניווט ראשי" className={PHONE_BAR + (drawing ? "" : " rounded-t-lg") + (flush ? "" : " -mt-[34px]") + (typing ? " hidden" : "")}>
             <div className={PHONE_BAR_ROW}>
               {tabs.map((s) => (
                 <a key={s.id} href={s.href} onClick={follow(s)} aria-current={s.active ? "page" : undefined} className={tabClass + "relative"}>
@@ -286,35 +290,36 @@ const Dot = ({ words, className = "" }: { words: string; className?: string }) =
   </span>
 );
 
-/** Their event, where the studio's rail has its venue. */
+/** Their event, in the card where the studio's rail has its venue (components/venue-switcher.tsx). With other
+ *  events it is the way back to the list of them. */
 function EventCard({ event, collapsed }: { event: ShellEvent; collapsed: boolean }) {
   const name = event.venueName ?? "האירוע שלכם";
-  const mark = (
-    <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-tint text-accent">
-      <CalendarHeart className="h-[18px] w-[18px]" strokeWidth={1.75} />
-    </span>
+  const when = event.date ? formatEventDate(event.date) : "התאריך טרם נקבע";
+  const className = "flex w-full items-center gap-2.5 rounded-md border border-border bg-canvas text-start " + (collapsed ? "justify-center py-1.5" : "px-2.5 py-1.5");
+  const body = (
+    <>
+      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-tint text-accent">
+        <CalendarHeart className="h-[18px] w-[18px]" strokeWidth={1.75} />
+      </span>
+      <span className={collapsed ? "sr-only" : "min-w-0 flex-1 leading-tight"}>
+        <span className="block truncate text-sm font-medium text-ink">{name}</span>
+        <span className="nums mt-0.5 block truncate text-xs text-muted">{when}</span>
+      </span>
+    </>
   );
-  if (collapsed)
-    return (
-      <Tooltip label={`${name} · ${formatEventDate(event.date)}`} side="end">
-        <span className="mb-6 flex justify-center">{mark}</span>
-      </Tooltip>
-    );
   return (
-    <div className="mb-6 px-2">
-      <div className="flex items-center gap-3">
-        {mark}
-        <span className="min-w-0 flex-1 leading-tight">
-          <span className="block truncate text-sm font-bold text-ink">{name}</span>
-          <span className="mt-0.5 block truncate text-xs text-muted">{event.date ? formatEventDate(event.date) : "התאריך טרם נקבע"}</span>
-        </span>
-      </div>
-      {event.others && (
-        <a href="/client" className="mt-2 inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-ink hover:underline">
-          <CalendarRange className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden />
-          כל האירועים שלי
-        </a>
-      )}
+    <div className="mb-6">
+      <Tooltip label={collapsed ? `${name} · ${when}` : event.others ? "כל האירועים שלי" : null} side="end">
+        {event.others ? (
+          <a href="/client" className={className + " transition-colors hover:border-accent-line"}>
+            {body}
+            <span className="sr-only"> · כל האירועים שלי</span>
+            {!collapsed && <CalendarRange className="h-4 w-4 shrink-0 text-muted" strokeWidth={1.75} aria-hidden />}
+          </a>
+        ) : (
+          <div className={className}>{body}</div>
+        )}
+      </Tooltip>
     </div>
   );
 }

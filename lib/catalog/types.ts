@@ -355,6 +355,10 @@ export interface ArrangementSpec {
   /** `spec` = draw exactly the stems the rows list, however bare. Absent = full: the rows say the
    *  mix, the size how many. */
   fullness?: "spec";
+  /** Where the stalks of a spike or a blossom branch (a delphinium, a stock) stand in a full round
+   *  arrangement: `up` = straight up out of the top of it, and the flowers fill its lower part. Absent =
+   *  out of it on every side. The room only. */
+  branches?: "up";
   /** A runner going over its table's end and down to the floor: which end(s), `end` = +x as drawn. */
   fall?: "start" | "end" | "both";
   /** Strands hanging under a HUNG piece (wisteria under a flower ceiling): their longest, mm. */

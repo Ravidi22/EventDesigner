@@ -94,6 +94,8 @@ import { VESSEL_HOLDERS } from "@/lib/catalog/vessel";
 import { AISLE_CATEGORY, AISLE_PIECE_FIELD, aislePatch, aisleSpecOf, aisleWords } from "@/lib/catalog/aisle";
 import { aisleViewOf } from "@/lib/studio/catalog-resolver";
 import { AisleFields, AislePiecePicker, aislePieceChoices } from "./aisle-fields";
+import { ReadyArrangementPicker } from "./ready-arrangement-picker";
+import { readyProduct } from "@/lib/catalog/ready-arrangements";
 import { VesselPicker, vesselChoices } from "./vessel-picker";
 import { ShadeNameField } from "./shade-name-field";
 import { TextField } from "@/components/text-field";
@@ -754,6 +756,9 @@ export function ProductDrawer({
   );
   const exit = useDrawerExit({ dirty, onSave, onClose });
   const [submitted, setSubmitted] = useState(false);
+  // The ready arrangement this new row started from, and whether the choice of them is open.
+  const [ready, setReady] = useState<{ key: string; name: string } | null>(null);
+  const [readyOpen, setReadyOpen] = useState(false);
   const [mixNote, setMixNote] = useState<string | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   // "picker": the category tiles; "form": the form. A new row starts on the tiles.
@@ -799,6 +804,8 @@ export function ProductDrawer({
       exit.reset();
       setSubmitted(false);
       setMixNote(null);
+      setReady(null);
+      setReadyOpen(false);
       setAppearanceOpen(false);
       setStage(startsAtPicker(product) ? "picker" : "form");
       setFromForm(false);
@@ -1310,6 +1317,24 @@ export function ProductDrawer({
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
+          {/* A new arrangement may start from a ready one, set for its place in the event. */}
+          {!isEdit && startsAtPicker(product) && draft.category === "flower-arrangements" && !areaMix && (
+            <section className="overflow-hidden rounded-lg card">
+              <FoldRow icon={Flower2} title="להתחיל מסידור מוכן" summary={ready?.name ?? "לפי המקום באירוע"} open={readyOpen} onToggle={() => setReadyOpen((o) => !o)}>
+                <ReadyArrangementPicker
+                  blank={baseline}
+                  layer={draft.layer}
+                  chosen={ready?.key ?? null}
+                  onPick={(r) => {
+                    setDraft((d) => readyProduct(r, d, uid));
+                    setReady(r);
+                    setReadyOpen(false);
+                  }}
+                />
+              </FoldRow>
+            </section>
+          )}
+
           {/* ── הבסיס: the four answers a row cannot be saved without ── */}
           <section className="rounded-lg card">
             <div className="space-y-2 border-b border-border-soft px-4 pb-2.5 pt-3">

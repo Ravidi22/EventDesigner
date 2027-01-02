@@ -6,6 +6,7 @@ import { ArrowRight, Box, PenTool, Presentation, Printer } from "lucide-react";
 import { EventWorkspaceProvider, useEventWorkspace } from "@/lib/events/use-workspace";
 import { formatEventDate, zonesLabelOf, type EventSummary } from "@/lib/events/types";
 import { HeaderSlot, PhoneTabsSlot } from "@/components/header-slot";
+import { SURFACE_FRAME } from "@/components/page-gutter";
 import { PhoneTab } from "@/components/phone-tabs";
 import { SkeletonText } from "@/components/skeleton";
 
@@ -28,11 +29,6 @@ const SCREENS: readonly { tab: EventSurfaceTab; href: string; label: string; ico
   { tab: "outputs", href: "/outputs", label: "פלטים", icon: Printer },
   { tab: "scene", href: "/scene", label: "תלת-ממד", icon: Box },
 ];
-
-/** The white card the work sits in — the meeting's own, shared with the pending view so the two
- *  cannot drift. */
-const SURFACE_FRAME =
-  "h-full overflow-hidden rounded-lg max-md:rounded-b-none bg-surface shadow-card print:block print:h-auto print:overflow-visible print:rounded-none print:bg-transparent print:shadow-none";
 
 export function EventSurface({ active, children }: { active: EventSurfaceTab; children: ReactNode }) {
   // THE surface's one read, for the header AND for the screen inside it — see lib/events/

@@ -3,7 +3,7 @@
 // (the הושבה tab of their event) and the linked hall (/bookings/<id>/seating). What each may do comes
 // with the view (`side`, `mayWrite`, `canManage`); the server asks again on every write.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Armchair, ClipboardPaste, FileSpreadsheet, FolderInput, FolderPlus, Lock, LockOpen, Printer, Send, Trash2, UserMinus, UserPlus, UsersRound, X } from "lucide-react";
+import { Armchair, FileDown, FileSpreadsheet, FolderInput, FolderPlus, Lock, LockOpen, Printer, Send, Trash2, UserMinus, UserPlus, UsersRound, X } from "lucide-react";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/empty-state";
@@ -33,27 +33,30 @@ import {
 } from "@/lib/seating/actions";
 import { formatEventDate } from "@/lib/events/types";
 import { dropContacts } from "@/lib/seating/contacts";
-import { CONTACTS_NOTE } from "@/lib/seating/parse";
+import { CONTACTS_LOST } from "@/lib/seating/parse";
 import { foldText } from "@/lib/seating/sort";
 import { fitParties, inListOrder, seatedByUnit, unitOf, unitsInOrder, type SeatingUnit } from "@/lib/seating/units";
 import { people, type Guest, type GuestGroup } from "@/lib/seating/types";
 import type { SeatingList, SeatingPlan, SeatingView } from "@/lib/seating/view";
+import type { GuestSheet } from "@/lib/seating/workbook";
 import { isTypingTarget, keyIsDialogs } from "@/lib/keyboard";
 import { saveFile } from "@/lib/ui/save-file";
 import { usePhone } from "@/lib/ui/use-phone";
 import { guestsText, partiesText, toGuestsText, unitsText } from "./fields";
-import { ClearDialog, GroupDialog, GuestDialog, MoveDialog, SidesDialog, SplitDialog } from "./guest-dialogs";
+import { ClearDialog, GroupDialog, GuestDialog, MoveDialog, SidesDialog, SplitDialog, type PartyFacts } from "./guest-dialogs";
 import { GuestList, type GuestActions } from "./guest-list";
-import { ImportDialog, PasteBox } from "./import-dialog";
+import { FileDrop, TemplateLink } from "./file-drop";
+import { ImportDialog } from "./import-dialog";
 import { PrintDialog } from "./print-dialog";
 import { SeatPlan } from "./seat-plan";
-import { UnitCards, UnitDialog } from "./unit-cards";
+import { UnitCards } from "./unit-cards";
+import { UnitDialog, type NewParty } from "./unit-dialog";
 import { useSeatDrag } from "./use-seat-drag";
 import { useSeating } from "./use-seating";
 
 type Open =
-  | { kind: "import"; text?: string }
-  | { kind: "guest"; guest: Guest | null }
+  | { kind: "import"; sheets?: GuestSheet[] }
+  | { kind: "guest"; guest: Guest | null; group?: string }
   | { kind: "split"; guest: Guest }
   | { kind: "group"; group: GuestGroup | null }
   | { kind: "move"; ids: string[] }
@@ -64,13 +67,15 @@ type Open =
   | { kind: "clear" }
   | { kind: "print" };
 
-type GuestFacts = Pick<Guest, "name" | "count" | "groupId" | "meal" | "note">;
+type GuestFacts = Pick<Guest, "name" | "count" | "groupId" | "meal" | "note" | "phone">;
+
+/** How long a line that only says "done" stays. A failure, or a choice still open, stays until it is put away. */
+const SAID_MS = 6_000;
 
 const EMPTY: ReadonlySet<string> = new Set();
 const uid = () => crypto.randomUUID();
 const guestsOf = (list: SeatingList, change: (g: Guest) => Guest): SeatingList => ({ ...list, guests: list.guests.map(change) });
 
-/** Whom an import left out because the list has them, by name: the first few, and how many more. */
 /** What came of "סיימנו". The studio and the hall are told apart, and one may fail alone. */
 function sentWords({ told, hall }: { told: boolean; hall?: "told" | "lately" | "failed" }): string {
   const studio = told ? "נשלח. אפשר להמשיך לערוך עד שהסטודיו ינעל" : "הסטודיו כבר קיבל הודעה בדקות האחרונות. השינויים מופיעים אצלו ברשימה.";
@@ -78,6 +83,7 @@ function sentWords({ told, hall }: { told: boolean; hall?: "told" | "lately" | "
   return !told && hall === "told" ? `${studio} האולם קיבל הודעה עכשיו.` : studio;
 }
 
+/** Whom an import left out because the list has them, by name: the first few, and how many more. */
 function skippedNames(rows: readonly { id?: string; name: string }[], skipped: readonly string[], already: number): string {
   const ids = new Set(skipped);
   const names = rows.flatMap((r) => (r.id && ids.has(r.id) ? r.name : [])).slice(0, 5);
@@ -85,14 +91,20 @@ function skippedNames(rows: readonly { id?: string; name: string }[], skipped: r
   return `${names.join(", ")}${already > names.length ? ` ועוד ${already - names.length}` : ""}`;
 }
 
-export function SeatingScreen({ initial, plan: initialPlan }: { initial: SeatingView; plan: SeatingPlan | null }) {
+/** `openAt`: a table of the drawing (its id) whose window the screen opens on. */
+export function SeatingScreen({ initial, plan: initialPlan, openAt }: { initial: SeatingView; plan: SeatingPlan | null; openAt?: string }) {
   const s = useSeating(initial, initialPlan);
   const { view, canEdit, units, index, totals, write, reload } = s;
   const { eventId, list, event, side } = view;
   const [selected, setSelected] = useState<ReadonlySet<string>>(EMPTY);
   const [open, setOpen] = useState<Open | null>(null);
-  const [pasted, setPasted] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; stays?: true } | null>(null);
+  const say = useCallback((text: string | null, stays = false) => setNotice(text ? { text, ...(stays ? { stays: true as const } : {}) } : null), []);
+  useEffect(() => {
+    if (!notice || notice.stays) return;
+    const timer = setTimeout(() => setNotice(null), SAID_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const [busy, setBusy] = useState(false);
   const close = useCallback(() => setOpen(null), []);
   const sheet = useRef<{ revision: number; file: File } | null>(null);
@@ -122,10 +134,12 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
   // ── onto a table ──
   /** Guests picked, their table not yet: the next unit pressed takes them. */
   const [choosing, setChoosing] = useState<string[] | null>(null);
-  const [unitId, setUnitId] = useState<string | null>(null);
+  const [unitId, setUnitId] = useState<string | null>(() => (openAt ? (index.get(openAt)?.id ?? null) : null));
   const phone = usePhone();
   const [pane, setPane] = useState<"list" | "tables">("list");
   const [look, setLook] = useState<"plan" | "cards" | null>(null);
+  // Where the guests were picked: on a phone their list comes back once they all have a seat.
+  const [pickedIn, setPickedIn] = useState<"list" | "tables">("tables");
   const seat = async (ids: readonly string[], unit: SeatingUnit) => {
     const wanted = new Set(ids);
     const parties = inListOrder(list.guests, list.groups).filter((g) => wanted.has(g.id));
@@ -136,7 +150,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     // somebody else may have taken a chair since this list was read.
     const others = seatedByUnit(list.guests.filter((g) => !wanted.has(g.id)), index).get(unit.id) ?? 0;
     const going = new Set(fitParties(parties, unit.seats, others).fit.map((g) => g.id));
-    setNotice(null);
+    say(null);
     const answer = await write(
       going.size ? (l) => guestsOf(l, (g) => (going.has(g.id) ? { ...g, seatAt: unit.ref } : g)) : null,
       () => seatGuests(eventId, [...ids], unit.ref),
@@ -145,12 +159,17 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     if (!answer) return;
     const left = parties.filter((g) => answer.left.includes(g.id));
     setSelected((cur) => new Set([...[...cur].filter((id) => !wanted.has(id)), ...left.map((g) => g.id)]));
-    if (left.length === 0) return;
+    if (left.length === 0) {
+      say(`${parties.length === 1 ? parties[0].name : guestsText(people(parties))} ב${unit.label}`);
+      if (pickedIn === "list") setPane("list");
+      setPickedIn("tables");
+      return;
+    }
     // Never overfilled in silence: what did not fit stays picked, and the next table takes it.
     setChoosing(left.map((g) => g.id));
     const all = people(parties);
     const stay = people(left);
-    setNotice(stay === all ? `אין ב${unit.label} מקום לאף אחד מהם. לבחור שולחן אחר` : `נכנסו ${all - stay} מתוך ${all}. לבחור שולחן לשאר`);
+    say(stay === all ? `אין ב${unit.label} מקום לאף אחד מהם. לבחור שולחן אחר` : `נכנסו ${all - stay} מתוך ${all}. לבחור שולחן לשאר`, true);
   };
   // Escape lets go of a choice, unless a dialog or a field has the key.
   useEffect(() => {
@@ -185,8 +204,11 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     () => ({
       seat: (ids) => {
         setChoosing(ids);
+        setPickedIn("list");
         setPane("tables");
       },
+      add: (group) => setOpen({ kind: "guest", guest: null, group: group.name }),
+      open: (unit) => setUnitId(unit.id),
       carry: (e, guest) => {
         // One of the ticked carries them all.
         const all = ticked.current.some((g) => g.id === guest.id) ? ticked.current : [guest];
@@ -274,11 +296,25 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
   // What the server will store, so the screen never shows a number that was not kept.
   const kept = (text: string) => {
     const { text: out, found } = dropContacts(text);
-    if (found) setNotice(CONTACTS_NOTE);
+    if (found) say(`${CONTACTS_LOST}.`);
     return out;
   };
-  const saveParty = (guest: Guest | null, typed: GuestFacts) => {
-    const facts = { ...typed, name: kept(typed.name), note: kept(typed.note) };
+  /** The category of this name, added to the list when it is a new one. The writes go in order, so what is
+   *  put in it next finds it there. */
+  const groupNamed = (typed: string): string | null => {
+    const name = kept(typed).trim();
+    if (!name) return null;
+    const known = list.groups.find((g) => foldText(g.name) === foldText(name));
+    if (known) return known.id;
+    const id = uid();
+    void write((l) => ({ ...l, groups: [...l.groups, { id, name, side: null, position: l.groups.length }] }), () => addGroup(eventId, { id, name, side: null }));
+    return id;
+  };
+  const saveParty = (guest: Guest | null, { group, ...typed }: PartyFacts) => {
+    // A phone typed beside the name goes to its own field, when that one is empty.
+    const beside = typed.phone ? "" : (dropContacts(typed.name).phone ?? dropContacts(typed.note).phone ?? "");
+    const clean = (text: string) => (beside ? dropContacts(text).text : kept(text));
+    const facts: GuestFacts = { ...typed, name: clean(typed.name), note: clean(typed.note), phone: typed.phone || beside, groupId: groupNamed(group) };
     const id = guest?.id ?? uid();
     // Only what was changed: the rest may have been corrected on another screen since this one opened.
     const change = guest ? (Object.fromEntries(Object.entries(facts).filter(([k, v]) => v !== guest[k as keyof GuestFacts])) as Partial<GuestFacts>) : null;
@@ -288,15 +324,26 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
       () => (change ? saveGuest(eventId, id, change) : addGuest(eventId, { id, ...facts })),
     );
   };
+  /** A guest the list does not have, straight onto a table. */
+  const addAt = (party: NewParty, unit: SeatingUnit) => {
+    const id = uid();
+    const facts: GuestFacts = { name: party.name, count: party.count, groupId: null, meal: party.meal, note: "", phone: party.phone };
+    void write(
+      (l) => ({ ...l, guests: [...l.guests, { id, seatAt: unit.ref, position: Math.max(-1, ...l.guests.map((g) => g.position)) + 1, ...facts }] }),
+      () => addGuest(eventId, { id, ...facts }),
+    );
+    void write(null, () => seatGuests(eventId, [id], unit.ref));
+  };
   const act = async <T extends object>(run: () => Promise<{ error: string } | T>, done?: string | ((answer: T) => string)) => {
     setBusy(true);
-    setNotice(null);
+    say(null);
     try {
       const answer = await run();
-      setNotice("error" in answer ? String(answer.error) : typeof done === "function" ? done(answer as T) : (done ?? null));
+      if ("error" in answer) say(String(answer.error), true);
+      else say(typeof done === "function" ? done(answer as T) : (done ?? null));
       return !("error" in answer);
     } catch {
-      setNotice("הפעולה לא הושלמה. כדאי לבדוק את החיבור ולנסות שוב");
+      say("הפעולה לא הושלמה. כדאי לבדוק את החיבור ולנסות שוב", true);
       return false;
     } finally {
       setBusy(false);
@@ -325,7 +372,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     <>
       {open?.kind === "import" && (
         <ImportDialog
-          initialText={open.text}
+          initial={open.sheets}
           guests={list.guests}
           groups={list.groups}
           sideLabels={list.sideLabels}
@@ -335,9 +382,8 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
               const answer = await importGuests(eventId, rows);
               await refetch();
               if ("error" in answer) return answer.error;
-              setPasted("");
               const said = [answer.added ? `נוספו ${partiesText(answer.added)}` : "", answer.updated ? `עודכנו ${partiesText(answer.updated)}` : "", answer.already ? `כבר ברשימה ולא נוספו: ${skippedNames(rows, answer.skipped, answer.already)}` : "", answer.sidesLost.length ? `לאירוע יש שני צדדים, ולכן ${answer.sidesLost.join(", ")} נכנסו כמשותף` : ""];
-              setNotice(said.filter(Boolean).join(" · "));
+              say(said.filter(Boolean).join(" · "), answer.already > 0 || answer.sidesLost.length > 0);
               return null;
             } catch {
               // It may have landed all the same: the list says, and sending it again adds nothing twice.
@@ -347,7 +393,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           }}
         />
       )}
-      {open?.kind === "guest" && <GuestDialog guest={open.guest} groups={list.groups} onClose={close} onSave={(facts) => saveParty(open.guest, facts)} />}
+      {open?.kind === "guest" && <GuestDialog guest={open.guest} groups={list.groups} at={open.group} onClose={close} onSave={(facts) => saveParty(open.guest, facts)} />}
       {open?.kind === "split" && (
         <SplitDialog
           guest={open.guest}
@@ -385,7 +431,8 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
           groups={list.groups}
           count={open.ids.length}
           onClose={close}
-          onMove={(groupId) => {
+          onMove={(name) => {
+            const groupId = groupNamed(name);
             const moving = new Set(open.ids);
             void write((l) => guestsOf(l, (g) => (moving.has(g.id) ? { ...g, groupId } : g)), () => moveGuests(eventId, open.ids, groupId));
             setSelected(EMPTY);
@@ -463,9 +510,11 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     </>
   );
 
-  const said = s.error ?? notice;
+  const said = s.error ?? notice?.text;
+  // Over the foot of the screen, so neither its coming nor its going moves the list or the plan.
   const status = said && (
-    <p role="status" className={`flex items-center gap-2 rounded-md bg-surface px-3 py-2 text-[13px] shadow-card ${s.error ? "text-alert-ink" : "text-ink"}`}>
+    <div className="pointer-events-none absolute inset-x-3 bottom-4 z-20 flex justify-center max-md:bottom-16">
+    <p role="status" className={`pointer-events-auto flex max-w-xl items-center gap-2 rounded-md border border-border bg-surface py-2 pe-2 ps-4 text-[13px] font-medium shadow-lifted ${s.error ? "text-alert-ink" : "text-ink"}`}>
       <span className="min-w-0 flex-1">{said}</span>
       <IconButton
         label="סגירה"
@@ -477,6 +526,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
         <X className="h-4 w-4" strokeWidth={1.75} />
       </IconButton>
     </p>
+    </div>
   );
 
   if (s.closed) {
@@ -487,41 +537,41 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
     );
   }
 
-  if (list.guests.length === 0 && list.groups.length === 0) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col gap-3">
-        {status}
-        <div className="flex flex-1 flex-col items-center justify-center rounded-lg bg-surface px-5 py-10 shadow-card">
-          {canEdit ? (
-            <div className="flex w-full max-w-xl flex-col gap-5">
-              <header>
-                <h2 className="text-lg font-bold text-ink">עוד אין רשימת אורחים</h2>
-                <p className="mt-1 text-sm text-ink-soft">מדביקים את הרשימה כמו שהיא. לפני השמירה רואים מה הובן ממנה, ואפשר לתקן.</p>
-              </header>
-              <PasteBox value={pasted} onChange={setPasted} />
-              <div className="flex flex-wrap items-center gap-2">
-                <Button disabled={!pasted.trim()} onClick={() => setOpen({ kind: "import", text: pasted })}>
-                  לבדיקת הרשימה
-                </Button>
-                <Button variant="ghost" onClick={() => setOpen({ kind: "guest", guest: null })} icon={<UserPlus className="h-4 w-4" strokeWidth={1.75} />}>
-                  הוספת אורח
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <EmptyState icon={Armchair} title="עוד אין רשימת אורחים" body={side === "venue" ? "הרשימה תופיע כאן כשהסטודיו או הלקוחות יכניסו אותה." : "הרשימה תופיע כאן כשתתווסף."} />
-          )}
+  const empty = list.guests.length === 0 && list.groups.length === 0;
+  // The first thing seen, in the list's own place: the tables are beside it, and a press on one adds to it.
+  const start = canEdit ? (
+    <section aria-label="רשימת האורחים" className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-lg bg-surface p-5 shadow-card">
+      <div className="my-auto flex flex-col gap-4">
+        <header>
+          <h2 className="text-lg font-bold text-ink">מתחילים מרשימת האורחים</h2>
+          <p className="mt-1 text-sm text-ink-soft">מייבאים רשימה קיימת או מוסיפים אורחים אחד אחד. לפני השמירה רואים מה הובן, ואפשר לתקן.</p>
+        </header>
+        <FileDrop onSheets={(sheets) => setOpen({ kind: "import", sheets })} onProblem={(why) => say(why, true)} />
+        <div className="grid grid-cols-2 gap-2">
+          <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "import" })} icon={<FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} />}>
+            הדבקת רשימה
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "guest", guest: null })} icon={<UserPlus className="h-4 w-4" strokeWidth={1.75} />}>
+            הוספת אורח
+          </Button>
         </div>
-        {dialogs}
+        <p className="text-[13px] text-muted">
+          {tables.length > 0 && "אפשר גם ללחוץ על שולחן ולכתוב מי יושב בו. "}
+          <TemplateLink />
+        </p>
       </div>
-    );
-  }
+    </section>
+  ) : (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg bg-surface px-5 py-10 shadow-card">
+      <EmptyState variant="tile" icon={Armchair} title="עוד אין רשימת אורחים" body={side === "venue" ? "הרשימה תופיע כאן כשהסטודיו או הלקוחות יכניסו אותה." : "הרשימה תופיע כאן כשתתווסף."} />
+    </div>
+  );
 
   const more: MenuItem[] = [
-    ...(canEdit && phone ? [{ label: "הדבקת רשימה", icon: ClipboardPaste, onSelect: () => setOpen({ kind: "import" }) }] : []),
+    ...(canEdit && phone ? [{ label: "ייבוא רשימה", icon: FileSpreadsheet, onSelect: () => setOpen({ kind: "import" }) }] : []),
     ...(canEdit ? [{ label: "קבוצה חדשה", icon: FolderPlus, onSelect: () => setOpen({ kind: "group", group: null }) }, { label: "שמות הצדדים", icon: UsersRound, onSelect: () => setOpen({ kind: "sides" }) }] : []),
     { label: "הדפסה", icon: Printer, separated: canEdit, onSelect: () => setOpen({ kind: "print" }) },
-    { label: "ייצוא לאקסל", icon: FileSpreadsheet, onSelect: download },
+    { label: "ייצוא לאקסל", icon: FileDown, onSelect: download },
     ...(canEdit ? [{ label: "מחיקת רשימת האורחים", icon: Trash2, danger: true, separated: true, onSelect: () => setOpen({ kind: "clear" }) }] : []),
   ];
   const shown = look ?? (phone ? "cards" : "plan");
@@ -529,7 +579,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
   const gap = view.canManage && totals.people !== event.guests;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className="relative flex min-h-0 flex-1 flex-col gap-3">
       <div className="md:hidden">
         <Segmented
           label="מה להציג"
@@ -544,7 +594,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
       </div>
       {/* On a phone: the totals with the menu beside them, and the actions in one line under them.
           They are the list's, so the tables have the screen to themselves. */}
-      <header className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-surface px-4 py-3 shadow-card max-md:gap-x-2 ${pane === "list" ? "" : "max-md:hidden"}`}>
+      {!empty && <header className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-surface px-4 py-3 shadow-card max-md:gap-x-2 ${pane === "list" ? "" : "max-md:hidden"}`}>
         <p className="nums max-md:-order-2 max-md:basis-[calc(100%-3rem)] text-[15px] font-bold text-ink">
           {guestsText(totals.people)}
           <span className="font-medium text-ink-soft">
@@ -562,13 +612,13 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
               <Button size="sm" variant="outline" onClick={() => setOpen({ kind: "guest", guest: null })} icon={<UserPlus className="h-4 w-4" strokeWidth={1.75} />}>
                 הוספת אורח
               </Button>
-              <Button size="sm" variant="outline" className="max-md:hidden" onClick={() => setOpen({ kind: "import" })} icon={<ClipboardPaste className="h-4 w-4" strokeWidth={1.75} />}>
-                הדבקת רשימה
+              <Button size="sm" variant="outline" className="max-md:hidden" onClick={() => setOpen({ kind: "import" })} icon={<FileSpreadsheet className="h-4 w-4" strokeWidth={1.75} />}>
+                ייבוא רשימה
               </Button>
             </>
           )}
           {canEdit && side === "client" && (
-            <Button size="sm" disabled={busy} onClick={() => void act(() => sendSeating(eventId), (a) => ("ok" in a ? sentWords(a) : ""))} icon={<Send className="h-4 w-4" strokeWidth={1.75} />}>
+            <Button size="sm" variant={totals.waiting === 0 ? "primary" : "outline"} disabled={busy} onClick={() => void act(() => sendSeating(eventId), (a) => ("ok" in a ? sentWords(a) : ""))} icon={<Send className="h-4 w-4" strokeWidth={1.75} />}>
               סיימנו - לשלוח לסטודיו
             </Button>
           )}
@@ -602,11 +652,11 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
             )}
           </p>
         )}
-      </header>
+      </header>}
       {status}
       <div className="flex min-h-0 flex-1 gap-3">
         <div className={`flex min-h-0 min-w-0 flex-1 flex-col md:max-w-[24rem] [&>section]:flex-1 ${pane === "list" ? "" : "max-md:hidden"}`}>
-          <GuestList
+          {empty ? start : <GuestList
             list={list}
             index={index}
             canEdit={canEdit}
@@ -614,7 +664,7 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
             onSelect={onSelect}
             actions={actions}
             footer={footer}
-          />
+          />}
         </div>
         <section aria-label="השולחנות" className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-surface shadow-card ${pane === "tables" ? "" : "max-md:hidden"}`}>
           <header className="flex min-h-[3.25rem] shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
@@ -666,9 +716,21 @@ export function SeatingScreen({ initial, plan: initialPlan }: { initial: Seating
         <UnitDialog
           key={unit.id}
           unit={unit}
-          guests={list.guests.filter((g) => index.get(g.seatAt ?? "") === unit)}
+          guests={list.guests}
+          groups={list.groups}
+          index={index}
           people={s.seated.get(unit.id) ?? 0}
           canEdit={canEdit}
+          error={s.error}
+          onSeat={(guest) => void seat([guest.id], unit)}
+          onAdd={(party) => addAt(party, unit)}
+          onEdit={(guest) => setOpen({ kind: "guest", guest })}
+          onMove={(guest) => {
+            setUnitId(null);
+            setPickedIn("tables");
+            setPane("tables");
+            setChoosing([guest.id]);
+          }}
           onUnseat={unseat}
           onClose={() => setUnitId(null)}
         />
