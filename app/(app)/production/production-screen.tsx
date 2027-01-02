@@ -33,6 +33,7 @@ import { primaryPhone } from "@/lib/events/people";
 import { openingLane, scopeRunway, visibleRows, type ScopedRunway } from "@/lib/production/scope";
 import { useResolved } from "@/components/use-resolved";
 import { LANE_HINT, LANE_LABEL, type LaneId } from "@/lib/production/runway";
+import { announceApproved } from "@/lib/guide/bus";
 import { confirmEvent, markEventLost, patchEvent, reopenEvent } from "@/lib/events/actions";
 import type { EventSummary } from "@/lib/events/types";
 import { useEvents } from "@/lib/events/use-events";
@@ -485,6 +486,10 @@ function ProductionBody({
     }
   };
 
+  const approve = async (id: string) => {
+    if (!(await confirmEvent(id)).error) announceApproved();
+  };
+
   // The one route into a screen that is about a specific event: point this device at it, then
   // navigate. The active event is a per-device UI position that lives in localStorage
   // (lib/events/storage.ts), not a route parameter.
@@ -516,7 +521,7 @@ function ProductionBody({
       case "map":
         return go(e.id, "/outputs?view=map");
       case "confirm":
-        return void run(e.id, () => confirmEvent(e.id));
+        return void run(e.id, () => approve(e.id));
       case "crew":
         return setCrewFor({ id: e.id, clientName: e.clientName, crewIds: (e.crew ?? []).map((c) => c.id) });
       case "orders":
@@ -537,7 +542,7 @@ function ProductionBody({
     // offered only where it means something: an event already confirmed, lost or filed is not
     // waiting on an answer.
     if (!e.confirmedAt && !e.lostAt && !e.archived) {
-      items.push({ label: "אישור הזמנה", icon: BadgeCheck, onSelect: () => void run(e.id, () => confirmEvent(e.id)) });
+      items.push({ label: "אישור הזמנה", icon: BadgeCheck, onSelect: () => void run(e.id, () => approve(e.id)) });
     }
     items.push({ label: "פתיחה בסטודיו", icon: PenTool, separated: true, onSelect: () => go(e.id, "/studio") });
     items.push({ label: "פלטים תפעוליים", icon: Printer, onSelect: () => go(e.id, "/outputs") });
@@ -606,6 +611,7 @@ function ProductionBody({
     ) : rows.length === 0 ? (
       <EmptyState
         icon={CalendarHeart}
+        guide="wave"
         title="אין עדיין אירועים"
         body="ההפקה נספרת אחורה מתאריך האירוע - עד האישור: אזורים, גלריה, סקיצה והצעה; אחריו: צוות, הזמנות, רשימת ציוד ומפות - כל אחד עם יעד משלו. ברגע שיהיה כאן אירוע ראשון עם תאריך, המסך הזה יתחיל לספור."
         action={

@@ -30,6 +30,10 @@
 /wrangler.deploy.jsonc
 trial-secrets*.json
 
+# the guide's pictures, until the character is chosen (docs/decisions/first-run.md, "The guide").
+# Take the line out with the commit that adds them.
+/public/guide/
+
 # misc
 .DS_Store
 *.pem

@@ -681,6 +681,7 @@ export function ToOrderTab({
       ) : nothing && report?.stock.length === 0 && whole.byEvent.length === 0 ? (
         <EmptyState
           icon={PackageSearch}
+          guide="call"
           title="אין מה להזמין בטווח הזה"
           body="הרכש נגזר מהתוכניות עצמן: אירוע שהלקוח אישר (הכפתור 'הלקוח אישר' בהפקה) ושיש לו תוכנית מצוירת מזין את הרשימה אוטומטית. אין כאן מה למלא ביד - צריך אירוע מאושר בטווח, ופריטים שאומרים מאיפה הם מגיעים."
         />

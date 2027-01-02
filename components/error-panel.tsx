@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { RotateCw, TriangleAlert } from "lucide-react";
 import { buttonClass } from "@/components/button";
+import { GuideFigure } from "@/components/guide/guide-figure";
 
 /** What every error.tsx in the app receives. `unstable_retry` replaced `reset` as the recommended
  *  recovery prop in Next 16.2: `reset` only clears the boundary's state and re-renders the same
@@ -23,8 +24,9 @@ export function ErrorPanel({
   error,
   retry,
   title = "משהו נשבר כאן",
+  guide = false,
   body = "התקלה היא אצלנו, לא בנתונים שלכם - שום דבר שנשמר לא אבד. אפשר לנסות שוב; אם זה חוזר, שלחו לנו את הקוד שלמטה.",
-}: ErrorPanelProps & { title?: string; body?: string }) {
+}: ErrorPanelProps & { title?: string; body?: string; /** Eve's guide over the words: a studio's own screens, never one a client may meet. */ guide?: boolean }) {
   // The browser console is the only place this reaches a developer in development, and in
   // production it is where a support call starts. Keyed on the error so a second, different
   // failure inside the same boundary is logged too.
@@ -32,11 +34,14 @@ export function ErrorPanel({
     console.error(error);
   }, [error]);
 
+  const sign = (
+    <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-lg border border-alert-tint bg-alert-tint">
+      <TriangleAlert className="h-7 w-7 text-alert-ink" strokeWidth={1.5} />
+    </div>
+  );
   return (
     <div className="mx-auto flex max-w-md flex-col items-center px-6 py-20 text-center">
-      <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-lg border border-alert-tint bg-alert-tint">
-        <TriangleAlert className="h-7 w-7 text-alert-ink" strokeWidth={1.5} />
-      </div>
+      {guide ? <GuideFigure moment="think" height={170} fallback={sign} className="mb-3" /> : sign}
 
       <h2 className="font-display text-h2 text-ink">{title}</h2>
       <p className="mt-2 text-sm leading-relaxed text-ink-soft">{body}</p>

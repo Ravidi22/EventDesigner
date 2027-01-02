@@ -109,6 +109,7 @@ function Row<Id extends string>({ doc, active, onClick }: { doc: RailDoc<Id>; ac
   return (
     <button
       type="button"
+      data-guide={"doc-" + doc.id}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       className={"flex w-full items-start gap-2.5 rounded-md px-3 py-2.5 text-start transition-colors " + (active ? "bg-accent-tint text-accent" : "text-muted hover:bg-accent-tint hover:text-accent-hover")}
@@ -130,6 +131,7 @@ function IconRow<Id extends string>({ doc, active, onClick }: { doc: RailDoc<Id>
   return (
     <button
       type="button"
+      data-guide={"doc-" + doc.id}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       aria-label={doc.title}

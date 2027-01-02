@@ -16,6 +16,7 @@ export function FirstVenue() {
     <div className="flex h-full w-full items-center justify-center overflow-auto">
       <EmptyState
         icon={Building2}
+        guide="plan"
         title="האולם הראשון שלכם"
         body={
           <>

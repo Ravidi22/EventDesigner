@@ -236,6 +236,7 @@
     "check:flower-cover": "tsx lib/catalog/flower-cover.check.ts",
     "check:flower-area": "tsx lib/catalog/flower-area.check.ts",
     "check:bar-draw": "tsx lib/catalog/bar-draw.check.ts",
+    "check:guide": "tsx lib/guide/guide.check.ts",
     "check:onboarding": "tsx lib/onboarding/onboarding.check.ts",
     "check:help": "tsx lib/help/help.check.ts",
     "check:shades": "tsx lib/catalog/shades.check.ts",

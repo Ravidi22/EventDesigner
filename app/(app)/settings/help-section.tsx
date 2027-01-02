@@ -5,7 +5,9 @@ import { ArticleList } from "@/components/help/articles";
 import { Contact } from "@/components/help/contact-card";
 import { ShortcutTable } from "@/components/help/shortcut-table";
 import { FirstStepsCard } from "@/components/first-steps";
+import { TourButton } from "@/components/guide/tour-start";
 import { SampleRow } from "@/components/sample-row";
+import { guideOpen } from "@/lib/guide/guide";
 import type { Support } from "@/lib/help/support";
 import type { FirstSteps } from "@/lib/onboarding/steps";
 import type { OrgKind } from "@/lib/auth/kinds";
@@ -37,6 +39,12 @@ export function HelpSection({ help, go }: { help: HelpData; go: (id: string) => 
   return (
     <div className="flex flex-col gap-3" onClickCapture={stay}>
       {firstSteps && <FirstStepsCard steps={firstSteps} narrow />}
+      {/* Whose the sample is, the tour is: it walks it. */}
+      {sample && guideOpen() && (
+        <Panel title="סיור ב־Eve">
+          <TourButton />
+        </Panel>
+      )}
       <section aria-labelledby="help-articles" className="overflow-hidden rounded-lg card">
         <h2 id="help-articles" className="px-6 py-5 font-display text-h2 text-ink">
           איך עושים

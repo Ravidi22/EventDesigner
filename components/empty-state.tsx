@@ -1,6 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 import { SearchX } from "lucide-react";
 import type { ReactNode } from "react";
+import { GuideFigure } from "@/components/guide/guide-figure";
+import type { GuideMoment } from "@/lib/guide/guide";
 
 // The two shapes an empty list can have, and the difference matters:
 //
@@ -55,6 +57,7 @@ export function EmptyState({
   body,
   action,
   variant = "page",
+  guide,
 }: {
   icon: LucideIcon;
   title: string;
@@ -64,13 +67,18 @@ export function EmptyState({
    *  know which — and so each keeps its own variant and icon. */
   action?: ReactNode;
   variant?: keyof typeof SHAPE;
+  /** Eve's guide in place of the icon, on a screen that is empty because nothing was made yet. */
+  guide?: GuideMoment;
 }) {
   const s = SHAPE[variant];
+  const framed = (
+    <div className={`flex items-center justify-center ${s.frame}`}>
+      <Icon className={s.glyph} strokeWidth={1.5} />
+    </div>
+  );
   return (
     <div className={`flex flex-col items-center justify-center text-center ${s.root}`}>
-      <div className={`flex items-center justify-center ${s.frame}`}>
-        <Icon className={s.glyph} strokeWidth={1.5} />
-      </div>
+      {guide ? <GuideFigure moment={guide} height={170} fallback={framed} className="mb-3" /> : framed}
       <h2 className={s.title}>{title}</h2>
       <p className={s.body}>{body}</p>
       {action && <div className={s.action}>{action}</div>}

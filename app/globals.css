@@ -1026,6 +1026,77 @@ html[data-theme="dark"] .bottom-sheet::backdrop {
   }
 }
 
+/* The guided tour (components/guide/guide-tour.tsx): the scrim is the lit thing's own shadow, so the hole
+   in it moves with the thing. */
+.guide-tour::backdrop {
+  background: transparent;
+}
+.guide-dim {
+  background: rgb(46 27 17 / 0.42);
+  animation: fade-in 220ms var(--ease-fluid);
+}
+.guide-lit {
+  box-shadow:
+    0 0 0 3px var(--color-surface),
+    0 0 0 6px var(--color-accent),
+    0 0 0 200vmax rgb(46 27 17 / 0.42);
+  transition:
+    transform 320ms var(--ease-fluid),
+    width 320ms var(--ease-fluid),
+    height 320ms var(--ease-fluid);
+}
+html[data-theme="dark"] .guide-dim {
+  background: rgb(8 18 34 / 0.6);
+}
+html[data-theme="dark"] .guide-lit {
+  box-shadow:
+    0 0 0 3px var(--color-surface),
+    0 0 0 6px var(--color-accent),
+    0 0 0 200vmax rgb(8 18 34 / 0.6);
+}
+.guide-card {
+  transition: transform 320ms var(--ease-fluid);
+}
+.guide-in {
+  animation: modal-in 220ms var(--ease-fluid);
+}
+/* A wait of unknown length: a short piece running along a line. */
+.guide-bar {
+  position: relative;
+  display: block;
+  width: 160px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-border);
+}
+.guide-bar::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  animation: guide-bar 1400ms ease-in-out infinite alternate;
+}
+@keyframes guide-bar {
+  to {
+    inset-inline-start: 60%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-lit,
+  .guide-card {
+    transition: none;
+  }
+  .guide-dim,
+  .guide-in,
+  .guide-bar::after {
+    animation: none;
+  }
+}
+
 /* Print: operational outputs go to paper / PDF (F-4.1, F-4.2). Chrome hidden, true white,
    B&W-legible — the document is all that prints. Gradients, grain, and glass never print. */
 @media print {

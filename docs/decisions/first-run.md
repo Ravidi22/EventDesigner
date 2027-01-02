@@ -104,3 +104,15 @@ The long form of `.claude/rules/first-run.md`. Each entry sits under the same bo
   - **No stock on the suppliers' page.** A first draft said an item has a stock count. A supplier's catalog keeps none (EVE-192), so the sentence and the sheet's column went.
   - **Structured data** (lib/seo/structured-data.ts): the organisation, the app and the page's own questions, on the landing page. No offer: there is no price yet. It is a data block, not a script that runs, so the page's security policy does not stop it; `jsonLd` escapes `<` so no answer can close the tag.
   - **llms.txt** is a plain file in public/, in Hebrew with one English paragraph, saying what the pages say.
+
+- **The guide (2027-01-01).** Alik asked for a guided tour with a character in the app's own design language, and for the character to be part of the app: on the loading, on a crash, on the empty screens. The places were shown on a page first and approved; the one change was the no-connection card, which stands at the bottom left.
+
+**Why pictures and not live 3D.** A character that waits with you has to be there before the thing you wait for. A model is three.js and some megabytes; a still of each moment is under 10 KB and is on the screen at once, and the moving picture (130 to 640 KB, the same frame) takes its place when it has arrived. Reduced motion keeps the still. It also makes the character replaceable: another one is the same file names.
+
+**Why it is off.** The code is ready ahead of the character, whose pictures come in a commit of their own once Alik has chosen it (`.gitignore` keeps public/guide out until then). With the variable unset every screen is what it was. Turning it on without the pictures shows the old icons: `GuideFigure` falls back when a picture is missing.
+
+**The tour.** Eight stops from an empty hall to the quote, on the sample event, because a tour of an empty account shows empty screens and a tour of a studio's own event risks it. The page under it is inert (one `showModal` dialog), so a stray press changes nothing. It measures the thing it lights five times a second for as long as a stop is open: the screens arrive in pieces, and the 3D's bar comes last. A phone keeps its panels in sheets, so there a stop often lights nothing and says the same words from the middle.
+
+**What it says about the connection is made true.** "נמשיך כשהחיבור יחזור": the studio sends a failed save again by itself when the browser is back online.
+
+**An approved event** is celebrated only on the press that recorded the yes (`announceApproved`), never on a page load, and it leaves by itself.

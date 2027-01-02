@@ -39,6 +39,7 @@ import { buttonClass } from "@/components/button";
 import { OrgKindProvider } from "@/components/org-kind-context";
 import { useRoleCan } from "@/components/studio-role-context";
 import { EventDialogLoading, EventDialogUnavailable } from "@/components/event-dialog-unavailable";
+import { GuideShell } from "@/components/guide/guide-shell";
 import { ORG_HOME, type OrgKind } from "@/lib/auth/kinds";
 import { usePhone } from "@/lib/ui/use-phone";
 
@@ -402,6 +403,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
               {showHeaderActions && (
               <button
                 type="button"
+                data-guide="new-event"
                 onPointerEnter={user.orgKind === "venue" ? undefined : prefetchEventDialog}
                 onFocus={user.orgKind === "venue" ? undefined : prefetchEventDialog}
                 onClick={() => {
@@ -454,6 +456,7 @@ export function AppShell({ children, user, band = null }: { children: ReactNode;
             carrying its own copy. A <dialog> renders in the top layer — where it sits in the tree
             has no bearing on where it appears. */}
         {dialogMounted && <EventDialog open={creating} onClose={() => setCreating(false)} />}
+        <GuideShell kind={user.orgKind} />
       </div>
     </div>
   );

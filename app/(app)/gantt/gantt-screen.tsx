@@ -148,6 +148,7 @@ export function GanttScreen({ initialEvents }: { initialEvents: EventSummary[] }
         // filter, so this teaches where an event comes from and opens the meeting that starts it.
         <EmptyState
           icon={CalendarHeart}
+          guide="wave"
           title="אין עדיין אירועים"
           body="כל אירוע מתחיל בפגישה - שם הלקוח, התאריך והאזורים שהוא לוקח באולם. משם ממשיכים לגלריה, לסטודיו, ולפלטים שהצוות והמחסן מקבלים."
           action={
