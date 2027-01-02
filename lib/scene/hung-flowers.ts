@@ -7,9 +7,8 @@
 import type { ItemBuild } from "./collect";
 import { WIRE_KEY } from "./crystal-skin";
 import { seededBy } from "./craft";
-import { octagonBead } from "./gems";
-import { ENVELOPE, crystalMaterial, metalMaterial } from "./materials";
-import { addChain, BLACK_M, cyl, polar, sphere, torus, tubePart } from "./pendant-kit";
+import { ENVELOPE, metalMaterial } from "./materials";
+import { addChain, BLACK_M, polar, sphere, torus, tubePart } from "./pendant-kit";
 import type { ShadeRecipe } from "./woven-shades";
 import { type MaterialRef, type Part, tagged, vec3, type Vec3 } from "./types";
 
@@ -103,66 +102,31 @@ const wisteriaDome: ShadeRecipe = (b, { R, H, chainMm }) => {
   addChain(b, H * 0.98, chainMm, BLACK_M, 6);
 };
 
-/** The flower ceiling (34926): ropes of white blossom let straight down off a round grid, close as a curtain, pink in
- *  them here and there, a gilt fascia round their heads and crystal chandeliers among their feet. Its first photo is
- *  taken from right under it, where hanging ropes run out from the middle like rays. */
-const blossomCeiling: ShadeRecipe = (b, { R, H, chainMm }) => {
+/** The fountain ceiling (34926): white strands that leave the middle and fall outward, pink here and there, a crystal
+ *  chandelier's glitter at its heart. */
+const blossomFountain: ShadeRecipe = (b, { R, H, chainMm }) => {
   const rnd = seededBy(34926);
-  const s = R * 0.024;
-  const whites = ["#f7f2e6", "#ece4d2", "#fffaf0"].flatMap((c, i) => [cluster(s * 1.2, s * 2, 8, c, i), cluster(s * 0.9, s * 2, 7, c, i + 9)]);
-  const pinks = ["#d8285c", "#e0406c"].map((c, i) => cluster(s * 1.15, s * 2, 8, c, i + 30));
-  const green = ["#6f8450", "#57703f"].map((c, i) => cluster(s * 0.8, s * 2, 7, c, i + 60));
-  const tip = cluster(s * 0.7, s * 2.6, 7, "#f4eedf", 50, true);
-  const core = { white: "#efe7d6", green: "#5d7346" };
-  const top = H * 0.93;
-  const rope = (r: number, a: number, low: number, i: number) => {
-    const p = polar(r, a);
-    // None hangs quite straight.
-    const [lean, bow] = [polar(s * 2.2 * rnd(), rnd() * 360), polar(s * 1.5 * rnd(), rnd() * 360)];
-    const leafy = i % 9 === 4;
-    const at = (z: number) => { const t = (top - z) / (top - low); const w = Math.sin(t * Math.PI * 1.6); return vec3(p.x + lean.x * t + bow.x * w, p.y + lean.y * t + bow.y * w, z); };
-    const line = [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => at(top - (top - low - s) * t));
-    // A heart to the rope, so that it reads as one string from end to end.
-    b.parts.push({ ...tagged("item", tubePart(line, s * 0.5, ORIGIN, { colour: leafy ? core.green : core.white, kind: "matte" }, { radialSegments: 5, tubularSegments: 10 })), notShell: true });
-    const first = Math.floor(rnd() * 11);
-    const kinds = leafy ? green : Array.from({ length: 22 }, (_, k) => (i % 2 === 1 && (k === first || k === first + 1 || k === first + 2) ? pinks[k % 2] : whites[k % whites.length]));
-    strand(b, line, kinds, tip, s * 1.5, i);
-  };
-  const edge = 84;
-  for (let i = 0; i < edge; i++) rope(R * (i % 2 ? 0.955 : 0.915), ((i + rnd() * 0.3) * 360) / edge, H * (0.17 + rnd() * 0.2), i);
-  const inner = 198;
-  for (let i = 0; i < inner; i++) rope(R * 0.88 * Math.sqrt((i + 0.5) / inner), i * 137.508, H * (0.2 + rnd() * 0.24), i);
-  // The fascia, in soft waves, and the grid the ropes are tied to.
-  const gilt = metalMaterial("#b8924a");
-  const wave = (up: number) => Array.from({ length: 180 }, (_, i) => {
-    const a = i * 2;
-    const p = polar(R * (0.985 + 0.01 * Math.sin((a * 14 * Math.PI) / 180)), a);
-    return vec3(p.x, p.y, H * (up ? 0.995 : 0.905 + 0.012 * Math.sin((a * 9 * Math.PI) / 180)));
-  });
-  b.parts.push(tagged("frame", { shape: "sheet", facing: "own", closed: true, rows: [wave(0), wave(1)], at: ORIGIN, material: { ...gilt, twoSided: true } } as Part));
-  b.parts.push(tagged("frame", cyl(R * 0.975, H * 0.02, vec3(0, 0, H * 0.945), { colour: "#2c3222", kind: "matte" }, R * 0.975, 48)));
-  // Chandeliers of cut glass, half sunk in the flowers.
-  const clear: MaterialRef = { ...crystalMaterial(), glass: "beads" };
-  const candle: MaterialRef = { colour: "#fff1cf", kind: "emissive" };
-  const crystalAt = (x: number, y: number, z: number, q: number) => {
-    const hang = (r: number, a: number, dz: number, size: number) => b.instanced.push({ ...octagonBead(size, { at: vec3(x + r * Math.cos(a), y + r * Math.sin(a), z + dz), material: clear, piece: "crystal", leanDeg: ((a * 57) % 60) - 30 }) });
-    const arms = 10;
-    for (let i = 0; i < arms; i++) {
-      const a = (i / arms) * 2 * Math.PI;
-      const on = (r: number, dz: number) => vec3(x + r * q * Math.cos(a), y + r * q * Math.sin(a), z + dz * q);
-      b.parts.push(tagged("crystal", tubePart([on(0.08, 0.1), on(0.4, -0.12), on(0.75, -0.08), on(0.95, 0.18)], q * 0.03, ORIGIN, { ...crystalMaterial(), opacity: 0.6, noShadow: true }, { radialSegments: 6, tubularSegments: 14 })));
-      b.parts.push(tagged("bulb", sphere(q * 0.045, on(0.95, 0.34), candle, 8)));
-      for (let k = 0; k < 6; k++) hang(q * (0.3 + k * 0.13), a + (k % 2) * 0.25, -q * (0.16 + (k % 3) * 0.1), q * 0.04);
-    }
-    // Strings that close to a point under it.
-    for (const [r, dz, m] of [[0.62, -0.28, 14], [0.45, -0.42, 12], [0.28, -0.55, 8], [0.12, -0.68, 5], [0, -0.82, 1]] as const) for (let i = 0; i < m; i++) for (const d of [0, 0.1]) hang(r * q, (i / m) * 2 * Math.PI + r * 9, (dz - d) * q, q * 0.045);
-    b.emitters.push({ at: vec3(x, y, z), radiusMm: q, colour: "#fff3dc", strength: 0.35 });
-  };
-  for (let i = 0; i < 6; i++) {
-    const c = polar(R * 0.64, i * 60 + 20);
-    crystalAt(c.x, c.y, H * 0.17, R * 0.19);
+  const s = R * 0.025;
+  const whites = ["#f7f2e6", "#ece4d2", "#fffaf0"].flatMap((c, i) => [cluster(s, s * 2, 9, c, i), cluster(s * 0.8, s * 2, 8, c, i + 9)]);
+  const pinks = ["#d8285c", "#e8628a"].map((c, i) => cluster(s * 1.1, s * 2, 9, c, i + 30));
+  const tip = cluster(s * 0.7, s * 2.6, 8, "#f4eedf", 50, true);
+  const leaf = ivyLeaf(R * 0.05, "#6b7f4a");
+  const n = 210;
+  for (let i = 0; i < n; i++) {
+    const a = i * 137.508;
+    const reach = R * (0.35 + 0.63 * Math.sqrt((i + 0.5) / n));
+    const fall = H * (0.35 + rnd() * 0.5);
+    const at = (r: number, z: number) => {
+      const p = polar(r, a + (r / R) * 6);
+      return vec3(p.x, p.y, z);
+    };
+    const top = H * 0.96;
+    const line = [at(R * 0.07, top), at(reach * 0.45, top + H * 0.02), at(reach * 0.8, top - fall * 0.22), at(reach * 0.96, top - fall * 0.6), at(reach, top - fall)];
+    strand(b, line, i % 3 === 1 ? [...whites, pinks[i % 2], ...whites, pinks[0], ...whites] : whites, tip, s * 2.3, i);
+    if (i % 3 === 0) lay(b, leaf, at(reach * 0.5, top), a);
   }
-  crystalAt(0, 0, H * 0.18, R * 0.22);
+  b.parts.push(tagged("frame", torus(R * 0.07, 14, vec3(0, 0, H * 0.965), metalMaterial("#d7dade"), { segments: 32 })));
+  b.emitters.push({ at: vec3(0, 0, H * 0.5), radiusMm: R * 0.7, colour: ENVELOPE.bulb, strength: 0.45 });
   addChain(b, H, chainMm, metalMaterial("#d7dade"), 8);
 };
 
@@ -182,5 +146,5 @@ export function ivyVine(b: ItemBuild, line: readonly Vec3[], leaves: readonly Cl
 
 export const HUNG_FLOWERS: Record<string, ShadeRecipe> = {
   "wisteria-hoop/": wisteriaDome,
-  "flower-ceiling-chand/": blossomCeiling,
+  "flower-ceiling-chand/": blossomFountain,
 };

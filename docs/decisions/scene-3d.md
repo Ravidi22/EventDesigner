@@ -145,6 +145,7 @@ The full record behind `.claude/rules/scene-3d.md`: every rule with its reasonin
   - *Cast relief darkens its ground with age*, which is right on old metal and dirt on bright gold or white paint: `chased` takes `polished`, and the white feet are modelled, not patterned. Turned wood whose figure lies round the piece is `grain` with `across`.
   - *A pale shade* lit by `bulbThrough` browns at its edge; ivory cloth in a bright room is `ivory()` in `photo-lamps.ts`.
   - *A picked shade colour keeps the lamp*: `inItsLight` in `overhead.ts` carries the recipe's `hot` to the picked finish.
+  - *Eleven wait for another review (2027-01-02).* 34926, 46330, 46355, 16684 and the seven in `ON_HOLD` (`traced-lamps.ts`) are shipped as they stood before; their newer drawings are in commit 58d1368e.
   - *Look at every photo before deciding what the thing is.* 34926's first photo is taken from straight below and reads as a fountain; the others show ropes of flowers hanging from a ceiling between chandeliers (`blossomCeiling`). 15612 carries a small clear chandelier on its stem above the big one (`minis`).
   - *A crystal body alone is a clear skin.* As a lathe of `cutArm` glass a column reads as wire, and as milky plastic when made more solid; cut balls and stones set on it (`standingCrystal`) make it read as crystal.
   - *Detail on an arm is paid eight times over.* `check:scene-craft` counts what is kept far off too, so a scroll or a cord wound round an arm takes 3 to 6 sides.

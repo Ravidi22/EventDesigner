@@ -5,12 +5,12 @@
 // PURE — no three. Run: npm run check:scene-craft
 import type { ItemBuild } from "./collect";
 import { rod } from "./cage";
-import { WIRE_KEY, strands } from "./crystal-skin";
+import { WIRE_KEY, strands, type Point2 } from "./crystal-skin";
 import { fringe } from "./cloth-shades";
 import { ENVELOPE, metalMaterial } from "./materials";
 import { fittedPart } from "./pattern";
 import { addChain, addEdisonBulb, BLACK_M, cyl, lathe, polar, sphere, torus, tubePart } from "./pendant-kit";
-import { outline, type ShadeRecipe } from "./woven-shades";
+import { outline, petal, type ShadeRecipe } from "./woven-shades";
 import { links } from "./lanterns";
 import { type MaterialRef, type Part, tagged, vec3, type Vec3 } from "./types";
 
@@ -249,7 +249,34 @@ const snail: ShadeRecipe = (b, { R, H, chainMm }) => {
   addChain(b, H, chainMm, { colour: "#e9dfc8", kind: "matte" }, 3);
 };
 
+/** Pointed leaves of milk glass lapped on gold hoops: a short flare of hoops, then row under row to a point (46355). */
+const glassLeaves: ShadeRecipe = (b, { R, H, chainMm }) => {
+  const milk = { colour: "#94692f", kind: "lit", opacity: 0.8, hot: { colour: "#ffe2b4", zMm: Math.round(-H * 0.075), mm: Math.round(H * 0.035) } } as MaterialRef;
+  const leafLen = H * 0.125;
+  const make = (len: number): Part => {
+    const half = R * 0.047;
+    const spine: Point2[] = Array.from({ length: 8 }, (_, i) => ({ r: Math.sin((i / 7) * Math.PI) * R * 0.022, z: (-len * i) / 7 }));
+    return tagged("crystal", petal(spine, (t) => Math.max(0.4, half * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.88)) ** 0.62), 0, milk, 0.9, 6));
+  };
+  const leaf = make(leafLen);
+  const rows: [number, number][] = [[0.4, 0.93], [0.55, 0.885], [0.7, 0.84], [0.84, 0.79], [0.96, 0.735], [0.95, 0.665], [0.88, 0.595], [0.79, 0.525], [0.69, 0.455], [0.59, 0.39], [0.48, 0.325], [0.37, 0.265], [0.26, 0.205], [0.15, 0.15], [0.05, 0.125]];
+  rows.forEach(([r, z], j) => {
+    if (j < 5) b.parts.push(tagged("frame", lathe([{ r: r * R - 2, z: -H * 0.008 }, { r: r * R + 3, z: -H * 0.008 }, { r: r * R + 3, z: H * 0.008 }, { r: r * R - 2, z: H * 0.008 }, { r: r * R - 2, z: -H * 0.008 }], vec3(0, 0, z * H), { ...GOLD, twoSided: true }, { segments: 64 })));
+    else b.parts.push(tagged("frame", torus(r * R, 2.5, vec3(0, 0, z * H), GOLD, { segments: 48 })));
+    const n = Math.max(4, Math.round((2 * Math.PI * r * R) / (R * 0.088)));
+    for (let i = 0; i < n; i++) {
+      const deg = ((i + (j % 2) * 0.5) * 360) / n;
+      laid(b, `leaf46355-${Math.round(R)}-${Math.round(H)}`, leaf, at3(r * R, deg, z * H - 2), deg);
+    }
+  });
+  for (let i = 0; i < 4; i++) b.parts.push(tagged("frame", rod(at3(R * 0.95, i * 90 + 45, H * 0.735), at3(R * 0.06, i * 90 + 45, H * 0.97), 3.5, GOLD, 6)));
+  b.parts.push(tagged("frame", cyl(R * 0.09, H * 0.025, vec3(0, 0, H * 0.965), GOLD, R * 0.07, 28)));
+  for (const z of [0.72, 0.52, 0.34]) glowAt(b, vec3(0, 0, z * H), R * 0.7, 1);
+  addChain(b, H, chainMm, BLACK_M, 9);
+};
+
 export const GLASS_AND_BEADS: Record<string, ShadeRecipe> = {
+  "velora-petals/tiffany-leaf": glassLeaves,
   "trio-cluster/beat-fat": beatFat,
   "glass-chimney/hilton-rings": spinningTop,
   "melted-glass/gold": meltedCluster(true),

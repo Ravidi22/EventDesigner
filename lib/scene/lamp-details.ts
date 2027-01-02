@@ -115,3 +115,8 @@ export function greenery(b: ItemBuild, tops: readonly { at: Vec3; mm: number }[]
 
 /** Brass as these lamps wear it: paler than gold, or the lamps round it turn it mustard. */
 export const BRUSHED_BRASS: MaterialRef = metalMaterial("#b8996a");
+
+/** A line drawn or stitched on a shade: `paths` in degrees round it and mm up it. */
+export function drawnOn(b: ItemBuild, r: number, paths: readonly (readonly (readonly [number, number])[])[], mm: number, m: MaterialRef): void {
+  for (const path of paths) b.parts.push(tagged("trim", tubePart(path.map(([deg, z]) => on(r + mm * 0.4, deg, z)), mm, O, m, { radialSegments: 5, tubularSegments: path.length * 2 })));
+}
