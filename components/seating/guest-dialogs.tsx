@@ -6,49 +6,63 @@ import { Button } from "@/components/button";
 import { fieldLabelClassName } from "@/components/control";
 import { ModalStatus } from "@/components/modal-frame";
 import { NumberField } from "@/components/number-field";
-import { Select } from "@/components/select";
 import { TextField } from "@/components/text-field";
 import { MAX_COUNT, sideName, sideSuggestions, type Guest, type GuestGroup, type SideNo } from "@/lib/seating/types";
 import type { SpecialMeal } from "@/lib/hosting/types";
-import { guestsText, MealSelect, SideSelect } from "./fields";
+import { BAD_PHONE, phoneTyped } from "@/lib/seating/input";
+import { GroupField, guestsText, MealSelect, SideSelect } from "./fields";
 import { SeatingDialog } from "./seating-dialog";
 
-const NONE = "none";
-
-function GroupSelect({ groups, value, onChange }: { groups: readonly GuestGroup[]; value: string | null; onChange: (id: string | null) => void }) {
-  return <Select aria-label="קבוצה" className="w-full" value={value ?? NONE} onChange={(v) => onChange(v === NONE ? null : v)} options={[{ value: NONE, label: "ללא קבוצה" }, ...groups.map((g) => ({ value: g.id, label: g.name }))]} />;
+/** What the form of a party says. The category is its NAME: a new one is added on the way. */
+export interface PartyFacts extends Pick<Guest, "name" | "count" | "meal" | "note" | "phone"> {
+  group: string;
 }
 
-export function GuestDialog({ guest, groups, onSave, onClose }: { guest: Guest | null; groups: readonly GuestGroup[]; onSave: (g: Pick<Guest, "name" | "count" | "groupId" | "meal" | "note">, another: boolean) => void; onClose: () => void }) {
+/** A party, new or known. `at`: the category a new one starts in. */
+export function GuestDialog({ guest, groups, at = "", onSave, onClose }: { guest: Guest | null; groups: readonly GuestGroup[]; at?: string; onSave: (g: PartyFacts) => void; onClose: () => void }) {
   const [name, setName] = useState(guest?.name ?? "");
   const [count, setCount] = useState(guest?.count ?? 1);
-  const [groupId, setGroupId] = useState<string | null>(guest?.groupId ?? null);
+  const [phone, setPhone] = useState(guest?.phone ?? "");
+  const [group, setGroup] = useState(guest ? (groups.find((g) => g.id === guest.groupId)?.name ?? "") : at);
   const [meal, setMeal] = useState<SpecialMeal | null>(guest?.meal ?? null);
   const [note, setNote] = useState(guest?.note ?? "");
+  const [added, setAdded] = useState("");
+  // Said once the field is left, not at the first digit.
+  const [phoneLeft, setPhoneLeft] = useState(false);
+  const badPhone = !!phone.trim() && !phoneTyped(phone);
+  const ready = !!name.trim() && !badPhone;
   const save = (another: boolean) => {
-    if (!name.trim()) return;
-    onSave({ name: name.trim(), count, groupId, meal, note: note.trim() }, another);
-    if (another) {
-      setName("");
-      setCount(1);
-      setMeal(null);
-      setNote("");
-      document.getElementById("guest-name")?.focus();
-    } else onClose();
+    if (badPhone) setPhoneLeft(true);
+    if (!ready) return;
+    onSave({ name: name.trim(), count, phone: phoneTyped(phone) ?? "", group: group.trim(), meal, note: note.trim() });
+    if (!another) return onClose();
+    setAdded(name.trim());
+    setName("");
+    setCount(1);
+    setPhone("");
+    setPhoneLeft(false);
+    setMeal(null);
+    setNote("");
+    document.getElementById("guest-name")?.focus();
   };
   return (
     <SeatingDialog
       icon={UserPlus}
-      title={guest ? "עריכת רשומה" : "הוספת אורח"}
+      title={guest ? "עריכת אורח" : "הוספת אורח"}
       onClose={onClose}
       footer={
         <>
-          {!guest && (
-            <Button size="sm" variant="ghost" disabled={!name.trim()} onClick={() => save(true)}>
+          <ModalStatus live>{added ? `${added} ברשימה` : ""}</ModalStatus>
+          {guest ? (
+            <Button size="sm" variant="ghost" onClick={onClose}>
+              ביטול
+            </Button>
+          ) : (
+            <Button size="sm" variant="ghost" disabled={!ready} onClick={() => save(true)}>
               שמירה והוספת עוד
             </Button>
           )}
-          <Button size="sm" disabled={!name.trim()} onClick={() => save(false)}>
+          <Button size="sm" disabled={!ready} onClick={() => save(false)}>
             שמירה
           </Button>
         </>
@@ -62,11 +76,13 @@ export function GuestDialog({ guest, groups, onSave, onClose }: { guest: Guest |
         }}
       >
         <TextField id="guest-name" label="שם" value={name} onChange={setName} placeholder="משפחת כהן" autoFocus required autoComplete="off" />
-        <NumberField label="כמה אנשים" value={count} onChange={setCount} min={1} max={MAX_COUNT} decimals={0} className="w-24" />
-        <div>
-          <span className={fieldLabelClassName}>קבוצה</span>
-          <GroupSelect groups={groups} value={groupId} onChange={setGroupId} />
+        <div className="flex gap-3">
+          <NumberField label="כמה אנשים" value={count} onChange={setCount} min={1} max={MAX_COUNT} decimals={0} className="w-24" />
+          <div className="min-w-0 flex-1" onBlur={() => setPhoneLeft(true)}>
+            <TextField label="טלפון" type="tel" dir="ltr" value={phone} onChange={setPhone} placeholder="050-1234567" autoComplete="off" error={phoneLeft && badPhone} errorMessage={BAD_PHONE} />
+          </div>
         </div>
+        <GroupField groups={groups} value={group} onChange={setGroup} />
         <div>
           <span className={fieldLabelClassName}>{count > 1 ? `מנה (לכל ${count} האנשים)` : "מנה"}</span>
           <MealSelect value={meal} onChange={setMeal} />
@@ -90,16 +106,21 @@ export function SplitDialog({ guest, onSplit, onClose }: { guest: Guest; onSplit
       facts={<bdi>{`${guest.name} · ${guest.count}`}</bdi>}
       onClose={onClose}
       footer={
-        <Button
-          size="sm"
-          disabled={!name.trim()}
-          onClick={() => {
-            onSplit(take, name.trim());
-            onClose();
-          }}
-        >
-          פיצול ל־{guest.count - take} ו־{take}
-        </Button>
+        <>
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            ביטול
+          </Button>
+          <Button
+            size="sm"
+            disabled={!name.trim()}
+            onClick={() => {
+              onSplit(take, name.trim());
+              onClose();
+            }}
+          >
+            פיצול ל־{guest.count - take} ו־{take}
+          </Button>
+        </>
       }
     >
       <p className="text-sm text-ink-soft">כך מושיבים משפחה אחת בשני שולחנות. הרשומה החדשה מתחילה בלי שולחן.</p>
@@ -126,6 +147,9 @@ export function GroupDialog({ group, labels, taken, onSave, onClose }: { group: 
       footer={
         <>
           {clash && <ModalStatus tone="alert">כבר יש קבוצה בשם הזה</ModalStatus>}
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            ביטול
+          </Button>
           <Button size="sm" disabled={!name.trim() || clash} onClick={save}>
             שמירה
           </Button>
@@ -141,26 +165,43 @@ export function GroupDialog({ group, labels, taken, onSave, onClose }: { group: 
   );
 }
 
-export function MoveDialog({ groups, count, onMove, onClose }: { groups: readonly GuestGroup[]; count: number; onMove: (groupId: string | null) => void; onClose: () => void }) {
-  const [to, setTo] = useState<string | null>(groups[0]?.id ?? null);
+/** Into which category: a press on one is the answer, and a new one is named here. */
+export function MoveDialog({ groups, count, onMove, onClose }: { groups: readonly GuestGroup[]; count: number; /** "" = out of every one. */ onMove: (group: string) => void; onClose: () => void }) {
+  const [name, setName] = useState("");
+  const move = (to: string) => {
+    onMove(to);
+    onClose();
+  };
+  const row = "flex min-h-11 items-center gap-2 rounded-md px-3 text-start text-sm font-medium text-ink transition-colors hover:bg-tray";
   return (
     <SeatingDialog
       icon={FolderInput}
-      title={count === 1 ? "העברת הרשומה לקבוצה" : `העברת ${count} רשומות לקבוצה`}
+      title={count === 1 ? "לאיזו קבוצה להעביר?" : `לאיזו קבוצה להעביר ${count} רשומות?`}
       onClose={onClose}
       footer={
-        <Button
-          size="sm"
-          onClick={() => {
-            onMove(to);
-            onClose();
-          }}
-        >
-          העברה
-        </Button>
+        <>
+          <Button size="sm" variant="ghost" onClick={onClose}>
+            ביטול
+          </Button>
+          <Button size="sm" disabled={!name.trim()} onClick={() => move(name.trim())}>
+            העברה לקבוצה החדשה
+          </Button>
+        </>
       }
     >
-      <GroupSelect groups={groups} value={to} onChange={setTo} />
+      {groups.length > 0 && (
+        <div role="group" aria-label="הקבוצות" className="-mx-3 flex max-h-72 flex-col overflow-y-auto">
+          {groups.map((g) => (
+            <button key={g.id} type="button" className={row} onClick={() => move(g.name)}>
+              <bdi className="min-w-0 truncate">{g.name}</bdi>
+            </button>
+          ))}
+          <button type="button" className={`${row} text-ink-soft`} onClick={() => move("")}>
+            ללא קבוצה
+          </button>
+        </div>
+      )}
+      <TextField label="קבוצה חדשה" value={name} onChange={setName} placeholder="חברים מהעבודה" autoComplete="off" />
     </SeatingDialog>
   );
 }

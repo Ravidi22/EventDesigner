@@ -181,7 +181,7 @@ export const PLANTS: readonly PlantDef[] = [
   { id: "snapdragon", label: "לוע ארי", structure: "spike", words: ["לוע ארי"], batch: 2 },
   { id: "gladiolus", label: "סייפן", structure: "spike", words: ["סייפן"], lengthCm: 90, batch: 2 },
   { id: "veronica", label: "ורוניקה", structure: "spike", words: ["ורוניקה"], batch: 2 },
-  { id: "delphinium", label: "דלפיניום", structure: "spike", words: ["דלפיניום", "דולפיניום"], lengthCm: 80, batch: 2 },
+  { id: "delphinium", label: "דלפיניום", structure: "spike", words: ["דלפיניום", "דולפיניום"], lengthCm: 80, batch: 2, varieties: [{ ...v("belladonna", "בלדונה", ["בלדונה", "ענפי פריחה"]), model: "delphinium-belladonna" }] },
   { id: "stock", label: "מתיולה", structure: "spike", words: ["מתיולה"], batch: 2 },
   { id: "astilbe", label: "אסטילבה", structure: "spike", words: ["אסטילבה"], batch: 2 },
   { id: "bells-of-ireland", label: "גרין בל", structure: "spike", words: ["גרין בל", "גרינבל", "מולוצלה"], natural: "#9ec27e", batch: 2 },

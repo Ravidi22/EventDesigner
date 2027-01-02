@@ -20,6 +20,7 @@ import { fetchFolder, fetchImages } from "@/lib/gallery/actions";
 import { likedProductIds } from "@/lib/gallery/folder-logic";
 import { activeEvent } from "@/lib/events/storage";
 import { EMPTY_FILTERS, hasActiveFilters, matchesFilters, type FilterState } from "../catalog/filters";
+import { RAIL_FRAME, RAIL_HEAD, RAIL_LIST, RAIL_ROW_FRAME } from "@/components/catalog-rail-frame";
 import { SearchInput } from "@/components/search-input";
 import { Select } from "@/components/select";
 import { TagToggle } from "@/components/tag-toggle";
@@ -620,13 +621,10 @@ export const studioSheets = (selected: boolean): SheetTab[] => [
   { id: "panel", label: selected ? "פרטי הבחירה" : "הסקיצה", icon: SlidersHorizontal },
 ];
 
-// The rail's frame, its head, its two head buttons and its list — shared with CatalogRailPending so
-// the pending rail is this one's geometry (spec 2026-11-29 §3.2).
-const RAIL_FRAME = "flex w-[272px] shrink-0 flex-col border-e border-border bg-surface";
-const RAIL_HEAD = "rail-head flex flex-col gap-2.5 border-b border-border p-3";
+// The rail's two head buttons — shared with CatalogRailPending, as its frame, head, list and rows are
+// (components/catalog-rail-frame.ts), so the pending rail is this one's geometry (spec 2026-11-29 §3.2).
 const RAIL_ADD = "ms-auto inline-flex shrink-0 items-center gap-1 rounded-pill bg-accent-tint px-2.5 py-1 text-xs font-bold text-accent transition-colors hover:bg-accent-wash";
 const RAIL_FILTER = "relative shrink-0 rounded-md border p-2";
-const RAIL_LIST = "scroll-slim flex-1 p-2";
 
 /** The studio's rail before its page has arrived (studio/loading.tsx): the head real — the title,
  *  "+ מוצר", the search and the filter button, all in a pending view that is inert — and twelve rows
@@ -658,8 +656,6 @@ export function CatalogRailPending() {
   );
 }
 
-/** A rail row's frame — shared with RailRowSkeleton so the two cannot drift (spec 2026-11-29 §3.2). */
-export const RAIL_ROW_FRAME = "flex items-center gap-2.5 rounded-md border p-1.5";
 /** A row's height: the 40px picture, its padding and border. */
 const RAIL_ROW_PX = 54;
 

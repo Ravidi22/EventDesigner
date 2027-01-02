@@ -39,9 +39,7 @@
 // Every plant is INSTANCED per (species, size, colour): a landscaped courtyard is a hundred-odd
 // plants of a handful of kinds, so the same tree twenty times is one body with twenty transforms.
 // The shapes lift the plan's own drawings (components/plant-glyph.tsx, item-symbol.tsx TREE_CLUMPS)
-// into height: a tree's nine lobes become spheres stacked up its crown, a palm's fronds thin tilted
-// boxes radiating from the top of its trunk, a hedge a clipped box, a bed a soil slab with a grid of
-// heads kept inside its outline.
+// into height (./plants.ts); a bed of flowers is real flowers over soil (./garden-bed.ts).
 import type { Point } from "@/lib/studio/hall";
 import { type Bounds } from "@/lib/studio/geometry";
 import { flattenEdge, footprintOutlines, type BuiltOutline } from "@/lib/studio/footprint";
@@ -63,6 +61,8 @@ import { floorKindBody } from "./floor-kinds";
 import type { ItemContext } from "./item-context";
 import { DEFAULT_TONE } from "@/components/item-symbol";
 import { offsetOutline } from "./tables";
+import { BED_SOIL_MM, bedBudgets, bedFlowers, bedOf } from "./garden-bed";
+import type { AreaBudget } from "./flower-area";
 import { hedgeParts, palmParts, plantTurn, potParts, shrubParts, treeParts } from "./plants";
 import { readStructures, shaftTopOf, type BeamReading, type ColumnReading } from "./structures";
 import { pergolaOf } from "@/lib/venues/pergola";
@@ -107,17 +107,6 @@ const MIN_LEAF_MM = 100;
 /** A window's pane: this thick, down the middle of the wall. */
 export const GLASS_MM = 12;
 const GLASS_MATERIAL: MaterialRef = glassMaterial();
-/** A palm's fronds: how many, how much they droop from the crown, how thick a leaf plane is. */
-/** A flower bed: its soil slab, the heads' size and spacing, and how many heads one bed may carry
- *  (a long bed thins its grid rather than leaving its far end bare). */
-export const BED_SOIL_MM = 80;
-const HEAD_R_MM = 40;
-const HEAD_STEP_MM = 120;
-export const MAX_HEADS = 400;
-/** A bed's foliage: leafy blobs along it, up to this share of the bed's height, in this green. */
-const BED_LEAF_SHARE = 0.7;
-const BED_LEAF = "#6f9a5c";
-const MAX_BED_BLOBS = 40;
 /** A building's roof (a face-filling `structure`, lib/venues/face-surfaces.ts): a slab this thick
  *  whose top lies ROOF_UNDER_MM under the tops of the walls round it — the WALLS are the building's
  *  sides (wallHeightMm raises them to its height), so the roof never doubles them. */
@@ -141,11 +130,11 @@ const SOIL_MATERIAL: MaterialRef = surfaceMaterial("soil");
 const FEATURE_FILL = "#e4e0d8";
 /** Each species' foliage when the feature carries no fill of its own; a bed's is its heads'. */
 export const PLANT_FILL: Record<PlantSpecies, string> = {
-  tree: "#8fae84",
+  tree: "#8aa45a",
   palm: "#6f9a5a",
-  shrub: "#7da36b",
-  pot: "#7da36b",
-  hedge: "#5f8a4e",
+  shrub: "#7d9f4c",
+  pot: "#7d9f4c",
+  hedge: "#6f9346",
   flowers: "#e3688c",
 };
 
@@ -733,59 +722,18 @@ export function tinted(colour: string, t: number): string {
   return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, "0")}`;
 }
 
-/** A stable 0..1 off three integers — the bed's own scatter, the same on every build. */
-const scatter = (i: number, j: number, k: number): number => (((i * 1103515245 + j * 12345 + k * 97 + 7) >>> 0) % 1000) / 1000;
-
-/** A planted bed (the user, 2026-10-30: the bed "looks very poor in 3D" — it was a soil slab with
- *  one size of pink sphere on an exact grid): a soil slab BED_SOIL_MM high over its footprint;
- *  over it the FOLIAGE — leafy blobs run along the bed's length, the bed's depth across, rising to
- *  BED_LEAF_SHARE of its height in a bed green, only where the outline holds them; and the heads
- *  scattered over the foliage: spheres of a few sizes about HEAD_R_MM, in the bed's colour and a
- *  paler tint of it, each jittered off a HEAD_STEP_MM grid by a stable hash and kept INSIDE the
- *  outline (a round bed has none in its corners), standing a little into the foliage. At most
- *  MAX_HEADS a bed: a long bed widens its grid rather than running out of heads halfway. */
-function bedParts(outlines: readonly BuiltOutline[], w: number, d: number, h: number, colour: string): Part[] {
-  const parts: Part[] = outlines.map((outline) => ({ shape: "extrude", outline, h: BED_SOIL_MM, at: vec3(0, 0, 0), material: SOIL_MATERIAL }));
-  const polys = outlines.map(closedPolyline);
-  const inside = (x: number, y: number) => polys.some((poly) => pointInPolygon({ x, y }, poly));
-  // The foliage: blobs along the long axis as a hedge's, lower and leafier.
-  const leafTop = BED_SOIL_MM + Math.max(60, (h - BED_SOIL_MM) * BED_LEAF_SHARE);
-  const alongX = w >= d;
-  const L = Math.max(w, d);
-  const D = Math.min(w, d);
-  const r = (D / 2) * 0.95;
-  const leafH = leafTop - BED_SOIL_MM;
-  const squash = Math.max(0.2, Math.min(1.2, leafH / (2 * r)));
-  const n = Math.max(1, Math.min(MAX_BED_BLOBS, Math.ceil((L - D) / (0.6 * D)) + 1));
-  const foliage = foliageMaterial(BED_LEAF);
-  for (let i = 0; i < n; i++) {
-    const s = n === 1 ? 0 : -(L - D) / 2 + ((L - D) * i) / (n - 1);
-    const x = alongX ? s : 0;
-    const y = alongX ? 0 : s;
-    if (!inside(x, y)) continue;
-    parts.push({ shape: "blob", r, at: vec3(x, y, BED_SOIL_MM + leafH / 2), seed: 70 + i, squash, lumps: 4, rough: 0.22, detail: 2, material: foliage });
-  }
-  // The heads: a jittered grid, two tones, three sizes.
-  const tones: MaterialRef[] = [{ colour, kind: "matte" }, { colour: tinted(colour, 0.38), kind: "matte" }, { colour, kind: "matte" }];
-  const step = Math.max(HEAD_STEP_MM, Math.sqrt((w * d) / (MAX_HEADS * 0.95)));
-  const cols = Math.max(1, Math.floor(w / step));
-  const rows = Math.max(1, Math.floor(d / step));
-  let heads = 0;
-  for (let j = 0; j < rows && heads < MAX_HEADS; j++) {
-    for (let i = 0; i < cols && heads < MAX_HEADS; i++) {
-      const x = -w / 2 + (w - (cols - 1) * step) / 2 + i * step + (scatter(i, j, 1) - 0.5) * 0.7 * step;
-      const y = -d / 2 + (d - (rows - 1) * step) / 2 + j * step + (scatter(i, j, 2) - 0.5) * 0.7 * step;
-      const rh = HEAD_R_MM * (0.6 + 0.6 * scatter(i, j, 3));
-      if (!inside(x, y)) continue;
-      parts.push({ shape: "sphere", r: rh, at: vec3(x, y, leafTop + rh * (0.1 + 0.6 * scatter(i, j, 4))), segments: 6, material: tones[Math.floor(scatter(i, j, 5) * tones.length) % tones.length] });
-      heads++;
-    }
-  }
-  return parts;
+/** A planted bed: a soil slab BED_SOIL_MM high over its footprint, and its flowers on it (./garden-bed.ts). */
+function bedBody(f: StructureFeature, colour: string, budget: AreaBudget | undefined, out: SceneCollector, floorZ: number): void {
+  const tag = { type: "feature" as const, id: f.id, label: f.label };
+  const at = roomTransform({ position: { x: f.x, y: f.y }, rotation: f.rotationDeg ?? 0 }, floorZ);
+  const soil: Part[] = footprintOutlines(featureFootprint(f)).map((outline) => ({ shape: "extrude", outline, h: BED_SOIL_MM, at: vec3(0, 0, 0), material: SOIL_MATERIAL }));
+  out.body(`feature:${f.id}`, tag, SOIL_MATERIAL, soil, [at]);
+  const bed = bedOf(f, colour);
+  out.add(bedFlowers(bed, f.label ?? "", tag, at, budget ?? bedBudgets([{ id: f.id, bed }], false).get(f.id)!));
 }
 
-/** A plant's parts by its species (./plants.ts; a bed is laid here). `colour` is its foliage's. */
-function plantParts(species: PlantSpecies, f: StructureFeature, w: number, d: number, h: number, colour: string): Part[] {
+/** A plant's parts by its species (./plants.ts). `colour` is its foliage's. */
+function plantParts(species: Exclude<PlantSpecies, "flowers">, w: number, d: number, h: number, colour: string): Part[] {
   const rx = w / 2;
   const ry = d / 2;
   switch (species) {
@@ -796,18 +744,12 @@ function plantParts(species: PlantSpecies, f: StructureFeature, w: number, d: nu
     case "pot":
       return potParts(rx, ry, h, colour);
     case "hedge":
-      return hedgeParts(w, d, h);
-    case "flowers":
-      return bedParts(footprintOutlines(featureFootprint(f)), w, d, h, colour);
+      return hedgeParts(w, d, h, colour);
     default:
       return shrubParts(rx, ry, 0, h, colour);
   }
 }
 
-/** A plant by its species, shared by every plant of the same species, size and colour (a shared
- *  body has one material, so the key carries the colour). A bed's heads follow its outline, so its
- *  key carries the shape too — and a hand-drawn bed is its own. A plant with no height stands at
- *  its species' default. */
 /** What a venue feature stands on (./elevation.ts floorUnder: a stage over a planter carries it),
  *  0 when the envelope is built on its own. */
 export type FloorOf = (outlines: readonly Point[][], selfId?: string) => number;
@@ -824,20 +766,27 @@ function plantFloor(f: StructureFeature, species: PlantSpecies, floorOf: FloorOf
   return floorOf([[{ x: f.x - r, y: f.y - r }, { x: f.x + r, y: f.y - r }, { x: f.x + r, y: f.y + r }, { x: f.x - r, y: f.y + r }]], `feature:${f.id}`);
 }
 
-export function plantInstance(f: StructureFeature, out: SceneCollector, floorOf: FloorOf = ON_FLOOR): void {
+/** The colour a plant is drawn in: its own pick, else its species'. */
+const plantColour = (f: StructureFeature): string => hexOf(f.style?.fill) ?? PLANT_FILL[plantSpecies(f)];
+
+/** A plant by its species, shared by every plant of the same species, size and colour (a shared
+ *  body has one material, so the key carries the colour); a bed of flowers is its own. A plant with no
+ *  height stands at its species' default. `bed`: what a bed of flowers may draw (absent = as if alone). */
+export function plantInstance(f: StructureFeature, out: SceneCollector, floorOf: FloorOf = ON_FLOOR, bed?: AreaBudget): void {
   const species = plantSpecies(f);
+  const colour = plantColour(f);
+  const floorZ = plantFloor(f, species, floorOf);
+  if (species === "flowers") return bedBody(f, colour, bed, out, floorZ);
   const w = Math.max(1, Math.round(f.widthMm));
   const d = Math.max(1, Math.round(f.depthMm));
   const h = Math.max(1, Math.round(f.heightMm > 0 ? f.heightMm : PLANT_DEFAULTS[species].heightMm));
-  const colour = hexOf(f.style?.fill) ?? PLANT_FILL[species];
-  const shape = species === "flowers" ? `:${f.shape === "custom" ? `custom-${f.id}` : f.shape}` : "";
   out.instance({
-    key: `plant:${species}:${w}x${d}x${h}${shape}:${colour}`,
-    parts: plantParts(species, f, w, d, h, colour),
+    key: `plant:${species}:${w}x${d}x${h}:${colour}`,
+    parts: plantParts(species, w, d, h, colour),
     material: foliageMaterial(colour),
     tag: { type: "feature", id: f.id, label: f.label },
     // A round crown turns by its id (./plants.ts plantTurn), so a row of trees is not of clones.
-    at: roomTransform({ position: { x: f.x, y: f.y }, rotation: species === "flowers" ? (f.rotationDeg ?? 0) : plantTurn(f.id, w, d, f.rotationDeg ?? 0) }, plantFloor(f, species, floorOf)),
+    at: roomTransform({ position: { x: f.x, y: f.y }, rotation: plantTurn(f.id, w, d, f.rotationDeg ?? 0) }, floorZ),
   });
 }
 
@@ -860,7 +809,8 @@ function seatingBodies(f: StructureFeature, out: SceneCollector, floorOf: FloorO
 }
 
 /** The venue's own fixed things, as this event has them (moved and removed applied upstream). */
-function featureBodies(structure: VenueStructure, wells: readonly Well[], out: SceneCollector, floorOf: FloorOf): void {
+function featureBodies(structure: VenueStructure, wells: readonly Well[], out: SceneCollector, floorOf: FloorOf, phone: boolean): void {
+  const beds = bedBudgets(structure.features.filter((f) => f.kind === "plant" && plantSpecies(f) === "flowers").map((f) => ({ id: f.id, bed: bedOf(f, plantColour(f)) })), phone);
   let surfaces = 0;
   // Columns and what they carry, read off the drawing once (./structures.ts).
   const reading = readStructures(structure.features);
@@ -929,7 +879,7 @@ function featureBodies(structure: VenueStructure, wells: readonly Well[], out: S
         pergolaFeatureBody(f, out, floorOfFeature(f, floorOf));
         break;
       case "plant":
-        plantInstance(f, out, floorOf);
+        plantInstance(f, out, floorOf, beds.get(f.id));
         break;
       case "seating":
         seatingBodies(f, out, floorOf);
@@ -1004,6 +954,6 @@ export function envelopeNodes(input: SceneInput, out: SceneCollector, floorOf: F
     roofedMm = roofedMm === null ? h : Math.max(roofedMm, h);
   }
 
-  featureBodies(structure, wells, out, floorOf);
+  featureBodies(structure, wells, out, floorOf, !!input.phone);
   return { roofedMm };
 }

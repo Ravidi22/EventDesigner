@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, MapPin, Users } from "lucide-react";
+import { CalendarDays, CalendarHeart, ChevronLeft, MapPin, Palette, Users } from "lucide-react";
 import { formatEventDate } from "@/lib/events/types";
 import type { ClientEvent } from "@/lib/client-portal/types";
+import { EmptyState } from "@/components/empty-state";
 import { PAGE_GUTTER } from "@/components/page-gutter";
 import { ClientHomeShell, type ClientPerson } from "./client-shell";
 
@@ -21,22 +22,24 @@ export function ClientHome({ person, events }: { person: ClientPerson; events: C
 
 function NothingShared() {
   return (
-    <div className="mx-auto max-w-2xl rounded-lg card p-8 text-center">
-      <h2 className="font-display text-h2 text-ink text-balance">החשבון שלכם מוכן</h2>
-      <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-soft">
-        עדיין לא שותף איתכם אירוע. כשהמעצב ישתף את האירוע שלכם, הוא יופיע כאן - עם התאריך, המתחם
-        והסקיצה שהוכנה עבורכם, שאפשר להזיז בה שולחנות ולשלוח למעצב לאישור.
-      </p>
-      <p className="mx-auto mt-5 max-w-md text-xs leading-relaxed text-muted">
-        אם כבר יש לכם אירוע בתכנון, בקשו מהמעצב לשתף אותו עם כתובת האימייל שאיתה נרשמתם.
-      </p>
+    <div className="rounded-lg card">
+      <EmptyState
+        icon={CalendarHeart}
+        title="החשבון שלכם מוכן"
+        body={
+          <>
+            עדיין לא שותף איתכם אירוע. כשהמעצב ישתף את האירוע שלכם, הוא יופיע כאן: התאריך, המתחם, והסקיצה שאפשר להזיז בה שולחנות ולשלוח למעצב לאישור.
+            <span className="mt-3 block text-[13px] text-muted">אם כבר יש לכם אירוע בתכנון, בקשו מהמעצב לשתף אותו עם כתובת האימייל שאיתה נרשמתם.</span>
+          </>
+        }
+      />
     </div>
   );
 }
 
 function EventList({ events }: { events: ClientEvent[] }) {
   return (
-      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-4">
         {events.map((e) =>
           // A closed studio's event stays on the list, saying so (EVE-22) — it opens nothing any more.
           e.studioClosed ? (
@@ -67,10 +70,7 @@ function EventList({ events }: { events: ClientEvent[] }) {
 function EventFacts({ event: e }: { event: ClientEvent }) {
   return (
     <>
-      <p className="font-label text-[10px] font-medium uppercase tracking-[3px] text-quiet" dir="ltr">
-        {e.studioName}
-      </p>
-      <h2 className="mt-2 font-display text-h2 text-ink">{e.venueName ?? "המתחם טרם נבחר"}</h2>
+      <h2 className="font-display text-h2 text-ink">{e.venueName ?? "המתחם טרם נבחר"}</h2>
       <dl className="mt-4 flex flex-col gap-2.5 text-sm text-ink-soft">
         <Row icon={CalendarDays} label="תאריך">
           {formatEventDate(e.date)}
@@ -83,7 +83,12 @@ function EventFacts({ event: e }: { event: ClientEvent }) {
         )}
         {e.guests > 0 && (
           <Row icon={Users} label="אורחים">
-            <span className="nums">{e.guests}</span>
+            <span className="nums">{e.guests}</span> אורחים
+          </Row>
+        )}
+        {e.studioName && (
+          <Row icon={Palette} label="העיצוב">
+            העיצוב של {e.studioName}
           </Row>
         )}
       </dl>

@@ -5,12 +5,13 @@
 // could not read comes back in `skipped` with the reason. Nothing is written from here; the person
 // reads the preview, corrects it, and presses import.
 //
-// A phone number or an address found in a line is REMOVED and never returned: this round stores no
-// contact details of people who never signed up for anything (spec §2.3).
+// A phone number found in a line leaves its words and comes back in `phone`, the party's own field
+// (2027-01-02); a mail address is removed and never returned. A line of several people gives its phone to
+// none of them: whose it is, nobody can say.
 //
 // PURE. No DOM.
 import type { SpecialMeal } from "@/lib/hosting/types";
-import { dropContacts } from "./contacts";
+import { dropContacts, normalPhone } from "./contacts";
 import { MAX_COUNT, MAX_GROUP_NAME, MAX_GUESTS, MAX_NAME, MAX_NOTE } from "./types";
 
 export interface ParsedParty {
@@ -28,6 +29,8 @@ export interface ParsedParty {
   side: string | null;
   meal: SpecialMeal | null;
   note: string;
+  /** As ./contacts.ts writes it; "" when the line has none. */
+  phone: string;
   /** Its line in the pasted text, from 1. */
   line: number;
 }
@@ -35,8 +38,10 @@ export interface ParsedParty {
 export interface ParseResult {
   rows: ParsedParty[];
   skipped: { line: number; text: string; why: string }[];
-  /** Phone numbers or mail addresses were found and dropped. */
+  /** Phone numbers or mail addresses were found. An AI's import keeps neither (lib/mcp/tools-seating.ts). */
   contactsDropped: boolean;
+  /** …and what of them no party has: a mail address, or a phone on a line of several people. */
+  contactsLost: boolean;
   /** The paste was refused whole, with the reason. `rows` is empty then. */
   refused?: string;
 }
@@ -53,7 +58,10 @@ const MAX_READ = 400;
 /** A cell cut to its limit, with no piece of a phone left where it was cut. */
 const capCell = (cell: string) => (cell.length <= MAX_CELL ? cell : cell.slice(0, MAX_CELL).replace(/(?<![\d\s-])[\d\s-]+$/, ""));
 
+/** What an AI app is told: its import keeps neither. */
 export const CONTACTS_NOTE = "מספרי טלפון וכתובות מייל לא נשמרים";
+/** …and a person, whose phones have a field. */
+export const CONTACTS_LOST = "כתובות מייל לא נשמרות, וטלפון נשמר רק בשורה של רשומה אחת";
 
 // ── cleaning ────────────────────────────────────────────────────────────────────────────────────
 
@@ -240,6 +248,7 @@ class Reader {
   rows: ParsedParty[] = [];
   skipped: ParseResult["skipped"] = [];
   contacts = false;
+  lost = false;
   private said = { raw: "", text: "" };
 
   skip(line: number, text: string, why: string) {
@@ -287,8 +296,9 @@ function readList(lines: string[], out: Reader) {
 
     const before = text;
     // The contacts go FIRST: a bold "*דני כהן 050…*" is a guest with a phone, never a category.
-    const { text: clean, found } = dropContacts(text);
+    const { text: clean, found, phone = "", mail } = dropContacts(text);
     if (found) out.contacts = true;
+    if (mail) out.lost = true;
     text = clean;
     // The heading is read before the bullets go: "*משפחה*" is bold, "* משפחה" is a bullet.
     let heading = headingOf(text, found);
@@ -302,10 +312,12 @@ function readList(lines: string[], out: Reader) {
     }
     if (!text) return out.skip(no, before, WHY.noName);
     if (/^[\d\s.,+\-–—()]+$/.test(text)) return out.skip(no, before, WHY.number);
-    for (const part of splitPeople(text)) {
+    const parts = splitPeople(text);
+    if (phone && parts.length > 1) out.lost = true;
+    for (const part of parts) {
       const { text: named, meal } = mealIn(part);
       const { name, count, inferred, written } = countIn(named);
-      out.add(no, before, { name, count, ...(inferred ? { inferred } : {}), ...(written ? { counted: true as const } : {}), group: at.group, side: at.side, meal, note: "" });
+      out.add(no, before, { name, count, ...(inferred ? { inferred } : {}), ...(written ? { counted: true as const } : {}), group: at.group, side: at.side, meal, note: "", phone: parts.length === 1 ? phone : "" });
     }
   });
 }
@@ -466,7 +478,16 @@ function readTable(table: { cells: string[]; line: number }[], out: Reader) {
   let at: Where = { group: null, side: null };
   for (const { line, cells: typedCells } of body) {
     // EVERY cell: a phone in the category, the meal or the count is a phone.
-    const stripped = typedCells.map((v, i) => (cols[i] === "contact" ? { text: "", found: !NO_CONTACT.test(v) } : dropContacts(v)));
+    const stripped = typedCells.map((v, i) => {
+      const read = dropContacts(v);
+      if (cols[i] !== "contact") return read;
+      // A column of phones is believed where a phone beside a name would not be: its zero may be gone.
+      const phone = read.phone ?? (/\p{L}/u.test(v) ? undefined : (normalPhone(v) ?? undefined));
+      return { text: "", found: !NO_CONTACT.test(v), ...(phone ? { phone } : {}), ...(read.mail ? { mail: read.mail } : {}) };
+    });
+    const phones = stripped.map((x) => ("phone" in x ? x.phone : undefined));
+    const phone = phones.find((p, i) => p && cols[i] === "contact") ?? phones.find(Boolean) ?? "";
+    if (stripped.some((x) => "mail" in x)) out.lost = true;
     const cells = stripped.map((x) => x.text);
     const contact = stripped.some((x) => x.found);
     if (contact) out.contacts = true;
@@ -498,6 +519,7 @@ function readTable(table: { cells: string[]; line: number }[], out: Reader) {
       side: side ? (SHARED.test(side) ? null : side) : at.side,
       meal: meal ?? beside,
       note: [note, words].filter(Boolean).join(" · "),
+      phone,
     });
   }
 }
@@ -521,7 +543,7 @@ function asCsv(text: string): { cells: string[]; line: number }[] | null {
 }
 
 export function parseGuestList(input: string): ParseResult {
-  const refuse = (refused: string): ParseResult => ({ rows: [], skipped: [], contactsDropped: false, refused });
+  const refuse = (refused: string): ParseResult => ({ rows: [], skipped: [], contactsDropped: false, contactsLost: false, refused });
   if (new TextEncoder().encode(input).length > MAX_TEXT_BYTES) return refuse("הרשימה ארוכה מדי: אפשר להדביק עד 200KB בכל פעם");
   const text = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const lines = text.split("\n");
@@ -534,5 +556,5 @@ export function parseGuestList(input: string): ParseResult {
     else readList(lines, out);
   }
   if (out.rows.length > MAX_GUESTS) return refuse(`ברשימה ${out.rows.length} רשומות: אפשר לייבא עד ${MAX_GUESTS}`);
-  return { rows: out.rows, skipped: out.skipped, contactsDropped: out.contacts };
+  return { rows: out.rows, skipped: out.skipped, contactsDropped: out.contacts, contactsLost: out.lost };
 }

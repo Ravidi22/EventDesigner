@@ -123,10 +123,10 @@ assert(/design_product/.test(serverInstructions(toolsFor(allScopes, "supplier"))
     revision: 1, sideLabels: ["צד הכלה"], lockedAt: null,
     groups: [{ id: "f", name: "משפחה", side: 1, position: 0 }, { id: "w", name: "עבודה", side: null, position: 1 }],
     guests: [
-      { id: "a", groupId: "f", name: "דני כהן", count: 2, seatAt: "t1", meal: "vegan", note: "", position: 0 },
-      { id: "b", groupId: "f", name: "ד״ר דני כהן", count: 3, seatAt: null, meal: null, note: "", position: 1 },
-      { id: "c", groupId: "f", name: "רותי לוי", count: 1, seatAt: "gone", meal: null, note: "", position: 2 },
-      { id: "d", groupId: "w", name: "יוסי", count: 1, seatAt: "t1", meal: null, note: "", position: 3 },
+      { id: "a", groupId: "f", name: "דני כהן", count: 2, seatAt: "t1", meal: "vegan", note: "", phone: "", position: 0 },
+      { id: "b", groupId: "f", name: "ד״ר דני כהן", count: 3, seatAt: null, meal: null, note: "", phone: "", position: 1 },
+      { id: "c", groupId: "f", name: "רותי לוי", count: 1, seatAt: "gone", meal: null, note: "", phone: "", position: 2 },
+      { id: "d", groupId: "w", name: "יוסי", count: 1, seatAt: "t1", meal: null, note: "", phone: "", position: 3 },
     ],
   };
   const twoDanis = partyNamed(list, "דני כהן");

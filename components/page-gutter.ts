@@ -22,3 +22,8 @@ export const PAGE_GUTTER = "px-8 pt-6 pb-8 not-print:max-md:px-1 not-print:max-m
 
 /** The outer wrapper of a canvas page: flush in `<main>`, the card 12 px from the viewport. */
 export const CANVAS_PAGE = "flex h-full min-h-0 flex-col";
+
+/** The white card a canvas screen's work sits in: an event's screens in the studio (components/event-surface.tsx)
+ *  and the same screens on the client's side (app/client). On a phone it runs edge to edge. */
+export const SURFACE_FRAME =
+  "h-full overflow-hidden rounded-lg max-md:rounded-b-none bg-surface shadow-card print:block print:h-auto print:overflow-visible print:rounded-none print:bg-transparent print:shadow-none";
