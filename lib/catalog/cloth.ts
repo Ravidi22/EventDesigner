@@ -26,16 +26,21 @@
 // the קונטור ON, in its colour, where the cloth states neither; its second band and fringe are no
 // longer drawn on a cloth. A runner keeps its contour — it is no cloth over a table (isRunner).
 //
+// GATHERED AND FRINGED (2027-01-02, off a real event's tables): the top may be `gathered` — its fabric
+// drawn from the middle of the table to the edge in fine folds, in wedges of its colour and `colour2` —
+// and a cord with a FRINGE may run round the table's edge (`fringe`, 10 cm deep when first turned on),
+// under the קונטור where there is one. Both are off unless a row or a plan turns them on.
+//
 // Pure. Self-checked: npm run check:cloth.
 import { isTexture, type Texture, type TextureImage, TEXTURE_TILE_RANGE } from "./textures";
 import { borderOf, type Border } from "./border";
 import type { Product } from "./types";
 
 /** The parts, top to floor. */
-export type ClothPart = "top" | "contour" | "skirt";
-export const CLOTH_PARTS: readonly ClothPart[] = ["top", "contour", "skirt"];
+export type ClothPart = "top" | "contour" | "fringe" | "skirt";
+export const CLOTH_PARTS: readonly ClothPart[] = ["top", "contour", "fringe", "skirt"];
 
-export const CLOTH_PART_LABEL: Record<ClothPart, string> = { top: "משטח", contour: "קונטור", skirt: "חצאית" };
+export const CLOTH_PART_LABEL: Record<ClothPart, string> = { top: "משטח", contour: "קונטור", fringe: "פרנזים", skirt: "חצאית" };
 
 /** One part's own look. `texture: "plain"` = a flat colour, even where the row has a surface. */
 export interface ClothSurface {
@@ -45,14 +50,20 @@ export interface ClothSurface {
 }
 
 export interface ClothSpec {
-  top?: ClothSurface;
+  top?: ClothSurface & { gathered?: boolean; colour2?: string };
   contour?: ClothSurface & { on?: boolean; heightMm?: number };
+  /** A cord and its strands: a colour alone, no surface. */
+  fringe?: { colour?: string; on?: boolean; heightMm?: number };
   skirt?: ClothSurface & { on?: boolean; insetMm?: number };
 }
 
 /** The קונטור's depth and the skirt's inset when a part is turned on with no size typed (EVE-130). */
 export const CONTOUR_HEIGHT_MM = 80;
 export const SKIRT_INSET_MM = 750;
+/** A fringe just turned on: how deep, and the old gold of a passementerie cord. */
+export const FRINGE_HEIGHT_MM = 100;
+export const FRINGE_MAX_MM = 400;
+export const FRINGE_TONE = "#b8935a";
 /** The most either may be typed — far past any table, a guard against a typed 0 too many. */
 export const CONTOUR_MAX_MM = 1200;
 export const SKIRT_INSET_MAX_MM = 3000;
@@ -113,7 +124,11 @@ export function cleanCloth(raw: unknown, images: boolean): ClothSpec | undefined
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
   const out: ClothSpec = {};
-  const top = surfaceOf(r.top, images);
+  const top: NonNullable<ClothSpec["top"]> = surfaceOf(r.top, images);
+  const rawTop = r.top as Record<string, unknown> | undefined;
+  if (typeof rawTop?.gathered === "boolean") top.gathered = rawTop.gathered;
+  const colour2 = colourOf(rawTop?.colour2);
+  if (colour2) top.colour2 = colour2;
   if (!empty(top)) out.top = top;
   const contour: NonNullable<ClothSpec["contour"]> = surfaceOf(r.contour, images);
   const height = mmIn((r.contour as Record<string, unknown> | undefined)?.heightMm, CONTOUR_MAX_MM);
@@ -121,6 +136,14 @@ export function cleanCloth(raw: unknown, images: boolean): ClothSpec | undefined
   const contourOn = (r.contour as Record<string, unknown> | undefined)?.on;
   if (typeof contourOn === "boolean") contour.on = contourOn;
   if (!empty(contour)) out.contour = contour;
+  const rawFringe = r.fringe as Record<string, unknown> | undefined;
+  const fringe: NonNullable<ClothSpec["fringe"]> = {};
+  const fringeColour = colourOf(rawFringe?.colour);
+  if (fringeColour) fringe.colour = fringeColour;
+  const depth = mmIn(rawFringe?.heightMm, FRINGE_MAX_MM);
+  if (depth !== undefined) fringe.heightMm = depth;
+  if (typeof rawFringe?.on === "boolean") fringe.on = rawFringe.on;
+  if (!empty(fringe)) out.fringe = fringe;
   const skirt: NonNullable<ClothSpec["skirt"]> = surfaceOf(r.skirt, images);
   const inset = mmIn((r.skirt as Record<string, unknown> | undefined)?.insetMm, SKIRT_INSET_MAX_MM);
   if (inset !== undefined) skirt.insetMm = inset;
@@ -140,8 +163,10 @@ export interface ClothLook {
 
 /** `on` false = the part is not worn (its size and look kept for when it is turned on). */
 export interface ClothView {
-  top: ClothLook;
+  /** `colour2` is the other wedges' tone of a gathered top — its own colour again when none is stated. */
+  top: ClothLook & { gathered: boolean; colour2: string };
   contour: ClothLook & { on: boolean; heightMm: number };
+  fringe: ClothLook & { on: boolean; heightMm: number };
   skirt: ClothLook & { on: boolean; insetMm: number };
 }
 
@@ -168,7 +193,7 @@ function lookOf(own: ClothSurface | undefined, row: ClothSurface | undefined, ba
 }
 
 /**
- * The three parts THIS cloth is drawn and built in. `placement` absent = the row's (a card, the
+ * The parts THIS cloth is drawn and built in. `placement` absent = the row's (a card, the
  * appearance editor). `swatch` is the shade's (Resolved.swatch), `fallback` the colour of a cloth with
  * neither swatch nor fill.
  */
@@ -185,8 +210,10 @@ export function clothViewOf(
   // the plan nor the row states one.
   const legacy = borderOf(placement, product as Product | undefined);
   const contourBase: ClothLook = legacy && !own?.contour?.colour && !row?.contour?.colour ? { colour: colourOf(legacy.colour) ?? base.colour } : base;
+  const top = lookOf(own?.top, row?.top, base);
   return {
-    top: lookOf(own?.top, row?.top, base),
+    top: { ...top, gathered: own?.top?.gathered ?? row?.top?.gathered ?? false, colour2: own?.top?.colour2 ?? row?.top?.colour2 ?? top.colour },
+    fringe: { colour: own?.fringe?.colour ?? row?.fringe?.colour ?? FRINGE_TONE, on: own?.fringe?.on ?? row?.fringe?.on ?? false, heightMm: own?.fringe?.heightMm ?? row?.fringe?.heightMm ?? FRINGE_HEIGHT_MM },
     contour: {
       ...lookOf(own?.contour, row?.contour, contourBase),
       on: own?.contour?.on ?? row?.contour?.on ?? !!legacy,

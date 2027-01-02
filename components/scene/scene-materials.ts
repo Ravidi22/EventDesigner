@@ -39,7 +39,7 @@ import { MM_PER_M } from "@/lib/scene/frame";
 import { TEXTURE_REPEAT_MM } from "@/lib/scene/materials";
 import { isCraft, type CraftPattern } from "@/lib/catalog/finish";
 import { craftTextures, type CraftTextures } from "./craft-patterns";
-import { FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
+import { CORD_MM, FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, ClothWash, MaterialRef, Mood, SceneTexture } from "@/lib/scene/types";
 import { BOUNCE_BY_MOOD, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail, WASH_BY_MOOD } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
@@ -945,6 +945,7 @@ function fringeTextures(p: Extract<PatternIn, { kind: "fringe" }>, base: string,
     const ph = ks.map(() => rnd() * TAU);
     return (x: number) => ks.reduce((s, k, i) => s + Math.sin((x / w) * TAU * k + ph[i]), 0) / ks.length;
   };
+  if (p.cords) drawCords(col, alp, w, h, base, rnd, waves([3, 7, 11]));
   const clump = waves([1, 3, 5, 8, 13]);
   const hem = waves([1, 2, 4, 7, 11]);
   // Where the strands part: most of them left out over a few millimetres here and there.
@@ -952,7 +953,7 @@ function fringeTextures(p: Extract<PatternIn, { kind: "fringe" }>, base: string,
   // The hem's wander, by the fringe's length (about a tenth of it, 20–60 mm): in clumps a few
   // centimetres wide, so it still reads ragged from across a room, where the strands themselves mip away.
   const wander = Math.min(60, Math.max(20, h * 0.1));
-  const n = Math.round(w / FRINGE_STRAND_MM);
+  const n = p.cords ? 0 : Math.round(w / FRINGE_STRAND_MM);
   const pitch = w / n;
   const TIP_MM = 4;
   for (let i = 0; i < n; i++) {
@@ -1007,6 +1008,56 @@ function fringeTextures(p: Extract<PatternIn, { kind: "fringe" }>, base: string,
     col.fillRect(0, 0, w, h);
   }
   return { map: finish(c.canvas, true), alpha: finish(a.canvas, false) };
+}
+
+/** A tablecloth's fringe (FringePattern.cords): twisted cords side by side, hanging nearly straight and
+ *  leaning together here and there, each end its own length. A cord is its lit round and the slant of its
+ *  lay, a dark line between every two turns. */
+function drawCords(col: CanvasRenderingContext2D, alp: CanvasRenderingContext2D, w: number, h: number, base: string, rnd: () => number, lean: (x: number) => number): void {
+  const n = Math.round(w / CORD_MM);
+  const pitch = w / n;
+  const turn = CORD_MM * 0.75;
+  for (let i = 0; i < n; i++) {
+    const x = (i + 0.5) * pitch + (rnd() - 0.5) * 1.2;
+    const r = pitch * (0.42 + rnd() * 0.06);
+    const sway = lean(x) * Math.min(11, h * 0.11) + (rnd() - 0.5) * 5;
+    const end = h - 1 - rnd() * h * 0.12 - (rnd() < 0.15 ? h * 0.2 * rnd() : 0);
+    const tone = (rnd() - 0.5) * 0.16;
+    const shade = (t: number) => (t + tone >= 0 ? tint(base, "#ffffff", Math.min(1, t + tone)) : tint(base, "#000000", Math.min(1, -(t + tone))));
+    const at = (y: number) => x + sway * (y / h) ** 2;
+    const phase = rnd() * turn;
+    for (const dx of x < pitch * 3 ? [0, w] : x > w - pitch * 3 ? [0, -w] : [0]) {
+      const body = (ctx: CanvasRenderingContext2D, lw: number, style: string, off = 0) => {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = lw;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x + dx + off, -4);
+        for (let y = 0; y <= end - r; y += h / 12) ctx.lineTo(at(y) + dx + off, y);
+        ctx.lineTo(at(end - r) + dx + off, end - r);
+        ctx.stroke();
+      };
+      body(alp, r * 2, "#ffffff");
+      body(col, r * 2, shade(-0.34));
+      body(col, r * 1.3, shade(0.02), -r * 0.15);
+      for (let y = -phase; y < end - r * 0.6; y += turn) {
+        const cx = at(Math.max(0, y)) + dx;
+        col.lineCap = "round";
+        col.strokeStyle = shade(-0.55);
+        col.lineWidth = 0.9;
+        col.beginPath();
+        col.moveTo(cx - r, y + turn * 0.55);
+        col.lineTo(cx + r, y - turn * 0.35);
+        col.stroke();
+        col.strokeStyle = shade(0.5);
+        col.lineWidth = 1.3;
+        col.beginPath();
+        col.moveTo(cx - r * 0.55, y + turn * 0.82);
+        col.lineTo(cx + r * 0.35, y + turn * 0.42);
+        col.stroke();
+      }
+    }
+  }
 }
 
 /** A twill's canvas, px across × along: one repeat is a whole span wide (half a metre on a seat) and
@@ -2472,7 +2523,7 @@ export class MaterialCache {
   /** A fringe's colour and alpha maps (fringeTextures), one pair per (length, colour). */
   private readonly fringes = new Map<string, { map: CanvasTexture; alpha: CanvasTexture } | null>();
   private fringe(p: Extract<PatternIn, { kind: "fringe" }>, colour: string): { map: CanvasTexture; alpha: CanvasTexture } | null {
-    const key = `${p.lengthMm}:${p.glowAtMm ?? ""}:${p.tip ? `${p.tip.mm}${p.tip.colour}` : ""}:${colour}`;
+    const key = `${p.lengthMm}:${p.glowAtMm ?? ""}:${p.tip ? `${p.tip.mm}${p.tip.colour}` : ""}${p.cords ? ":cords" : ""}:${colour}`;
     if (this.fringes.has(key)) return this.fringes.get(key) ?? null;
     const t = fringeTextures(p, colour, this.anisotropy);
     this.fringes.set(key, t);
