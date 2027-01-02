@@ -7,7 +7,8 @@ import { composeFlowers, type FlowerDrawSpec, type FlowerItem } from "@/lib/cata
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { headLook, plantOfItem, SPRIG_UNIT_MM, sprigLook } from "./flowers";
 import { box, lathe, make } from "./item-primitives";
-import { clothMaterial, foliageMaterial } from "./materials";
+import { shadeOf } from "./hanging";
+import { foliageMaterial, hungMaterial } from "./materials";
 import { type MaterialRef, type NodeTag, type Part, type Vec3, transform, vec3 } from "./types";
 
 const DEG = 180 / Math.PI;
@@ -280,7 +281,7 @@ const TIE = 0.4;
 /** Cloth over the arch: a swag from shoulder to shoulder on its front and back, and a fall down each leg,
  *  gathered in by a tie at hand height. */
 function drapes(line: ArchLine, L: number, D: number, H: number, colour: string): Part[] {
-  const cloth: MaterialRef = { ...clothMaterial(colour), twoSided: true };
+  const cloth: MaterialRef = hungMaterial(colour);
   const out: Part[] = [];
   const y0 = D / 2 + 12;
   const reach = L * 0.26; // how far in from its leg a fall is hung
@@ -304,7 +305,7 @@ function drapes(line: ArchLine, L: number, D: number, H: number, colour: string)
           return vec3(x, front * (y0 + 14 + fold * 0.8 + (1 - v) * 24), z);
         }),
       );
-      out.push({ shape: "sheet", rows, at: vec3(0, 0, 0), material: cloth });
+      out.push({ shape: "sheet", rows, shade: shadeOf(rows, 26, { ways: "across", hollow: 0.45 }), at: vec3(0, 0, 0), material: cloth });
       const { p } = { p: vec3(side * (L / 2 - 56), front * (y0 + 22), TIE * line.at(0.5 + side * 0.33).p.z) };
       out.push({ shape: "torus", r: 46, tube: 9, at: p, segments: 24, material: cloth });
     }
@@ -324,7 +325,7 @@ function drapes(line: ArchLine, L: number, D: number, H: number, colour: string)
         return vec3(top.x * (1 - 0.02 * v), front * (y0 + 34 + wave + 26 * sag * v), top.z + 20 - drop);
       });
     });
-    out.push({ shape: "sheet", rows, at: vec3(0, 0, 0), material: cloth });
+    out.push({ shape: "sheet", rows, shade: shadeOf(rows, 34, { reach: 2, ways: "down", hollow: 0.45 }), at: vec3(0, 0, 0), material: cloth });
   }
   // Over the top of the frame, front to back: the cloth is one piece.
   const over = Array.from({ length: 33 }, (_, i) => {
