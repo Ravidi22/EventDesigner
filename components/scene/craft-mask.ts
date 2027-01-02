@@ -1,215 +1,283 @@
-// The carved faces of a garden urn: a bearded head, hair in curls over its brow, a cloth knotted at each of its temples and
-// a garland of leaves and fruit strung from one head to the next. One repeat of a band, as a field of heights,
-// modelled as a sculptor would block it: the head first, its planes on it, then the strands.
+// The carved faces of a garden urn: a bearded head crowned with leaves and two rolls of hair, a bound ribbon falling
+// beside it, and a heavy garland strung from one head to the next; leaves at the body's foot, and a small frieze over
+// its lip. One repeat of the band as a field of heights, modelled as a sculptor would: the whole head in the round
+// first, its features set by measure, then the strands.
 //
-// Pure: no canvas. ./craft-patterns.ts paints it. Heights are in shares of the repeat.
+// Every number is a measure in cm on a body whose repeat is REPEAT cm round, taken off one piece: across from the
+// head's middle, up from the beard's tip. Pure: no canvas. ./craft-patterns.ts paints it, ./scene-geometry.ts raises it.
+
+import { HEAD } from "./craft-mask-head";
+
+const REPEAT = 81.7;
+/** The highest it stands off the body, cm: the tip of the nose. What the field's 1 means. */
+export const MASK_TALL = 8.4 / 26;
+const TALL = 8.4;
+/** Where the beard's tip and the lip lie, cm up the body's own line from its foot. */
+const BEARD = 38.9, LIP = 58;
+/** The head and its ribbons were measured where they stand, nearer the camera than the body is. */
+const RISE = 0.88;
+
+/** From cm on the body to cm on the head as it was measured: its crown leans back, so it was seen shorter than its face. */
+const onHead = (h: number): number => (h < 15 * RISE ? h / RISE : 15 + (h - 15 * RISE) / 0.84);
+
+/** From cm round the body to cm across as seen from in front, where the head was measured: its middle stands nearer, and its sides turn away. */
+const across = (x: number): number => x * (1.35 - 0.0026 * x * x);
 
 const bump = (d: number): number => Math.exp(-d * d);
 const ease = (a: number, b: number, v: number): number => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-
-/** Half the head's width at height w, its widest = 1: full at the temples, narrowing through the cheeks into the beard. */
-const OUTLINE = [[0, 0], [0.01, 0.2], [0.03, 0.34], [0.07, 0.47], [0.14, 0.62], [0.23, 0.76], [0.32, 0.88], [0.45, 0.975], [0.6, 1], [0.76, 0.95], [0.9, 0.8], [1, 0.62], [1.04, 0.5]];
+/** The higher of two, run together over `k` cm. */
+const over = (a: number, b: number, k: number): number => (a + b + Math.sqrt((a - b) ** 2 + k * k)) / 2;
+/** A round back: 1 at 0, 0 at ±1 and past it. */
+const dome = (t: number): number => (t * t < 1 ? Math.sqrt(1 - t * t) : 0);
+/** A smooth line through points, read at `at`. */
 function through(line: readonly (readonly number[])[], at: number): number {
+  const n = line.length;
   if (at <= line[0][0]) return line[0][1];
-  for (let i = 1; i < line.length; i++)
-    if (at <= line[i][0]) return line[i - 1][1] + ((line[i][1] - line[i - 1][1]) * (at - line[i - 1][0])) / (line[i][0] - line[i - 1][0]);
-  return line[line.length - 1][1];
+  for (let i = 1; i < n; i++)
+    if (at <= line[i][0]) {
+      const [x0, y0] = line[i - 1], [x1, y1] = line[i], w = x1 - x0, t = (at - x0) / w;
+      const slope = (j: number) => (j <= 0 || j >= n - 1 ? 0 : (line[j + 1][1] - line[j - 1][1]) / (line[j + 1][0] - line[j - 1][0]));
+      const [m0, m1] = [(i === 1 ? (y1 - y0) / w : slope(i - 1)) * w, (i === n - 1 ? (y1 - y0) / w : slope(i)) * w];
+      return y0 * (1 + 2 * t) * (1 - t) ** 2 + m0 * t * (1 - t) ** 2 + y1 * t * t * (3 - 2 * t) + m1 * t * t * (t - 1);
+    }
+  return line[n - 1][1];
+}
+const chance = (k: number): number => {
+  const v = Math.sin(k * 127.1 + 3.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/** Half the head's width, cm, by the height over the beard's tip, without the leaves that stand out of it. */
+const HALF = [[0, 2.4], [0.6, 3.7], [1.8, 5.1], [3, 6.3], [4, 7.1], [5.6, 8], [7.5, 8.8], [9.4, 9.4], [10.2, 9.65], [10.8, 9.45], [12.5, 10.05], [13.2, 9.8], [14.9, 10.3], [15.6, 10], [17.3, 10.4], [17.9, 10.15], [18.9, 10.35], [19.8, 9.95], [21.1, 9.8], [22, 9.1], [23, 8.6], [24.5, 8], [27, 7], [30, 6]];
+/** How far its middle line stands out, without the nose: seen from the side. */
+const SIDE = [[0, 1.5], [0.7, 2.8], [2, 4.1], [4, 5], [5.4, 5.45], [6.6, 5.75], [8, 5.95], [10.2, 6.05], [13, 6.15], [14.9, 6.6], [17, 6.7], [19, 6.4], [22, 5.4], [25, 4.1], [28, 2.8], [30, 1.6]];
+/** What stands on the round of the head, cm, by how far from its middle and how high up it: read off ./craft-mask-head.ts. */
+let worked: Float32Array | null = null;
+function detail(a: number, v: number): number {
+  worked ??= Float32Array.from(atob(HEAD.data), (c) => HEAD.low + (c.charCodeAt(0) / 255) * (HEAD.high - HEAD.low));
+  const [x, y] = [Math.min(HEAD.cols - 1.001, a / HEAD.step), Math.min(HEAD.rows - 1.001, Math.max(0, v / HEAD.step))], [i, j] = [Math.floor(x), Math.floor(y)], [p, q] = [x - i, y - j];
+  const at = (m: number, n: number) => worked![n * HEAD.cols + m];
+  return (at(i, j) * (1 - p) + at(i + 1, j) * p) * (1 - q) + (at(i, j + 1) * (1 - p) + at(i + 1, j + 1) * p) * q;
 }
 
-/** How a unit across the head (half its width) measures against a unit up it (its height). */
-const SQUAT = 0.38;
-/** A rounded swell 0…1…0 over one turn of t. */
-const swell = (t: number): number => Math.sqrt(Math.abs(Math.sin(Math.PI * t)));
-
-/** The head at (u, w): u across it, −1…1 at its temples; w up it, 0 at the beard's tip, 1 at the top of the hair. */
-function head(u: number, w: number): number {
-  const a = Math.abs(u), x = a * SQUAT;
-  if (w < -0.02 || w > 1.06) return 0;
-  // The beard fans out from under the lip: its edge is the ends of its locks.
-  const turn = Math.atan2(x, Math.max(1e-4, 0.235 - w)), lock = swell((turn / Math.PI) * 17 + 0.5);
-  // The sides are leaves laid one over another, swept up and back: their tips notch the outline.
-  const sweep = (w + 0.02 * Math.sin(w * 31) - 0.3 * (a - 0.6)) / 0.092, leaf = sweep - Math.floor(sweep);
-  const sides = ease(0.27, 0.34, w) * (1 - ease(0.84, 0.9, w));
-  const half = through(OUTLINE, w - (w < 0.2 ? 0.016 * (1 - lock) * (1 - w / 0.2) : 0)) * (1 + 0.085 * (leaf - 0.5) * sides);
-  const roll = rolls(a, w);
-  if (half <= 0 || a >= half) return roll;
-  const g = (cx: number, cy: number, rx: number, ry: number) => bump((a - cx) / rx) * bump((w - cy) / ry);
-  // The head as one egg: its edge turns back steeply, its middle stands forward.
-  let z = 0.5 * (1 - (a / half) ** 2.8) ** 0.5;
-  // The face is a smooth mask inside the hair: nearly flat across the cheeks, falling away at the temples.
-  const face = 1 - ease(0.6, 0.7, a);
-  z += 0.05 * face * ease(0.2, 0.3, w);
-  // The brow: one clean shelf over each eye, nearly straight; the forehead above it is round.
-  const over = ease(0.06, 0.2, a) * (1 - ease(0.58, 0.68, a)), edge = 0.572 + 0.026 * Math.max(0, 1 - ((a - 0.4) / 0.36) ** 2);
-  z += 0.06 * face * ease(edge - 0.01, edge + 0.014, w) * (1 - ease(0.61, 0.76, w)) * (0.25 + 0.75 * over);
-  z -= 0.11 * over * ease(0.45, 0.55, w) * (1 - ease(edge - 0.01, edge + 0.014, w));
-  // The eye, level and heavy-lidded: a smooth almond, a fine line cut round it, a lid above and below.
-  const ex = (a - 0.37) / 0.185;
-  if (Math.abs(ex) < 1.25) {
-    const ey = w - 0.522 - 0.006 * ex, open = 0.0245 * Math.max(0, 1 - ex * ex) ** 0.8, ends = Math.max(0, 1 - (ex / 1.22) ** 4);
-    if (Math.abs(ey) < open) z += 0.045 * Math.sqrt(1 - (ey / open) ** 2);
-    z -= ends * 0.05 * (bump((ey - open - 0.002) / 0.0045) + 0.8 * bump((ey + open + 0.002) / 0.0045));
-    z += ends * (0.05 * bump((ey - open - 0.014) / 0.008) + 0.03 * bump((ey + open + 0.014) / 0.009));
+/** The head's height over the body, cm: `a` from its middle either way, `v` up from the beard's tip. */
+function head(x: number, up: number): number {
+  // The beard turns under, so seen from in front it is shorter than it is: it was measured from in front.
+  const a = Math.abs(x), v = up < 8 ? 8 - (8 - up) / 1.42 : up;
+  if (v < -0.9 || v > 31 || a > 11) return 0;
+  // The round ends of the beard's locks are its edge.
+  const lock = Math.atan2(a, 6.3 - v) / 0.235 + 0.5, k = Math.floor(lock), from = v + (1 - ease(3, 5.4, v)) * (0.5 + 0.35 * chance(k + 30)) * (Math.max(0, Math.cos(Math.PI * (lock - k - 0.5))) ** 0.6 - 0.8);
+  if (from < 0) return 0;
+  const t = a / through(HALF, from), crown = ease(23.25, 23.45, v), bound = crown * roll(a, v);
+  if (t >= 1) return bound;
+  // The head in the round: full across the cheeks, turning back to a rim that stands clear of the body.
+  const middle = through(SIDE, v), rim = Math.min(middle * 0.45, 2.4) * (1 - ease(21.5, 25.5, v));
+  let z = rim + (middle - rim) * (1 - t ** 3.4) ** 0.8 + detail(a, v) * (1 - crown) - (0.35 + 0.4 * ease(0.7, 1.5, a)) * crown - 0.25 * ease(23, 25, v);
+  // The small fan between the rolls.
+  const high = Math.hypot(a, v - 22.9);
+  if (v > 23.3 && a < 2.2) {
+    const ray = Math.atan2(a, v - 22.9);
+    z += (1 - ease(2.6, 3.2, high)) * (1 - ease(1.1, 1.5, ray)) * ease(0.5, 1, high) * (0.16 + 0.22 * Math.cos(ray * 11));
   }
-  // Under the eye a soft plane, the cheekbone, and the hollow below it.
-  z += 0.06 * g(0.44, 0.41, 0.17, 0.055) - 0.045 * g(0.42, 0.315, 0.12, 0.035) - 0.03 * g(0.2, 0.47, 0.07, 0.05);
-  // The nose: long and straight, narrow between the eyes, round-tipped, its wings close to it; cut under.
-  if (w > 0.3 && w < 0.66) {
-    const t = ease(0.6, 0.35, w), wide = 0.08 + 0.1 * t + 0.03 * bump((w - 0.36) / 0.035);
-    z += (0.07 + 0.19 * t) * (1 - (0.25 * ease(0, wide * 0.6, a) + 0.75 * ease(wide * 0.45, wide * 1.3, a))) * ease(0.312, 0.35, w) * (1 - ease(0.585, 0.64, w));
-    z += 0.095 * g(0.17, 0.35, 0.055, 0.021);
+  return Math.max(0, over(z * (1 - ease(26, 30.5, v)), bound, 0.1));
+}
+
+/** The two thick rolls of hair drawn up and back over the head, bound in rounds, each ending over the brow in a ball. */
+function roll(a: number, v: number): number {
+  const q = (a - 4) / 2;
+  if (Math.abs(q) >= 1 || v < 22 || v > 31) return 0;
+  // A stack of round knobs, each smaller than the one in front of it. The ball in front of them is the head's own (detail).
+  const k = Math.round((v - 23.7) / 1.5), one = Math.hypot(q * (1 + 0.035 * k), (v - 23.7 - 1.5 * k) / 1.05), lift = k < 0 || k > 4 ? 0 : 0.95 * dome(one);
+  return lift <= 0 ? 0 : through(SIDE, v) * 0.72 + 0.15 + 1.6 * lift * (1 - 0.35 * ease(26, 30, v));
+}
+
+/** The ribbon beside the face: bound round and round at its top, then falling flat with one deep fold to two leaves. */
+function ribbon(x: number, up: number): number {
+  const down = 28 - (28 - up) * 0.928, v = down + 1.1 * (1 - ease(10, 16, down));
+  if (v < 2 || v > 28) return 0;
+  const mid = through([[2, 11.9], [5, 12.1], [9, 12.4], [14, 12.8], [19.5, 13.1], [23, 13.1], [28, 12.3]], v), d = (x - mid) / (0.98 + 0.5 * (1 - ease(9, 13, v)));
+  if (v > 19.3) {
+    const q = d / through([[19.3, 1.5], [20.6, 1.75], [24, 1.5], [28, 1.3]], v);
+    if (Math.abs(q) >= 1) return 0;
+    const turn = (v - 19.3 + 0.5 * q) / 1.5, part = turn - Math.floor(turn);
+    return 0.7 + 1.75 * dome(q) * (0.76 + 0.24 * dome((part - 0.5) * 1.9)) * ease(28, 27, v) * ease(19.2, 19.7, v);
   }
-  z -= 0.07 * g(0, 0.314, 0.17, 0.011);
-  // The mouth: a wide, closed, level line; the lower lip full, a hollow under it.
-  const bend = w - 0.005 * Math.cos(a * 11) * (1 - ease(0.1, 0.34, a)) - 0.09 * a * a;
-  z += (1 - ease(0.26, 0.4, a)) * (0.075 * bump((bend - 0.283) / 0.012) + 0.12 * bump((bend - 0.24) / 0.021) * (1 - 0.5 * ease(0.1, 0.34, a)) - 0.1 * bump((bend - 0.264) / 0.007) - 0.05 * bump((bend - 0.203) / 0.01));
-  // The moustache: arched from under the nose, out and down round the mouth into the beard, combed.
-  const line = 0.316 - 0.01 * a - 0.24 * a * a, tache = bump((w - line) / (0.014 + 0.02 * a)) * (1 - ease(0.62, 0.74, a)) * ease(0.02, 0.1, a);
-  z += tache * (0.07 + 0.016 * Math.sin(a * 58 - w * 40));
-  // The beard: many narrow locks, each round, deepest at their tips.
-  const far = Math.hypot(x, w - 0.235), beard = ease(0.045, 0.09, far) * ease(0.3, 0.16, w + 0.16 * Math.max(0, a - 0.3)) * (1 - 0.7 * tache);
-  z += beard * (0.02 + 0.095 * (lock - 0.55) * ease(0.04, 0.15, far));
-  z += 0.06 * bump((far - 0.15) / 0.07) * beard;
-  // The leaves at the sides: each rises to its lower edge and breaks off there in a thin dark cut.
-  const side = ease(0.64, 0.74, a) * sides;
-  z += side * (0.09 * swell(0.06 + leaf * 0.9) - 0.03 - 0.1 * bump((leaf - 0.02) / 0.05) * ease(0.72, 0.8, a));
-  // The hair comes on to the forehead in broad round scallops; between them the forehead runs up in points.
-  const hair = ease(hairline(a) - 0.005, hairline(a) + 0.009, w);
-  z += hair * (0.05 + 0.02 * Math.sin((w - hairline(a)) * 95) - 0.02);
-  // Between the two rolls, a small fan.
-  if (w > 0.84 && a < 0.2) z += 0.05 * ease(0.84, 0.88, w) * (0.5 + 0.5 * Math.cos((Math.atan2(x, w - 0.83) / Math.PI) * 26));
-  return Math.max(0.02, z, roll);
+  // Two leaves end it, the upper over the lower; above them the cloth, wide where it is let go.
+  const upper = v > 7.2, half = upper ? through([[7.2, 0], [8, 0.75], [9, 1.55], [9.9, 1.95], [10.8, 1.9], [12.2, 1.5], [15, 1.55], [18, 1.75], [19.3, 1.6]], v) : through([[2.2, 0], [3, 0.8], [4, 1.65], [5.1, 2.1], [6.2, 1.95], [7.2, 1.8]], v);
+  const q = half > 0.02 ? d / half : 9;
+  const low = v <= 9.6 ? (() => { const h2 = through([[2.2, 0], [3, 0.8], [4, 1.65], [5.1, 2.1], [6.2, 1.95], [9.6, 1.6]], v), p = h2 > 0.02 ? d / h2 : 9; return Math.abs(p) >= 1 ? 0 : 0.7 + 0.95 * (1 - p * p) ** 0.5 - 0.5 * bump(d / 0.2) - 0.6 * (1 - Math.abs(p)) * bump((v - 6.1 - 0.4 * Math.abs(p)) / 0.35); })() : 0;
+  if (Math.abs(q) >= 1 || !upper) return low;
+  const leaf = 1 - ease(10.6, 12, v);
+  const z = 1.05 + (0.85 + 0.35 * leaf) * (1 - q ** 4) ** 0.5 - leaf * 0.5 * bump(d / 0.2) - 0.6 * leaf * (1 - Math.abs(q)) * bump((v - 10.9 - 0.4 * Math.abs(q)) / 0.35);
+  // The fold: one edge laid over the other, deep along its right.
+  return Math.max(low, z - (1 - leaf) * (0.75 * bump((d - 0.1 - 0.075 * (v - 11)) / 0.15) - 0.25 * bump((d - 0.48 - 0.075 * (v - 11)) / 0.3) + 0.2 * bump((d + 0.5) / 0.6)));
 }
 
-/** How low the hair comes at `a`: a small lock in the middle, a broad one over each eye, between them the forehead
- *  running up in points. */
-function hairline(a: number): number {
-  const lock = (mid: number, half: number, low: number) => (Math.abs(a - mid) < half ? 0.82 - (0.82 - low) * (1 - (Math.abs(a - mid) / half) ** 1.7) : 1);
-  return Math.min(0.82, lock(0, 0.1, 0.735), lock(0.19, 0.1, 0.765), lock(0.44, 0.23, 0.69), lock(0.7, 0.1, 0.75));
-}
-/** The two thick rolls of hair drawn up either side of the parting, bound round and round. */
-function rolls(a: number, w: number): number {
-  const q = 1 - ((a - 0.37) / 0.165) ** 2;
-  if (q <= 0 || w < 0.75) return 0;
-  const end = w < 0.815 ? Math.sqrt(Math.max(0, 1 - ((0.815 - w) / 0.058) ** 2 - ((a - 0.37) / 0.165) ** 2)) / Math.sqrt(q) : 1;
-  return end <= 0 ? 0 : (0.46 + 0.36 * Math.sqrt(q)) * (0.45 + 0.55 * end) * (w < 0.815 ? 1 : 0.9 + 0.1 * swell((w - 0.815) / 0.052));
-}
-
-/** The head's place in the repeat: its middle, its top, its height and half its width. */
-const HEAD = { x: 0.5, top: 0.715, tall: 0.318, half: 0.122 };
-/** Where a knot holds the cloth and the garland, off the head's middle. */
-const KNOT = { dx: 0.161, y: 0.685 };
-
-/** The cloth that falls from a knot beside the face: w up it, 0 at its point. */
-const TAIL = [[0, 0], [0.02, 0.008], [0.08, 0.023], [0.15, 0.033], [0.2, 0.031], [0.25, 0.019], [0.28, 0.022], [0.34, 0.029], [0.41, 0.025], [0.5, 0.0195], [0.78, 0.022], [0.8, 0.022]];
-function tail(px: number, w: number): number {
-  if (w < 0 || w > 1) return 0;
-  if (w > 0.79) {
-    // The knot: bound three times round, its top open like a cup.
-    const q = 1 - (px / (0.025 + 0.004 * ease(0.9, 1, w))) ** 2;
-    return q <= 0 ? 0 : (0.16 + 0.34 * Math.sqrt(q)) * (0.84 + 0.16 * swell((w - 0.79) / 0.07)) * ease(1, 0.985, w);
+/** The garland's middle line from the knot to where it hangs lowest, half way to the next head. */
+const HANG = [[15.9, 20.4], [16.1, 16.5], [16.7, 11], [17.6, 6], [19.4, 2], [22.4, -1.6], [26.6, -4.4], [31.5, -6.8], [36.3, -8.2], [41, -8.7]] as const;
+const LINE = (() => {
+  const out: { x: number; y: number; s: number }[] = [];
+  for (let i = 0; i < HANG.length - 1; i++) {
+    const [p, q] = [HANG[i], HANG[i + 1]], [o, r] = [HANG[i - 1] ?? p, HANG[i + 2] ?? q];
+    for (let k = 0; k < 10; k++) {
+      const t = k / 10, c = (j: 0 | 1) => 0.5 * (2 * p[j] + (q[j] - o[j]) * t + (2 * o[j] - 5 * p[j] + 4 * q[j] - r[j]) * t * t + (3 * p[j] - o[j] - 3 * q[j] + r[j]) * t * t * t);
+      const [x, y] = [c(0), c(1)], last = out[out.length - 1];
+      out.push({ x, y, s: last ? last.s + Math.hypot(x - last.x, y - last.y) : 0 });
+    }
   }
-  const half = through(TAIL, w), x = Math.abs(px) / Math.max(1e-5, half);
-  if (x >= 1) return 0;
-  // Two leaves end it, the upper lying over the lower: a lip where the one stops, a crease down the whole.
-  const lip = w < 0.262 ? 0.02 : 0.08, under = bump((w - 0.262 - 0.05 * x) / 0.01);
-  return Math.max(0.03, 0.14 + lip + 0.2 * Math.sqrt(1 - x ** 2.6) - 0.12 * bump(px / 0.0022) - 0.1 * under);
+  return out;
+})();
+const LONG = LINE[LINE.length - 1].s;
+const alongLine = (s: number) => {
+  const i = Math.min(LINE.length - 2, Math.max(0, LINE.findIndex((p) => p.s >= s) - 1)), [p, q] = [LINE[i], LINE[i + 1]], t = (s - p.s) / (q.s - p.s), l = q.s - p.s;
+  return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, dx: (q.x - p.x) / l, dy: (q.y - p.y) / l };
+};
+/** Where the cloth ends and the flowers begin, and how thick it is along its way (half). */
+const BLOOM = 17.5;
+const THICK = [[0, 1.6], [3, 1.6], [6, 1.15], [13, 1.7], [BLOOM, 2.4], [BLOOM + 4, 3.5], [LONG - 12, 4], [LONG, 4.2]];
+/** What it is bound of: kind, how far along, how far to its side, how big. */
+type Bloom = { kind: "daisy" | "rose" | "fruit" | "leaf"; s: number; off: number; r: number; turn: number };
+const BLOOMS: Bloom[] = (() => {
+  const out: Bloom[] = [], laid = (b: Bloom) => out.every((o) => Math.hypot(o.s - b.s, o.off - b.off) > (o.r + b.r) * 0.72);
+  const sizes = [["daisy", 2.3, 5], ["rose", 2.1, 16], ["fruit", 1.6, 14], ["rose", 1.5, 40], ["fruit", 1.4, 50], ["fruit", 0.95, 160]] as const;
+  let k = 0;
+  for (const [kind, r, tries] of sizes)
+    for (let i = 0; i < tries; i++, k += 5) {
+      const s = BLOOM + 0.5 + chance(k) * (LONG - BLOOM), room = Math.max(0, through(THICK, s) - r * 0.8), b: Bloom = { kind, s, off: (chance(k + 1) * 2 - 1) * room, r: r * (0.88 + 0.24 * chance(k + 2)), turn: chance(k + 3) * 6.28 };
+      if (laid(b)) out.push(b);
+    }
+  // Leaves come out from under them, past the edge.
+  for (let s = BLOOM - 1, i = 0; s < LONG; s += 1.25, i++) out.unshift({ kind: "leaf", s, off: (i % 2 ? 1 : -1) * through(THICK, s) * 0.55, r: 1.6 + 0.4 * chance(i + 700), turn: (i % 2 ? 1 : -1) * (0.9 + 0.5 * chance(i + 800)) });
+  return out;
+})();
+function bloom(b: Bloom, px: number, py: number, seed: number): number {
+  const d = Math.hypot(px, py), turn = Math.atan2(py, px) + b.turn, w = d / b.r;
+  if (b.kind === "leaf") {
+    const [c, e] = [Math.cos(b.turn), Math.sin(b.turn)], l = (px * c + py * e) / b.r, q = (py * c - px * e) / b.r, wide = 0.62 * Math.sqrt(Math.max(0, 1 - l * l)) * (1 - 0.2 * l);
+    return wide > 0.01 && Math.abs(q) < wide ? 1.25 + 0.6 * dome(q / wide) - 0.22 * bump(q / 0.06) - 0.55 * l * l : 0;
+  }
+  if (w >= 1) return 0;
+  const tip = 1 + 0.28 * ((px * Math.cos(b.turn) + py * Math.sin(b.turn)) / b.r);
+  if (b.kind === "fruit") return 1.5 + b.r * 1.25 * dome(w) - 0.35 * bump(w / 0.2);
+  const petals = b.kind === "daisy" ? 12 : 5, one = Math.abs(Math.cos((turn * petals) / 2)), reach = b.kind === "daisy" ? 0.8 + 0.2 * one ** 0.5 : 0.72 + 0.28 * one ** 0.6;
+  if (w > reach) return 0;
+  const cup = b.kind === "daisy" ? 0.55 * ease(0.1, 0.75, w) : 0.5 * ease(0.15, 0.7, w), heart = dome(w / (b.kind === "daisy" ? 0.24 : 0.28));
+  return (1.75 + 0.5 * chance(seed)) * tip * (1 - 0.12 * w) + (cup + 0.28) * (0.35 + 0.65 * one ** 0.7) * (1 - 0.35 * ease(0.8, 1, w / reach)) + 0.55 * heart;
 }
 
-/** A palmette at the body's foot: lobes fanned about a stem, each ending in a round drop. */
-function palmette(px: number, py: number): number {
+/** A broad leaf standing on the body's foot, its lobes spread like a hand and their ends curled out. Shares of cm there. */
+function footLeaf(px: number, v: number): number {
   let z = 0;
   for (let k = -4; k <= 4; k++) {
-    const lean = k * 0.27, long = 0.108 - 0.0105 * Math.abs(k) ** 1.25, [c, d] = [Math.sin(lean), Math.cos(lean)];
-    const root = [0.006 * k, 0.006 * Math.abs(k)];
-    const [l, q] = [(px - root[0]) * c + (py - root[1]) * d, (px - root[0]) * d - (py - root[1]) * c];
-    if (l > 0 && l < long) {
-      const wide = 0.0035 + 0.0075 * (l / long), v = 1 - (q / wide) ** 2;
-      if (v > 0) z = Math.max(z, 0.1 + 0.12 * Math.sqrt(v) * ease(0, 0.03, l) - 0.05 * bump(q / 0.0018));
-    }
-    const drop = 1 - ((l - long) ** 2 + q * q) / (k ? 0.0108 : 0.014) ** 2;
-    if (drop > 0) z = Math.max(z, 0.16 + 0.2 * Math.sqrt(drop));
+    const n = Math.abs(k), lean = k * 0.27, root = [k * 0.14, 0.5 + 0.28 * (4 - n) * 0.6], long = [7.1, 6.5, 5.6, 4.5, 3.3][n], [c, e] = [Math.sin(lean), Math.cos(lean)];
+    const [l, q] = [(px - root[0]) * c + (v - root[1]) * e, (px - root[0]) * e - (v - root[1]) * c];
+    const w = l / long;
+    if (w <= 0 || w >= 1) continue;
+    const wide = (0.5 + 1 * w) * (w > 0.8 ? dome((w - 0.8) / 0.2) : 1), s = q / Math.max(0.01, wide);
+    if (Math.abs(s) >= 1) continue;
+    const own = 0.28 + 0.42 * (1 - s ** 4) ** 0.5 - 0.22 * bump(q / 0.13) * (1 - ease(0.72, 0.85, w)) + 0.75 * ease(0.5, 0.86, w) * (1 - s * s) - 0.02 * n;
+    z = z ? over(z, own, 0.06) : own;
   }
-  return z;
+  const stem = dome(px / 0.42) * ease(0, 0.4, v) * (1 - ease(4.5, 6.4, v));
+  return Math.max(z * ease(0, 0.8, v), 1.05 * stem);
 }
 
-/** Cast and weathered: every edge a little rounded, so none of them breaks into steps. */
-function worn(f: Float32Array, n: number): Float32Array {
-  const r = Math.max(1, Math.round(n / 500)), side = 2 * r + 1;
+/** The lip, a thin round edge; over it a frieze of small leaves, two and two, their points down. */
+function frieze(x: number, v: number): number {
+  const lip = 1.05 * dome((v - LIP) / 0.62), up = v - LIP - 0.7;
+  if (up < 0 || up > 4.4) return lip;
+  const unit = REPEAT / 11, u = (((x / unit) % 1) + 1) % 1, p = Math.abs(u - 0.5) * 2, tip = 1.5 * Math.abs(((p * 2) % 1) - 0.5) * 2 * 0.55;
+  if (up < tip) return lip;
+  const rib = Math.abs(Math.sin(p * Math.PI * 1.5 + up * 0.35));
+  return Math.max(lip, (0.22 + 0.34 * rib) * (1 - ease(3.4, 4.3, up + 0.9 * p * p)) * ease(tip, tip + 0.25, up));
+}
+
+/** The field, `n` × `n`, its first row the TOP of the band. Every height is 0…1. */
+export function maskField(n: number): Float32Array {
+  const f = new Float32Array(n * n), cm = REPEAT / n;
+  const lay = (x0: number, x1: number, v0: number, v1: number, z: (x: number, v: number) => number) => {
+    for (let j = Math.max(0, Math.floor(n - v1 / cm)); j <= Math.min(n - 1, Math.ceil(n - v0 / cm)); j++)
+      for (let i = Math.floor((x0 + REPEAT / 2) / cm); i <= Math.ceil((x1 + REPEAT / 2) / cm); i++) {
+        const k = j * n + (((i % n) + n) % n), h = z(i * cm - REPEAT / 2, (n - j) * cm) / TALL;
+        if (h > f[k]) f[k] = h;
+      }
+  };
+  lay(-REPEAT / 2, REPEAT / 2 - cm, LIP - 0.7, LIP + 5.2, frieze);
+  // The body is narrower at its foot than the field is measured at, so a leaf there is drawn that much wider.
+  for (let k = 0; k < 5; k++) lay((k - 2) * (REPEAT / 5) - 9, (k - 2) * (REPEAT / 5) + 9, 0.6, 15, (x, v) => footLeaf((x - (k - 2) * (REPEAT / 5)) * 0.46, (v - 0.8) / 1.75));
+  for (const s of [1, -1]) {
+    for (let d = 0; d < BLOOM + 3; d += 0.04) {
+      const p = alongLine(d), r = through(THICK, d) * (1 - 0.6 * ease(BLOOM, BLOOM + 3, d)), knot = ease(3.4, 1.2, d);
+      lay(s * p.x - r, s * p.x + r, BEARD + p.y - r, BEARD + p.y + r, (x, v) => {
+        const [px, py] = [(x - s * p.x) * s, v - BEARD - p.y], q = Math.hypot(px, py) / r, side = px * p.dy - py * p.dx;
+        return q >= 1 ? 0 : 0.3 + (1.45 + 0.55 * knot) * dome(q) - (1 - knot) * (0.55 * bump((side + 0.55) / 0.14) + 0.3 * bump((side - 0.35) / 0.2)) - 0.35 * knot * (0.5 + 0.5 * Math.cos(d * 4.4));
+      });
+    }
+    // The bed the flowers lie in, then each of them.
+    for (let d = BLOOM; d <= LONG; d += 0.6) {
+      const p = alongLine(d), r = through(THICK, d);
+      lay(s * p.x - r, s * p.x + r, BEARD + p.y - r, BEARD + p.y + r, (x, v) => 1.75 * dome(Math.hypot(x - s * p.x, v - BEARD - p.y) / r));
+    }
+    BLOOMS.forEach((b, i) => {
+      const p = alongLine(Math.min(LONG, b.s)), [x0, y0] = [s * (p.x - p.dy * b.off), BEARD + p.y + p.dx * b.off], own = s > 0 ? { ...b } : { ...b, turn: Math.PI - b.turn };
+      const high = 1 - 0.3 * (b.off / through(THICK, b.s)) ** 2;
+      if (b.kind === "leaf") own.turn = s > 0 ? Math.atan2(p.dy, p.dx) + b.turn : Math.PI - Math.atan2(p.dy, p.dx) - b.turn;
+      lay(x0 - b.r, x0 + b.r, y0 - b.r, y0 + b.r, (x, v) => high * bloom(own, x - x0, v - y0, i));
+    });
+    lay(s > 0 ? 6.5 : -15, s > 0 ? 15 : -6.5, BEARD - 1.5, BEARD + 26, (x, v) => ribbon((x * s) / 0.82, onHead(v - BEARD)));
+  }
+  lay(-9.8, 9.8, BEARD - 4.5, BEARD + 29, (x, v) => head(across(x), onHead(v - BEARD)));
+  // Cast and weathered: every edge a little rounded.
+  return softened(f, n, 0.1);
+}
+
+/** The field with everything finer than `cm` taken out of it: the mean of the square round each point, twice. */
+export function softened(f: Float32Array, n: number, cm: number): Float32Array {
+  const r = Math.max(1, Math.round((cm * n) / REPEAT)), side = 2 * r + 1;
   let from = f;
   for (let pass = 0; pass < 2; pass++)
     for (const down of [false, true]) {
       const to = new Float32Array(n * n);
-      for (let j = 0; j < n; j++)
-        for (let i = 0; i < n; i++) {
-          let sum = 0;
-          for (let k = -r; k <= r; k++) sum += down ? from[Math.min(n - 1, Math.max(0, j + k)) * n + i] : from[j * n + ((i + k + n) % n)];
-          to[j * n + i] = sum / side;
+      for (let line = 0; line < n; line++) {
+        const at = (k: number) => (down ? from[Math.min(n - 1, Math.max(0, k)) * n + line] : from[line * n + ((k + n) % n)]);
+        let sum = 0;
+        for (let k = -r; k <= r; k++) sum += at(k);
+        for (let k = 0; k < n; k++) {
+          to[down ? k * n + line : line * n + k] = sum / side;
+          sum += at(k + r + 1) - at(k - r);
         }
+      }
       from = to;
     }
   return from;
 }
 
-/** The field, `n` × `n`, its first row the TOP of the band. Every height is 0…1. */
-export function maskField(n: number): Float32Array {
-  const f = new Float32Array(n * n);
-  const raise = (x: number, y: number, r: number, z: (px: number, py: number) => number) => {
-    for (let j = Math.max(0, Math.floor((1 - y - r) * n)); j <= Math.min(n - 1, Math.ceil((1 - y + r) * n)); j++)
-      for (let i = Math.floor((x - r) * n); i <= Math.ceil((x + r) * n); i++) {
-        const k = j * n + (((i % n) + n) % n);
-        f[k] = Math.max(f[k], z(i / n - x, 1 - j / n - y));
-      }
+/** What the body's mesh is too coarse to hold, as the slope it gives the surface, and how far each point is closed in
+ *  (below 0) or stands free (over it), cm. Both read by ./craft-patterns.ts. */
+export function maskDetail(): { n: number; fine: Float32Array; open: Float32Array } {
+  const f = field(), mesh = block(), round = softened(f, FIELD, 0.8);
+  // On a steep wall the mesh's own slope says enough, and a second one laid on it would show its rows.
+  const calm = (k: number) => {
+    const g = ((mesh[k + 1] ?? mesh[k]) - (mesh[k - 1] ?? mesh[k])) ** 2 + ((mesh[k + FIELD] ?? mesh[k]) - (mesh[k - FIELD] ?? mesh[k])) ** 2;
+    return 1 / (1 + 0.15 * g * ((TALL * FIELD) / (2 * REPEAT)) ** 2);
   };
-  // The garland: a narrow cloth down from the knot, and where it hangs lowest a heavy bunch of leaves and fruit.
-  const from = { x: KNOT.dx, y: KNOT.y - 0.01 }, to = { x: 0.5, y: 0.3 };
-  const hang = (t: number): [number, number] => [from.x + (to.x - from.x) * t ** 1.15, to.y + (from.y - to.y) * (1 - Math.sin((t * Math.PI) / 2)) ** 1.1];
-  const rnd = (k: number) => { const v = Math.sin(k * 127.1 + 3.7) * 43758.5; return v - Math.floor(v); };
-  for (const s of [1, -1]) {
-    for (let k = 0; k <= 60; k++) {
-      const [hx, hy] = hang((k / 60) * 0.42), r = 0.0135 + 0.006 * (k / 60);
-      raise(HEAD.x + s * hx, hy, r, (px, py) => {
-        const q = 1 - (px * px + py * py) / (r * r);
-        return q <= 0 ? 0 : 0.12 + 0.2 * Math.sqrt(q) - 0.08 * bump((px * 0.9 + s * py * 0.35) / 0.0025);
-      });
-    }
-    for (let k = 0; k < 46; k++) {
-      const t = 0.36 + 0.64 * ((k + 0.5) / 46), heavy = 0.55 + 0.45 * ease(0.36, 0.7, t), [hx, hy] = hang(t);
-      const off = (rnd(k) - 0.5) * 0.1 * heavy, x = HEAD.x + s * (hx + 0.45 * off), y = hy + off;
-      if (k % 3) {
-        // A leaf: pointed, lobed, its rib cut in.
-        const turn = Math.atan2(off, 0.03) * 0.7 + (rnd(k + 90) - 0.5) * 1.6 - 0.9, len = 0.03 + 0.014 * rnd(k + 40), [c, d] = [Math.cos(turn) * s, Math.sin(turn)];
-        raise(x + c * len * 0.5, y + d * len * 0.5, len * 1.1, (px, py) => {
-          const l = (px * c + py * d) / len, q = (-px * d + py * c) / len;
-          const wide = 0.46 * Math.sqrt(Math.max(0, 1 - l * l)) * (1 - 0.35 * l) * (0.8 + 0.2 * Math.abs(Math.sin(l * 7)));
-          const v = wide > 0 ? 1 - (q / wide) ** 2 : 0;
-          return v <= 0 ? 0 : heavy * (0.3 + 0.2 * Math.sqrt(v) + 0.1 * rnd(k + 7) - 0.14 * bump(q / 0.07));
-        });
-      } else {
-        const r = (0.015 + 0.01 * rnd(k + 20)) * (0.6 + 0.4 * heavy);
-        raise(x, y, r, (px, py) => {
-          const q = 1 - (px * px + py * py) / (r * r);
-          return q <= 0 ? 0 : heavy * (0.42 + 0.36 * Math.sqrt(q));
-        });
-      }
-    }
-  }
-  for (const s of [1, -1]) raise(HEAD.x + s * KNOT.dx, KNOT.y - 0.115, 0.18, (px, py) => (Math.abs(px) > 0.036 ? 0 : tail(px, (py + 0.155) / 0.3)));
-  // The body is two thirds as wide here as the field is measured at: a leaf is drawn that much wider.
-  for (let k = 0; k < 3; k++) raise((k + 0.5) / 3, 0.058, 0.18, (px, py) => palmette(px * 0.56, py * 0.84));
-  raise(HEAD.x, HEAD.top - HEAD.tall / 2, HEAD.tall * 0.58, (px, py) => head(px / HEAD.half, (py + HEAD.tall / 2) / HEAD.tall));
-  return worn(f, n);
+  return { n: FIELD, fine: f.map((v, k) => (v - mesh[k]) * TALL * calm(k)), open: f.map((v, k) => (v - round[k]) * TALL) };
 }
 
 let shared: Float32Array | null = null;
-const FIELD = 768;
+const FIELD = 1536;
+const field = (): Float32Array => (shared ??= maskField(FIELD));
+/** The same as the body's mesh can hold it: an edge finer than its columns would break into teeth. */
+let blocked: Float32Array | null = null;
+const MESH_CM = 0.26;
+const block = (): Float32Array => (blocked ??= softened(field(), FIELD, MESH_CM));
 /** The height at (x, y), shares of the repeat, y up from its foot: what ./scene-geometry.ts raises the body by. */
 export function maskHeight(x: number, y: number): number {
   if (y < 0 || y > 1) return 0;
-  const f = (shared ??= maskField(FIELD));
+  const f = block();
   const [px, py] = [(((x % 1) + 1) % 1) * FIELD, Math.min(FIELD - 1.001, (1 - y) * FIELD)];
   const [i, j] = [Math.floor(px), Math.max(0, Math.floor(py))], [u, v] = [px - i, Math.max(0, py - j)];
   const at = (a: number, b: number) => f[Math.min(FIELD - 1, b) * FIELD + (a % FIELD)];
@@ -218,8 +286,8 @@ export function maskHeight(x: number, y: number): number {
 
 /** Where the body's columns and rows stand, 0…1 of a repeat: close together across a face, wider along a garland. */
 const steps = (spans: [number, number, number][]): number[] => spans.flatMap(([a, b, n]) => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / n));
-export const MASK_COLS = [...steps([[0, 0.3, 20], [0.3, 0.375, 11], [0.375, 0.625, 58], [0.625, 0.7, 11], [0.7, 1, 20]])];
-export const MASK_ROWS = [...steps([[0, 0.02, 1], [0.02, 0.17, 24], [0.17, 0.24, 4], [0.24, 0.395, 18], [0.395, 0.73, 70], [0.73, 1, 4]]), 1];
+export const MASK_COLS = [...steps([[0, 0.27, 32], [0.27, 0.385, 30], [0.385, 0.615, 62], [0.615, 0.73, 30], [0.73, 1, 32]])];
+export const MASK_ROWS = [...steps([[0, 0.19, 30], [0.19, 0.28, 6], [0.28, 0.42, 14], [0.42, 0.79, 96], [0.79, 0.87, 5], [0.87, 1, 2]]), 1];
 
 /** How bright each point of the field stands: lit from above its left shoulder, and darkest where it is closed in. 0…1, 0.5 = the plain ground. */
 export function maskLight(f: Float32Array, n: number, deep = 0.085): Float32Array {

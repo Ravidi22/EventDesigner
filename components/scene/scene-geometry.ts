@@ -613,6 +613,7 @@ function closedRound(g: BufferGeometry, per: number): BufferGeometry {
   return g;
 }
 
+const FACING_MM = 40;
 /** A turned body carved all round with faces and garlands: every vertex pushed out by the same field its
  *  pattern is painted from (./craft-mask.ts), columns and rows close together only where a face is. */
 function carvedLathe(profile: { r: number; z: number }[], relief: LatheRelief, phase = 0): BufferGeometry {
@@ -627,6 +628,11 @@ function carvedLathe(profile: { r: number; z: number }[], relief: LatheRelief, p
     const [a, b] = [profile[j - 1], profile[j]], t = (s - along[j - 1]) / Math.max(1e-6, along[j] - along[j - 1]);
     return { r: a.r + (b.r - a.r) * t, z: a.z + (b.z - a.z) * t, nr: b.z - a.z, nz: a.r - b.r };
   };
+  // Which way the body faces there, read over a hand's width: a head that crosses a bend is not broken by it.
+  const facing = (s: number) => {
+    const [a, b] = [at(Math.max(0, s - FACING_MM)), at(Math.min(total, s + FACING_MM))];
+    return { nr: b.z - a.z, nz: a.r - b.r };
+  };
   const ups = [...MASK_ROWS.map((v) => v * repeat).filter((s) => s < total - 1), total];
   const cols = [...Array.from({ length: n }, (_, k) => MASK_COLS.map((c) => (k + c) / n)).flat(), 1];
   const g = latheGeometry(ups.map(at), cols.length - 1);
@@ -634,14 +640,26 @@ function carvedLathe(profile: { r: number; z: number }[], relief: LatheRelief, p
   cols.forEach((c, i) => {
     const phi = c * Math.PI * 2 + phase;
     ups.forEach((s, j) => {
-      const p = at(s), len = Math.hypot(p.nr, p.nz) || 1;
+      const p = at(s), f = facing(s), len = Math.hypot(f.nr, f.nz) || 1;
       const out = relief.depthMm * maskHeight(c * n, s / repeat);
-      const [r, z] = [p.r + (out * p.nr) / len, p.z + (out * p.nz) / len];
+      const [r, z] = [p.r + (out * f.nr) / len, p.z + (out * f.nz) / len];
       pos.setXYZ(i * ups.length + j, m(r) * Math.sin(phi), m(z), m(r) * Math.cos(phi));
       uv.setXY(i * ups.length + j, m(c * 2 * Math.PI * rMax), m(s));
     });
   });
-  return closedRound(g, ups.length);
+  // Which way its texture runs, smooth from corner to corner: read triangle by triangle, a steep wall shows its rows.
+  closedRound(g, ups.length);
+  const facings = g.getAttribute("normal"), runs = new Float32Array(facings.count * 4);
+  cols.forEach((c, i) => {
+    const phi = c * Math.PI * 2 + phase, [tx, tz] = [Math.cos(phi), -Math.sin(phi)];
+    ups.forEach((_, j) => {
+      const k = i * ups.length + j, [nx, ny, nz] = [facings.getX(k), facings.getY(k), facings.getZ(k)], d = nx * tx + nz * tz;
+      const [x, y, z] = [tx - nx * d, -ny * d, tz - nz * d], len = Math.hypot(x, y, z) || 1;
+      runs.set([x / len, y / len, z / len, 1], k * 4);
+    });
+  });
+  g.setAttribute("tangent", new Float32BufferAttribute(runs, 4));
+  return g;
 }
 
 /** A lathe with its surface pressed (LatheRelief): built at enough segments and rows for the pattern,

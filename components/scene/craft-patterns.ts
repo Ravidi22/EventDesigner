@@ -3,7 +3,7 @@
 // branches, a cloth's knife pleats. Each is drawn twice in the same strokes — in its colour, and as a height map in
 // grey — so a strand that goes over another also stands over it in the light.
 // Long form: docs/decisions/scene-3d.md "A surface has a craft".
-import { maskField, maskLight } from "./craft-mask";
+import { maskDetail, maskLight } from "./craft-mask";
 import { scrollField } from "./craft-scroll";
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
 import type { ChasedStyle, CraftPattern, QuiltStyle } from "@/lib/catalog/finish";
@@ -437,6 +437,44 @@ function drawField(pen: Pen, base: string, carve: (n: number) => Float32Array, d
   pen.h.putImageData(height, 0, 0);
 }
 
+const PLAIN = { n: 1, fine: new Float32Array(1), open: new Float32Array(1) };
+/** Cast garden stone, weathered; `carved`: with faces on it. The mesh already holds their shape (./scene-geometry.ts), so the surface adds only what is
+ *  finer, as the way it faces; its colour is the stone's own, a little darker where it is closed in and paler where hands
+ *  and weather have worn it, with soft stains, fine pores and a few dark specks. No light is painted. */
+function drawCast(pen: Pen, base: string, carved = false): void {
+  const { width: W, height: H } = pen.c.canvas, { n, fine, open } = carved ? maskDetail() : PLAIN, cm = pen.w / 10 / W;
+  const [colour, relief] = [pen.c.createImageData(W, H), pen.h.createImageData(W, H)];
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [mid, earth, pale] = [base, tint(base, "#5a3a22", 0.55), tint(base, "#fffaf2", 0.5)].map(rgb);
+  const [broad, patch, mottle, grain, pore] = [clothNoise(4, 11), clothNoise(11, 19), clothNoise(37, 23), clothNoise(310, 37), clothNoise(190, 41)];
+  const read = (f: Float32Array, x: number, y: number) => {
+    if (!carved) return 0;
+    const [px, py] = [(((x % W) + W) % W) * (n / W), Math.min(n - 1.001, Math.max(0, y * (n / H)))], [i, j] = [Math.floor(px), Math.floor(py)], [u, v] = [px - i, py - j], i1 = (i + 1) % n;
+    return (f[j * n + i] * (1 - u) + f[j * n + i1] * u) * (1 - v) + (f[(j + 1) * n + i] * (1 - u) + f[(j + 1) * n + i1] * u) * v;
+  };
+  const rough = new Float32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const [u, v] = [x / W, y / H], hole = Math.max(0, pore(u, v) * 0.7 + mottle(v, u) * 0.3 - 0.45);
+      rough[y * W + x] = grain(u, v) * 0.0035 - hole * 0.055;
+    }
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const k = y * W + x, o = k * 4, [u, v] = [x / W, y / H];
+      const own = (a: number, b: number) => rough[Math.min(H - 1, Math.max(0, b)) * W + ((a + W) % W)] + read(fine, a, b);
+      const [sx, sy] = [(own(x + 1, y) - own(x - 1, y)) / (2 * cm), (own(x, y + 1) - own(x, y - 1)) / (2 * cm)], l = Math.hypot(sx, sy, 1);
+      relief.data[o] = 127.5 - (127.5 * sx) / l;
+      relief.data[o + 1] = 127.5 + (127.5 * sy) / l;
+      relief.data[o + 2] = 127.5 + 127.5 / l;
+      const shut = read(open, x, y), stain = Math.max(0, broad(u, v) * 0.5 + patch(u, v) * 0.35 + mottle(u, v) * 0.3 - 0.04);
+      const dark = Math.min(0.62, Math.max(0, -shut) * 0.24 + stain * 0.46 + Math.max(0, -rough[k] - 0.006) * 9), light = Math.min(0.5, Math.max(0, shut) * 0.3 + Math.max(0, -patch(v, u)) * 0.22);
+      for (let q = 0; q < 3; q++) colour.data[o + q] = (mid[q] + (earth[q] - mid[q]) * dark + (pale[q] - mid[q]) * light * (1 - dark)) * (1 + grain(u, v) * 0.035);
+      colour.data[o + 3] = relief.data[o + 3] = 255;
+    }
+  pen.c.putImageData(colour, 0, 0);
+  pen.h.putImageData(relief, 0, 0);
+}
+
 /** Worked in relief. */
 function drawChased(pen: Pen, style: ChasedStyle, base: string, polished = false): void {
   const s = pen.w;
@@ -520,8 +558,12 @@ function drawChased(pen: Pen, style: ChasedStyle, base: string, polished = false
     drawField(pen, base, scrollField, 0.06, 0.05, 2);
     return;
   }
+  if (style === "cast") {
+    drawCast(pen, base);
+    return;
+  }
   if (style === "masks") {
-    drawField(pen, base, maskField, 0.085);
+    drawCast(pen, base, true);
     return;
   }
   // Scrolls: the ground sunk and dark with age; on it curls that throw leaves, each raised round like a cast one.
@@ -815,8 +857,9 @@ export function craftTextures(p: CraftPattern, base: string, anisotropy: number)
   if (typeof document === "undefined") return null;
   const { wMm: w, hMm: d } = craftRepeat(p);
   if (!(w > 0 && d > 0)) return null;
-  const side = SIDE[p.kind];
-  const pxH = Math.max(64, Math.min(1024, 2 ** Math.round(Math.log2((side * d) / w))));
+  const masks = p.kind === "chased" && p.style === "masks";
+  const side = masks ? 2048 : SIDE[p.kind];
+  const pxH = Math.max(64, Math.min(masks ? 2048 : 1024, 2 ** Math.round(Math.log2((side * d) / w))));
   const sheet = () => {
     const canvas = document.createElement("canvas");
     canvas.width = side;
@@ -887,6 +930,7 @@ export function craftTextures(p: CraftPattern, base: string, anisotropy: number)
       return { map: finish(c, true), height: finish(h, false), bump: 1.6, cut: false };
     case "chased":
       drawChased(pen, p.style, base, p.polished);
+      if (masks || p.style === "cast") return { map: finish(c, true), normal: finish(h, false), bump: 0, cut: false };
       return { map: finish(c, true), height: finish(h, false), bump: p.style === "scrolls" ? 3 : p.style === "hammered" ? 1.5 : p.style === "pitted" ? 1.4 : 2.6, cut: false };
     case "grain":
       drawGrain(pen, base, p.across);

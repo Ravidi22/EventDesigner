@@ -40,7 +40,7 @@ const COMMON = {
   relief: z
     .object({ style: z.enum(CHASED_STYLES), size: z.number().min(CRAFT_MM.chased.min / 10).max(CRAFT_MM.chased.max / 10).optional().describe("One repeat, cm.") })
     .optional()
-    .describe("The surface is worked or rough by nature: pitted = a pale stone full of small dark holes (travertine); rough = hewn stone or raw clay; acanthus = a running scroll of leaves carved in plaster or stone, a frieze `size` cm high (give the part that height); scrolls = chased metal; hammered. Never draw these with rods."),
+    .describe("The surface is worked or rough by nature: pitted = a pale stone full of small dark holes (travertine); cast = weathered garden stone with fine pores and soft stains; rough = hewn stone or raw clay; acanthus = a running scroll of leaves carved in plaster or stone, a frieze `size` cm high (give the part that height); scrolls = chased metal; hammered. Never draw these with rods."),
   flame: z
     .object({ z: n.describe("Its height, cm."), reach: z.number().min(0.5).max(3000).describe("How far its light fades into the part, cm."), colour: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() })
     .optional()

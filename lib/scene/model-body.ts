@@ -133,7 +133,7 @@ function piped(p: Extract<ModelPart, { shape: "cushion" | "shell" }>, thick: num
 /** A voile hung in full folds: seen through, though more than half of it is cloth. */
 const VOILE = 0.8;
 /** How far a carved head stands off a body, of the body's radius. */
-const MASK_DEPTH = 0.2;
+const MASK_DEPTH = 8.4 / 26;
 function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, scale: Scale): Part {
   const { k, kz, kr } = scale;
   const rot = turn ? { rotDeg: turn } : {};

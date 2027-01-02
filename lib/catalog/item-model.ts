@@ -306,7 +306,7 @@ export function fringeLine(p: Extract<ModelPart, { shape: "fringe" }>): P2[] {
 export const FRINGE_FOLD = 4.4;
 
 /** One repeat of a relief that names none, cm: a leaf is the size of a hand, a stone's holes are small. */
-const RELIEF_CM: Record<ChasedStyle, number> = { scrolls: CRAFT_MM.chased.usual / 10, hammered: 12, rough: 20, pitted: 24, acanthus: 30, masks: 70 };
+const RELIEF_CM: Record<ChasedStyle, number> = { scrolls: CRAFT_MM.chased.usual / 10, hammered: 12, rough: 20, pitted: 24, cast: 60, acanthus: 30, masks: 70 };
 /** What a part's surface is worked in, when it says: its weave, its relief, its quilting, its worn pile. */
 export const workedIn = (p: ModelPart): CraftPattern | { kind: "cane" } | undefined =>
   p.woven ? { kind: p.woven } : p.relief ? { kind: "chased", style: p.relief.style, sizeMm: (p.relief.size ?? RELIEF_CM[p.relief.style]) * 10 } : p.quilt ? { kind: "quilted", style: p.quilt.style ?? "diamonds", sizeMm: p.quilt.size * 10, ...(p.brushed ? { brushed: true } : {}) } : p.brushed ? { kind: "brushed", sizeMm: CRAFT_MM.brushed.usual } : undefined;
@@ -325,7 +325,7 @@ const FRINGE_FOLD_STEPS = 5;
 const fluteSteps = (count: number): number => Math.min(320, Math.max(24, count * 10));
 
 /** One carved face and its garland (components/scene/craft-mask.ts MASK_COLS × MASK_ROWS), at most. */
-const CARVED_TRIANGLES = 2 * 120 * 121;
+const CARVED_TRIANGLES = 2 * 186 * 155;
 /** What carved faces may cost beside the rest of the item: one body of two heads, which no few-pointed part could stand in for. */
 const CARVED_MAX = 2 * CARVED_TRIANGLES;
 
