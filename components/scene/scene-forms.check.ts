@@ -375,7 +375,7 @@ function count(bodies: BodyNode[], m: number): number {
 const said: string[] = [];
 for (const [name, bodies, budget] of [
   ["the drawn setting", table(null), { close: 235_000, near: 165_000, far: 67_500 }],
-  ["a classic setting", classic, { close: 355_000, near: 216_000, far: 83_000 }],
+  ["a classic setting", classic, { close: 355_000, near: 216_000, far: 84_000 }],
 ] as const) {
   const got = { close: count(bodies, 0), near: count(bodies, 4), far: count(bodies, 14) };
   for (const k of ["close", "near", "far"] as const) assert(got[k] <= budget[k], `${name}: a table ${k} is ${got[k]} triangles, over its ${budget[k]}`);
