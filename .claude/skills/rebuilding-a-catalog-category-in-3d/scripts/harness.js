@@ -1,6 +1,7 @@
 // Headless check of a catalog category through the app (copy this file into a SCRATCHPAD folder,
 // never run it from the repo):
-//   cd <scratchpad>/ui && npm i playwright@1.49.1      # the driver only; it drives the system Chrome
+//   cd <scratchpad>/ui && npm i playwright@1.49.1      # Windows: the driver only; it drives the system Chrome
+//                                                      # a cloud session has Playwright and Chromium: skip this
 //   node my-run.js                                       # a script that requires ./harness
 // The dev server must answer on http://localhost:3000 (npm run dev). Logs in as the dev SUPPLIER
 // (buki@bukiflowers.dev), opens a NEW unsaved row in `category`, opens its shape editor. NEVER press
@@ -24,7 +25,7 @@
 const { chromium } = require("playwright");
 
 async function launch() {
-  const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  const browser = await chromium.launch({ ...(process.platform === "win32" ? { channel: "chrome" } : {}), headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const logs = [];
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/THREE\./.test(m.text())) logs.push(`[${m.type()}] ${m.text().slice(0, 300)}`); });

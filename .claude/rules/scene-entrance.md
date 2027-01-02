@@ -3,6 +3,7 @@ paths:
   - "lib/scene/entrance*"
   - "lib/scene/floor-kinds*"
   - "lib/scene/door*"
+  - "lib/scene/envelope*"
 ---
 
 # The entrance in 3D: gates, dressed arches, a door's casing

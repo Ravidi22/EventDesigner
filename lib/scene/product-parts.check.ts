@@ -41,7 +41,7 @@ import { baseProfileOf } from "@/lib/element/adapter";
 import { resolveFootprint } from "@/lib/studio/footprint";
 import type { MapAppearance, Product } from "@/lib/catalog/types";
 import { fitDimensions } from "@/lib/catalog/part-fit";
-import { chairDesignOf, legHeightEdit, rearLegsInFrame, seatHeightOf } from "@/lib/catalog/chair";
+import { chairDesignOf, legHeightEdit, seatHeightOf } from "@/lib/catalog/chair";
 import { itemScene } from "./item-scene";
 import { radiusAt as primRadiusAt, turnedStacks, withForms } from "./part-forms";
 import { VESSEL_PROFILES, chairLookOf, chairParts, vesselFootShare, vesselRimShare } from "./items";
@@ -595,8 +595,7 @@ const tracedBase = (p: Product) => {
   for (const r of chairs) {
     const parts = partsOf(r.product);
     const legs = rodRuns(parts).filter((x) => x.piece === "legs");
-    // A model whose rear legs are its frame (REAR_LEGS_IN_FRAME — the editor's note reads the same set).
-    const want = rearLegsInFrame(chairDesignOf(r.product.appearance)) ? 2 : 4;
+    const want = 4;
     const ids = legs.map((x) => x.run).sort();
     if (legs.length !== want || ids.join() !== Array.from({ length: want }, (_, i) => `l:${i}`).join()) {
       bad.push(`${r.key}: legs ${ids.join(" ")} — want l:0…l:${want - 1}`);
@@ -633,8 +632,8 @@ const tracedBase = (p: Product) => {
       }
     }
   }
-  assert(chairs.length === 29 && bad.length === 0, `every chair row's legs are runs read from the seat down — one per leg (australian 2), l:0 the front −x, each from its top to a foot on the floor, a lathe its widest, a timber leaning (${chairs.length} rows)`, bad);
-  assert(feet === 28 && between >= 60, `…a glide, a ferrule or a ball foot is tied to its leg at its foot (${feet}), a stretcher, a rung or a brace to every leg where it meets them (${between})`);
+  assert(chairs.length === 29 && bad.length === 0, `every chair row's legs are runs read from the seat down — four to a chair, l:0 the front −x, each from its top to a foot on the floor, a lathe its widest, a timber leaning (${chairs.length} rows)`, bad);
+  assert(feet === 24 && between >= 60, `…a glide, a ferrule or a ball foot is tied to its leg at its foot (${feet}), a stretcher, a rung or a brace to every leg where it meets them (${between})`);
 
   // A `legs` primitive that does not go DOWN is no leg, however long (PR #73 review): a stretcher, a foot
   // ring or an X brace a recipe adds as `legs` is tied to the legs, never a run of its own — no gallery

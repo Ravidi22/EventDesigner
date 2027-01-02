@@ -22,7 +22,8 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `flowers-3d` | flowers in 3D |
   | `catalog-csv` | the catalog's CSV import, template and export, and the formula guard on every CSV export |
   | `ceiling-cloth-rods` | ceiling drapes and the star tent, rods at the ceiling, curtains tied on a rod |
-  | `scene-3d`, `scene-crystal`, `scene-surfaces` | `lib/scene` builder, `components/scene`, the 3D card, the product dialog, picture and video, client links |
+  | `scene-3d`, `scene-*` | `lib/scene` builder, `components/scene`, the 3D card, product dialog, export, client links |
+  | `scene-fidelity` | matching photographs; the list, `docs/3d-improvements.md` |
   | `scene-part-shapes` | a part's own shape and typed size in 3D: the sweep, size and cut passes |
   | `outputs-documents` | placement map set, the quote, document directions and settings |
   | `billing` | numbered billing documents, collection |
@@ -48,7 +49,7 @@ This file holds only what applies everywhere. The rest lives beside the code it 
 ## Design context
 
 - **[PRODUCT.md](PRODUCT.md)** — strategy. Register: **product**. Platform: **web** (Next.js). A quiet studio; the tool recedes so the work is the color. Anti-references: generic SaaS dashboard, dark-mode terminal, consumer-flashy, cluttered CRM. RTL/Hebrew-first, WCAG AA, B&W-print-legible outputs.
-- **[DESIGN.md](DESIGN.md)** — visual system, "Baby Blue & Chocolate" (2026-12-25; it replaced "The Garden"): cream page, baby-blue rail and page light, chocolate ink and actions; at night a clean deep-blue room where baby blue is the action. **Light and dark**: the same token names, dark values under `html[data-theme="dark"]` (lib/theme, a per-device cookie); the plan is a lit hall at night, documents stay paper. A filled control and "where you are" are `bg-cta` (chocolate by day, baby blue by night). Assistant for all Hebrew (headlines 800), Space Grotesk for figures and Latin FIG captions, Urbanist for the `Eve.` wordmark only. Corners 8 / 12 field / 14 control / 22 card / 999 (actions only); cards have no outline. `npm run check:theme` holds the contrast. Text always uses the inks, never the fills.
+- **[DESIGN.md](DESIGN.md)** — visual system, "Baby Blue & Chocolate" (2026-12-25): cream page, baby-blue rail and page light, chocolate ink and actions; at night a clean deep-blue room where baby blue is the action. **Light and dark**: the same token names, dark values under `html[data-theme="dark"]` (lib/theme, a per-device cookie); the plan is a lit hall at night, documents stay paper. A filled control and "where you are" are `bg-cta` (chocolate by day, baby blue by night). Assistant for all Hebrew (headlines 800), Space Grotesk for figures and Latin FIG captions, Urbanist for the `Eve.` wordmark only. Corners 8 / 12 field / 14 control / 22 card / 999 (actions only); cards have no outline. `npm run check:theme` holds the contrast. Text always uses the inks, never the fills.
 - The component rules are in `.claude/rules/ui-design-system.md`.
 
 ## Working rules

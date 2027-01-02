@@ -308,16 +308,15 @@ const assert = (ok: boolean, what: string) => {
   assert(runs.size === 13 && headed.size === 13 && view?.copies.length === 13 && view.heads === true, `sami/46246 (standing-chandelier): 13 arm runs, a shade tied at the end of each (${runs.size} runs, ${headed.size} heads)`);
 }
 
-// ── Bridge Rule: a chair's legs (plan 2026-12-16 part shapes 7, Task 11) — Kiss models built of tubes,
-//    tilted beams and lathes are runs, reshaped with their feet on the floor; australian's rear legs are its
-//    hoop (the frame) and stay ──
+// ── Bridge Rule: a chair's legs (plan 2026-12-16 part shapes 7, Task 11) — Kiss models built of tubes
+//    and squared bars are runs, reshaped with their feet on the floor ──
 {
   const rows = parityRows();
-  const cases: [string, string, number, (shapes: string[], legs: Part[]) => boolean][] = [
+  const cases: [string, string, number, (shapes: string[]) => boolean][] = [
     ["kiss/chiavari", "four tube legs", 4, (sh) => sh.every((x) => x === "tube")],
-    ["kiss/versailles", "four tilted beams", 4, (sh, legs) => sh.every((x) => x === "box") && legs.every((p) => ((p as { tiltDeg?: number }).tiltDeg ?? 0) > 1)],
-    ["kiss/napoleon", "lathe front legs, tube rear ones", 4, (sh) => sh.filter((x) => x === "lathe").length === 2 && sh.filter((x) => x === "tube").length === 2],
-    ["kiss/australian", "its two front legs (the rear two are its hoop)", 2, (sh) => sh.every((x) => x === "tube")],
+    ["kiss/versailles", "four leaned planks, drawn as skins (lib/scene/bar-line.ts)", 4, (sh) => sh.every((x) => x === "sheet")],
+    ["kiss/napoleon", "turned front legs, squared sabre rear ones", 4, (sh) => sh.filter((x) => x === "tube").length === 2 && sh.filter((x) => x === "sheet").length === 2],
+    ["kiss/australian", "its four legs, the rear two parted from its hoop at the seat", 4, (sh) => sh.every((x) => x === "tube")],
   ];
   const partsOf = (p: Product) => itemScene(p).scene.nodes.flatMap((n) => (n.kind === "body" ? n.parts : []));
   for (const [key, what, n, built] of cases) {
@@ -325,7 +324,7 @@ const assert = (ok: boolean, what: string) => {
     const before = partsOf(row);
     const legs = before.filter((p) => p.piece === "legs");
     const view = rodParts(itemScene(row).scene).runs.get("legs");
-    assert(legs.length === n && new Set(legs.map((p) => p.run)).size === n && built(legs.map((p) => p.shape), legs) && view?.copies.length === n, `${key}: ${what} — ${n} leg runs (${legs.map((p) => p.shape).join(", ")})`);
+    assert(legs.length === n && new Set(legs.map((p) => p.run)).size === n && built(legs.map((p) => p.shape)) && view?.copies.length === n, `${key}: ${what} — ${n} leg runs (${legs.map((p) => p.shape).join(", ")})`);
     const shaped: Product = { ...row, appearance: { ...row.appearance!, forms: { legs: { preset: "sabre" } }, sizes: { legs: { reachMm: Math.round(view!.end.x + 40) } } } };
     const after = partsOf(shaped);
     const swept = after.filter((p): p is Extract<Part, { shape: "sweep" }> => p.piece === "legs" && p.shape === "sweep");

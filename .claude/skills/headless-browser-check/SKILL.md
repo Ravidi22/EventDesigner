@@ -5,7 +5,7 @@ description: Use when a UI or 3D behaviour of this app is in doubt and reading c
 
 # Seeing the app in headless Chrome
 
-For looking at the app by hand; the flows CI repeats are in `e2e/` (docs/runbooks/browser-tests.md). There is usually no browser tool in the session, but the machine has Chrome (`C:\Program Files\Google\Chrome\Application\chrome.exe`). One headless run settles questions that hours of code reading cannot. Ravid judges 3D work against photographs, so a screenshot is the evidence he wants.
+For looking at the app by hand; the flows CI repeats are in `e2e/` (docs/runbooks/browser-tests.md). On the Windows computer there is Chrome (`C:\Program Files\Google\Chrome\Application\chrome.exe`); a cloud session has its own Chromium (below). One headless run settles questions that hours of code reading cannot. Ravid judges 3D work against photographs, so a screenshot is the evidence he wants.
 
 ## Setup (in the scratchpad, never the repo)
 
@@ -21,6 +21,8 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 ```
+
+**In a cloud session (Linux):** Chromium and Playwright are already installed. Skip step 2, and launch without `channel: "chrome"` (the harness of `rebuilding-a-catalog-category-in-3d` does this by itself). There is no `.env.local`: the app needs the `local-postgres` skill and the environment of its "A dev server on the local database".
 
 Screens are checked at **1440×900** (and 1280×800 for tight layouts). Use DPR 2 when judging 3D detail.
 
@@ -53,6 +55,14 @@ Form: `input[type=email]`, `input[type=password]`, `button[type=submit]`. The lo
 - Another session may be editing the same tree: `next dev` then reloads the page mid-test. Wait ~8–10 s after the first load, and re-run if the "Rendering…" pill appears.
 - Never edit recipe code while a shoot runs (hot reload reloads the page mid-shot).
 - Collect console errors (`page.on("console")`) and report them.
+
+## Judging 3D
+
+What to compare and how is `.claude/rules/scene-fidelity.md`: one camera for photograph and model, overlaid, then the same crop of both. What the picture itself can get wrong:
+
+- With fewer than six cores the page draws the PHONE's 3D: no shadow map, no point lights. Add `?gpu=full` to the address to see the computer's, and look at both.
+- A full hall takes 45 to 60 seconds to draw in software at 1600×900. Wait for it, and shoot one item where one item answers the question.
+- Software smoothing puts light dots along the edges of cloth folds: `antialias: false` with twice the pixel ratio has none. For thin mouldings it is the other way round. Before fixing such a line, draw it both ways.
 
 ## Limits
 

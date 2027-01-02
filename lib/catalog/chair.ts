@@ -92,15 +92,6 @@ export const CHAIR_MODELS: readonly ChairModel[] = [
   "versailles",
 ];
 
-/** The models whose rear legs are built as part of their frame — australian's hoop, one tube with the
- *  back; nairobi's and vienna's rear legs, each one member with its back post into the oval (Kiss RV1,
- *  2026-12-27) — so the legs part reaches their front legs alone (plan 2026-12-16 part shapes 7, G8).
- *  `check:scene-product-parts` holds it to the build: a model here builds two leg runs, any other four
- *  (six for wishbone's parametric style). */
-export const REAR_LEGS_IN_FRAME: ReadonlySet<ChairModel> = new Set<ChairModel>(["australian", "nairobi", "vienna"]);
-/** Whether a chair design's rear legs are part of its frame (`REAR_LEGS_IN_FRAME`). */
-export const rearLegsInFrame = (design: ChairDesign | undefined): boolean => !!design?.model && REAR_LEGS_IN_FRAME.has(design.model);
-
 export const CHAIR_CUSHIONS: ChairCushion[] = ["none", "seat", "seat-back"];
 export const CHAIR_CUSHION_LABEL: Record<ChairCushion, string> = { none: "בלי כרית", seat: "כרית מושב", "seat-back": "מושב וגב" };
 export const CHAIR_SEATS: ChairSeat[] = ["square", "round"];
@@ -153,12 +144,40 @@ export const SEAT_UNDER_TOP_MM = 120;
 /** The bounds of a seat's own height (mm), as `chairDesignOf` keeps it. */
 export const SEAT_MM: readonly [number, number] = [200, 1000];
 
+/** Where a measured chair's seat stands, over its height — read off its photograph (lib/scene/chair-models.ts).
+ *  A model not here says its own (`seatMm`) or sits at a dining chair's 45 cm. */
+const MODEL_SEAT: Partial<Record<ChairModel, number>> = {
+  chiavari: 430 / 920,
+  wash: 430 / 920,
+  "chiavari-cane": 430 / 920,
+  ixim: 430 / 920,
+  vienna: 430 / 920,
+  venezia: 430 / 920,
+  chanel: 430 / 920,
+  diamond: 436 / 920,
+  napoleon: 440 / 920,
+  nairobi: 435 / 900,
+  safari: 440 / 920,
+  "cross-light": 448 / 890,
+  australian: 437 / 890,
+  vegas: 480 / 900,
+  "bamboo-folding": 385 / 850,
+  romeo: 465 / 880,
+  madonna: 440 / 800,
+  versailles: 432 / 800,
+  "art-deco": 428 / 900,
+  "bistro-paris": 440 / 880,
+  "saint-tropez": 440 / 840,
+};
+
 /** The height a chair's seat stands at as the recipe lays it (lib/scene/chairs.ts — the one rule): the
- *  design's own (a bar chair's), at most SEAT_UNDER_TOP_MM under the top; else a dining chair's, or half
- *  the chair's height. The height is read as the recipe reads it, 200 mm at least. */
+ *  design's own (a bar chair's), at most SEAT_UNDER_TOP_MM under the top; else its measured model's; else a
+ *  dining chair's, or half the chair's height. The height is read as the recipe reads it, 200 mm at least. */
 export function seatZOf(heightMm: number, design: ChairDesign | undefined): number {
   const h = Math.max(200, heightMm);
-  return design?.seatMm ? Math.min(design.seatMm, h - SEAT_UNDER_TOP_MM) : Math.min(DINING_SEAT_MM, h * 0.5);
+  if (design?.seatMm) return Math.min(design.seatMm, h - SEAT_UNDER_TOP_MM);
+  const measured = design?.model && MODEL_SEAT[design.model];
+  return measured ? Math.round(h * measured) : Math.min(DINING_SEAT_MM, h * 0.5);
 }
 
 /** A row's seat height as built — the grey value of the legs' "גובה המושב" (plan 2026-12-16 part shapes 7,

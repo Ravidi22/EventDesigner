@@ -83,7 +83,6 @@ export function RodFormCard({
   form,
   view,
   labelOf,
-  note,
   onPick,
   onEdit,
   saved,
@@ -101,9 +100,6 @@ export function RodFormCard({
   view: RodView;
   /** A part's name as the tree shows it; "" when it has none (a frame, a tier — never shown raw). */
   labelOf: (key: PartKey) => string;
-  /** A line under the gallery about what the card does not reach (australian: "הרגליים האחוריות הן חלק
-   *  מהמסגרת"). */
-  note?: string;
   /** The new form, or null when nothing is left of it — one undo step. */
   onPick: (form: PartForm | null) => void;
   /** "עריכת הצורה" — the arm opens alone, in חזית (part mode). */
@@ -271,7 +267,6 @@ export function RodFormCard({
             <span className="text-[13px] text-ink-soft">{`${noun} נפתחת לבד, בחזית`}</span>
           </div>
           <CardLibrarySave canSave={canSave} onSave={onSave} saveName={saveName} />
-          {note && <p className="text-[13px] text-ink-soft">{note}</p>}
         </div>
       </FoldRow>
       <FoldRow variant="panel" icon={CircleDot} title="חתך ועובי" summary={<span className="nums truncate">{sectionWords}</span>} open={open.section} onToggle={toggle("section")}>

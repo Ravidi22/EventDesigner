@@ -37,7 +37,7 @@ The round: spec docs/superpowers/specs/2026-12-25-star-tent-and-rod-ties-design.
 
 - **The 3D pane frames a ceiling cloth from UNDER it (2026-12-28, headless).**
   - **Seen.** The round's headless run (step 8): a closed star switched to "עד הקירות" in a 14 × 9 m hall with a 4 m ceiling. The pane showed a flat grey frame. `focusViewpoint` lifts the eye `TABLE_TOP_MM + reach × RISE`; a star to the walls reaches ~7 m, so the eye rose to ~3.2 m — above the tent's sagging gores (~2.55 m) and under the ceiling: the camera looked at the cloth's back.
-  - **Rule.** `clothSubject` returns `underMm` = the cloth's lowest point (runs and gores); `focusViewpoint` holds the eye `UNDER_CLOTH_MM` (300) under the lowest `underMm` of the selection, never under `PORTRAIT_EYE_MM`. A cloth small enough to stand back from keeps its rise (the cap does not bind). `check:scene-focus` holds both.
+  - **Rule.** `clothSpan` returns `underMm` = the cloth's lowest point (runs and gores); `focusViewpoint` holds the eye `UNDER_CLOTH_MM` (300) under the lowest `underMm` of the selection, never under `PORTRAIT_EYE_MM`. A cloth small enough to stand back from keeps its rise (the cap does not bind). `check:scene-focus` holds both.
   - **How it breaks.** A new kind of overhead subject the size of a room (a canopy across a hall was already one) framed without `underMm`.
 
 - **A dark hall and lit curtains (2026-12-30).** Alik wanted the brown hall of the event film in 3D exactly as it is in the photograph. Two things the room could not say were missing: walls and a ceiling that disappear, and curtains lit from their foot.

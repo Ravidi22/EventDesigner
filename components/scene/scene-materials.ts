@@ -133,6 +133,7 @@ const SIZE = 256;
  *  other pattern keeps SIZE. */
 const CLOTH_CANVAS: Partial<Record<PatternIn["kind"], { w: number; h: number }>> = {
   linen: { w: 1024, h: 1024 },
+  boucle: { w: 512, h: 512 },
   floral: { w: 1024, h: 1024 },
   crinkle: { w: 1024, h: 256 },
   velvet: { w: 1024, h: 1024 },
@@ -205,48 +206,6 @@ function drawPattern(ctx: Ctx, texture: SceneTexture, base: string): void {
         ctx.moveTo(x, 0);
         ctx.bezierCurveTo(x + (rnd() - 0.5) * 20, h * 0.33, x + (rnd() - 0.5) * 20, h * 0.66, x + (rnd() - 0.5) * 12, h);
         ctx.stroke();
-      }
-      break;
-    }
-    case "timber": {
-      // Solid furniture wood (a chair's frame and seat): no plank seams. Grain lines run down the
-      // repeat (v runs along every part, `timberFrame`). Round 8's reviewers read 22 even lines of one
-      // strength as a barcode, so: broad soft bands of figure, then growth lines at IRREGULAR gaps
-      // (4 to 24 mm), most faint and a few strong, wavering up to ±9 mm over the repeat. Every line
-      // ends where it began and is drawn a repeat either side, so the repeat tiles with no seam.
-      for (let i = 0; i < 6; i++) {
-        const x = rnd() * w;
-        const bw = 10 + rnd() * 26;
-        const t = (rnd() - 0.5) * 0.14;
-        ctx.fillStyle = tint(base, t < 0 ? "#000000" : "#ffffff", Math.abs(t));
-        for (const dx of [-w, 0, w]) ctx.fillRect(x + dx, 0, bw, h);
-      }
-      let x = rnd() * 10;
-      while (x < w) {
-        const strong = rnd() < 0.18;
-        const t = strong ? 0.24 + rnd() * 0.1 : 0.08 + rnd() * 0.1;
-        ctx.strokeStyle = tint(base, "#000000", t);
-        ctx.lineWidth = strong ? 1 + rnd() * 0.8 : 0.5 + rnd() * 0.7;
-        const a = (rnd() - 0.5) * 18;
-        const b = (rnd() - 0.5) * 18;
-        for (const dx of [-w, 0, w]) {
-          ctx.beginPath();
-          ctx.moveTo(x + dx, 0);
-          ctx.bezierCurveTo(x + dx + a, h * 0.33, x + dx + b, h * 0.66, x + dx, h);
-          ctx.stroke();
-        }
-        // An earlywood band beside it, lighter, now and then.
-        if (rnd() < 0.4) {
-          ctx.strokeStyle = tint(base, "#ffffff", 0.04 + rnd() * 0.06);
-          ctx.lineWidth = 1.5 + rnd() * 2.5;
-          for (const dx of [-w, 0, w]) {
-            ctx.beginPath();
-            ctx.moveTo(x + dx + 2, 0);
-            ctx.bezierCurveTo(x + dx + 2 + a, h * 0.33, x + dx + 2 + b, h * 0.66, x + dx + 2, h);
-            ctx.stroke();
-          }
-        }
-        x += 4 + rnd() * 20;
       }
       break;
     }
@@ -488,7 +447,7 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
   if (p.kind === "image" || p.kind === "fringe" || isCraft(p) || typeof document === "undefined") return null;
   const { wMm: w, hMm: h } = patternRepeat(p);
   if (!(w > 0 && h > 0)) return null;
-  const px = CLOTH_CANVAS[p.kind] ?? { w: SIZE, h: SIZE };
+  const px = CLOTH_CANVAS[p.kind] ?? (p.kind === "basket" && p.fine ? { w: 512, h: 512 } : { w: SIZE, h: SIZE });
   const canvas = document.createElement("canvas");
   canvas.width = px.w;
   canvas.height = px.h;
@@ -549,41 +508,47 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       break;
     }
     case "cane": {
-      // The octagonal mesh of woven cane, SEEN THROUGH (Kiss fix cycle 3, round 10: the reviewers
-      // read the old dark-ground print as a flat opaque pattern). Strands in the surface's colour,
-      // the strand pairs and diagonals hinted in its darker second colour, and an octagonal HOLE on
-      // a 12 mm grid, cleared to nothing with a darker rim round it; the material cuts the clear
-      // texels out (`cutOut`, `isSeenThrough`). The holes are under a third of the repeat, so where a mip
-      // level averages them away the cane reads solid, never gone (alphaTest 0.5).
+      // The six-way mesh of Viennese cane, SEEN THROUGH, strand by strand as it is woven (2027-01-02, off a
+      // 2560 px photograph): a PAIR of strands up and a pair across every 12 mm, and over them one flat
+      // strand on each diagonal, half a pitch off the crossings — so every hole comes out an octagon by
+      // itself. Each strand is round: a lit middle, a dark edge where the next goes under it; the small
+      // triangles at the crossings stay filled with the dark of the gap. The holes are cleared and cut out
+      // (`cutOut`, `isSeenThrough`); they are under a third of the repeat, so where a mip level averages
+      // them away the cane reads solid, never gone (alphaTest 0.5).
       const second = weaveSecond(p, base);
-      ctx.strokeStyle = tint(second, base, 0.55);
-      ctx.lineWidth = 0.7;
-      for (const [a, b, c, d] of [[0, 0, w, h], [w, 0, 0, h], [w / 4, 0, w / 4, h], [(3 * w) / 4, 0, (3 * w) / 4, h], [0, h / 4, w, h / 4], [0, (3 * h) / 4, w, (3 * h) / 4]]) {
-        ctx.beginPath();
-        ctx.moveTo(a, b);
-        ctx.lineTo(c, d);
-        ctx.stroke();
-      }
+      ctx.fillStyle = second;
+      ctx.fillRect(0, 0, w, h);
       const pitch = w / 2;
-      const r = pitch * 0.32;
-      const octagon = (cx: number, cy: number) => {
-        ctx.beginPath();
-        for (let k = 0; k < 8; k++) {
-          const a = ((k + 0.5) * Math.PI) / 4;
-          ctx.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a));
+      // (The strands are as thick as their mesh is wide.)
+      const mmOf = pitch / 12;
+      const strand = (x0: number, y0: number, x1: number, y1: number, mm: number) => {
+        for (const [colour, share] of [[tint(second, "#000000", 0.25), 1.25], [tint(second, base, 0.5), 1], [base, 0.72], [light, 0.3]] as const) {
+          ctx.strokeStyle = colour;
+          ctx.lineWidth = mm * mmOf * share;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
         }
-        ctx.closePath();
       };
+      for (const k of [0, 1, 2]) for (const off of [-1.15, 1.15]) strand(k * pitch + off * mmOf, 0, k * pitch + off * mmOf, h, 1.5);
+      for (const k of [0, 1, 2]) for (const off of [-1.15, 1.15]) strand(0, k * pitch + off * mmOf, w, k * pitch + off * mmOf, 1.5);
+      for (const k of [-3, -1, 1, 3, 5]) {
+        const c = (k * pitch) / 2;
+        strand(c - w, -w, c + 2 * w, 2 * w, 1.7);
+        strand(c + w, -w, c - 2 * w, 2 * w, 1.7);
+      }
+      ctx.globalCompositeOperation = "destination-out";
+      const [flat, slant] = [3.95 * mmOf, 3.5 * mmOf];
+      const k = slant * Math.SQRT2 - flat;
       for (const cx of [pitch / 2, (3 * pitch) / 2])
         for (const cy of [pitch / 2, (3 * pitch) / 2]) {
-          octagon(cx, cy);
-          ctx.strokeStyle = second;
-          ctx.lineWidth = 1.1;
-          ctx.stroke();
-          ctx.globalCompositeOperation = "destination-out";
+          ctx.beginPath();
+          for (const [dx, dy] of [[flat, k], [k, flat], [-k, flat], [-flat, k], [-flat, -k], [-k, -flat], [k, -flat], [flat, -k]]) ctx.lineTo(cx + dx, cy + dy);
+          ctx.closePath();
           ctx.fill();
-          ctx.globalCompositeOperation = "source-over";
         }
+      ctx.globalCompositeOperation = "source-over";
       break;
     }
     case "pierced": {
@@ -621,16 +586,27 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       break;
     }
     case "boucle": {
-      // Small loops of yarn, lighter and darker than the cloth (the darker ones in the pattern's own
-      // colour when it names one).
+      // A deep pile of curled yarn (Kiss 1841 close up, 2027-01-02): thousands of short curls, each lit on
+      // its back and in shadow under it — never rings, which read from two metres as grey flakes. The
+      // shadows are in the pattern's own colour when it names one.
       const rnd = seeded(p.kind);
-      const dark = p.colour ? patternColour(p.colour, base) : tint(base, "#000000", 0.18);
-      for (let i = 0; i < 60; i++) {
-        ctx.strokeStyle = i % 2 ? light : dark;
-        ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.arc(rnd() * w, rnd() * h, 1.2 + rnd() * 1.4, 0, Math.PI * 2);
-        ctx.stroke();
+      const dark = p.colour ? patternColour(p.colour, base) : tint(base, "#7a5430", 0.34);
+      ctx.lineCap = "round";
+      for (let i = 0; i < 1300; i++) {
+        const [x, y, r] = [rnd() * w, rnd() * h, 1.5 + rnd() * 1.9];
+        const turn = rnd() * Math.PI * 2;
+        const curl = 1.6 + rnd() * 1.6;
+        // Drawn again past each edge it crosses, so the cloth runs on across its repeats.
+        for (const dx of x < 3 ? [0, w] : x > w - 3 ? [0, -w] : [0])
+          for (const dy of y < 3 ? [0, h] : y > h - 3 ? [0, -h] : [0]) {
+            for (const [c, a, lw, o] of [[dark, 0.55, 1.7, 0.9], [i % 3 ? base : light, 0.9, 1.5, 0]] as const) {
+              ctx.strokeStyle = rgbaOf(c, a);
+              ctx.lineWidth = lw;
+              ctx.beginPath();
+              ctx.arc(x + dx + o * 0.6, y + dy + o, r, turn, turn + curl);
+              ctx.stroke();
+            }
+          }
       }
       break;
     }
@@ -867,7 +843,64 @@ function fabricTexture(p: PatternIn, base: string): CanvasTexture | null {
       }
       break;
     }
+    case "cord": {
+      // Each cord round — dark where it meets the next, lit down its middle — and its twist: short strokes
+      // across it on a slant, a dark one in every lay.
+      const d = p.mm;
+      const rnd = seeded(p.kind);
+      for (let i = 0; i < 6; i++) {
+        const x = i * d;
+        const own = tint(p.deep ? tint(base, "#5a3410", 0.2) : base, rnd() < 0.5 ? "#000000" : "#ffffff", rnd() * 0.09);
+        const g = ctx.createLinearGradient(x, 0, x + d, 0);
+        for (const [at, c] of [[0, tint(own, "#4a2408", 0.66)], [0.14, tint(own, "#7a3c10", 0.24)], [0.45, tint(own, "#ffffff", 0.18)], [0.8, tint(own, "#7a3c10", 0.12)], [1, tint(own, "#4a2408", 0.66)]] as const) g.addColorStop(at, c);
+        ctx.fillStyle = g;
+        ctx.fillRect(x, 0, d, h);
+        const lay = h / 8;
+        ctx.lineWidth = d * 0.13;
+        for (let k = -1; k < 9; k++) {
+          const y = (k + (i % 2) * 0.4) * lay;
+          ctx.strokeStyle = rgbaOf(tint(own, "#4a2408", 0.6), 0.5);
+          ctx.beginPath();
+          ctx.moveTo(x + d * 0.08, y + lay * 0.95);
+          ctx.quadraticCurveTo(x + d * 0.5, y + lay * 0.55, x + d * 0.92, y);
+          ctx.stroke();
+        }
+      }
+      break;
+    }
     case "basket": {
+      if (p.fine) {
+        // Split rattan, flat strips two over and two under: every strip its own tone, a bright back and dark
+        // ends where it dives under the next, a pit at each corner, and here and there a dark fleck.
+        const rnd = seeded("fine-basket");
+        const s = w / 16;
+        const tones = Array.from({ length: 32 }, () => tint(base, rnd() < 0.5 ? "#3a1804" : "#fff2d8", rnd() * 0.16));
+        ctx.fillStyle = tint(base, "#2a1204", 0.62);
+        ctx.fillRect(0, 0, w, h);
+        const strip = (x: number, y: number, along: boolean, tone: string) => {
+          const [l, t] = [2 * s, s * 0.95];
+          const g = along ? ctx.createLinearGradient(x, 0, x + l, 0) : ctx.createLinearGradient(0, y, 0, y + l);
+          const own = tint(tone, rnd() < 0.5 ? "#3a1804" : "#ffffff", rnd() * 0.07);
+          for (const [at, c] of [[0, tint(own, "#3a1804", 0.3)], [0.2, own], [0.5, tint(own, "#ffffff", 0.12)], [0.8, own], [1, tint(own, "#3a1804", 0.3)]] as const) g.addColorStop(at, c);
+          ctx.fillStyle = g;
+          const e = s * 0.05;
+          if (along) ctx.fillRect(x + e, y + (s - t) / 2, l - 2 * e, t);
+          else ctx.fillRect(x + (s - t) / 2, y + e, t, l - 2 * e);
+        };
+        for (let j = 0; j < 16; j++)
+          for (let k = 0; k < 4; k++) {
+            const x = ((k * 4 + j) % 16) * s;
+            for (const dx of [0, -w]) strip(x + dx, j * s, true, tones[j]);
+          }
+        for (let i = 0; i < 16; i++)
+          for (let k = 0; k < 4; k++) {
+            const y = ((k * 4 + i + 1) % 16) * s;
+            for (const dy of [0, -h]) strip(i * s, y + dy, false, tones[16 + i]);
+          }
+        ctx.fillStyle = tint(base, "#1c0a02", 0.8);
+        for (let k = 0; k < 46; k++) ctx.fillRect(rnd() * w, rnd() * h, 0.4 + rnd() * 1.6, 0.3 + rnd() * 0.5);
+        break;
+      }
       // Over and under: each half-cell a band of strands running one way, then the other.
       const dark = weaveSecond(p, base);
       for (let i = 0; i < 2; i++)
@@ -1813,6 +1846,12 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
   // only when it says one, and never on a kind that is its own finish (water, a lit surface, an LED's
   // face, cut crystal — ./scene-rules.ts shineApplies); absent = both as they were.
   if (ref.shine && shineApplies(ref.kind)) mat.roughness = SHINE_ROUGHNESS[ref.shine];
+  // A satin METAL is gilt or silver PAINT, flakes in a lacquer, not a rough mirror: it keeps a body colour in
+  // the shade and its highlights are narrow (2027-01-02, beside the photographs of the gilt chairs).
+  if (ref.kind === "metal" && ref.shine === "satin") {
+    mat.metalness = 0.68;
+    mat.roughness = 0.36;
+  }
   if (ref.kind !== "glass" && ref.kind !== "crystal" && ref.opacity !== undefined && ref.opacity < 1) {
     mat.transparent = true;
     mat.opacity = ref.opacity;
@@ -2329,7 +2368,7 @@ export class MaterialCache {
     const key = `tex:${ref.texture}:${ref.colour}${grain ? `:${grain}` : ""}`;
     const hit = this.textures.get(key);
     if (hit) return hit;
-    const t = grain ? grainTexture(grain, ref.colour, this.anisotropy) : patternTexture(ref.texture, ref.colour, this.anisotropy);
+    const t = ref.texture === "timber" ? grainTexture(grain ?? "plain", ref.colour, this.anisotropy) : patternTexture(ref.texture, ref.colour, this.anisotropy);
     if (t) this.textures.set(key, t);
     return t;
   }
@@ -2429,6 +2468,11 @@ export class MaterialCache {
       if (ref.kind === "foliage" && !ref.texture) {
         mat.bumpMap = map;
         mat.bumpScale = 1.6;
+      }
+      // Cord and split rattan stand up where they are light and lie down where they are dark.
+      if (ref.pattern?.kind === "cord" || ref.pattern?.kind === "boucle" || (ref.pattern?.kind === "basket" && ref.pattern.fine)) {
+        mat.bumpMap = map;
+        mat.bumpScale = ref.pattern.kind === "cord" ? 1.4 : ref.pattern.kind === "boucle" ? 4 : 0.7;
       }
       // A bistro twill's strands stand up off the gaps between them: its height map, as bumps.
       if (ref.pattern?.kind === "twill") {

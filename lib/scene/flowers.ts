@@ -528,7 +528,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     let zB = 1;
     while (zB > zA && !wide(zB)) zB -= 0.02;
     // Under packed flowers it stops short of the top, where a leaf would stand over them.
-    const span = Math.max(0.02, zB - zA - (packed ? 0.07 : 0)) * H;
+    const span = Math.max(0.02, zB - zA - (packed ? 0.13 : 0)) * H;
     const levels = clamp(Math.round(span / (rim * 0.55)), 1, 8);
     const gap = span / levels;
     const masses: Extract<Part, { shape: "blob" }>[] = [];
@@ -601,7 +601,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
       }
     }
   } else if (F) {
-    const massTop = H * (packed ? 0.79 : form === "cushion" ? 0.78 : 0.8);
+    const massTop = H * (packed ? 0.72 : form === "cushion" ? 0.78 : 0.8);
     const a = (massTop + MASS_SINK * H) / 2;
     const r = rim * (packed ? PACKED_MASS : full ? MASS_FULL : MASS_SHARE);
     // The mass is plain and dark (shaded by its own clumps); the LEAVES are cards of the trees' leaf

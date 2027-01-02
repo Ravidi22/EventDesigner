@@ -9,6 +9,8 @@ paths:
   - "lib/scene/crystal-arms.ts"
   - "lib/scene/bell-lamp.ts"
   - "lib/scene/crystal-skin.ts"
+  - "lib/scene/crystal-traced.ts"
+  - "lib/scene/empire.ts"
   - "lib/scene/lit-pieces.ts"
   - "lib/scene/sami-pendants.ts"
   - "lib/scene/lamps.ts"

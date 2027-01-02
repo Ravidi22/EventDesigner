@@ -230,7 +230,14 @@ export interface MaterialRef {
  *  metal PIERCED with small round holes cut clean through, so what is behind it (a lantern's lit core)
  *  shows in them (Sami 34988, Ravid W1c 2026-12-28: "small hollow dots that the light goes through"):
  *  room-only, never offered as a finish. */
-export type ScenePattern = DrawnPattern | { kind: "basket"; colour?: string } | { kind: "lattice"; colour?: string } | PiercedPattern | TwillPattern | ClothPrintPattern | FringePattern;
+/** Cane as a model sets it: `pitchMm` hole to hole (absent = the usual 12). */
+export type CanePattern = { kind: "cane"; colour?: PatternColour; pitchMm?: number };
+/** Twisted paper cord laid side by side, each `mm` thick, running along v (a cord seat, a bound post);
+ *  `deep`: a field of it that lies in its own shadow. */
+export type CordPattern = { kind: "cord"; mm: number; deep?: true };
+/** `fine`: the split-rattan skin of a chair's seat, flat strips two over two, in place of the coarse basket. */
+export type BasketPattern = { kind: "basket"; colour?: string; fine?: true };
+export type ScenePattern = DrawnPattern | CanePattern | CordPattern | BasketPattern | { kind: "lattice"; colour?: string } | PiercedPattern | TwillPattern | ClothPrintPattern | FringePattern;
 
 /** A pierced metal sheet (ScenePattern `pierced`): round holes `holeMm` across, one in the middle of each
  *  `pitchMm` square and one at its corners — rows staggered by half a pitch. `glow`: the light seen
@@ -436,6 +443,8 @@ export type PartShape =
       tubularSegments?: number;
       closed?: boolean;
       smooth?: boolean;
+      /** How far along the piece it is cut from it starts, mm: its grain runs on from the part before it. */
+      startMm?: number;
       at: Vec3;
       rotDeg?: number;
       material?: MaterialRef;
