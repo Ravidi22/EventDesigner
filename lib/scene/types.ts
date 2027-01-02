@@ -11,6 +11,7 @@
 // is a thing that glows at night; a LABEL is an author-only name floating over a thing. There is
 // no "chair node" or "stage node": a chair is parts, and the proportions that make it a chair live
 // in the builder where `check:scene` can assert them, not in the viewer where nothing can.
+import type { LightPool } from "./light-plan";
 import type { HangOptions } from "./hanging";
 import type { Point } from "@/lib/studio/hall";
 import type { BuiltOutline } from "@/lib/studio/footprint";
@@ -706,6 +707,10 @@ export interface Scene {
   /** The venue's walls, which an upright canvas's eye never steps back through (camera-rules.ts
    *  uprightEye). Absent = a scene with no venue (a product's preview). */
   walls?: SightWall[];
+  /** What the event's own lamps are focused on (./light-plan.ts): its tables, carpets, stage and bar. The
+   *  viewer then lights a roofed room as an event is lit (components/scene/room-light.ts). Absent = the plain
+   *  house light (a product's own room, the home page's hall, which carries its light in its pieces). */
+  pools?: LightPool[];
   stats: { bodies: number; instances: number; emitters: number };
 }
 

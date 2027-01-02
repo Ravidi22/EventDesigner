@@ -23,7 +23,7 @@ import { hangHeightOf } from "@/lib/studio/hang";
 import { buildScene } from "./build";
 import { ceilingUndersideMm } from "./overhead";
 import { focusViewpoint, type FocusRef } from "./focus";
-import { DEFAULT_SETTINGS, type Scene, type SceneSettings, type Viewpoint } from "./types";
+import { DEFAULT_SETTINGS, type Scene, type SceneInput, type SceneSettings, type Viewpoint } from "./types";
 
 /** Floor round the item, each side. */
 export const ITEM_ROOM_MARGIN_MM = 1500;
@@ -234,7 +234,7 @@ export function itemScene(draft: Product, variantId?: string, opts: { seams?: bo
   const doc = itemDocument(product, variantId);
   const plan = itemPlan(product);
   return withResolved([product], () => {
-    const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null, ...(opts.seams ? { seams: true } : {}) }));
+    const scene = keepingPieces(byItself({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null, ...(opts.seams ? { seams: true } : {}) }));
     const focus = focusViewpoint({
       doc,
       structure: plan.structure,
@@ -317,11 +317,17 @@ export function compositionScene(doc: DesignDocumentContent): { scene: Scene; fo
   const cx = (b.minX + b.maxX) / 2;
   const cy = (b.minY + b.maxY) / 2;
   const plan: EventPlan = { ...EMPTY_PLAN, bounds: { minX: cx - hw, minY: cy - hh, maxX: cx + hw, maxY: cy + hh, widthMm: 2 * hw, heightMm: 2 * hh } };
-  const scene = keepingPieces(buildScene({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null }));
+  const scene = keepingPieces(byItself({ doc, plan, structure: plan.structure, settings: ITEM_SCENE_SETTINGS, author: true, railingAboveMm: null }));
   const selection: FocusRef[] = [
     ...doc.tables.map((t): FocusRef => ({ kind: "table", id: t.id })),
     ...doc.placements.filter((p) => !p.tableId && p.layer !== "table").map((p): FocusRef => ({ kind: "placement", id: p.id })),
   ];
   const focus = focusViewpoint({ doc, structure: plan.structure, zones: [], bounds: scene.bounds, selection });
   return { scene, focus };
+}
+
+/** A product's room is not an event's: its light is the studio's or the product day's, as its photograph was
+ *  matched under (./light-plan.ts lights events alone). */
+function byItself(input: SceneInput): Scene {
+  return { ...buildScene(input), pools: undefined };
 }

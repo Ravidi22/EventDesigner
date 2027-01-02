@@ -32,6 +32,8 @@ export const BOUNCE_BY_MOOD: Record<Mood, number> = { day: 0.34, evening: 0.42, 
 /** How strong the up-lights on the curtains are (lib/scene/wash.ts), by mood: off by day and in the photo
  *  studio. A uniform (MaterialCache.setWash), never a light in the room. */
 export const WASH_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.8, night: 1, studio: 0 };
+/** How much of the ceiling lamps' beams the haze shows, by mood (./ceiling-rig.tsx); 0 = no lamps drawn. */
+export const BEAM_BY_MOOD: Record<Mood, number> = { day: 0, evening: 0.1, night: 0.15, studio: 0 };
 /** How dark a contact shadow is at its middle (lib/scene/contact.ts), by mood — the material's
  *  opacity, a uniform: lighter by day, where the sun already casts a real shadow outdoors, darkest at
  *  night, when nothing else grounds a thing (the point lights cast none). */
