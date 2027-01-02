@@ -19,11 +19,11 @@ This file holds only what applies everywhere. The rest lives beside the code it 
   | `catalog` | catalog rows, categories, built-ins, composites, flowers and vessels, aisles |
   | `catalog-shapes-and-editor` | footprints, the element model, front/elevation drawing, the item editor |
   | `catalog-pictures` | each category's plan picture and 3D |
-  | `flowers-3d` | flowers and planting in 3D |
+  | `flowers-3d` | flowers in 3D |
   | `catalog-csv` | the catalog's CSV import, template and export, and the formula guard on every CSV export |
   | `ceiling-cloth-rods` | ceiling drapes and the star tent, rods at the ceiling, curtains tied on a rod |
   | `scene-3d`, `scene-crystal`, `scene-surfaces` | `lib/scene` builder, `components/scene`, the 3D card, the product dialog, picture and video, client links |
-  | `scene-part-shapes` | a part's own shape and typed size in 3D: the rod pass's `sweep`, the size pass, the cut pass |
+  | `scene-part-shapes` | a part's own shape and typed size in 3D: the sweep, size and cut passes |
   | `outputs-documents` | placement map set, the quote, document directions and settings |
   | `billing` | numbered billing documents, collection |
   | `suppliers-procurement` | suppliers, orders, procurement, the marketplace |
