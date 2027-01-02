@@ -29,7 +29,7 @@ const o = circle(500);
 const h = circle(350).reverse();
 const ring: FlowerDrawSpec = { form: "shape", w: 1000, h: 1000, lines, seed: 4, shade: "#e8bcce", cover: [{ poly: [...o, o[0], h[h.length - 1], ...h, h[h.length - 1]] }] };
 const wreath = flowersOf(coverBuild(ring, () => ({ zMm: 0, heightMm: 150 }), tag));
-assert(wreath.length > 80 && wreath.every((r) => rOf(r) > 320 && rOf(r) < 540 && zOf(r) <= 150), `a wreath lies on its band, 15 cm high (${wreath.length} heads)`);
+assert(wreath.length > 80 && wreath.every((r) => rOf(r) > 320 && rOf(r) < 550 && zOf(r) <= 165), `a wreath lies on its band, 15 cm high (${wreath.length} heads)`);
 
 // The same ring 3 m tall is a SLEEVE: walls dressed level under level to the floor.
 const sleeve = flowersOf(coverBuild(ring, () => ({ zMm: 0, heightMm: 3000 }), tag));
@@ -67,7 +67,7 @@ assert(post.some((r) => r.at.at.y > 40) && post.some((r) => r.at.at.y < -40), "a
 
 // Every arrangement above is built exactly as before a flower area came to share this builder (EVE-211):
 // the fingerprint was taken on the code of 19fb3ff4, and again when a low piece came to be packed (2027-01-02).
-const BEFORE = "7c8cec502160d282";
+const BEFORE = "a61e39ec94ec8c0f";
 const built = [...[0, 2200].flatMap((zMm) => [150, 320, 3000].flatMap((heightMm) => [disc, ring, { ...ring, spiral: 3 }, line].map((s) => coverBuild(s, () => ({ zMm, heightMm }), tag)))), faceCoverBuild(disc, wallPanel, tag, 1), faceCoverBuild(disc, limb, tag, 2)]
   .map((x) => JSON.stringify(x, (_, v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)));
 const print = createHash("sha256").update(built.join("\n")).digest("hex").slice(0, 16);

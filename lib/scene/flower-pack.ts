@@ -27,9 +27,9 @@ export interface Packed<T> {
 /** Two heads may stand this near, of the sum of their radii: petals interlock. */
 const NEAR = 0.82;
 /** …and one pressed into a gap, this near. */
-const TIGHT = 0.7;
+const TIGHT = 0.65;
 /** …and a half-open one, this much smaller, pressed in last. */
-const SQUEEZED = 0.6;
+const SQUEEZED = 0.56;
 const HALF_OPEN = 0.74;
 const HALF_FROM_MM = 34;
 /** A head larger than this (a mophead) is never pressed into a gap half open. */
@@ -37,13 +37,23 @@ const BUD_MOST_MM = 60;
 const TRIES = 26;
 /** A head sinks this share of itself into the surface, give or take the second. */
 const SINK = 0.3;
-const RAGGED = 0.22;
+const RAGGED = 0.34;
+/** A mophead lies deeper than the rest, and they crowd over its edge: it is the ground a florist sets roses in. */
+const MOP_SINK = 0.42;
+const MOP_ROOM = 0.82;
 /** …and among leaves it stands out of them. */
 const PROUD = 0.1;
 /** How far a head looks away from straight out, at most. */
-const TURN_DEG = 13;
+const TURN_DEG = 20;
+/** A piece too large for the heads it may have is given larger ones, at most this much. */
+const GROWN = 1.4;
+/** A flower of which there are few stands in groups of this many, as one hand puts them in. */
+const GROUP = 4;
+const FEW = 0.25;
 /** What the heads cover of the surface before the gaps are filled. */
 const COVER = 0.74;
+/** Flowers of one kind lie in patches about this wide. */
+const PATCH_MM = 130;
 
 const round = (v: number, by = 100) => Math.round(v * by) / by;
 
@@ -208,7 +218,11 @@ export function packedOnce<T>(owner: object, key: string, make: () => Packed<T>[
 export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], seed: number, max: number, full = 1): Packed<T>[] {
   const rnd = rng(seed);
   const { area, at: spot } = surface;
-  const mix = kinds.filter((k) => k.r > 0 && k.share > 0).sort((a, b) => b.r - a.r);
+  const given = kinds.filter((k) => k.r > 0 && k.share > 0).sort((a, b) => b.r - a.r);
+  const stems = given.reduce((n, k) => n + k.share, 0);
+  const each = given.reduce((n, k) => n + k.share * Math.PI * k.r * k.r, 0) / Math.max(1, stems);
+  const grow = round(Math.min(GROWN, Math.max(1, Math.sqrt((area * full * 1.35) / Math.max(1, each * max)))));
+  const mix = grow > 1 ? given.map((k) => ({ ...k, r: Math.round(k.r * grow) })) : given;
   if (!mix.length || area <= 0) return [];
   const out: Packed<T>[] = [];
   const on: { x: number; y: number; z: number; r: number }[] = [];
@@ -231,10 +245,11 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
   const put = (q: Spot, k: PackKind<T>) => {
     const key = keyOf(q.x, q.y, q.z);
     grid.set(key, [...(grid.get(key) ?? []), on.length]);
-    on.push({ x: q.x, y: q.y, z: q.z, r: k.r });
+    const mop = k.r > BUD_MOST_MM && mix.length > 1;
+    on.push({ x: q.x, y: q.y, z: q.z, r: mop ? k.r * MOP_ROOM : k.r });
     const tilt = q.tilt + (rnd() - 0.5) * 2 * TURN_DEG;
     const turn = ((rnd() - 0.5) * 2 * TURN_DEG * Math.PI) / 180;
-    const sink = k.r * (full < 1 ? PROUD * 2 * rnd() : SINK + (rnd() - 0.5) * 2 * RAGGED);
+    const sink = k.r * (mop ? MOP_SINK + (rnd() - 0.5) * RAGGED : full < 1 ? PROUD * 2 * rnd() : SINK + (rnd() - 0.5) * 2 * RAGGED);
     const n = (q.tilt * Math.PI) / 180;
     out.push({
       src: k.src, r: k.r,
@@ -250,7 +265,23 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
   const times = (area * COVER * full) / unit;
   for (const k of mix) {
     const want = Math.max(1, Math.round(k.share * times));
+    const few = k.r <= BUD_MOST_MM && k.share < FEW * stems;
+    let first: Spot | null = null;
     for (let n = 0; n < want && out.length < max; n++) {
+      // The next of a group: the nearest free place to its first.
+      if (few && first && n % GROUP) {
+        let by: Spot | null = null;
+        let least = k.r * 5;
+        for (let t = 0; t < TRIES * 6; t++) {
+          const q = spot(rnd(), rnd());
+          const d = round(Math.hypot(q.x - first.x, q.y - first.y, q.z - first.z));
+          if (d < least && room(q, k.r) >= NEAR) [by, least] = [q, d];
+        }
+        if (by) {
+          put(by, k);
+          continue;
+        }
+      }
       let best: Spot | null = null;
       let most = NEAR;
       for (let t = 0; t < TRIES; t++) {
@@ -261,6 +292,7 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
         if (best && k !== mix[0]) break;
       }
       if (best) put(best, k);
+      first = best;
     }
   }
   // The gaps: the surface walked evenly, and one of the smaller heads that fits put in each — and last a
@@ -276,16 +308,19 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
   });
   const steps = Math.min(6000, Math.ceil(area / (least * least * 0.5)));
   for (let i = 0; i < steps * 2 && out.length < max; i++) {
-    const q = spot(((i % steps) + 0.5) / steps, (i * 0.6180339887) % 1);
+    // All over it from the start: where the heads run out, they run out everywhere a little.
+    const q = spot((0.5 + (i % steps) * 0.7548776662) % 1, (i * 0.5698402909) % 1);
     // A mix with small flowers has filled them already.
-    if (full < 1 && (i * 0.7548776662) % 1 > full * full) continue;
+    if (full < 1 && (i * 0.6180339887) % 1 > full * full) continue;
     if (i >= steps) {
       if (last.r < HALF_FROM_MM) break;
       if (room(q, half.r) >= SQUEEZED) put(q, half);
       continue;
     }
     // By the mix first, the main flower a little less open where it must be: a few berries never outnumber forty roses.
-    const turn = turns[i % turns.length];
+    // Neighbours alike more often than not.
+    const near = Math.abs(Math.floor(q.x / PATCH_MM) * 7 + Math.floor(q.y / PATCH_MM) * 13 + Math.floor(q.z / PATCH_MM) * 5);
+    const turn = turns[(i % 3 ? near : i) % turns.length];
     const bud = { ...turn, r: Math.round(turn.r * HALF_OPEN) };
     const fits = [turn, ...(turn.r >= HALF_FROM_MM && turn.r <= BUD_MOST_MM ? [bud] : [])].find((k) => room(q, k.r) >= TIGHT);
     if (fits) {

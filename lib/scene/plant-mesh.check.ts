@@ -171,8 +171,10 @@ for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as V3[
 // hydrangea swells in lobes of broader sepals and the peony is a ruffled spiral. Later that day: the hydrangea's sepals cup
 // and differ in light, and the amaranthus hangs in knotted cords,
 // the rose keeps its heart shut and lays its outer petals back, and the orchid's lip is deeper than its petals.
+// And again (compared by two reviewers who had not seen it): the rose is a closed dome of a heart in broad pointed petals, the
+// chrysanthemum curls in, the amaranthus is many thin tufted tails.
 {
-  const FROZEN_1_2 = "cef6d3d33994ee19a2c42dcadebf64761a28f1f6e038a2184c94b8a0a0923c54";
+  const FROZEN_1_2 = "507f10e682175dce9990c257a08c54ae21d83d12cfe94d131b46de317eb3442a";
   const h = createHash("sha256");
   const feed = (m: BloomMesh | null | undefined) => {
     if (!m) return void h.update("-|");
@@ -287,7 +289,7 @@ assert(stemLook("pampas-dried", "#e8a0b4", 600, 1).parts[0].material?.colour ===
 const rose = headLook({ t: "head", kind: "rose", r: 38.2, col: "#ffffff", rot: 1 });
 assert(rose.key.startsWith("flower:rose:#ffffff:38:") && rose.parts[0].shape === "bloom" && rose.parts[0].form === "plant-head" && rose.parts[0].r === 38, "a rose head is keyed by its plant, its colour and its whole-mm size");
 const keys = new Set(Array.from({ length: 200 }, (_, i) => headLook({ t: "head", kind: "rose", r: 38, col: "#ffffff", rot: i * 0.37 }).key));
-assert(keys.size === 3, `a dome of roses is three geometries, not two hundred (${keys.size})`);
+assert(keys.size === 4, `a dome of roses is four geometries, not two hundred (${keys.size})`);
 const calla = headLook({ t: "head", kind: "calla", r: 40, col: "#ffffff" });
 assert(calla.parts.length === 2 && calla.parts[1].shape === "cylinder" && calla.parts[1].material?.colour === "#e2c14a", "a calla head carries its yellow spadix");
 assert(headLook({ t: "fill", kind: "filler", r: 30, col: "#ffffff" }).key === "flower:filler:#ffffff:30", "a kind with no plant keeps its old key");

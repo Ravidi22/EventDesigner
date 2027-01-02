@@ -779,10 +779,10 @@ const sorghumSprig: SprigBuilder = (m, o0, dir, up, len, rnd, a) => {
 
 /** Fountain grass (זיף נוצה): a fine bare stalk to a long slim soft tail, nodding. */
 const pennisetumSprig: SprigBuilder = (m, o0, dir, up, len, rnd) => {
-  const stalk = arc(o0, dir, up, len * 0.97, 0.08, 0.3, 14);
+  const stalk = arc(o0, dir, up, len * 0.97, 0.08, 0.55, 14);
   tubeInto(m, stalk, Math.max(0.7, len * 0.003), Math.max(0.5, len * 0.0022), 0.5, 4);
   const tail = resample(stalk.slice(Math.round(0.62 * 14)), 14);
-  const R = len * 0.021;
+  const R = len * 0.015;
   const shape = (t: number) => Math.sin(Math.PI * Math.min(1, 0.12 + 0.88 * t)) ** 0.6;
   brushAlong(m, tail, 380, { len: (t) => R * shape(t) + 0.5, lean: 0.6, w: Math.max(0.5, len * 0.003), r0: (t) => R * 0.15 * shape(t), dark: 0.7, light: 1 }, rnd);
 };

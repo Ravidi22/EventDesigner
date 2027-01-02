@@ -102,6 +102,15 @@ const RING_MIN_SHARE = 0.1;
 const STEEP_DEG = 50;
 
 /** The colour of the mass under an arrangement's heads, from its green. */
+/** The leaves between packed flowers lie in their shade. */
+export const shadedLeaf = (green: string, k = 0.85): string => mixHex(green, "#1f3017", k);
+/** How many stems of a flower the mix lists: what is seen of the plan's own heads depends on how they were laid. */
+export function stemsOf(spec: Pick<FlowerDrawSpec, "lines" | "shade">): (plant: string | undefined, col: string) => number | undefined {
+  const cols = lineColours(spec.lines, spec.shade);
+  const of = new Map<string, number>();
+  spec.lines.forEach((l, i) => l.plant && of.set(`${l.plant}:${cols[i].col}`, (of.get(`${l.plant}:${cols[i].col}`) ?? 0) + l.qty));
+  return (plant, col) => of.get(`${plant}:${col}`);
+}
 export const massColour = (green: string): string => mixHex(green, MASS_DEEP, MASS_GREEN, MASS_DARK);
 /** FULL (FlowerDrawSpec.sparse absent — the user, 2026-11-13: "looks empty, I want it more filled"):
  *  the mass comes this near the heads' rim. */
@@ -124,7 +133,7 @@ const STALKS_UP_SHARE = 0.55;
 /** A full round arrangement holds at most this many heads, whatever its size. */
 const PACK_MAX = 700;
 /** An orchid's sprays are this many open flowers each among the rest, this wide. */
-const SPRAY_BLOOMS = 4;
+const SPRAY_BLOOMS = 2;
 /** The dark mass under packed flowers, of their own reach. */
 const PACKED_MASS = 0.7;
 /** The largest head, of the arrangement's own half width or its height. */
@@ -132,10 +141,10 @@ const LARGEST = 0.5;
 /** What hangs from a table clears its cloth by this. */
 const CLOTH_OUT_MM = 25;
 /** At most this many plumes and hanging bunches; a plume stands about this far out of the top. */
-const PLUMES_MAX = 26;
+const PLUMES_MAX = 40;
 const PLUME_OUT_MM = 330;
 const PLUME_BENDS = [28, 46, 64];
-const DRAPES_MAX = 12;
+const DRAPES_MAX = 5;
 const SPRAY_R_MM = 40;
 
 /** `a` a share `t` of the way to `b`, then scaled by `k` (0–1 darker). */
@@ -195,6 +204,21 @@ export function headPart(it: { t: string; kind: string; r: number }): Part {
 
 /** A head's material: its colour on the petal material (two-sided, vertex-shaded). */
 const petal = (colour: string) => ({ colour, kind: "petal" as const });
+/** A head's own material. A hydrangea is never one clear colour (half of it is green and dust), and an orchid is pale
+ *  between its veins: each is its picked colour softened that much. */
+/** An open rose of an arrangement is 9 to 10 cm across, a tenth and more over the plan's own head; the half-open ones between are 7. */
+export const openR = (plant: string | undefined, r: number): number => (plant === "rose" ? Math.round(r * 1.16) : r);
+const ROSY: ReadonlySet<string> = new Set(["rose", "garden-rose", "spray-rose", "peony", "lisianthus"]);
+/** A pale rose is paler yet at its edges, which are most of what is seen; a red one is red to its rim. */
+const blush = (hex: string): number => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return Math.round(clamp((0.3 * r + 0.59 * g + 0.11 * b - 0.45) * 0.9, 0, 0.36) * 100) / 100;
+};
+const SOFTENED: Readonly<Record<string, readonly [to: string, by: number]>> = { hydrangea: ["#ddd6c8", 0.3], phalaenopsis: ["#ffffff", 0.34] };
+export const headMaterial = (plant: string | undefined, colour: string) => {
+  const soft = plant ? SOFTENED[plant] : undefined;
+  return { ...petal(soft ? mixHex(colour, soft[0], soft[1]) : plant && ROSY.has(plant) ? mixHex(colour, "#fffaf5", blush(colour)) : colour), head: true as const };
+};
 
 // --- the blooms -----------------------------------------------------------------------------------
 
@@ -385,8 +409,10 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     const jitter = ((it.rot * 5.17) % 1) - 0.5;
     const at: Transform = part.shape === "bloom" ? { ...transform(vec3(it.x, it.y, z), deg(look.outRad) - 90), spinDeg: deg(it.rot) } : transform(vec3(it.x, it.y, z), deg(it.rot));
     const tilt = clamp(look.tiltDeg + jitter * 2 * TILT_JITTER, 0, P ? MAX_TILT_ENVELOPE : MAX_TILT);
+    // No two of a bunch open to one size.
+    if (packed && ROSY.has(plantOfItem(it) ?? "")) at.scale = Math.round((0.86 + 0.28 * ((it.rot * 3.7) % 1)) * 100) / 100;
     if (part.shape === "bloom" && tilt > 0.5) at.tiltDeg = Math.round(tilt * 10) / 10;
-    const req: InstanceRequest = { key, parts, material: petal(it.col), tag, at, castShadow: false };
+    const req: InstanceRequest = { key, parts, material: parts[0].shape === "bloom" ? headMaterial(plantOfItem(it), it.col) : petal(it.col), tag, at, castShadow: false };
     if (it.t === "fill") req.lod = { tier: "near", beyondMm: FILL_LOD_MM };
     build.instanced.push(req);
   };
@@ -460,10 +486,13 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
         have.r = Math.max(have.r, src.r);
       } else tally.set(k, { src, r: src.r, share: it.t === "trail" ? SPRAY_BLOOMS : 1 });
     }
+    const stems = stemsOf(spec);
+    for (const k of tally.values()) k.r = Math.min(openR(plantOfItem(k.src), k.r), most);
+    for (const k of tally.values()) k.share = (stems(plantOfItem(k.src), k.src.col) ?? k.share) * (k.src.kind === "orchid" ? SPRAY_BLOOMS : 1);
     packedOnce(spec, `${H}${part}`, () => packSurface(surface, [...tally.values()], spec.seed + salt, PACK_MAX, fullness)).forEach((q, i) => head({ ...q.src, r: q.r, x: cx + q.x, y: q.y, rot: i * 2.39996 + (spec.seed % 7) }, q.z, { outRad: q.outRad, tiltDeg: q.tiltDeg }));
     for (const s of sprigsOver(spec, surface, spec.seed + salt)) {
       const look = sprigLook(s.plant, s.col, s.turn);
-      if (look) build.instanced.push({ key: look.key, parts: look.parts, material: foliageMaterial(s.col), tag, at: { ...s.at, at: vec3(cx + s.at.at.x, s.at.at.y, s.at.at.z), scale: s.len / SPRIG_UNIT_MM }, castShadow: false });
+      if (look) build.instanced.push({ key: look.key, parts: look.parts, material: foliageMaterial(shadedLeaf(s.col, 0.28)), tag, at: { ...s.at, at: vec3(cx + s.at.at.x, s.at.at.y, s.at.at.z), scale: s.len / SPRIG_UNIT_MM }, castShadow: false });
     }
   };
 
@@ -499,7 +528,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     build.parts.push(...masses);
     const widest = Math.max(...masses.map((m) => m.r));
     const cards = leafCards(masses, packed ? clamp(widest * CARD_SHARE * 0.6, 45, 110) : clamp(widest * CARD_SHARE, 70, 180), spec.seed);
-    if (cards.length) build.parts.push({ shape: "leaves", at: vec3(0, 0, 0), centre: vec3(cx, 0, (zA + zB) * H / 2), cards, material: { colour: greenCol, kind: "leaves" } });
+    if (cards.length) build.parts.push({ shape: "leaves", at: vec3(0, 0, 0), centre: vec3(cx, 0, (zA + zB) * H / 2), cards, material: { colour: packed ? shadedLeaf(greenCol) : greenCol, kind: "leaves" } });
     if (zA > 0.06) {
       const spread = rim * Math.max(0.03, profileAt(P, 0)) * 0.7;
       const r = clamp(rim * 0.025, 4, 14);
@@ -571,7 +600,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     // FULL: the heads stand close over the mass, so its leaves are small — sprigs between blooms,
     // never a ruff of foliage standing out past them.
     const cards = leafCards([massPart], full ? clamp(r * CARD_SHARE * 0.6, 45, 110) : clamp(r * CARD_SHARE, 70, 180), spec.seed);
-    if (cards.length) build.parts.push({ shape: "leaves", at: vec3(0, 0, 0), centre: massPart.at, cards, material: { colour: greenCol, kind: "leaves" } });
+    if (cards.length) build.parts.push({ shape: "leaves", at: vec3(0, 0, 0), centre: massPart.at, cards, material: { colour: packed ? shadedLeaf(greenCol) : greenCol, kind: "leaves" } });
     // …and its side dressed: staggered rings of the arrangement's main bloom round the mass, from
     // its shoulder to under its widest, looking out — where the plan (seen from above) lays none.
     // Instanced with the rest, so they cost no draw call.
@@ -648,7 +677,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
 
   // The grasses: a fountain of plumes out of the top, arching over on every side.
   if (plumes.length) {
-    const n = Math.min(PLUMES_MAX, plumes.reduce((t, l) => t + l.qty, 0));
+    const n = Math.min(PLUMES_MAX, 2 * plumes.reduce((t, l) => t + l.qty, 0));
     const total = plumes.reduce((t, l) => t + l.qty, 0);
     for (let i = 0; i < n; i++) {
       let pick = ((i + 0.5) / n) * total;
@@ -672,16 +701,16 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
   // The amaranthus: bunches of cords let down from under the flowers over the vase, one or two from higher up.
   if (drapes.length) {
     const total = drapes.reduce((t, l) => t + l.qty, 0);
-    const n = Math.min(DRAPES_MAX, total);
+    const n = Math.min(DRAPES_MAX, Math.ceil(total / 2));
     for (let i = 0; i < n; i++) {
       let pick = ((i + 0.5) / n) * total;
       const l = drapes.find((q) => (pick -= q.qty) < 0) ?? drapes[0];
       const a = i * ((2 * Math.PI) / n) + 0.5 * Math.sin(i * 7.1 + spec.seed);
       const high = i % 3 === 1;
       const from = H * (high ? 0.42 : 0.14);
-      const at = (P ? profileAt(P, from / H) * rim : domeSideR(from)) + (high ? 18 : -6);
+      const at = (P ? profileAt(P, from / H) * rim : domeSideR(from)) + (high ? 4 : -6);
       // A bunch is as long as four of its radii (./plant-mesh-2.ts amaranthusHead), and hangs from its top.
-      const r = Math.round(clamp(H * (0.13 + 0.05 * ((i * 0.618034) % 1)), 55, 120) / 10) * 10;
+      const r = Math.round(clamp(H * (0.09 + 0.09 * ((i * 0.618034) % 1)), 24, 120) / 10) * 10;
       const look = headLook({ t: "head", kind: "filler", r, col: l.col, rot: i, pl: l.plant });
       build.instanced.push({ key: look.key, parts: look.parts, material: petal(l.col), tag, at: transform(vec3(cx + Math.cos(a) * at, Math.sin(a) * at, from - r * 1.9), deg(a)), castShadow: false });
     }
@@ -693,18 +722,18 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     const drop = Math.max(100, opts.dropMm ?? FALL_DROP_MM);
     // A runner set back from the edge goes on along the table to it, never down through the top.
     const edgeAt = (sgn: number) => Math.max(runL / 2, (sgn > 0 ? opts.edges?.end : opts.edges?.start) ?? 0) + CLOTH_OUT_MM;
-    const [w, h, heap] = [runD * 0.46, Math.min(runD * 0.38, 165), runD * 1.35];
+    const [w, h, heap] = [runD * 0.46, Math.min(runD * 0.38, 165), runD * 1.5];
     const pathTo = (edge: number) => [
       { x: Math.min(runL / 2, edge) - runD * 0.6, z: 0, w: w * 0.9, h: H * 0.72 },
       { x: edge - runD * 0.2, z: 0, w, h: H * 0.85 },
       { x: edge + 5, z: -5, w, h: (H * 0.8 + h) / 2 },
-      { x: edge + 20, z: -60, w: w * 0.96, h },
-      { x: edge + 20, z: -drop * 0.45, w: w * 0.84, h: h * 0.9 },
-      { x: edge + 25, z: -drop + h * 1.2, w: w * 0.95, h },
-      { x: edge + 55, z: -drop + h * 0.35, w: w * 1.1, h: h * 1.15 },
-      { x: edge + 130, z: -drop, w: w * 1.2, h: h * 1.2 },
-      { x: edge + heap * 0.6, z: -drop, w: w * 1.05, h },
-      { x: edge + heap * 0.9, z: -drop, w: w * 0.7, h: h * 0.7 },
+      { x: edge + 20, z: -60, w: w * 0.9, h },
+      { x: edge + 20, z: -drop * 0.45, w: w * 0.68, h: h * 0.85 },
+      { x: edge + 25, z: -drop + h * 1.2, w: w * 0.9, h },
+      { x: edge + 55, z: -drop + h * 0.35, w: w * 1.25, h: h * 1.15 },
+      { x: edge + 130, z: -drop, w: w * 1.5, h: h * 1.25 },
+      { x: edge + heap * 0.6, z: -drop, w: w * 1.3, h },
+      { x: edge + heap * 0.9, z: -drop, w: w * 0.85, h: h * 0.7 },
       { x: edge + heap, z: -drop, w: w * 0.3, h: h * 0.35 },
     ];
     for (const sgn of spec.fall === "both" ? [1, -1] : spec.fall === "start" ? [-1] : [1]) {
@@ -722,7 +751,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
           return { shape: "blob", r: Math.min(r, p.h * 0.52), at: vec3(Math.cos(phi) * (x + p.h * 0.2), Math.sin(phi) * (x + p.h * 0.2), Math.max(z, -drop) + p.h * (z > -drop * 0.05 || z < -drop * 0.9 ? 0.3 : 0)), seed: spec.seed + i + k, squash: 1, lumps: 12, rough: 0.1, detail: 2, material: petal(mixHex(greenCol, MASS_DEEP, MASS_GREEN, MASS_DARK)) };
         });
       });
-      build.parts.push(...masses, { shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, 0), cards: leafCards(masses, 60, spec.seed + sgn), material: { colour: greenCol, kind: "leaves" } });
+      build.parts.push(...masses, { shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, 0), cards: leafCards(masses, 60, spec.seed + sgn), material: { colour: shadedLeaf(greenCol), kind: "leaves" } });
     }
   }
   /** A stem on its own (a supplier's "ורד אוולנש 60 ס״מ"): its plant's whole stem, cut to the row's
@@ -839,7 +868,7 @@ export function bentStem(m: BloomMesh, len: number, bendDeg: number): BloomMesh 
 export const plantOfItem = (it: { kind?: string; pl?: string }): string | undefined => it.pl ?? (it.kind ? PLANT_OF_KIND[it.kind as FlowerKindId] : undefined);
 
 /** Each modelled plant's head comes in this many seeded versions, so a dome of roses is not stamped. */
-const HEAD_VARIANTS = 3;
+const HEAD_VARIANTS = 4;
 /** A calla's spadix. */
 const SPADIX = "#e2c14a";
 /** A plant's accent — a disc, anthers, a spadix, berries, a fruit — in its own colour, whatever the

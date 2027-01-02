@@ -55,45 +55,153 @@ export type { StemMesh } from "./plant-kit";
 
 // --- the heads (about the origin, opening up +z; normalised by the caller) ---------------------------
 
-/** A rose's petals as they are, a SPIRAL (golden angle by golden angle, each a little further out and
- *  opening a little wider than the last) of `n` nested petals: a tight whorl, then broad ones rolled back
- *  to a point. `open` lets the outer ones down (0 a closed bud, 1 full blown). */
-function roseSpiral(m: BloomMesh, rnd: () => number, n: number, open: number): void {
+/** One of a rose's petals: a sheet round the axis, given row by row from its foot to its edge (`r` out, `z` up,
+ *  `s` its shade), `half` wide either way of `az`. */
+interface RosePetal {
+  az: number;
+  half: number;
+  rows: readonly { r: number; z: number; s: number; deep: number }[];
+  cols: number;
+  /** One side lies over the next petal, the other under the last. */
+  tuck: number;
+  /** How far its edge drops at the sides, and how far it draws in there: a broad petal comes to a point. */
+  fall: number;
+  point: number;
+  wave: number;
+}
+
+function rosePetalInto(m: BloomMesh, p: RosePetal): void {
+  const start = m.positions.length / 3;
+  const last = p.rows.length - 1;
+  p.rows.forEach((row, k) => {
+    const v = k / last;
+    for (let j = 0; j < p.cols; j++) {
+      const u = (2 * j) / (p.cols - 1) - 1;
+      const e = Math.abs(u);
+      const th = p.az + u * p.half * (0.8 + 0.2 * Math.sin(Math.PI * Math.min(1, 0.25 + v * 0.6)));
+      const r = Math.max(0, row.r + p.tuck * u - p.point * e * e * v * v);
+      const z = row.z - (p.point ? p.fall * e * e * v * v : p.fall * Math.pow(e, 4)) + p.wave * v * v * Math.sin(5 * u + p.az * 3);
+      m.positions.push(r * Math.cos(th), r * Math.sin(th), z);
+      // Deep in the heart its own colour is stronger and warmer, never grey.
+      const s = row.s * (1 - 0.06 * e);
+      m.colours.push(Math.pow(s, 0.6), s * (1 - 0.15 * row.deep), s * (1 - 0.16 * row.deep));
+    }
+  });
+  for (let k = 0; k < last; k++)
+    for (let j = 0; j + 1 < p.cols; j++) {
+      const a = start + k * p.cols + j;
+      m.indices.push(a, a + 1, a + p.cols + 1, a, a + p.cols + 1, a + p.cols);
+    }
+}
+
+/** A rose as it stands in an arrangement, open: a SHUT heart, its petals wound close in a dome that fills the
+ *  middle (a hollow there reads as a cup, 2027-01-02); round it petals whose edges roll over; and last the broad
+ *  ones lying back, each folded to a point. `open` lets those down (0 a bud). */
+function roseSpiral(m: BloomMesh, rnd: () => number, open: number): void {
   const turn = rnd() * 6;
-  for (let i = 0; i < n; i++) {
-    const s = i / (n - 1);
+  let az = turn;
+  // What is seen between the heart's petals: more rose, a little below their edges.
+  const dome: number[][] = [];
+  const [ROUND, UP] = [8, 3];
+  const from = m.positions.length / 3;
+  for (let k = 0; k <= UP; k++)
+    for (let j = 0; j < ROUND; j++) {
+      const r = 0.56 * (k / UP);
+      dome.push([r * Math.cos((j * 2 * Math.PI) / ROUND), r * Math.sin((j * 2 * Math.PI) / ROUND), heartTop(r) - 0.13 - 0.3 * Math.pow(k / UP, 4)]);
+    }
+  for (const q of dome) {
+    m.positions.push(...q);
+    m.colours.push(0.86, 0.66, 0.63);
+  }
+  for (let k = 0; k < UP; k++)
+    for (let j = 0; j < ROUND; j++) {
+      const a = from + k * ROUND + j;
+      const b = from + k * ROUND + ((j + 1) % ROUND);
+      m.indices.push(a, a + ROUND, b + ROUND, a, b + ROUND, b);
+    }
+  const HEART = 7;
+  for (let i = 0; i < HEART; i++) {
+    const s = i / (HEART - 1);
+    const r = 0.085 + 0.255 * s;
     const j = rnd() - 0.5;
-    // The heart stays shut, its lips nearly level and close together; from half way out they let go, and the
-    // outermost lie back. (Lips opening evenly from the axis made a cone with a hole in it.)
-    const out = Math.max(0, (s - 0.42) / 0.58);
-    const top = 0.84 - 0.17 * s - open * 0.55 * Math.pow(out, 1.5) + 0.03 * j;
-    const z0 = -0.5 - 0.06 * s;
-    wrapPetalInto(m, {
-      az: turn + i * GOLDEN + j * 0.12,
-      half: 1.9 - 0.95 * Math.pow(s, 0.8) + 0.08 * j,
-      foot: 0.1 * s,
-      rad: 0.04 + 0.56 * Math.pow(s, 0.95),
-      z0,
-      h: top - z0,
-      sides: 0.13 + 0.14 * out,
-      roll: 0.035 + 0.4 * open * Math.pow(out, 1.3),
-      corner: 0.3 * open * Math.pow(out, 1.2),
-      belly: 0.45 - 0.1 * s,
-      tuck: 0.012 + 0.03 * s,
-      dark: 0.12 + 0.42 * s,
-      light: 0.97 + 0.03 * s,
-      // The whorl's petals show a sliver each: coarse there, fine where the lip rolls — a room holds
-      // thousands of roses, and this one costs what the last one did.
-      rows: s < 0.35 ? 5 : 6,
-      cols: s < 0.35 ? 5 : 7,
+    const top = heartTop(r) + 0.06 * j;
+    const deep = 1 - 0.55 * s;
+    const roll = 0.012 + 0.055 * s + 0.02 * j;
+    rosePetalInto(m, {
+      az,
+      half: 1.9 - 0.65 * s + 0.2 * j,
+      rows: [
+        { r: r + 0.045, z: top - 0.2, s: 0.62, deep },
+        { r: r + 0.03, z: top - 0.07, s: 0.78 + 0.06 * s, deep },
+        { r, z: top, s: 0.94, deep: deep * 0.8 },
+        { r: r + roll, z: top - 0.01 - 0.25 * roll, s: 1, deep: deep * 0.6 },
+      ],
+      cols: 6,
+      tuck: 0.02 + 0.02 * s,
+      fall: 0.16 + 0.1 * s,
+      point: 0,
+      wave: 0.014,
     });
+    az += GOLDEN + 0.25 * j;
+  }
+  const MID = 7;
+  for (let i = 0; i < MID; i++) {
+    const s = i / (MID - 1);
+    const j = rnd() - 0.5;
+    const r = 0.37 + 0.17 * s + 0.03 * j;
+    const top = heartTop(r) - 0.01 + 0.07 * j - 0.1 * s;
+    const roll = 0.1 + (0.13 * s + 0.05 * j) * open;
+    rosePetalInto(m, {
+      az,
+      half: 1.3 - 0.2 * s + 0.2 * j,
+      rows: [
+        { r: r + 0.02, z: top - 0.34, s: 0.7, deep: 0.5 },
+        { r: r, z: top - 0.05, s: 0.84, deep: 0.4 },
+        { r: r + roll * 0.4, z: top, s: 0.98, deep: 0.2 },
+        { r: r + roll, z: top - roll * 0.55, s: 1, deep: 0.08 },
+      ],
+      cols: 6,
+      tuck: 0.05,
+      fall: 0.2 + 0.1 * s,
+      point: 0.1 + 0.1 * s,
+      wave: 0.025,
+    });
+    az += GOLDEN + 0.3 * j;
+  }
+  const OUT = 6;
+  for (let i = 0; i < OUT; i++) {
+    const s = i / (OUT - 1);
+    const j = rnd() - 0.5;
+    const r = 0.56 + 0.06 * s;
+    const top = 0.24 - 0.34 * s * open + 0.1 * j;
+    const reach = 0.26 + 0.12 * open + 0.1 * j;
+    rosePetalInto(m, {
+      az,
+      half: 1.02 + 0.1 * j,
+      rows: [
+        { r: 0.2, z: -0.58, s: 0.66, deep: 0.1 },
+        { r: r, z: top - 0.14, s: 0.72, deep: 0.3 },
+        { r: r + reach * 0.35, z: top, s: 0.88, deep: 0.14 },
+        { r: r + reach * 0.8, z: top - 0.04, s: 1, deep: 0 },
+        { r: r + reach * 1.02, z: top - 0.14 - 0.06 * open, s: 1, deep: 0 },
+      ],
+      cols: 7,
+      tuck: 0.05,
+      fall: 0.3,
+      point: 0.46,
+      wave: 0.035,
+    });
+    az += GOLDEN + 0.3 * j;
   }
 }
+
+/** The height of a rose's heart at `r` from its axis: a low dome. */
+const heartTop = (r: number): number => 0.6 - 0.75 * r * r;
 
 /** A hybrid tea rose (ורד, "אוולנש"), open as it stands in an arrangement: a high spiralled centre, the
  *  outer petals broad and rolled back to a point at their tips. */
 function hybridTea(m: BloomMesh, rnd: () => number): void {
-  roseSpiral(m, rnd, 21, 1);
+  roseSpiral(m, rnd, 0.25 + rnd());
 }
 
 /** A spray rose's small head: fewer petals, open wider, a little bud at its heart. */
@@ -270,15 +378,16 @@ function hydrangea(m: BloomMesh, rnd: () => number): void {
 }
 
 /** Hypericum (היפריקום): a loose bunch of berries, each on its own short stalk. */
+const BERRIES = 26;
 function hypericum(m: BloomMesh, rnd: () => number): void {
-  for (let i = 0; i < 11; i++) {
-    const h = 1 - (1.25 * (i + 0.5)) / 11;
+  for (let i = 0; i < BERRIES; i++) {
+    const h = 1 - (1.3 * (i + 0.5)) / BERRIES;
     const th = Math.acos(h);
     const ph = i * GOLDEN + 0.3 * rnd();
     const d: V3 = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)];
-    const at = mul(d, 0.34 + 0.08 * rnd());
-    tubeInto(m, [[0, 0, -0.3], mul(d, 0.16), at], 0.018, 0.014, 0.4, 3);
-    beadInto(m, at, 0.105 + 0.025 * rnd(), 0.8 + 0.2 * rnd(), 1.25);
+    const at = mul(d, 0.3 + 0.2 * rnd());
+    tubeInto(m, [[0, 0, -0.3], mul(d, 0.16), at], 0.012, 0.01, 0.4, 3);
+    beadInto(m, at, 0.062 + 0.018 * rnd(), 0.8 + 0.2 * rnd(), 1.25);
   }
 }
 

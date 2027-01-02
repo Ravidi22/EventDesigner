@@ -40,11 +40,11 @@ export function flowersShare(spec: Spec): number {
   const all = spec.lines.reduce((n, l) => n + Math.max(0, l.qty), 0);
   const green = leavesOf(spec).reduce((n, l) => n + l.qty, 0);
   const g = all ? green / all : 0;
-  return g <= LEAFY_FROM ? 1 : Math.max(0.45, 1 - 0.85 * g);
+  return g <= LEAFY_FROM ? 1 : Math.max(0.4, 1 - 1.05 * g);
 }
 
 /** A sprig among the flowers is this long, give or take a quarter, and covers this much of its own square. */
-const SPRIG_MM = 230;
+const SPRIG_MM = 190;
 const SPRIG_COVERS = 0.16;
 const SPRIGS_MAX = 320;
 
@@ -62,7 +62,9 @@ export function sprigsOver(spec: Spec, surface: Surface, seed: number): Sprig[] 
   const full = flowersShare(spec);
   const lines = leavesOf(spec);
   if (full >= 1 || !lines.length) return [];
-  const n = Math.min(SPRIGS_MAX, Math.ceil((surface.area * (1 - full) * 2) / (SPRIG_MM * SPRIG_MM * SPRIG_COVERS)));
+  // Cut to the piece: a small bowl's leaves are short.
+  const cut = Math.round(Math.min(SPRIG_MM, Math.sqrt(surface.area) * 0.42));
+  const n = Math.min(SPRIGS_MAX, Math.ceil((surface.area * (1 - full) * 2) / (cut * cut * SPRIG_COVERS)));
   const total = lines.reduce((t, l) => t + l.qty, 0);
   const rnd = rng(seed + 17);
   return Array.from({ length: n }, (_, i) => {
@@ -75,7 +77,7 @@ export function sprigsOver(spec: Spec, surface: Surface, seed: number): Sprig[] 
       if (low.tilt > q.tilt) q = low;
     }
     const turn = (rnd() - 0.5) * 2.4;
-    const len = Math.round(SPRIG_MM * (0.75 + 0.5 * rnd()));
+    const len = Math.round(cut * (0.75 + 0.5 * rnd()));
     // Along the surface, outward and down it: a sprig grows along its own +x.
     const at: Transform = { ...transform(vec3(q.x, q.y, q.z), (q.th * 180) / Math.PI - 90), tiltDeg: Math.round(Math.min(110, q.tilt * 0.9) * 10) / 10, spinDeg: Math.round(((turn + Math.PI / 2) * 1800) / Math.PI) / 10 };
     return { plant: line.plant, col: line.col, turn: i + turn, len, at };

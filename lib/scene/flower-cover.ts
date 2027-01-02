@@ -26,7 +26,7 @@ import { elementOf, elementParts } from "./element-body";
 import { areaBuild } from "./flower-area";
 import { flowersShare, type Sprig, sprigsOver } from "./flower-green";
 import { packedOnce, packSurface, patched, type PackKind, type Spot } from "./flower-pack";
-import { headLook, massColour, plantOfItem, SPRIG_UNIT_MM, sprigLook } from "./flowers";
+import { headLook, headMaterial, openR, massColour, plantOfItem, shadedLeaf, stemsOf, SPRIG_UNIT_MM, sprigLook } from "./flowers";
 import type { ItemContext } from "./item-context";
 import { foliageMaterial } from "./materials";
 import { leafCards } from "./plants";
@@ -66,7 +66,7 @@ const PACK_MAX = 700;
 const LOW_CAP_SHARE = 1.9;
 const MASSES_MAX = 60;
 /** An orchid's spray among them is this many open flowers, this wide (half). */
-const SPRAY_BLOOMS = 4;
+const SPRAY_BLOOMS = 2;
 const SPRAY_R_MM = 40;
 const petal = (colour: string) => ({ colour, kind: "petal" as const });
 
@@ -101,7 +101,7 @@ function pushHead(build: ItemBuild, tag: NodeTag, it: Head, x: number, y: number
   const at: Transform = part.shape === "bloom" ? { ...transform(vec3(x, y, z), deg(outRad) - 90), spinDeg: deg(spin) } : transform(vec3(x, y, z), deg(spin));
   const tilt = Math.max(0, Math.min(180, tiltDeg));
   if (part.shape === "bloom" && tilt > 0.5) at.tiltDeg = Math.round(tilt * 10) / 10;
-  const req: InstanceRequest = { key, parts, material: petal(it.col), tag, at, castShadow: false };
+  const req: InstanceRequest = { key, parts, material: parts[0].shape === "bloom" ? headMaterial(plantOfItem(it), it.col) : petal(it.col), tag, at, castShadow: false };
   if (it.t === "fill") req.lod = { tier: "near", beyondMm: FILL_LOD_MM };
   build.instanced.push(req);
 }
@@ -127,7 +127,7 @@ function pushLeaf(build: ItemBuild, tag: NodeTag, col: string, x: number, y: num
 /** A sprig lying among packed flowers (./flower-green.ts). */
 export function pushSprig(build: ItemBuild, tag: NodeTag, s: Sprig): void {
   const look = sprigLook(s.plant, s.col, s.turn);
-  if (look) build.instanced.push({ key: look.key, parts: look.parts, material: foliageMaterial(s.col), tag, at: { ...s.at, scale: s.len / SPRIG_UNIT_MM }, castShadow: false });
+  if (look) build.instanced.push({ key: look.key, parts: look.parts, material: foliageMaterial(shadedLeaf(s.col, 0.28)), tag, at: { ...s.at, scale: s.len / SPRIG_UNIT_MM }, castShadow: false });
 }
 
 /** An outline's section: the heights of its lens, wall and cap, and where a head `d` deep in an
@@ -210,6 +210,9 @@ export function coverBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cov
         const { q } = c as (typeof cells)[number];
         return spot(c.x + dx, c.y + dy, q.d - dx * q.nx - dy * q.ny, q.nx, q.ny);
       });
+      const stems = stemsOf(spec);
+      for (const k of tally.values()) k.r = openR(plantOfItem(k.src), k.r);
+      for (const k of tally.values()) k.share = (stems(plantOfItem(k.src), k.src.col) ?? k.share) * (k.src.kind === "orchid" ? SPRAY_BLOOMS : 1);
       packedOnce(spec, `cover:${si}:${S.H}:${piece.zMm}`, () => packSurface(surface, [...tally.values()], spec.seed + si, PACK_MAX, flowersShare(spec))).forEach((p, i) =>
         pushHead(build, tag, { ...p.src, r: p.r }, p.x, p.y, Math.max(p.z, piece.zMm + p.r * 0.4), p.outRad, p.tiltDeg, i * 2.39996, p.r >= rbar ? rbar : 0),
       );
@@ -229,7 +232,7 @@ export function coverBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cov
       // A leafy mix shows more of it, so it wears its leaves twice over.
       const leafy = flowersShare(spec) < 1;
       const cards = [0, ...(leafy ? [1, 2] : [])].flatMap((n) => leafCards(masses.map((m) => ({ ...m, r: m.r * (1 + 0.14 * n) })), Math.max(45, Math.min(100, wide * 0.65)), spec.seed + si + n * 31));
-      if (cards.length) build.parts.push({ shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, 0), cards, material: { colour: greenCol, kind: "leaves" } });
+      if (cards.length) build.parts.push({ shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, 0), cards, material: { colour: shadedLeaf(greenCol), kind: "leaves" } });
       for (const s of sprigsOver(spec, surface, spec.seed + si)) pushSprig(build, tag, s);
     });
 
