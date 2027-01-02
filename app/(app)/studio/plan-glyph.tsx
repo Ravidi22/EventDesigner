@@ -1,5 +1,6 @@
 "use client";
 
+import { isStageRow, STAGE_TONE } from "@/lib/studio/stage-tone";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { createElement } from "react";
@@ -74,7 +75,7 @@ export function PlanGlyph({ product, mmPerPx }: { product: Product; mmPerPx: num
   // The row's own look, as the canvas will draw it once it lands: a drag that shows a white box and
   // drops a navy one is the drag image lying about what it carries. The stroke stays the accent when
   // the row sets none of its own — that is what says "being carried" rather than "already down".
-  const style = resolveStyle(productStyle(product), "screen", { fill: "var(--color-surface)", stroke: "var(--color-accent)", strokeWidth: 2 });
+  const style = resolveStyle(productStyle(product), "screen", { fill: isStageRow(product) ? STAGE_TONE : "var(--color-surface)", stroke: "var(--color-accent)", strokeWidth: 2 });
   const onOwn = !!product.appearance?.style?.fill && style.fillOpacity > 0.5;
   const dark = onOwn && isDark(style.fill);
   // The vase its row is made in (lib/catalog/vessel.ts), drawn with it as the plan will.

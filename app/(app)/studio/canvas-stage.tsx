@@ -112,6 +112,7 @@ import {
   type EdgeRun,
   type StagePlacement,
 } from "@/lib/design-document/stage";
+import { inkClassOn, isStageRow, STAGE_TONE, stageToneOf } from "@/lib/studio/stage-tone";
 import { joinBenches, joinedItemsByStage, stageEdgeMembers, type AcrossCorner, type EdgeRunMember, type JoinedRun } from "@/lib/design-document/edge-runs";
 import type { StageBuild, StageStair } from "@/lib/design-document/types";
 import { signedArea } from "@/lib/studio/stage-fill";
@@ -485,6 +486,7 @@ export function CanvasStage({
   onArrangeBlock,
   showTableNumbers = false,
   extraOverlay,
+  raised,
   pressOverlay,
 }: {
   doc: DesignDocumentContent;
@@ -723,6 +725,9 @@ export function CanvasStage({
   /** Drawn over the plan, in world mm, above everything this stage draws and taking no pointer —
    *  the delta of a client's proposal (components/sketch-delta.tsx), for its two hosts. */
   extraOverlay?: (ctx: CanvasLayerContext) => ReactNode;
+  /** What is drawn over the rest of the floor whatever its place in the stack (`table:<id>`,
+   *  `placement:<id>`): in the review, the things a client changed. Nothing is restacked. */
+  raised?: readonly string[];
   /** Drawn LAST, over the tables themselves, and pressed instead of them: the seating plan's drop targets
    *  (components/seating/seat-plan.tsx, EVE-213). For a read-only host. */
   pressOverlay?: (ctx: CanvasLayerContext) => ReactNode;
@@ -2643,8 +2648,8 @@ export function CanvasStage({
     return d;
   };
 
-  const liftedKeys = new Set(lifted);
-  // The floor in the order it is DRAWN: what is being dragged (`lifted`) after the rest.
+  const liftedKeys = new Set(raised ? [...raised, ...lifted] : lifted);
+  // The floor in the order it is DRAWN: what is being dragged (`lifted`) or `raised` after the rest.
   const drawOrder = liftedKeys.size ? [...stack.filter((e) => !liftedKeys.has(`${e.ref.kind}:${e.ref.id}`)), ...stack.filter((e) => liftedKeys.has(`${e.ref.kind}:${e.ref.id}`))] : stack;
   // A join is drawn over its member painted LAST in that order — never under a member lifted for a drag.
   const lastOfJoin = new Map<string, string>();
@@ -2875,7 +2880,6 @@ export function CanvasStage({
         <>
           {/* The settled zoom's `mm`: a door's leaf is drawn a few screen px thick, as on /halls. */}
           <StructureDoors structure={plan.structure} mm={ctx.mm} />
-          {extraOverlay?.(ctx)}
 
           {/* The alignment KEY of a multi-selection: the one יישור lines the rest up with, and the
               one that stays put. A dashed frame a little outside its box and the word on it — drawn
@@ -4093,6 +4097,9 @@ export function CanvasStage({
               </g>
             );
           })}
+          {/* What a client changed on the sketch (SketchDelta), over everything that stands on it: drawn
+              under the floor pass, a stage laid over a moved table hid the change being decided. */}
+          {extraOverlay?.(ctx)}
           {pressOverlay?.(ctx)}
         </>
       )}
@@ -5895,16 +5902,16 @@ function PlacementNodeView({
   // The item's own look, from the catalog's appearance editor. The shade picked for THIS placement
   // wins over the row's fill, the way a cloth wins over a table's style — and both show through
   // selection, which says "selected" in the stroke alone, so an item does not lose its colour the
-  // moment it is picked up to be edited. A stage keeps the plan's neutral look whatever deck it was
-  // built from: its decks, levels and stairs are drawn in fixed inks on top of it (StageMarks), and
-  // a black-decked outline would swallow them.
+  // moment it is picked up to be edited. A stage is drawn in its own one colour (stageToneOf), day and
+  // night, and what is drawn on it takes the ink that reads there (StageMarks).
   const style = resolveStyle(placement.stage ? undefined : productStyle(product), "screen", {
     fill: "var(--color-surface)",
     stroke: "var(--color-border)",
     strokeWidth: 2,
   });
   const shade = placement.stage ? undefined : r?.swatch;
-  const own = shade ?? (placement.stage ? undefined : product?.appearance?.style?.fill);
+  const stageTone = placement.stage ? stageToneOf(placement.stage.surfaceVariant ?? placement.variantId) : isStageRow(product) ? STAGE_TONE : undefined;
+  const own = shade ?? (placement.stage ? stageTone : (product?.appearance?.style?.fill ?? stageTone));
   const fill = own ?? (selected ? "var(--color-accent-tint)" : style.fill);
   const fillOpacity = shade ? 1 : style.fillOpacity;
   // What is written inside has to stay readable on whatever the fill is (TableNode's rule for a
@@ -6136,6 +6143,7 @@ function PlacementNodeView({
           gaps={gaps}
           activeItem={activeItem}
           skip={skipItems}
+          tone={stageTone ?? STAGE_TONE}
           carpetFill={carpetFill}
           rotation={placement.rotation}
           mirrored={placement.mirrored}
@@ -6244,9 +6252,12 @@ function StageMarks({
   gaps,
   activeItem,
   skip,
+  tone,
   carpetFill,
 }: {
   stage: StageBuild;
+  /** The stage's own colour (stageToneOf): what is drawn on the decks takes the ink that reads on it. */
+  tone: string;
   selected: boolean;
   /** The colour of the stage's carpet when its surface is a rug row (EVE-126): carpeted flights'
    *  treads are filled with it (lib/design-document/stair-carpet.ts). */
@@ -6272,8 +6283,10 @@ function StageMarks({
   const laid = selected ? layStage(settledStage, deckOf) : null;
   const decks = laid?.decks ?? [];
   const upright = uprightTransform(rotation, mirrored);
+  const deckInk = inkClassOn(tone);
   return (
     <g className="pointer-events-none">
+      <g className={deckInk}>
       {/* Levels stand on the plan as what they are — a raised part of the stage, with its height. */}
       {(stage.levels ?? []).map((l) => {
         const xs = l.outline.map((q) => q.x);
@@ -6284,8 +6297,8 @@ function StageMarks({
           <g key={l.id}>
             <polygon
               points={l.outline.map((q) => `${q.x},${q.y}`).join(" ")}
-              fill="var(--color-accent-tint)"
-              fillOpacity={0.6}
+              fill={tone === STAGE_TONE ? "var(--color-accent-tint)" : "var(--color-ink)"}
+              fillOpacity={tone === STAGE_TONE ? 0.6 : 0.12}
               stroke={selected ? "var(--color-accent)" : "var(--color-ink-soft)"}
               strokeWidth={2}
               vectorEffect="non-scaling-stroke"
@@ -6331,6 +6344,7 @@ function StageMarks({
         )}
         {laid?.missing.map((m, i) => <MissingPieceShape key={`missing-${i}`} outline={m.outline} />)}
       </g>
+      </g>
       {/* Stairs, banquettes and barriers are part of the stage on the floor — drawn always: a flight
           with a line across each tread, a banquette as a seat-coloured strip, a barrier as a heavy
           line along the inside of its edge. The one being edited is in the accent. */}
@@ -6356,6 +6370,7 @@ function StageMarks({
           return (
             <polygon
               key={st.id}
+              className={deckInk}
               points={shape.polygon.map((q) => `${q.x},${q.y}`).join(" ")}
               fill={on ? "var(--color-accent)" : shape.kind === "backdrop" ? "var(--color-ink)" : "var(--color-ink-soft)"}
               fillOpacity={shape.kind === "backdrop" && !on ? 0.75 : 1}
@@ -6368,7 +6383,7 @@ function StageMarks({
         return (
           // Outside the stage's outline, so its own hit area: a click on the stairs is a click on the
           // stage (select it, drag it) — not on the floor behind.
-          <g key={st.id} style={{ pointerEvents: "visiblePainted" }}>
+          <g key={st.id} className={inkClassOn(fill)} style={{ pointerEvents: "visiblePainted" }}>
             {shape.chairs.map((seat, k) => (
               <Chair key={`chair-${k}`} seat={seat} />
             ))}
@@ -6416,7 +6431,7 @@ function StageMarks({
       })}
       {/* Corner pieces where two runs of stairs (or two banquettes) meet outside a corner. */}
       {stageCorners(stage, deckOf).map((c, i) => (
-        <g key={`corner-${i}`}>
+        <g key={`corner-${i}`} className={inkClassOn(carpetFill && cornerCarpeted(stage, c, true) ? carpetFill : STAGE_TONE)}>
           <polygon
             points={c.polygon.map((q) => `${q.x},${q.y}`).join(" ")}
             fill={c.kind === "bench" ? "var(--color-accent-tint)" : carpetFill && cornerCarpeted(stage, c, true) ? carpetFill : "var(--color-surface)"}
@@ -6495,7 +6510,7 @@ function StageMarks({
  *  own share out (StageMarks `skip`). In the accent while one of its items is being edited. */
 function JoinedRuns({ runs, active }: { runs: JoinedRun[]; active?: string | null }) {
   return (
-    <g className="pointer-events-none">
+    <g className="on-item pointer-events-none">
       {runs.map((r, i) => {
         const on = !!active && r.members.some((m) => m.itemId === active);
         const points = r.polygon.map((q) => `${q.x},${q.y}`).join(" ");
@@ -6541,7 +6556,7 @@ function JoinedRuns({ runs, active }: { runs: JoinedRun[]; active?: string | nul
 function AcrossCorners({ corners, active }: { corners: AcrossCorner[]; active?: string | null }) {
   if (corners.length === 0) return null;
   return (
-    <g className="pointer-events-none">
+    <g className="on-item pointer-events-none">
       {corners.map((c, i) => (
         <g key={i}>
           {c.seat && (

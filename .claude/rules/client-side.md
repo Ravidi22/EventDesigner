@@ -49,3 +49,5 @@ A client never edits the drawing; they edit a PROPOSAL the designer approves. Pr
   - The wording never calls it a signature or an agreement. `patchEvent` leaves `confirmed_at` alone unless the patch names it.
 
 - **The client's area stands in the studio's own frame (2027-01-01).** `app/client/client-shell.tsx` is the one shell for every page under /client; a new client screen is a row in `event-shell.tsx`, never a header of its own. The screen is `?tab=`, switched in place (the sketch stays mounted, for its autosave); the way to and from the 3D is a plain `<a>`, because `staleTimes` would bring back an old sketch. `fetchClientStatus` is polled and carries no price. Long form: docs/decisions/client-side.md.
+
+- **The change marks lie over everything (2027-01-02).** `extraOverlay` is drawn after the floor pass in `CanvasStage`, and the review passes `raised` so a changed table is seen over a stage. Lines carry a casing in the plan's ground (components/sketch-delta.tsx).

@@ -19,7 +19,7 @@ paths:
 A stage is ONE placement whose decks are derived. Everything about building, drawing, finishing and printing stages. This is the short form: each rule's reasoning, history and "how it breaks" list is in `docs/decisions/stages.md` under the same bold title — Grep for the title there and read that entry before changing the code it covers.
 
 - **A stage is ONE placement; its decks are derived (`lib/design-document/stage.ts`).** `Placement.stage` holds the outline (in the placement's own frame), the front edge and the deck variants it may use — never the decks; every reader lays them through `layStage`.
-  - Built from every rectangular, unarchived product in `stages` AND `stage-decks` — don't restrict it to `stage-decks`; the user asked for their own stages to be used.
+  - Built from every rectangular, unarchived product in `stages` AND `stage-decks`, never `stage-decks` alone.
   - The fill (`lib/studio/stage-fill.ts`, `check:stage-fill`) never mixes deck families and always lays in the stage's OWN frame, then carries it into the room.
   - `levels` PARTITION the floor with the base, never stacked. `stairs` holds every edge-item kind (stairs, `bench`, `barrier`, `backdrop`, `ramp`).
   - Drawing (`lib/studio/stage-draw.ts`, `check:stage-draw`): sides hold to the room's 45° grid as well as the wall's or the first side's frame, never to the wall or the first side ALONE.
@@ -98,3 +98,5 @@ A stage is ONE placement whose decks are derived. Everything about building, dra
   - A JOIN is derived, never stored (`planRugJoins` in catalog-resolver, the ONE member rule): a Ctrl+G group of touching `rugs` rows draws ONE outline; each member stays its own quote line.
   - A stage's SOFT surface runs down its flights (`surfaceIsCarpet`/`flightCarpeted`/`cornerCarpeted`, lib/design-document/stair-carpet.ts, `check:stair-carpet`): read off the row (no `texture`/`textureImage`), never the category alone. `StageStair.bare` opts out; a corner only when both flights are carpeted. Drawings and the m² (`MeasureContext.isCarpet`) ask the same functions.
   - `Placement.print` (lib/studio/rug-print.ts, `check:rug-print`): one per rug, via `cleanPrint` (our URLs only, `printUrlOk`), held by EVERY size/shape edit (`withPrintHeld`); uploads land by `setPlacementPrintImage`. 3D: every print a film CUT OUT (`imageAlpha`, `cutOut`: alpha test + coverage, alpha OVER an opaque clear or the page shows; opaque pass, never `transparent`: sorts vs glass), clear till in, texels bled (`bleedClear`), no shadow.
+
+- **A stage keeps its own colour, day and night (2027-01-02)**: `stageTone`, never a theme token; marks on it wear `inkClassOn`.
