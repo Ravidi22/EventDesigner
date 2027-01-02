@@ -220,7 +220,7 @@ export function finishedPart(p: ModelPart, g: ModelGroup, f: Finish): ModelPart 
   if (f.pattern) {
     delete next.quilt;
     delete next.brushed;
-    if (f.pattern.kind === "quilted") next.quilt = { size: f.pattern.sizeMm / 10, style: f.pattern.style };
+    if (f.pattern.kind === "quilted") next.quilt = { size: f.pattern.sizeMm / 10, style: f.pattern.style, ...(p.quilt?.border ? { border: p.quilt.border } : {}) };
     if (f.pattern.kind === "brushed" || (f.pattern.kind === "quilted" && f.pattern.brushed)) next.brushed = true;
   }
   return next;

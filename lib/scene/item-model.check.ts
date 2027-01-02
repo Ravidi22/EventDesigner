@@ -161,8 +161,8 @@ assert(ring("designed-mocha", "designed-red").length === 2, "two shades are two 
 assert.deepEqual(ring("designed-reshaped-1")[0].parts, seated[0].parts, "a reshaping of Eve's own chair does not reach a design");
 // It faces its table: the back is the far side.
 const seat = seated[0].instances[0];
-const top = Math.max(...softGrid(cleanPart(QUILTED_CHAIR.find((p) => (p as { shape: string }).shape === "shell"))! as never).rows.flat().map(([, y]) => y));
-assert(top < 0, "its back stands behind the sitter");
+const back = softGrid(cleanPart(QUILTED_CHAIR.find((p) => (p as { shape: string }).shape === "shell"))! as never).rows.flat().map(([, y]) => y);
+assert(back.reduce((sum, y) => sum + y, 0) / back.length < -10, "its back stands behind the sitter");
 const turned = ((seat.rotationDeg ?? 0) * Math.PI) / 180;
 const toTable = [5000 - seat.at.x, 5000 - seat.at.y];
 assert(-Math.sin(turned) * toTable[0] + Math.cos(turned) * toTable[1] > 0, "its front is turned to the table");
@@ -171,6 +171,13 @@ assert(-Math.sin(turned) * toTable[0] + Math.cos(turned) * toTable[1] > 0, "its 
 const shell = softGrid(cleanPart({ shape: "shell", rows: [0, 20].map((z) => [-90, -45, 0, 45, 90].map((a) => [20 * Math.sin((a * Math.PI) / 180), 20 - 20 * Math.cos((a * Math.PI) / 180), z])), thickness: 2 }) as never);
 const half = shell.laid[6].slice(0, shell.laid[6].length / 2).map(([x]) => x);
 near(Math.max(...half) - Math.min(...half), 20 * Math.PI, 1.5, "a half circle of cloth is as long as its arc");
+// A border leaves the edge and the far face plain: two parts of one skin, every cell in exactly one.
+const bordered = cleanPart({ shape: "shell", rows: [0, 20, 40].map((z) => [-20, 0, 20].map((x) => [x, 0, z])), thickness: 4, quilt: { size: 5, border: 4 } })!;
+const halves = bodyOf(withModel({ ...lamp, dimensions: { heightMm: 730, diameterMm: 350 } }, { sizeCm, parts: [bordered] })).parts.filter((p) => p.shape === "sheet");
+assert(halves.length === 2 && halves[0].material?.pattern?.kind === "quilted" && !halves[1].material?.pattern, "stitched inside its border, plain outside it");
+const [stitched, bare] = halves.map((p) => (p.shape === "sheet" ? p.only! : []));
+assert(stitched.some((r) => r.some(Boolean)) && stitched.every((r, j) => r.every((on, i) => on !== bare[j][i])), "…every cell in one of them");
+assert(stitched.every((r) => r.slice(r.length / 2).every((on) => !on)), "…and the far face plain");
 near(puffAt("diamonds", 0.5, 0), 1, 1e-9, "a puff is full at its middle");
 near(puffAt("diamonds", 0.5, 0.5), 0, 1e-5, "…and sunk in its seam");
 assert(!cleanPart({ shape: "shell", rows: [[[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 0, 1], [1, 0, 1]]], thickness: 1 }) && !cleanPart({ shape: "cushion", outline: [[0, 0], [1, 0], [1, 1]], thickness: 1, piping: "x" }) && !cleanPart({ shape: "ball", radius: 1, quilt: { size: 900 } }), "a shell of uneven rows, a piping and a stitching that are no measure are refused");

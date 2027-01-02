@@ -90,10 +90,17 @@ export const QUILTED_CHAIR: readonly unknown[] = [
   { name: "רגליים", shape: "rod", points: [[19.7, 20, 19], [18, -18.5, 19]], thickness: 1.6, colour: METAL, shine: "satin" },
   { name: "רגליים", shape: "rod", points: [[-19.7, 20, 19], [-18, -18.5, 19]], thickness: 1.6, colour: METAL, shine: "satin" },
   { name: "רגליים", shape: "rod", points: [[-18.9, 1, 19], [18.9, 1, 19]], thickness: 1.6, colour: METAL, shine: "satin" },
-  { name: "מושב", shape: "cushion", at: [0, 0, 35.5], outline: [[0, 28], [14, 27.3], [22.3, 22.5], [24, 12], [22, 0], [19, -10], [15, -18], [0, -20], [-15, -18], [-19, -10], [-22, 0], [-24, 12], [-22.3, 22.5], [-14, 27.3]], thickness: 9.5, crown: 1.2, ...CLOTH },
+  { name: "מושב", shape: "cushion", at: [0, 0, 35.5], outline: [[0, 28], [14, 27.3], [22.3, 22.5], [24, 13], [22.8, 4], [21.6, -5], [18.3, -12.5], [11, -17.3], [0, -18.5], [-11, -17.3], [-18.3, -12.5], [-21.6, -5], [-22.8, 4], [-24, 13], [-22.3, 22.5], [-14, 27.3]], thickness: 9.5, crown: 1.2, ...CLOTH },
+  // the pad the sitter leans on, stitched on its face alone, its plain sides running down into the seat
   {
-    name: "משענת", shape: "shell", thickness: 3.6, piping: 0.8, quilt: { size: 5.5 }, ...CLOTH,
-   rows: [wrap(14, -17.5, -11, 36.5, 37.5), wrap(19.5, -19.5, -2, 43), wrap(18.5, -21, -8, 53), wrap(20.5, -22.8, -6, 62), wrap(23.4, -24, -4.5, 71), wrap(23.4, -25.2, -7, 79), wrap(17, -26.8, -18, 86.6, 85)],
+    name: "משענת", shape: "shell", thickness: 5.8, quilt: { size: 5.5, border: 2.8 }, ...CLOTH,
+    rows: [wrap(17.5, -14.5, -8, 37.5), wrap(18.8, -16, -6, 42), wrap(19.3, -17.2, -4, 46.5), wrap(19.1, -18, -4.8, 50), wrap(18.9, -19.2, -6, 55), wrap(19.7, -20.6, -4.8, 63), wrap(21.6, -22, -2.6, 72), wrap(21.2, -23.2, -5.6, 80), wrap(15.5, -24.3, -16, 85, 83.4)],
   },
-  { name: "רוכסן", shape: "rod", points: [[0, -20.6, 39], [0, -23.2, 52], [0, -25.6, 65], [0, -26.6, 71]], thickness: 0.7, colour: "#2b2625" },
+  // the outer back behind it, its corded edge coming in at the waist and hooking forward under the seat;
+  // its rows run right to left, so the face that is stitched is the one behind
+  {
+    name: "משענת", shape: "shell", thickness: 2.4, piping: 0.8, quilt: { size: 5.5, border: 0.5 }, ...CLOTH,
+    rows: [wrap(14, -12, -5, 34.6), wrap(19.5, -17, -7, 37), wrap(21.8, -19.8, -10.5, 42), wrap(21.6, -21.2, -11, 49), wrap(21.4, -22.8, -8.5, 60), wrap(23.6, -24.6, -5.5, 71), wrap(23.3, -25.8, -8.5, 80), wrap(17, -27, -18.5, 86.6, 85)].map((row) => [...row].reverse()),
+  },
+  { name: "רוכסן", shape: "rod", points: [[0, -19.6, 38.5], [0, -22.6, 50], [0, -24.5, 62], [0, -26, 72]], thickness: 0.7, colour: "#2b2625" },
 ];

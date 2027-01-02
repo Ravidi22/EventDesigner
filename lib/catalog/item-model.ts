@@ -28,8 +28,9 @@ interface ModelPartBase {
   colour?: string;
   material?: Material;
   shine?: Shine;
-  /** Stitched through its padding: seams `size` cm apart. */
-  quilt?: { size: number; style?: QuiltStyle };
+  /** Stitched through its padding: seams `size` cm apart; `border`: a padded shape's front alone,
+   *  that many cm of its edge left plain. */
+  quilt?: { size: number; style?: QuiltStyle; border?: number };
   /** A worn, mottled velvet. */
   brushed?: true;
   /** Lit from inside: a lamp's shade, a bulb. */
@@ -131,8 +132,9 @@ export function cleanPart(raw: unknown): ModelPart | null {
     const q = obj(p.quilt);
     const size = num(q?.size, CRAFT_MM.quilted.min / 10, CRAFT_MM.quilted.max / 10);
     const style = QUILT_STYLES.find((x) => x === q?.style);
-    if (size === null || (q?.style !== undefined && !style)) return null;
-    base.quilt = { size, ...(style ? { style } : {}) };
+    const border = maybe(q?.border, 0, 50);
+    if (size === null || border === null || (q?.style !== undefined && !style)) return null;
+    base.quilt = { size, ...(style ? { style } : {}), ...(border ? { border } : {}) };
   }
   if (p.brushed === true) base.brushed = true;
   if (p.glows === true) base.glows = true;

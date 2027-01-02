@@ -781,7 +781,7 @@ function sheetGeometry(rows: Vec3[][], own = false): BufferGeometry {
 
 /** The skin of a solid (Part "sheet", `closed`): each row a loop, joined to itself with no seam in the
  *  shading, and turned outward whichever way the rows were given. */
-function skinGeometry(rows: Vec3[][], facing?: "front", laid?: Point[][]): BufferGeometry {
+function skinGeometry(rows: Vec3[][], facing?: "front", laid?: Point[][], only?: boolean[][]): BufferGeometry {
   const R = rows.length;
   const C = R ? rows[0].length : 0;
   const g = new BufferGeometry();
@@ -797,21 +797,25 @@ function skinGeometry(rows: Vec3[][], facing?: "front", laid?: Point[][]): Buffe
   );
   const idx: number[] = [];
   let volume = 0;
-  const tri = (a: number, b: number, c: number) => {
+  const cells: [number, number][] = [];
+  const tri = (a: number, b: number, c: number, cell = a) => {
     const [ax, ay, az, bx, by, bz, cx, cy, cz] = [a, b, c].flatMap((k) => pos.slice(k * 3, k * 3 + 3));
     volume += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
     // A row drawn in to a point makes slivers of no size: left out.
     const ux = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
     const uy = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
     const uz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-    if (ux * ux + uy * uy + uz * uz > 1e-18) idx.push(a, b, c);
+    if (ux * ux + uy * uy + uz * uz > 1e-18) {
+      idx.push(a, b, c);
+      cells.push([Math.floor(cell / C), cell % C]);
+    }
   };
   for (let j = 0; j < R - 1; j++)
     for (let i = 0; i < C; i++) {
       const n = (i + 1) % C;
       const [a, b, c, d] = [j * C + i, j * C + n, (j + 1) * C + i, (j + 1) * C + n];
       tri(a, c, b);
-      tri(b, c, d);
+      tri(b, c, d, a);
     }
   if (volume < 0) for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]];
   g.setAttribute("position", new Float32BufferAttribute(pos, 3));
@@ -819,6 +823,11 @@ function skinGeometry(rows: Vec3[][], facing?: "front", laid?: Point[][]): Buffe
   g.setIndex(idx);
   g.computeVertexNormals();
   if (laid) oneNormal(g);
+  if (only) {
+    // Shaded whole, drawn in part.
+    const shown = idx.filter((_, k) => only[cells[Math.floor(k / 3)][0]]?.[cells[Math.floor(k / 3)][1]]);
+    g.setIndex(shown);
+  }
   return g;
 }
 
@@ -1397,7 +1406,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "ribbon":
       return ribbonGeometry(part.path, part.h, part.pleatMm, part.amplitudeMm, part.scallop);
     case "sheet":
-      return part.closed ? skinGeometry(part.rows, part.facing === "front" ? "front" : undefined, part.laid) : sheetGeometry(part.rows, part.facing === "own");
+      return part.closed ? skinGeometry(part.rows, part.facing === "front" ? "front" : undefined, part.laid, part.only) : sheetGeometry(part.rows, part.facing === "own");
     case "panel":
       return panelGeometry(part);
     case "tube":
@@ -1970,6 +1979,7 @@ export function geometrySignature(body: BodyNode): string {
           for (const q of row) v3(q);
         }
         for (const row of p.laid ?? []) for (const q of row) pt(q);
+        for (const row of p.only ?? []) for (const on of row) num(on ? 1 : 0);
         break;
       case "panel":
         num(p.widthMm);

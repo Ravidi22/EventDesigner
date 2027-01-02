@@ -14,6 +14,9 @@ export interface SoftGrid {
   laid: P2[][];
   /** The seam round its edge — where a piping runs. */
   rim: P3[];
+  /** How far from that seam each cell of its front (a lying cushion's top) lies, cm — between loop j and the next, and
+   *  point i and the next; 0 on its other face. */
+  inside: number[][];
 }
 export interface CushionShape {
   outline: P2[];
@@ -104,12 +107,16 @@ export function cushionGrid(s: CushionShape): SoftGrid {
   };
   face(-1);
   face(1);
-  return { rows, laid, rim: line.map(([x, y]) => place(x, y, T / 2)) };
+  // From the middle of the underside to the middle of the top, as the loops were laid.
+  const faces = [...[...CUSHION_RINGS].reverse().map((share) => r + (1 - share) * narrow), ...range(EDGE + 1).map((k) => r * (1 - Math.sin((k / EDGE) * (Math.PI / 2))))];
+  const depth = [...faces.map(() => 0), ...[...faces].reverse()];
+  const inside = range(rows.length - 1).map((j) => line.map(() => Math.min(depth[j], depth[j + 1])));
+  return { rows, laid, inside, rim: line.map(([x, y]) => place(x, y, T / 2)) };
 }
 
 // ── shell ──
 /** Steps across a span of `n` points, its two round edges over and above. */
-const spanSteps = (n: number): number => Math.min(28, Math.max(8, (n - 1) * 4));
+const spanSteps = (n: number): number => Math.min(28, Math.max(8, (n - 1) * 3));
 const shellCols = (s: ShellShape): number => spanSteps(s.rows[0].length) + 2 * EDGE - 1;
 const shellRows = (s: ShellShape): number => spanSteps(s.rows.length) + 2 * EDGE - 1;
 
@@ -139,27 +146,34 @@ export function shellGrid(s: ShellShape): SoftGrid {
     const l = len(n) || 1;
     return n.map((c) => c / l) as P3;
   }));
-  // The cloth: across each row from its middle, and up each column from the bottom.
-  const centre = Math.floor(us.length / 2);
-  const across = mid.map((row) => {
-    const run = row.map(() => 0);
-    for (let i = centre + 1; i < row.length; i++) run[i] = run[i - 1] + dist(row[i], row[i - 1]);
-    for (let i = centre - 1; i >= 0; i--) run[i] = run[i + 1] - dist(row[i], row[i + 1]);
-    return run;
-  });
-  const up = mid.map((row) => row.map(() => 0));
-  for (let j = 1; j < mid.length; j++) for (let i = 0; i < us.length; i++) up[j][i] = up[j - 1][i] + dist(mid[j][i], mid[j - 1][i]);
   const swell = (t: number) => Math.sin(Math.PI * t) ** 0.8;
   const face = (j: number, side: 1 | -1) =>
     us.map((u, i): P3 => {
       const off = side * (half * u.full * vs[j].full + (s.crown ?? 0) * swell(u.t) * swell(vs[j].t));
       return mid[j][i].map((c, k) => c + normal[i][j][k] * off) as P3;
     });
-  const cloth = (j: number) => us.map((_, i): P2 => [across[j][i], up[j][i]]);
+  // The cloth of a face, along the face itself: across each row from its middle, and up each column from the bottom.
+  const centre = Math.floor(us.length / 2);
+  const clothOn = (skin: P3[][]): P2[][] => {
+    const up = us.map(() => 0);
+    return skin.map((row, j) => {
+      const run = row.map(() => 0);
+      for (let i = centre + 1; i < row.length; i++) run[i] = run[i - 1] + dist(row[i], row[i - 1]);
+      for (let i = centre - 1; i >= 0; i--) run[i] = run[i + 1] - dist(row[i], row[i + 1]);
+      if (j) row.forEach((q, i) => (up[i] += dist(q, skin[j - 1][i])));
+      return run.map((x, i): P2 => [x, up[i]]);
+    });
+  };
+  const [front, back] = ([1, -1] as const).map((side) => vs.map((_, j) => face(j, side)));
+  const [onFront, onBack] = [clothOn(front), clothOn(back)];
+  const near = (at: { t: number }[], size: number) => range(at.length - 1).map((i) => Math.min(at[i].t, 1 - at[i + 1].t) * size);
+  const [nearU, nearV] = [near(us, wide), near(vs, tall)];
   const last = { u: us.length - 1, v: vs.length - 1 };
   return {
-    rows: vs.map((_, j) => [...face(j, 1), ...face(j, -1).reverse()]),
-    laid: vs.map((_, j) => [...cloth(j), ...cloth(j).reverse()]),
+    rows: front.map((row, j) => [...row, ...[...back[j]].reverse()]),
+    laid: onFront.map((row, j) => [...row, ...[...onBack[j]].reverse()]),
+    // Across its front, over the seam, back across the other face, over the seam.
+    inside: nearV.map((v) => [...nearU, 0, ...nearU.map(() => 0), 0].map((u) => Math.min(u, v))),
     rim: [...mid[0], ...range(last.v - 1).map((j) => mid[j + 1][last.u]), ...[...mid[last.v]].reverse(), ...range(last.v - 1).map((j) => mid[last.v - 1 - j][0])],
   };
 }

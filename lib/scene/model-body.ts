@@ -48,7 +48,14 @@ export function modelBody(ctx: ModelStand, model: ItemModel): ItemBuild {
     for (const c of copyPlaces(p)) {
       const place = mm(placed(p.at ?? [0, 0, 0], c));
       const turn = (p.turn ?? 0) + c.turn;
-      b.parts.push({ ...solid(p, place, turn, material, { k, kz, kr }), piece });
+      const body = solid(p, place, turn, material, { k, kz, kr });
+      const border = (p.shape === "cushion" || p.shape === "shell") && material.pattern?.kind === "quilted" ? p.quilt?.border : undefined;
+      if (border && body.shape === "sheet" && (p.shape === "cushion" || p.shape === "shell")) {
+        // Stitched within its border, the same cloth plain over its edge.
+        const stitched = softGrid(p).inside.map((row) => row.map((d) => d >= border));
+        const { pattern: _quilt, ...bare } = material;
+        b.parts.push({ ...body, only: stitched, piece }, { ...body, only: stitched.map((row) => row.map((on) => !on)), material: p.brushed ? { ...bare, pattern: clothOf({ ...p, quilt: undefined })! } : bare, piece });
+      } else b.parts.push({ ...body, piece });
       if ((p.shape === "cushion" || p.shape === "shell") && p.piping) b.parts.push({ ...piped(p, p.piping, place, turn, material, { k, kz, kr }), piece });
     }
     if (p.glows) {
