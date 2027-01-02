@@ -12,7 +12,7 @@ import { GLASS_KIND_NAMES } from "@/lib/scene/types";
 import { bulbKindOf } from "@/lib/catalog/types";
 import { GLOW_BY_MOOD, LIT_BY_MOOD, SHINE_ROUGHNESS, shineApplies, splitMirrored } from "@/components/scene/scene-rules";
 import { SET_MIRROR, instanceMatrix, instanceMatrixIn } from "@/components/scene/drawn-bodies";
-import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf } from "@/components/scene/scene-rules";
+import { CHAIR_BOX_MM, floorRank, intensityOf, lightDistanceM, lodVisibility, pickLit, polygonOffsetOf, renderOrderOf, shellOrder } from "@/components/scene/scene-rules";
 import { CAPABLE, MODEST, resolveDevice } from "@/components/scene/device";
 import { COMPOSED_ASPECT, FIT_FOV_MAX_DEG, UPRIGHT_REACH_MAX, UPRIGHT_CEILING_CLEAR_MM, UPRIGHT_WALL_CLEAR_MM, FOCUS_LOW_PITCH_DEG, FOCUS_PITCH_MAX_DEG, FOCUS_PITCH_MIN_DEG, focusPitchDeg, fitFov, unfitFov, uprightEye, uprightReach,
   CENTRED,
@@ -855,6 +855,11 @@ assert(floorRank(lawn) === 1, "floors: a surface feature ranks by its lowest pla
 assert(floorRank({ ...lawn, parts: [{ shape: "plane", outline: square(2000), at: vec3(0, 0, 40) }] }) === 8, "floors: …capped at 8");
 assert(floorRank({ ...lawn, parts: [...lawn.parts, { shape: "box", w: 100, d: 100, h: 100, at: vec3(0, 0, 0) }] }) === null, "floors: a feature with anything but planes is not a floor");
 assert(polygonOffsetOf(-2) === 2 && polygonOffsetOf(3) === -3 && renderOrderOf(-2) < renderOrderOf(0) && renderOrderOf(0) < renderOrderOf(1) && renderOrderOf(8) < 0, "floors: offset is minus the rank; draw order follows the rank and every floor goes before the furniture");
+{
+  const of = (type: BodyNode["tag"]["type"], material: BodyNode["material"] = { colour: "#ffffff", kind: "matte" }) => shellOrder({ tag: { type }, material });
+  assert(of("wall")! > 0 && of("ceiling")! > 0 && of("wall")! < 1000, "the room's walls and ceiling draw after what stands before them, and before the sky");
+  assert(of("table") === undefined && of("wall", { colour: "#ffffff", kind: "glass" }) === undefined && of("wall", { colour: "#ffffff", kind: "matte", opacity: 0.4 }) === undefined, "…a wall one sees through keeps its place");
+}
 assert(CAPABLE.pointLights === 8 && CAPABLE.lodScale === 1 && CAPABLE.shadows && MODEST.pointLights === 0 && MODEST.lodScale === 0.5 && !MODEST.shadows && MODEST.maxDpr <= 1.25 && MODEST.fogScale < 1, "device: the two profiles as spec §8 states them");
 const partial = resolveDevice({ shadows: false, maxDpr: 1.25 });
 assert(!partial.shadows && partial.maxDpr === 1.25 && partial.pointLights === 8 && partial.lodScale === 1, "device: a partial profile is filled from CAPABLE");

@@ -1,6 +1,7 @@
 ---
 paths:
   - "lib/scene/wash*.ts"
+  - "lib/scene/hanging*.ts"
   - "lib/studio/ceiling-cloth*.ts"
   - "lib/studio/curtain-tie*.ts"
   - "lib/studio/rail*.ts"
@@ -29,3 +30,4 @@ The cloth in the air and the rods a curtain hangs from. The older ceiling-drape 
 
 - **The 3D pane frames a ceiling cloth from UNDER it (2026-12-28, headless).** `clothSubject`'s `underMm` caps the eye `UNDER_CLOTH_MM` under the cloth's lowest point (`check:scene-focus`). A star to the walls is the size of the room; without the cap the eye rose between its back and the ceiling and the pane showed grey.
 - **A dark hall and lit curtains (2026-12-30).** `darkHall`, `upLights`: saved settings, both off. A lamp under cloth is a `wash` on its material (lib/scene/wash.ts), never a light. `check:scene-wash`.
+- **Cloth hangs in folds of its own (2027-01-02).** Every hanging cloth takes its folds from `lib/scene/hanging.ts` (`check:scene-hanging`), never a sine wave: `hung` on a ribbon, `shade` on a sheet, in a `hungMaterial` or (overhead) `airyMaterial`. `side` is the room's side of the wall. A `shaded` material stays plain: no physical shader, no bump map (a wall of it is most of the picture).

@@ -368,8 +368,11 @@ function patternTexture(texture: SceneTexture, base: string, anisotropy: number)
 /** One repeat of a surface detail (scene-rules.ts SurfaceDetail), in mm, and how hard it bumps. */
 export const DETAIL: Record<SurfaceDetail, { tileMm: number; bump: number }> = {
   plaster: { tileMm: 700, bump: 0.6 },
-  weave: { tileMm: 120, bump: 0.5 },
+  weave: { tileMm: 220, bump: 0.3 },
 };
+
+/** The weave map's middle value. */
+const WEAVE_MEAN = 0.88;
 
 /** A surface detail's map: grey values (not a colour — read linear), tileable, drawn once. PLASTER is
  *  a soft mottle of large faint blots under a fine stipple, light (0.75–1) so as a roughness map it
@@ -417,28 +420,35 @@ function detailTexture(kind: SurfaceDetail, anisotropy: number): CanvasTexture |
       ctx.fill();
     }
   } else {
-    // 16 threads each way over the tile (7.5 mm a thread at 120 mm): the warp light where it rides
-    // over, the weft where it does, a dark gap between.
-    const n = 16;
+    // LINEN: threads 4 mm apart (as fine as the map holds), no two of one weight, and here and there a
+    // slub, a thicker stretch of one thread, running down the cloth or across it.
+    const n = 64;
     const step = SIZE / n;
-    ctx.fillStyle = grey(0.35);
+    ctx.fillStyle = grey(0.78);
     ctx.fillRect(0, 0, SIZE, SIZE);
+    const weights = Array.from({ length: n * 2 }, () => 0.84 + rnd() * 0.11);
     for (let i = 0; i < n; i++)
       for (let j = 0; j < n; j++) {
         const over = (i + j) % 2 === 0;
-        const v = 0.7 + rnd() * 0.25;
-        ctx.fillStyle = grey(v);
-        const wobble = (rnd() - 0.5) * step * 0.12;
-        if (over) ctx.fillRect(i * step + step * 0.12 + wobble, j * step, step * 0.76, step);
-        else ctx.fillRect(i * step, j * step + step * 0.12 + wobble, step, step * 0.76);
+        ctx.fillStyle = grey(weights[over ? i : n + j] + (rnd() - 0.5) * 0.08);
+        if (over) ctx.fillRect(i * step, j * step, step * 0.8, step);
+        else ctx.fillRect(i * step, j * step, step, step * 0.8);
       }
+    for (let i = 0; i < 90; i++) {
+      const down = rnd() < 0.62;
+      const [x, y] = [Math.floor(rnd() * n) * step, Math.floor(rnd() * n) * step];
+      const long = SIZE * (0.08 + rnd() * 0.3);
+      ctx.fillStyle = grey(rnd() < 0.6 ? 1 : 0.66, 0.24);
+      wrapped((dx, dy) => ctx.fillRect(x + dx, y + dy, down ? step : long, down ? long : step));
+    }
   }
   const t = new CanvasTexture(canvas);
   t.wrapS = RepeatWrapping;
   t.wrapT = RepeatWrapping;
   const per = MM_PER_M / DETAIL[kind].tileMm;
   t.repeat.set(per, per);
-  t.anisotropy = anisotropy;
+  // A floor needs all of it; a cloth hangs facing the room.
+  t.anisotropy = kind === "weave" ? Math.min(2, anisotropy) : anisotropy;
   return t;
 }
 
@@ -1469,7 +1479,9 @@ function washOn(mat: MeshStandardMaterial, wash: ClothWash): void {
   const line = wash.kind === "line" ? new Vector4(wash.x, wash.y, wash.atMm / MM_PER_M, wash.everyMm / MM_PER_M) : new Vector4(1, 0, 0, 1);
   const even = wash.kind === "even" ? wash.share : 0;
   mat.emissive.set(WASH_COLOUR);
+  const shaded = mat.onBeforeCompile === facedShade || mat.onBeforeCompile === facedGlow;
   mat.onBeforeCompile = (shader) => {
+    if (shaded) facedShade(shader);
     const patched = withWash(shader);
     if (!patched) {
       if (process.env.NODE_ENV !== "production") console.warn("scene-materials: three moved an anchor of the up-lights - the curtains draw without them");
@@ -1482,7 +1494,7 @@ function washOn(mat: MeshStandardMaterial, wash: ClothWash): void {
     shader.uniforms.uWashEven = { value: even };
     shader.uniforms.uWashPower = { value: wash.kind === "line" ? (wash.power ?? 1) : 1 };
   };
-  mat.customProgramCacheKey = () => "wash";
+  mat.customProgramCacheKey = () => (shaded ? "wash-shaded" : "wash");
 }
 
 function litFalloff(shader: { fragmentShader: string }): void {
@@ -1512,6 +1524,17 @@ function bulbHeart(mat: MeshStandardMaterial): void {
   };
   mat.customProgramCacheKey = () => "bulb-heart";
 }
+
+/** A hanging cloth is one sheet seen from both faces, and the hollow of one is the crest of the other: its
+ *  points carry both shades (./scene-geometry.ts clothGeometry), red for its front, green for its back. */
+const facedShade = (shader: { fragmentShader: string }): void => {
+  shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= gl_FrontFacing ? vColor.r : vColor.g;");
+};
+/** …and one overhead lets some light through (`MaterialRef.hung`), less of it in its hollows. */
+const facedGlow = (shader: { fragmentShader: string }): void => {
+  facedShade(shader);
+  shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= gl_FrontFacing ? vColor.r : vColor.g;");
+};
 
 function emberEdge(shader: { fragmentShader: string }): void {
   shader.fragmentShader = shader.fragmentShader.replace(
@@ -1559,12 +1582,23 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
   // Fabric is physical: a sheen at grazing angles is what makes a cloth read as cloth and not as
   // painted plastic — the one place the extra shader cost is worth it on every device.
   const mat: MeshStandardMaterial =
-    ref.kind === "fabric"
+    ref.kind === "fabric" && !ref.shaded
       ? // A sheen in the cloth's own colour, half strength: a full white sheen takes its energy out of
         // the base colour, and a white napkin read grey (seen headless, 2026-10-23).
         new MeshPhysicalMaterial({ color: colour, roughness: 0.82, metalness: 0, sheen: 0.5, sheenRoughness: 0.7, sheenColor: colour.clone() })
       : new MeshStandardMaterial({ color: colour, roughness: 0.75, metalness: 0 });
   if (ref.twoSided) mat.side = DoubleSide;
+  // A hanging cloth's folds are dark in their hollows: its geometry says where.
+  // It is the plain material, not the physical one: a hall's walls are hung with it, so it is most of the
+  // picture, and a sheen glints white along the edge of every one of its folds.
+  if (ref.shaded) {
+    mat.vertexColors = true;
+    mat.side = DoubleSide;
+    mat.onBeforeCompile = ref.hung ? facedGlow : facedShade;
+    mat.customProgramCacheKey = () => (ref.hung ? "faced-glow" : "faced-shade");
+    if (ref.hung) mat.emissive = colour.clone();
+    mat.roughness = 0.95;
+  }
   // A surface finished inside and out (MaterialRef.side): the inner shell from its back faces only —
   // three turns their normals in — and the outside over it from its front only.
   if (ref.side === "back") mat.side = BackSide;
@@ -2262,7 +2296,7 @@ export class MaterialCache {
       mat.emissiveIntensity = this.glow;
       this.glows.add(mat);
     }
-    if (ref.hung) {
+    if (ref.hung && !ref.wash) {
       mat.emissiveIntensity = this.bounce;
       this.bounces.add(mat);
     }
@@ -2362,10 +2396,19 @@ export class MaterialCache {
     if (detail) {
       const relief = this.detailMap(detail);
       if (relief) {
-        mat.bumpMap = relief;
-        mat.bumpScale = DETAIL[detail].bump;
+        // A cloth in folds has its relief already: its threads only tint it, for a third of the cost.
+        if (!ref.shaded) {
+          mat.bumpMap = relief;
+          mat.bumpScale = DETAIL[detail].bump;
+        }
         // Plaster's light values take the edge off the roughness in patches; a weave keeps its own.
         if (detail === "plaster") mat.roughnessMap = relief;
+        // Threads are seen from across the room as well, where a bump has long gone flat: they tint the
+        // cloth too, its own colour kept on the whole. A pattern or a picture is already its colour.
+        if (detail === "weave" && !mat.map && !ref.image) {
+          mat.map = relief;
+          mat.color.multiplyScalar(1 / WEAVE_MEAN);
+        }
       }
     }
     // Never on a surface that says its side: an inside and an outside on one lathe would fight over

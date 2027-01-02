@@ -53,6 +53,7 @@ import {
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { frondTriangles, lumpField } from "@/lib/scene/organic";
 import { sweepTriangles } from "@/lib/scene/sweep";
+import { foldTurn, foldsOf, hangingCloth } from "@/lib/scene/hanging";
 import { nearestOnLoop, skirtAt, skirtTurnShare } from "@/lib/scene/cloth";
 import { bloomMesh } from "@/lib/scene/flowers";
 import type { Point } from "@/lib/studio/hall";
@@ -865,6 +866,38 @@ function oneNormal(g: BufferGeometry): void {
   keys.forEach((k, i) => nor.setXYZ(i, ...sums.get(k)!.toArray()));
 }
 
+/** A cloth in folds (lib/scene/hanging.ts): one sheet for both faces, each point as light as
+ *  its place in the fold leaves it from either (red its left side, green its right: scene-materials.ts facedShade). Its texture is measured along the cloth itself, in and out of the folds. */
+function clothGeometry(rows: Vec3[][], shade: { left: number[][]; right: number[][] }): BufferGeometry {
+  const g = new BufferGeometry();
+  const [R, C] = [rows.length, rows[0]?.length ?? 0];
+  if (R < 2 || C < 2) return g;
+  const N = R * C;
+  const [pos, uv, colour] = [new Float32Array(N * 3), new Float32Array(N * 2), new Float32Array(N * 3)];
+  // Measured once, half way down: a thread runs from the heading to the hem.
+  const middle = rows[R >> 1];
+  const along = [0];
+  for (let i = 1; i < C; i++) along.push(along[i - 1] + Math.hypot(middle[i].x - middle[i - 1].x, middle[i].y - middle[i - 1].y));
+  const drop = [0];
+  for (let j = 1; j < R; j++) drop.push(drop[j - 1] + Math.hypot(...(["x", "y", "z"] as const).map((k) => rows[j][C >> 1][k] - rows[j - 1][C >> 1][k])));
+  const idx: number[] = [];
+  for (let j = 0; j < R; j++)
+    for (let i = 0; i < C; i++) {
+      const k = j * C + i;
+      const q = rows[j][i];
+      pos.set([m(q.x), m(q.z), m(q.y)], k * 3);
+      uv.set([m(along[i]), -m(drop[j])], k * 2);
+      colour.set([shade.left[j][i], shade.right[j][i], 1], k * 3);
+      if (j < R - 1 && i < C - 1) idx.push(k, k + C, k + 1, k + 1, k + C, k + C + 1);
+    }
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  g.setAttribute("color", new Float32BufferAttribute(colour, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 function ribbonGeometry(path: Point[], h: number, pleatMm: number | undefined, amplitudeMm: number | undefined, scallop?: RibbonScallop): BufferGeometry {
   const pts = pleated(path, pleatMm ?? 0, amplitudeMm ?? DEFAULT_AMPLITUDE_MM);
   const H = m(h);
@@ -942,8 +975,10 @@ function ribbonDips(pts: Point[], scallop: RibbonScallop | undefined): number[] 
  *  sample first turns in toward its nearest point on the inset line along `skirtEase` — over the top
  *  `SKIRT_TURN_MM`, then straight down as a column. A grid of rows,
  *  smooth normals: fabric, not facets. Built outward-facing whatever way the outline winds. */
-const DRAPE_STEP_MM = 25;
-const DRAPE_ROWS = 14;
+const DRAPE_STEP_MM = 14;
+const DRAPE_ROWS = 7;
+/** How unlike one another a tablecloth's folds are. */
+const DRAPE_UNEVEN = 0.7;
 /** A skirt that turns in: rows packed into the turn (it bends hard), then the straight column's. */
 const DRAPE_TURN_ROWS = 10;
 const DRAPE_COLUMN_ROWS = 12;
@@ -985,10 +1020,29 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
   };
   // Where each rim sample meets the floor, on a tapered skirt.
   const feet = foot && foot.length >= 3 ? rim.map((p) => nearestOnLoop(p, foot)) : null;
-  // A whole number of folds round the rim, so the seam does not jump.
-  const folds = Math.max(3, Math.round(s / Math.max(80, pitchMm)));
+  // A whole number of folds round the rim, no two alike (lib/scene/hanging.ts), so the seam meets.
+  const folds = depthMm > 0 ? foldsOf(s, { pitchMm: Math.max(60, pitchMm), uneven: DRAPE_UNEVEN }, 17) : [];
+  // A straight side hangs nearly flat; the cloth's slack gathers where the rim turns.
+  const TURN_MM = 320;
+  const bend = (i: number): number => {
+    const k = Math.max(1, Math.round((TURN_MM / s) * N));
+    const [p, q] = [normal((i - k + N) % N), normal((i + k) % N)];
+    return Math.acos(Math.max(-1, Math.min(1, p.x * q.x + p.y * q.y)));
+  };
+  let f = 0;
+  const gathered = rim.map((_, i) => {
+    const share = along[i] / s;
+    while (f < folds.length - 1 && share >= folds[f + 1].at) f++;
+    const fold = folds[f];
+    if (!fold) return { push: 0, back: 0, deep: 0, opens: 0, tight: 0 };
+    const rel = fold.wide * folds.length;
+    const { turn, a } = foldTurn(Math.min(1, (share - fold.at) / fold.wide), rel);
+    const slack = 0.42 + 0.58 * Math.min(1, bend(i) / 0.55);
+    return { push: turn, back: 0.07 * fold.wide * s * Math.sin(2 * a), deep: fold.deep * slack, opens: fold.opens, tight: Math.min(1, (depthMm * fold.deep * slack) / (fold.wide * s * 0.3)) };
+  });
   const pos: number[] = [];
   const uv: number[] = [];
+  const shade: number[] = [];
   const turn = skirtTurnShare(h);
   const turnRows = turn >= 1 ? DRAPE_TURN_ROWS + DRAPE_COLUMN_ROWS : DRAPE_TURN_ROWS;
   const rows = feet ? turnRows + (turn >= 1 ? 0 : DRAPE_COLUMN_ROWS) : DRAPE_ROWS;
@@ -1004,25 +1058,24 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
       const back = roundMm * (1 - Math.sin(a));
       pos.push(m(rim[k].x - nrm.x * back), m(h - roundMm * (1 - Math.cos(a))), m(rim[k].y - nrm.y * back));
       uv.push(m(i === N ? s : along[k]), m(h + roundMm * (Math.PI / 2 - 1) - roundMm * a));
+      shade.push(1);
     }
   }
   const drop = BEND ? h - roundMm : h;
-  // No two folds alike: how far apart they fall and how deep each is drift round the table, on whole
-  // waves, so the seam still meets. Held to `depthMm` at most.
-  const drift = (a: number) => 0.55 * Math.sin(3 * a + 0.8) + 0.4 * Math.sin(5 * a + 2.1);
-  const deep = (a: number) => 0.78 + 0.13 * Math.sin(4 * a + 0.4) + 0.09 * Math.sin(7 * a + 1.7);
   for (let j = 0; j <= rows; j++) {
     const t = h > 0 ? tAt(j) : 0;
     const z = drop - drop * t;
     for (let i = 0; i <= N; i++) {
       const k = i % N;
       const nrm = normal(k);
-      const round = ((i === N ? 0 : along[k]) / s) * Math.PI * 2;
-      const wave = Math.sin(round * folds + drift(round));
-      // A fold's crest is fuller than its hollow.
-      const push = flareMm * t * t + depthMm * Math.pow(t, 1.15) * deep(round) * (wave >= 0 ? wave : -Math.pow(-wave, 1.35));
+      // A fold is born just under the edge and keeps its line to the floor; its hollow is dark.
+      const g = gathered[k];
+      const grown = Math.pow(t, 0.62) * Math.min(1.25, g.deep * (1 + 0.5 * g.opens * t));
+      const push = flareMm * Math.pow(t, 1.4) + depthMm * grown * g.push;
+      const back = -g.back * Math.pow(t, 0.62) * g.tight;
+      shade.push(1 - 0.62 * g.tight * Math.min(1, t * 4) * Math.pow((1 - g.push) / 2, 1.5));
       const at = feet ? skirtAt(rim[k], feet[k], t, turn) : rim[k];
-      pos.push(m(at.x + nrm.x * push), m(z), m(at.y + nrm.y * push));
+      pos.push(m(at.x + nrm.x * push - nrm.y * out * back), m(z), m(at.y + nrm.y * push + nrm.x * out * back));
       uv.push(m(i === N ? s : along[k]), m(z));
     }
   }
@@ -1053,6 +1106,14 @@ function drapeGeometry(outline: Point[], h: number, pitchMm: number, depthMm: nu
     g.setIndex(flipped);
     g.computeVertexNormals();
   }
+  // The seam's two columns are one line of cloth: they share their normal, and no crease shows.
+  const nrm = g.getAttribute("normal");
+  for (let j = 0; j <= rows + BEND; j++) {
+    const [p, q] = [j * W, j * W + N];
+    const v = new Vector3(nrm.getX(p) + nrm.getX(q), nrm.getY(p) + nrm.getY(q), nrm.getZ(p) + nrm.getZ(q)).normalize();
+    for (const at of [p, q]) nrm.setXYZ(at, v.x, v.y, v.z);
+  }
+  g.setAttribute("color", new Float32BufferAttribute(shade.flatMap((v) => [v, v, v]), 3));
   return g;
 }
 
@@ -1428,8 +1489,13 @@ export function partGeometry(part: Part): BufferGeometry {
     case "plane":
       return planeGeometry(part.outline, part.side ?? "up", part.holes);
     case "ribbon":
+      if (part.hung && part.path.length > 1) {
+        const cloth = hangingCloth(part.path, part.h, part.hung);
+        return clothGeometry(cloth.rows, cloth);
+      }
       return ribbonGeometry(part.path, part.h, part.pleatMm, part.amplitudeMm, part.scallop);
     case "sheet":
+      if (part.shade && !part.closed) return clothGeometry(part.rows, part.shade);
       return part.closed ? skinGeometry(part.rows, part.facing === "front" ? "front" : undefined, part.laid, part.only) : sheetGeometry(part.rows, part.facing === "own");
     case "panel":
       return panelGeometry(part);
@@ -1802,7 +1868,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     // heads) — a merge of pieces with and without one would drop them all. The same holds for ANY
     // group where one piece brings a colour (a feather drum: a lathe and its blobs in one cloth —
     // Sami 224's shade vanished, fix cycle 2 R1): white is what a material that ignores it never reads.
-    if (material.kind === "foliage" || material.kind === "petal" || pieces.some((p) => p.getAttribute("color"))) for (const p of pieces) withColour(p);
+    if (material.kind === "foliage" || material.kind === "petal" || material.shaded || pieces.some((p) => p.getAttribute("color"))) for (const p of pieces) withColour(p);
     const geometry = mergeNonIndexed(pieces);
     for (const p of pieces) p.dispose();
     // A contact shadow's falloff is stretched once over its plane, as a stretched picture is.
@@ -1975,6 +2041,8 @@ export function geometrySignature(body: BodyNode): string {
         num(p.pleatMm ?? 0);
         num(p.amplitudeMm ?? 0);
         for (const q of p.path) pt(q);
+        // Real cloth, in its folds.
+        if (p.hung) str(`hung:${p.hung.style ?? ""}:${p.hung.side ?? ""}`);
         // Only when cut in waves, so every straight ribbon keys as it always did.
         if (p.scallop) {
           str("scallop");
@@ -1999,6 +2067,7 @@ export function geometrySignature(body: BodyNode): string {
         break;
       case "sheet":
         if (p.closed) num(1);
+        if (p.shade) num(-2);
         num(p.rows.length);
         for (const row of p.rows) {
           num(row.length);
