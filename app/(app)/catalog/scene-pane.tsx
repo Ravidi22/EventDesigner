@@ -26,7 +26,7 @@ import { LazySceneViewer } from "@/components/scene/lazy";
 import type { SceneViewerProps } from "@/components/scene/scene-viewer";
 import { detectDevice } from "@/components/scene/device";
 import { CloseButton } from "@/components/close-button";
-import { segmentClass, segmentFrameClass } from "@/components/segmented";
+import { segmentClass, segmentFloatClass } from "@/components/segmented";
 import { useSettled } from "../studio/use-settled";
 
 /** How long the subject rests before the room is built again — the studio pane's pace. */
@@ -137,26 +137,24 @@ export function useFollowedFocus(focus: Viewpoint | null) {
 }
 
 /** The room's backdrop switch: the room's daylight, or a dark photo studio where clear glass shows.
- *  Worn like the item editor's view tabs (2026-12-04, the user: "the toggles of תלת־ממד / תוכנית AND
- *  חדר / סטודיו כהה should be the same size"): a floating white card round the panel segments. */
+ *  The same floating row as the item editor's view tabs (2026-12-04, the user: "the toggles of תלת־ממד /
+ *  תוכנית AND חדר / סטודיו כהה should be the same size"), on one ground of its own. */
 export function BackdropSwitch({ value, onChange, tabbable = true, className }: { value: Backdrop; onChange: (b: Backdrop) => void; tabbable?: boolean; className: string }) {
   return (
-    <div className={"rounded-md bg-surface p-1 shadow-floating " + className}>
-      <div className={segmentFrameClass(false) + " w-[176px]"} role="radiogroup" aria-label="רקע">
-        {(["room", "studio"] as const).map((b) => (
-          <button
-            key={b}
-            type="button"
-            role="radio"
-            aria-checked={value === b}
-            tabIndex={tabbable ? 0 : -1}
-            onClick={() => onChange(b)}
-            className={segmentClass(value === b, false) + " whitespace-nowrap"}
-          >
-            {b === "room" ? "חדר" : "סטודיו כהה"}
-          </button>
-        ))}
-      </div>
+    <div className={`${segmentFloatClass} w-[184px] ${className}`} role="radiogroup" aria-label="רקע">
+      {(["room", "studio"] as const).map((b) => (
+        <button
+          key={b}
+          type="button"
+          role="radio"
+          aria-checked={value === b}
+          tabIndex={tabbable ? 0 : -1}
+          onClick={() => onChange(b)}
+          className={segmentClass(value === b, false) + " whitespace-nowrap"}
+        >
+          {b === "room" ? "חדר" : "סטודיו כהה"}
+        </button>
+      ))}
     </div>
   );
 }

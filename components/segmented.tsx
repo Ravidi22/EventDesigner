@@ -20,6 +20,7 @@ export function Segmented<T extends string>({
   options,
   onChange,
   muted = false,
+  floating = false,
 }: {
   label: string;
   /** The label is not drawn — a heading above the control already says it. It still names the
@@ -34,6 +35,8 @@ export function Segmented<T extends string>({
    *  is drawn in soft ink on a dashed hairline instead of the accent wash, and a click on it sets it. It
    *  is not pressed — nothing is chosen — so a screen reader hears "כפי שנבנה" after its label instead. */
   muted?: boolean;
+  /** The row floats over a drawing or the 3D: its frame is the one ground under it (`segmentFloatClass`). */
+  floating?: boolean;
 }) {
   return (
     <div>
@@ -41,7 +44,7 @@ export function Segmented<T extends string>({
           `text-muted` version and take a prop to override it back — which one caller did, so the
           same control was labelled two ways on two screens. */}
       {!hideLabel && <span className={fieldLabelClassName}>{label}</span>}
-      <div role="group" aria-label={label} className={segmentFrameClass(false)}>
+      <div role="group" aria-label={label} className={floating ? segmentFloatClass : segmentFrameClass(false)}>
         {options.map(([v, optionLabel, Icon]) => (
           <button
             key={v}
@@ -73,6 +76,10 @@ export function segmentFrameClass(compact: boolean): string {
     ? "flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-surface p-0.5"
     : "flex gap-1 rounded-full border border-border bg-surface p-0.5";
 }
+
+/** The frame of a row that floats over a drawing or the 3D. It carries the ground and the shadow ITSELF:
+ *  a framed row inside a floating card read as two backgrounds (Alik, 2027-01-02). */
+export const segmentFloatClass = "flex gap-1 rounded-full border border-border bg-surface p-1 shadow-floating";
 
 export function segmentClass(on: boolean, compact: boolean): string {
   return (
