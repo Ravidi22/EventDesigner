@@ -11,7 +11,7 @@
 // Whatever is stored is read only through `cleanModel` — on save (product-write.ts) and on read.
 // Pure. Run: npm run check:item-model
 import { MATERIALS, type Material } from "./material";
-import { CRAFT_MM, QUILT_STYLES, SHINES, type CraftPattern, type QuiltStyle, type Shine } from "./finish";
+import { CRAFT_MM, CHASED_STYLES, QUILT_STYLES, SHINES, type ChasedStyle, type CraftPattern, type QuiltStyle, type Shine } from "./finish";
 import { pipingOf, softGrid, softTriangles } from "./soft-shapes";
 import type { MapAppearance } from "./types";
 
@@ -33,8 +33,13 @@ interface ModelPartBase {
   quilt?: { size: number; style?: QuiltStyle; border?: number };
   /** A worn, mottled velvet. */
   brushed?: true;
+  /** Its surface worked in relief or rough by nature (finish.ts ChasedStyle); `size`: one repeat of it, cm. */
+  relief?: { style: ChasedStyle; size?: number };
   /** Lit from inside: a lamp's shade, a bulb. */
   glows?: true;
+  /** Where in a glowing part its flame or bulb is: brightest at height `z` (cm, the item's), in `colour`, fading
+   *  to the part's own over `reach`. */
+  flame?: { z: number; reach: number; colour?: string };
   /** Where its middle stands, z its bottom (a ball's and a ring's: its centre). Absent = 0,0,0. */
   at?: P3;
   /** Turned on the plan, degrees. */
@@ -136,8 +141,21 @@ export function cleanPart(raw: unknown): ModelPart | null {
     if (size === null || border === null || (q?.style !== undefined && !style)) return null;
     base.quilt = { size, ...(style ? { style } : {}), ...(border ? { border } : {}) };
   }
+  if (p.relief !== undefined) {
+    const r = obj(p.relief);
+    const style = CHASED_STYLES.find((x) => x === r?.style);
+    const size = maybe(r?.size, CRAFT_MM.chased.min / 10, CRAFT_MM.chased.max / 10);
+    if (!style || size === null) return null;
+    base.relief = { style, ...(size ? { size } : {}) };
+  }
   if (p.brushed === true) base.brushed = true;
   if (p.glows === true) base.glows = true;
+  if (p.flame !== undefined) {
+    const f = obj(p.flame);
+    const [z, reach] = [num(f?.z, -REACH_CM, REACH_CM), num(f?.reach, 0.5, REACH_CM)];
+    if (z === null || reach === null || (f?.colour !== undefined && (typeof f.colour !== "string" || !HEX.test(f.colour)))) return null;
+    if (base.glows) base.flame = { z, reach, ...(typeof f?.colour === "string" ? { colour: f.colour.toLowerCase() } : {}) };
+  }
   if (p.at !== undefined) {
     const at = tuple(p.at, 3);
     if (!at) return null;
@@ -212,9 +230,11 @@ export function cleanPart(raw: unknown): ModelPart | null {
   }
 }
 
-/** What a part's cloth is worked in, when it says: its quilting, its worn pile. */
-export const clothOf = (p: ModelPart): CraftPattern | undefined =>
-  p.quilt ? { kind: "quilted", style: p.quilt.style ?? "diamonds", sizeMm: p.quilt.size * 10, ...(p.brushed ? { brushed: true } : {}) } : p.brushed ? { kind: "brushed", sizeMm: CRAFT_MM.brushed.usual } : undefined;
+/** One repeat of a relief that names none, cm: a leaf is the size of a hand, a stone's holes are small. */
+const RELIEF_CM: Record<ChasedStyle, number> = { scrolls: CRAFT_MM.chased.usual / 10, hammered: 12, rough: 20, pitted: 24, acanthus: 30 };
+/** What a part's surface is worked in, when it says: its relief, its quilting, its worn pile. */
+export const workedIn = (p: ModelPart): CraftPattern | undefined =>
+  p.relief ? { kind: "chased", style: p.relief.style, sizeMm: (p.relief.size ?? RELIEF_CM[p.relief.style]) * 10 } : p.quilt ? { kind: "quilted", style: p.quilt.style ?? "diamonds", sizeMm: p.quilt.size * 10, ...(p.brushed ? { brushed: true } : {}) } : p.brushed ? { kind: "brushed", sizeMm: CRAFT_MM.brushed.usual } : undefined;
 
 // ── what it costs ──
 /** Steps round a turned body, a ball, a rod's section: enough for its size to read as round. */

@@ -4,7 +4,7 @@
 // wears its group's finish (lib/catalog/model-groups.ts) and names the group, so a click picks it.
 //
 // Pure. Run: npm run check:item-model
-import { clothOf, copyPlaces, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
+import { workedIn, copyPlaces, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
 import { drawnPattern, statedFinish, type Pattern } from "@/lib/catalog/finish";
 import { finishedPart, modelGroups } from "@/lib/catalog/model-groups";
 import { PIPING_SECTION, pipingOf, softGrid } from "@/lib/catalog/soft-shapes";
@@ -15,13 +15,25 @@ import type { ItemContext } from "./item-context";
 import { dressedIn, ENVELOPE, materialRefOf, metalMaterial } from "./materials";
 import { type MaterialRef, type Part, type Vec3, vec3 } from "./types";
 
+/** Clear glass and crystal, as the room's own are drawn (components/scene/cut-crystal.ts). */
+const isGlass = (p: ModelPart): boolean => p.material === "crystal" || p.material === "glass-clear";
+/** A small cut stone - a hanging prism, a bead - sparkles by itself; a crystal arm, foot or vase is seen through, its
+ *  light down its edges; plain glass is blown thin, and read by its outline. As one even sheet all three were milk. */
+function glassOf(p: ModelPart): MaterialRef {
+  const colour = p.colour ?? "#f4f8fc";
+  if (p.material === "crystal" && ((p.shape === "box" && Math.min(...p.size) <= STONE_CM) || (p.shape === "ball" && p.radius * 2 <= STONE_CM))) return { colour, kind: "crystal", opacity: 1, cut: true };
+  const solid = p.material === "crystal";
+  return { colour, kind: solid ? "crystal" : "glass", opacity: 0.28, glass: solid ? "clear-solid" : "clear-wall", ...(solid ? {} : { thin: true as const }) };
+}
+const STONE_CM = 4;
+
 /** What a part is made of: its material in its colour, else a plain matt surface; the item's shade
  *  where it names no colour. A turned body or a plate is seen from both faces (a shade is open). */
-function surfaceOf(p: ModelPart, tone: string, pattern: Pattern | undefined): MaterialRef {
+function surfaceOf(p: ModelPart, tone: string, pattern: Pattern | undefined, kz: number): MaterialRef {
   const colour = p.colour ?? tone;
-  const ref: MaterialRef = p.glows ? { colour, kind: "lit" } : p.material ? materialRefOf(p.material, p.colour ?? (p.material === "metal" ? undefined : tone)) : { colour, kind: "matte" };
+  const ref: MaterialRef = p.glows ? { colour, kind: "lit", ...(p.flame ? { hot: { colour: p.flame.colour ?? "#ffc878", zMm: Math.round(p.flame.z * kz), mm: Math.round(p.flame.reach * kz) } } : {}) } : isGlass(p) ? glassOf(p) : p.material ? materialRefOf(p.material, p.colour ?? (p.material === "metal" ? undefined : tone)) : { colour, kind: "matte" };
   // The designer's pattern, else the design's own stitching; "plain" takes that off too.
-  const worn = pattern ? drawnPattern(pattern) : clothOf(p);
+  const worn = pattern ? drawnPattern(pattern) : workedIn(p);
   const dressed = dressedIn(ref, { ...(worn ? { pattern: worn } : {}), ...(p.shine && !p.glows ? { shine: p.shine } : {}) });
   return p.shape === "turned" ? { ...dressed, twoSided: true } : dressed;
 }
@@ -43,7 +55,7 @@ export function modelBody(ctx: ModelStand, model: ItemModel): ItemBuild {
   for (const [i, own] of model.parts.entries()) {
     const at = groups.findIndex((g) => g.parts.includes(i));
     const p = finishedPart(own, groups[at], worn[at]);
-    const material = surfaceOf(p, ctx.tone, worn[at].pattern);
+    const material = surfaceOf(p, ctx.tone, worn[at].pattern, kz);
     const piece = groups[at].key;
     for (const c of copyPlaces(p)) {
       const place = mm(placed(p.at ?? [0, 0, 0], c));
@@ -54,7 +66,7 @@ export function modelBody(ctx: ModelStand, model: ItemModel): ItemBuild {
         // Stitched within its border, the same cloth plain over its edge.
         const stitched = softGrid(p).inside.map((row) => row.map((d) => d >= border));
         const { pattern: _quilt, ...bare } = material;
-        b.parts.push({ ...body, only: stitched, piece }, { ...body, only: stitched.map((row) => row.map((on) => !on)), material: p.brushed ? { ...bare, pattern: clothOf({ ...p, quilt: undefined })! } : bare, piece });
+        b.parts.push({ ...body, only: stitched, piece }, { ...body, only: stitched.map((row) => row.map((on) => !on)), material: p.brushed ? { ...bare, pattern: workedIn({ ...p, quilt: undefined })! } : bare, piece });
       } else b.parts.push({ ...body, piece });
       if ((p.shape === "cushion" || p.shape === "shell") && p.piping) b.parts.push({ ...piped(p, p.piping, place, turn, material, { k, kz, kr }), piece });
     }

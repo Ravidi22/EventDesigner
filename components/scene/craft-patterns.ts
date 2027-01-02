@@ -4,7 +4,7 @@
 // grey — so a strand that goes over another also stands over it in the light.
 // Long form: docs/decisions/scene-3d.md "A surface has a craft".
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
-import type { CraftPattern, QuiltStyle } from "@/lib/catalog/finish";
+import type { ChasedStyle, CraftPattern, QuiltStyle } from "@/lib/catalog/finish";
 import { craftRepeat, isOpenWeave, openworkHoles, puffAt, QUILT_TALL, seededBy, vines, vitragePanes, type Hole } from "@/lib/scene/craft";
 import { patternColour, tint } from "@/lib/scene/pattern";
 
@@ -25,7 +25,7 @@ export interface CraftTextures {
 }
 
 /** Canvas side, px: a motif the size of a hand needs more than a weave of a few strands. */
-const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, worn: 1024, pleats: 512, chased: 512, grain: 512, marbled: 512, plume: 384, quilted: 1024, brushed: 512 };
+const SIDE: Record<CraftPattern["kind"], number> = { weave: 512, openwork: 1024, vitrage: 1024, vines: 1024, worn: 1024, pleats: 512, chased: 1024, grain: 512, marbled: 512, plume: 384, quilted: 1024, brushed: 512 };
 
 interface Pen {
   c: CanvasRenderingContext2D;
@@ -395,8 +395,102 @@ function drawGathers(pen: Pen, base: string): void {
   }
 }
 
+/** A running scroll of acanthus, one repeat high: a stem waving along, in each hollow a curl that ends in a rosette,
+ *  and from the stem lobed leaves that fold back over it. Stone: its ground is only a little darker than its crowns. */
+function drawAcanthus(pen: Pen, base: string): void {
+  const s = pen.w;
+  const { c, h } = pen;
+  // The ground is the same stone: a little in shadow, and grained.
+  c.fillStyle = tint(base, "#3a2414", 0.17);
+  c.fillRect(0, 0, s, s);
+  h.fillStyle = grey(0.1);
+  h.fillRect(0, 0, s, s);
+  const rnd = seededBy(20717);
+  for (let i = 0; i < 2600; i++) {
+    const [x, y, r, up] = [rnd() * s, rnd() * s, s * (0.002 + rnd() * 0.006), rnd()];
+    for (const [ctx, tone] of [[c, tint(base, up > 0.5 ? "#ffffff" : "#3a2414", 0.14 * rnd() + (up > 0.5 ? 0 : 0.14))], [h, grey(up * 0.22)]] as const) {
+      ctx.fillStyle = tone;
+      ctx.fillRect(x, y, r, r);
+    }
+  }
+  const LAYERS = 6;
+  const shade = (t: number) => tint(tint(base, "#3a2414", 0.3 * (1 - t)), "#ffffff", 0.24 * t * t);
+  type P = [number, number];
+  const line = (points: P[], wide: number, end = 0.35) => {
+    for (let k = 0; k < LAYERS; k++) {
+      const t = k / (LAYERS - 1);
+      for (const [ctx, tone] of [[c, shade(t)], [h, grey(0.25 + 0.7 * Math.sqrt(t))]] as const) {
+        ctx.strokeStyle = tone;
+        ctx.lineCap = "round";
+        for (let i = 1; i < points.length; i++) {
+          ctx.lineWidth = wide * s * (1 - ((1 - end) * i) / points.length) * (1 - t * 0.85);
+          ctx.beginPath();
+          ctx.moveTo(points[i - 1][0] * s, points[i - 1][1] * s);
+          ctx.lineTo(points[i][0] * s, points[i][1] * s);
+          ctx.stroke();
+        }
+      }
+    }
+  };
+  /** One lobe: a drop, pointed at its root, raised in the middle with a groove down it. */
+  const lobe = (x: number, y: number, a: number, len: number, wide: number) => {
+    for (let k = 0; k < LAYERS; k++) {
+      const t = k / (LAYERS - 1);
+      const q = 1 - t * 0.8;
+      for (const [ctx, tone] of [[c, shade(t)], [h, grey(0.3 + 0.7 * Math.sqrt(t))]] as const) {
+        ctx.save();
+        ctx.translate(x * s, y * s);
+        ctx.rotate(a);
+        ctx.fillStyle = tone;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(len * 0.35 * s, -wide * q * s, len * 0.95 * s, -wide * 0.9 * q * s, len * (1 - t * 0.14) * s, 0);
+        ctx.bezierCurveTo(len * 0.95 * s, wide * 0.9 * q * s, len * 0.35 * s, wide * q * s, 0, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  };
+  /** A leaf of an acanthus: lobes down both sides of a rib that bends, the longest in its middle. */
+  const leaf = (x: number, y: number, a: number, len: number, bend: number) => {
+    const rib: P[] = [[x, y]];
+    const N = 7;
+    for (let i = 1; i <= N; i++) {
+      const b = a + (bend * i) / N;
+      rib.push([rib[i - 1][0] + (Math.cos(b) * len) / N, rib[i - 1][1] + (Math.sin(b) * len) / N]);
+    }
+    for (let i = 1; i < N; i++) {
+      const b = a + (bend * i) / N;
+      const l = len * (0.2 + 0.26 * Math.sin((Math.PI * (i + 0.6)) / (N + 1)));
+      for (const side of [-1, 1]) lobe(rib[i][0], rib[i][1], b + side * 0.85, l, l * 0.3);
+    }
+    lobe(rib[N - 1][0], rib[N - 1][1], a + bend, len * 0.28, len * 0.08);
+    line(rib, len * 0.07);
+  };
+  tiled(pen, () => {
+    line(Array.from({ length: 49 }, (_, i): P => [i / 48, 0.5 + 0.3 * Math.cos((i / 48) * Math.PI * 2)]), 0.05, 1);
+    for (const [cx, cy, hand] of [[0, 0.42, 1], [0.5, 0.58, -1]] as const) {
+      const from = hand > 0 ? Math.PI * 0.62 : -Math.PI * 0.38;
+      const curl = Array.from({ length: 40 }, (_, i): P => {
+        const t = i / 39;
+        const a = from + t * 8.4;
+        const r = 0.235 * (1 - t) ** 0.75 + 0.05;
+        return [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
+      });
+      for (const [i, len] of [[3, 0.17], [9, 0.2], [15, 0.17], [21, 0.12]] as const) {
+        const a = Math.atan2(curl[i + 1][1] - curl[i][1], curl[i + 1][0] - curl[i][0]);
+        leaf(curl[i][0], curl[i][1], a - 0.75, len, -0.9);
+      }
+      line(curl, 0.045);
+      for (let k = 0; k < 8; k++) lobe(cx, cy, (k * Math.PI) / 4, 0.075, 0.028);
+      lobe(cx - 0.018, cy, 0, 0.036, 0.02);
+    }
+    for (const [x, y, a] of [[0.25, 0.5, -0.5], [0.75, 0.5, 0.5], [0.3, 0.08, 0.2], [0.8, 0.94, -0.2]] as const) leaf(x, y, a, 0.2, a > 0 ? 0.8 : -0.8);
+  });
+}
+
 /** Worked in relief. */
-function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: string, polished = false): void {
+function drawChased(pen: Pen, style: ChasedStyle, base: string, polished = false): void {
   const s = pen.w;
   const { c, h } = pen;
   const rnd = seededBy(35079);
@@ -437,6 +531,37 @@ function drawChased(pen: Pen, style: "scrolls" | "hammered" | "rough", base: str
           ctx.globalAlpha = 1;
         }
     });
+    return;
+  }
+  if (style === "pitted") {
+    // A pale stone: soft clouds of its own colour, a fine grain, and holes of every size, dark to the bottom.
+    c.fillStyle = base;
+    c.fillRect(0, 0, s, s);
+    h.fillStyle = grey(0.85);
+    h.fillRect(0, 0, s, s);
+    const clouds = Array.from({ length: 46 }, () => ({ x: rnd() * s, y: rnd() * s, r: s * (0.06 + rnd() * 0.16), up: rnd() }));
+    const pits = Array.from({ length: 2600 }, (_, i) => ({ x: rnd() * s, y: rnd() * s, r: s * (i < 330 ? 0.005 + rnd() * 0.0075 : 0.0016 + rnd() * 0.0034), turn: rnd() * Math.PI, deep: 0.45 + rnd() * 0.5 }));
+    tiled(pen, () => {
+      for (const d of clouds) {
+        const g = c.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r);
+        const tone = d.up > 0.5 ? "255,250,240" : "70,48,30";
+        g.addColorStop(0, `rgba(${tone},${0.06 + 0.1 * Math.abs(d.up - 0.5)})`);
+        g.addColorStop(1, `rgba(${tone},0)`);
+        c.fillStyle = g;
+        c.fillRect(d.x - d.r, d.y - d.r, d.r * 2, d.r * 2);
+      }
+      for (const d of pits)
+        for (const [ctx, tone, k] of [[h, grey(0.85 - d.deep * 0.8), 1.25], [c, tint(base, "#2a1a10", d.deep), 1]] as const) {
+          ctx.fillStyle = tone;
+          ctx.beginPath();
+          ctx.ellipse(d.x, d.y, d.r * k, d.r * 0.62 * k, d.turn, 0, Math.PI * 2);
+          ctx.fill();
+        }
+    });
+    return;
+  }
+  if (style === "acanthus") {
+    drawAcanthus(pen, base);
     return;
   }
   // Scrolls: the ground sunk and dark with age; on it curls that throw leaves, each raised round like a cast one.
@@ -802,7 +927,7 @@ export function craftTextures(p: CraftPattern, base: string, anisotropy: number)
       return { map: finish(c, true), height: finish(h, false), bump: 1.6, cut: false };
     case "chased":
       drawChased(pen, p.style, base, p.polished);
-      return { map: finish(c, true), height: finish(h, false), bump: p.style === "scrolls" ? 3 : p.style === "hammered" ? 1.5 : 2.6, cut: false };
+      return { map: finish(c, true), height: finish(h, false), bump: p.style === "scrolls" ? 3 : p.style === "hammered" ? 1.5 : p.style === "pitted" ? 1.4 : 2.6, cut: false };
     case "grain":
       drawGrain(pen, base, p.across);
       return { map: finish(c, true), bump: 0, cut: false };
