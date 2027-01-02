@@ -4,8 +4,8 @@ import { type Bounds } from "@/lib/studio/geometry";
 import { type VenueStructure } from "@/lib/venues/structure";
 import type { ResolvedZone } from "@/lib/venues/zone";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
-import { PORTRAIT_BACK_MM, PORTRAIT_EYE_MM } from "./viewpoints";
-import { focusViewpoint, FOCUS_ID, TABLE_TOP_MM, UNDER_CLOTH_MM, WALL_LOOK_MM, type FocusRef } from "./focus";
+import { PORTRAIT_EYE_MM, TABLE_BACK_MM, TABLE_PITCH_DEG, TABLE_TOP_MM } from "./viewpoints";
+import { focusViewpoint, FOCUS_ID, UNDER_CLOTH_MM, WALL_LOOK_MM, type FocusRef } from "./focus";
 import { starGores } from "@/lib/studio/ceiling-cloth";
 import type { StarRail } from "@/lib/studio/rail";
 
@@ -61,14 +61,18 @@ const doc = {
 } as unknown as DesignDocumentContent;
 const at = (selection: FocusRef[]) => focusViewpoint({ doc, structure, zones, bounds, selection });
 
-// One table: the tab's portrait — on the room's side of it, at standing height, looking at its top.
+// One table: the tab's portrait — on the room's side of it, from above it, looking at its top.
 const one = at([{ kind: "table", id: "t1" }]);
 assert(one && one.id === "focus:t1", "one table: id is the selection");
 assert(one && near(one.look.x, 2000) && near(one.look.y, 2000) && near(one.look.z, TABLE_TOP_MM), "one table: looks at its top");
-assert(one && near(one.eye.z, PORTRAIT_EYE_MM), "one table: eye at portrait height");
+const pitchOf = (v: { eye: { x: number; y: number; z: number }; look: { x: number; y: number } }) => (Math.atan2(v.eye.z - TABLE_TOP_MM, Math.hypot(v.eye.x - v.look.x, v.eye.y - v.look.y)) * 180) / Math.PI;
+assert(one && near(pitchOf(one), TABLE_PITCH_DEG, 0.01), `one table: looked down at, its plates over its chairs (${one && pitchOf(one)}°)`);
+// Under a low ceiling (or a neighbour's chandelier) the eye stays under it, and never below portrait height.
+const lowHall = (headroom: number) => focusViewpoint({ doc, structure, zones, bounds, selection: [{ kind: "table", id: "t1" }], sight: { standsAt: () => true, clear: () => true, headroom: () => headroom } });
+assert(lowHall(2300)?.eye.z === 2300 && lowHall(1200)?.eye.z === PORTRAIT_EYE_MM, "one table: the eye keeps under what hangs over it, never under portrait height");
 assert(one && one.eye.x > 2000 && one.eye.y > 2000, "one table: the eye is between the table and the room's middle");
 // Its reach is the half-diagonal of its box, as the tab's portrait reads it (tablePortraits).
-assert(one && near(Math.hypot(one.eye.x - 2000, one.eye.y - 2000), Math.hypot(1800, 1800) / 2 + PORTRAIT_BACK_MM, 2), "one table: stands reach + back off its centre");
+assert(one && near(Math.hypot(one.eye.x - 2000, one.eye.y - 2000), Math.hypot(1800, 1800) / 2 + TABLE_BACK_MM, 2), "one table: stands reach + back off its centre");
 
 // Two tables apart: framed together, from further back and higher.
 const two = at([{ kind: "table", id: "t1" }, { kind: "table", id: "t2" }]);

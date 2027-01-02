@@ -25,6 +25,8 @@ Writes start with `catalogActor()`; crew's one is `saveStockCount` (studio only,
 
 - **The catalog's grid cards are one height (2027-01-02).** A new line gets a fixed row in `product-card.tsx` and its skeleton.
 
+- **Search by words, not spellings**: lib/catalog/search.ts.
+
 - **The base library is copied, not shared (`lib/catalog/standard/`).**
   - Each studio gets its OWN rows (`npm run catalog:standard` backfills); nothing crosses organisations.
   - Ids are UUIDv5 over (organisation, item key): a re-run adds only what is new and never overwrites a row.

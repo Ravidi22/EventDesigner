@@ -12,6 +12,7 @@
 // This module never reads a price: `Resolved.price`, `unitPrice`, the studio's cost and
 // `supplierId` are not read anywhere under lib/scene (`check:costs` scans the folder), and the
 // check proves the fixture's secret price never reaches the scene.
+import { MODEL_CATEGORIES } from "@/lib/catalog/item-model";
 import { flowerAreaIn, resolve, aisleOf, chairBlockOf, planRugJoins, withResolved } from "@/lib/studio/catalog-resolver";
 import { itemProductOf, itemVariantId } from "@/lib/venues/item";
 import { placementFootprint } from "@/components/footprint-shape";
@@ -310,7 +311,8 @@ function ceilingPlacement(input: SceneInput, out: SceneCollector, p: Placement, 
   // The chain reaches from the item's top to the ceiling; open sky hangs from nothing.
   const top = z + ctx.heightMm;
   if (roofedMm && roofedMm > top) ctx.chainMm = roofedMm - top;
-  const flowers = kind === "flowers" || kind === "centerpiece";
+  // A centrepiece designed of parts is that design (itemBody), not a cloud of flowers.
+  const flowers = (kind === "flowers" || kind === "centerpiece") && !(product && MODEL_CATEGORIES.has(product.category) && product.appearance?.model);
   let build = flowers ? hungFlowersBody(ctx) : itemBody(kind, ctx);
   // A drooped arm never hangs below the hang height (./hung-floor.ts): the item hangs that much higher,
   // and its chain is that much shorter.

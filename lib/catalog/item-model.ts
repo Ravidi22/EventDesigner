@@ -74,7 +74,7 @@ const REACH_CM = 3000;
 /** The categories whose 3D is one body standing (or hanging) by itself — and the chairs, whose design
  *  every seat round a table is built in too (lib/scene/chairs.ts chairLookOfRow). Not a table, a cloth
  *  or a stage: the room builds those from the drawing. Not flowers: they are drawn from their stems. */
-export const MODEL_CATEGORIES: ReadonlySet<string> = new Set(["chairs", "lamps", "candlesticks", "vases", "chandeliers", "columns", "fountains", "arches", "gates", "sofas", "bars", "chuppahs", "backdrops", "trees", "other"]);
+export const MODEL_CATEGORIES: ReadonlySet<string> = new Set(["chairs", "lamps", "candlesticks", "vases", "chandeliers", "columns", "fountains", "arches", "gates", "sofas", "bars", "chuppahs", "backdrops", "trees", "centerpieces", "game-tables", "other"]);
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);

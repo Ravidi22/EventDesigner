@@ -6,6 +6,7 @@ import { AtSign, MapPin, MessageCircle, PackageOpen, Phone } from "lucide-react"
 import type { MarketItem } from "@/lib/marketplace/types";
 import { addToCatalog } from "@/lib/marketplace/actions";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
+import { textMatches } from "@/lib/catalog/search";
 import { isSupplierCategory } from "@/lib/catalog/built-in";
 import { useProductViewer } from "../../catalog/use-product-viewer";
 import { useHeaderSearch } from "@/components/header-search-context";
@@ -88,7 +89,7 @@ export function SupplierShop({
       (i) =>
         (!category || i.product.category === category) &&
         (!notMine || !i.inCatalog) &&
-        (!q || `${i.product.name} ${CATEGORY_BY_ID[i.product.category]?.label ?? ""}`.toLowerCase().includes(q)),
+        (!q || textMatches(`${i.product.name} ${CATEGORY_BY_ID[i.product.category]?.label ?? ""}`, q)),
     )
     .sort((a, b) => {
       if (sort === "name") return 0; // the server's order is by name

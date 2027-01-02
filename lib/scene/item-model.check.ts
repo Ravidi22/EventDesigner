@@ -101,6 +101,14 @@ assert(bodyOf(lamp).parts.length < 10, "a row with no model keeps its picture");
 assert(modelRefusal(lamp) === null && /שולחנות/.test(modelRefusal({ ...lamp, category: "tables" }) ?? "") && !!modelRefusal({ ...lamp, archived: true }) && !!modelRefusal({ ...lamp, dimensions: { heightMm: 0, diameterMm: 350 } }), "a table, an archived row and one with no height take none");
 assert([...MODEL_CATEGORIES].every((c) => CATEGORY_BY_ID[c]), "every category named exists");
 
+// A centrepiece and a game table stand as their designs — a centrepiece hung from the ceiling too, never as a cloud of flowers.
+for (const [category, layer] of [["centerpieces", "table"], ["centerpieces", "ceiling"], ["game-tables", "floor"]] as const) {
+  const own = { ...designed, category, layer };
+  assert(modelRefusal(own) === null, `${category}: takes a design`);
+  const parts = bodyOf(own).parts.filter((p) => p.piece?.startsWith("model:"));
+  assert(parts.length === read.solids, `${category} on ${layer}: drawn from its parts (${parts.length} of ${read.solids})`);
+}
+
 // Every solid, turned and moved, drawn where it was measured.
 for (const part of [
   { shape: "box", size: [10, 4, 6], at: [5, 3, 2], turn: 30 },
@@ -170,7 +178,7 @@ assert(-Math.sin(turned) * toTable[0] + Math.cos(turned) * toTable[1] > 0, "its 
 // Its cloth: measured along the surface, so a stitching keeps its size round the wings.
 const shell = softGrid(cleanPart({ shape: "shell", rows: [0, 20].map((z) => [-90, -45, 0, 45, 90].map((a) => [20 * Math.sin((a * Math.PI) / 180), 20 - 20 * Math.cos((a * Math.PI) / 180), z])), thickness: 2 }) as never);
 const half = shell.laid[6].slice(0, shell.laid[6].length / 2).map(([x]) => x);
-near(Math.max(...half) - Math.min(...half), 20 * Math.PI, 1.5, "a half circle of cloth is as long as its arc");
+near(Math.max(...half) - Math.min(...half), 19.5 * Math.PI, 2, "a half circle of cloth is as long as its arc (its inner face, a centimetre in)");
 // A border leaves the edge and the far face plain: two parts of one skin, every cell in exactly one.
 const bordered = cleanPart({ shape: "shell", rows: [0, 20, 40].map((z) => [-20, 0, 20].map((x) => [x, 0, z])), thickness: 4, quilt: { size: 5, border: 4 } })!;
 const halves = bodyOf(withModel({ ...lamp, dimensions: { heightMm: 730, diameterMm: 350 } }, { sizeCm, parts: [bordered] })).parts.filter((p) => p.shape === "sheet");

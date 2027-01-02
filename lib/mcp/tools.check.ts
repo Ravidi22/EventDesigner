@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
 import type { Product } from "@/lib/catalog/types";
 import { AI_SCOPES } from "@/lib/auth/oauth";
+import { MODEL_CATEGORIES } from "@/lib/catalog/item-model";
 import { categoriesFor, cm, detail, examplesOf, findDuplicates, searchProducts, summarize } from "./catalog-view";
 import { CHANGE_FIELDS, PRODUCT_FIELDS, REGISTERED_TOOLS, STUDIO_ONLY, SUPPLIER_FIELDS, TOOL_SCOPES, serverInfo, serverInstructions, toolsFor, type ToolName } from "./tools";
 import { designNote } from "./tools-models";
@@ -164,6 +165,8 @@ assert(supplier.length >= studio.length && supplier.every((c) => c.creatable ===
 assert(studio.every((c) => c.label && c.group), "every category has a Hebrew label and group");
 assert(studio.every((c) => !!c.placement), "every category says where its products stand");
 assert(studio.find((c) => c.id === "chandeliers")?.placement === "תלוי מהתקרה" && studio.find((c) => c.id === "tables")?.placement === "עומד על הרצפה", "…a chandelier from the ceiling, a table on the floor");
+assert(studio.filter((c) => c.takes3d).length === MODEL_CATEGORIES.size && studio.find((c) => c.id === "centerpieces")?.takes3d === true && studio.find((c) => c.id === "tables")?.takes3d === false, "every category says whether design_product takes it");
+assert(studio.find((c) => c.id === "curtains")?.priceUnit === "m" && studio.find((c) => c.id === "rugs")?.priceUnit === "m2", "a new curtain is priced per metre, a new rug per m²");
 const examples = examplesOf([{ ...({} as Product), id: "a", name: "שולחן 1", category: "tables", archived: false } as Product, { id: "b", name: "שולחן 2", category: "tables", archived: true } as Product]);
 assert(categoriesFor(false, examples).find((c) => c.id === "tables")?.examples?.join() === "שולחן 1", "examples are the business's own live rows");
 
@@ -220,6 +223,8 @@ const list = [
 assert(searchProducts(list, "כיסא", undefined).map((p) => p.id).join() === "p1", "words match the name; archived rows are left out");
 assert(searchProducts(list, "זהב", undefined).map((p) => p.id).join() === "p1", "…or a shade");
 assert(searchProducts(list, undefined, "tables").map((p) => p.id).join() === "p2", "a category narrows");
+assert(searchProducts(list, "כסא", undefined).map((p) => p.id).join() === "p1", "…however it is spelled");
+assert(searchProducts([product({ id: "f", name: "סידור קטן", category: "flower-arrangements" })], "סידורי פרחים", undefined).length === 1, "…and the category's other names");
 assert(searchProducts(list, "  ", undefined).length === 2, "an empty query is everything live");
 assert(searchProducts(list, "שולחן כיסא", undefined).length === 0, "every word must match");
 const dups = findDuplicates([
@@ -262,6 +267,16 @@ assert(categoryFor("ש") === undefined && categoryFor(" ") === undefined, "…bu
 assert(categoryFor("אג") === undefined, "…nor a fragment under three letters, even one only one label has (PR #53 review)");
 const cloth = made(newProductFrom({ name: "מפה", category: "tablecloths", sizeCm: { width: 300, depth: 300 } }, ctx()));
 assert(cloth.dimensions.heightMm === 0, "a category that asks no height takes none");
+{
+  const stool = made(newProductFrom({ name: "כיסא בר", category: "chairs", sizeCm: { width: 40, depth: 40, height: 105 }, seatHeightCm: 75 }, ctx()));
+  assert(stool.appearance?.chair?.seatMm === 750 && summarize(stool, { seesMoney: false }).seatHeightCm === 75, "a chair's seat height is written and read back");
+  const lower = made(changedProduct(stool, { seatHeightCm: 65 }, ctx()));
+  assert(lower.appearance?.chair?.seatMm === 650 && lower.dimensions.heightMm === 1050, "…changed, the chair as tall as it was");
+  assert(/בין 20 ל־93/.test(why(changedProduct(stool, { seatHeightCm: 100 }, ctx()))), "…never so high that no back is left");
+  assert(/רק לכיסאות/.test(why(newProductFrom({ name: "ספה", category: "sofas", sizeCm: { width: 200, depth: 80, height: 80 }, seatHeightCm: 45 }, ctx()))), "…a chair's alone");
+  const designed = { ...stool, appearance: { ...stool.appearance!, model: { sizeCm: { width: 40, depth: 40, height: 105 }, parts: [] } } };
+  assert(/design_product/.test(why(changedProduct(designed, { seatHeightCm: 65 }, ctx()))) && summarize(designed, { seesMoney: false }).seatHeightCm === undefined, "…and a chair with a design of its own has its seat there");
+}
 const drape = made(newProductFrom({ name: "וילון שיפון", category: "curtains", sizeCm: { height: 320 }, priceUnit: "m" }, ctx()));
 assert(drape.dimensions.widthMm === undefined && drape.priceUnit === "m", "a stretch row has a height only; a price per metre");
 const panel = made(newProductFrom({ name: "קיר פרחים", category: "backdrops", sizeCm: { width: 300 } }, ctx()));

@@ -7,6 +7,7 @@ import type { MarketItem, MarketShop } from "@/lib/marketplace/types";
 import { addToCatalog, fetchMarketplace } from "@/lib/marketplace/actions";
 import { alternatives, regionOf } from "@/lib/marketplace/compare";
 import { CATEGORIES, CATEGORY_BY_ID } from "@/lib/catalog/categories";
+import { textMatches } from "@/lib/catalog/search";
 import { useHeaderSearch } from "@/components/header-search-context";
 import { ControlBar, FilterChip } from "@/components/control-bar";
 import { EmptyState, NoResults } from "@/components/empty-state";
@@ -93,8 +94,8 @@ export function MarketplaceScreen({ data }: { data: MarketShop[] | Promise<Marke
     .map((shop) => {
       if (!q) return { shop };
       const own = `${shop.supplier.name} ${shop.supplier.address ?? ""} ${shop.categories.map((c) => CATEGORY_BY_ID[c.id]?.label ?? "").join(" ")}`;
-      if (own.toLowerCase().includes(q)) return { shop };
-      const matches = shop.names.filter((n) => n.toLowerCase().includes(q)).length;
+      if (textMatches(own, q)) return { shop };
+      const matches = shop.names.filter((n) => textMatches(n, q)).length;
       return matches > 0 ? { shop, matches } : null;
     })
     .filter((x): x is { shop: MarketShop; matches?: number } => x !== null)
@@ -111,13 +112,13 @@ export function MarketplaceScreen({ data }: { data: MarketShop[] | Promise<Marke
   );
   // The chips count what the search finds ("ורד" → פרחים 38 · בדים 3), as the board draws them.
   const itemCounts = new Map<string, number>();
-  for (const i of inView) if (!q || `${i.product.name} ${i.supplier.name}`.toLowerCase().includes(q)) itemCounts.set(i.product.category, (itemCounts.get(i.product.category) ?? 0) + 1);
+  for (const i of inView) if (!q || textMatches(`${i.product.name} ${i.supplier.name}`, q)) itemCounts.set(i.product.category, (itemCounts.get(i.product.category) ?? 0) + 1);
   const itemCategories = CATEGORIES.filter((c) => itemCounts.has(c.id))
     .map((c) => ({ id: c.id, label: c.label, count: itemCounts.get(c.id)! }))
     .sort((a, b) => b.count - a.count);
   const compareIds = compare && alt ? new Set([compare.product.id, ...(alt.get(compare.product.id) ?? []).map((o) => o.id)]) : null;
   const shownItems = inView
-    .filter((i) => (compareIds ? compareIds.has(i.product.id) : (!category || i.product.category === category) && (!q || `${i.product.name} ${i.supplier.name}`.toLowerCase().includes(q))))
+    .filter((i) => (compareIds ? compareIds.has(i.product.id) : (!category || i.product.category === category) && (!q || textMatches(`${i.product.name} ${i.supplier.name}`, q))))
     .sort((a, b) => {
       if (itemSort === "name") return a.product.name.localeCompare(b.product.name, "he");
       const pa = a.wholesalePrice ?? Infinity;

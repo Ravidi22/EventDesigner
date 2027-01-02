@@ -45,6 +45,7 @@ const SIZE = z
     height: z.number().min(0).max(100_000).optional(),
   })
   .describe("Centimetres. Which ones a category needs is its measuredBy (list_categories); a height in whole cm.");
+const SEAT = z.number().min(20).max(100).optional().describe("Chairs only: the seat's height above the floor, whole cm (a dining chair 45, a bar stool 75). The chair's own height is sizeCm.height.");
 const SHADE = z.object({
   name: z.string().min(1).max(60).describe("The shade or version, in Hebrew (\"זהב\", \"לבן\")."),
   colour: z.string().max(7).optional().describe("Hex colour of the shade, e.g. #c8a24a."),
@@ -54,6 +55,7 @@ export const PRODUCT_FIELDS = {
   name: z.string().min(1).max(200).describe("The product's name, in Hebrew as the person writes it."),
   category: z.string().min(1).max(60).describe("A category id (or its Hebrew label) from list_categories with creatable: true."),
   sizeCm: SIZE.optional(),
+  seatHeightCm: SEAT,
   fields: z.record(z.string().max(40), z.number().int().min(0).max(10_000)).optional().describe("The category's count fields by key (list_categories), e.g. {\"seats\": 10}."),
   spec: z.string().max(2000).optional().describe("Free specification text (materials, what is included)."),
   price: money.optional().describe("What the CLIENT pays, in ₪, per priceUnit."),
@@ -69,6 +71,7 @@ export const CHANGE_FIELDS = {
   name: PRODUCT_FIELDS.name.optional(),
   category: PRODUCT_FIELDS.category.optional(),
   sizeCm: SIZE.optional(),
+  seatHeightCm: SEAT,
   fields: PRODUCT_FIELDS.fields,
   spec: z.string().max(2000).nullable().optional().describe("New specification text; null clears it."),
   price: money.nullable().optional().describe("New client price in ₪; null clears it."),
@@ -183,7 +186,7 @@ export const CATALOG_TOOLS = {
       {
         title: "List catalog categories",
         description:
-          "The catalog's categories: id, Hebrew label, group, where a product of it stands (placement), other names people use for it (aliases), up to three of the business's own products in it (examples), shape (measuredBy), whether a height is needed, count fields, the price unit, and whether a new product may be created in it. Call before creating products.",
+          "The catalog's categories: id, Hebrew label, group, where a product of it stands (placement), other names people use for it (aliases), up to three of the business's own products in it (examples), shape (measuredBy), whether a height is needed, count fields, the price unit, whether a new product may be created in it, and whether a product of it may be given a 3D of its own with design_product (takes3d; the others Eve builds from the drawing or from their own fields). Call before creating products.",
         annotations: READ_ONLY,
       },
       async () => {
@@ -198,7 +201,7 @@ export const CATALOG_TOOLS = {
       {
         title: "Search the catalog",
         description:
-          "Find products in the business's catalog by words (name, spec, category, shade) and/or a category id. Returns, per product, everything create_products can write: id, name, category, size in cm, price, count fields, stock, style tags, supplier (money roles), shades with their colour and own price, and whether it has a photo. Archived products are left out. Page with offset.",
+          "Find products in the business's catalog by words (name, spec, category, shade) and/or a category id. Returns, per product, everything create_products can write: id, name, category, size in cm, a chair's seat height, price, count fields, stock, style tags, supplier (money roles), shades with their colour and own price, and whether it has a photo. Archived products are left out. Page with offset.",
         inputSchema: {
           query: z.string().max(200).optional().describe("Words to match, in Hebrew or as written in the catalog. Empty = everything."),
           category: z.string().max(60).optional().describe("A category id from list_categories."),

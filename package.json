@@ -211,6 +211,7 @@
     "check:region": "tsx lib/venues/region-edit.check.ts",
     "check:underlay": "tsx lib/venues/underlay.check.ts",
     "check:csv": "tsx lib/catalog/csv.check.ts",
+    "check:catalog-search": "tsx lib/catalog/search.check.ts",
     "check:setting-categories": "tsx lib/catalog/setting-categories.check.ts",
     "check:refile": "tsx lib/catalog/refile.check.ts",
     "check:catalog-storage": "tsx lib/catalog/storage.check.ts",
