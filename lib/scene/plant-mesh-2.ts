@@ -531,6 +531,43 @@ const SNAPDRAGON: SpikeStem = { spike: { floret: snapFloret, n: 20, size: [26, 1
 const GLADIOLUS: SpikeStem = { spike: { floret: gladFloret, n: 9, size: [48, 30], out: 0.25, lift: 0.3, oneSided: true, buds: 5, budLen: 32 }, frac: 0.5, stemR: 5, leaves: basal(3, 420, 30, { lean: 0.12, droop: 0.15 }) };
 const VERONICA: SpikeStem = { spike: { fuzz: 9, bumps: 55 }, frac: 0.28, stemR: 2.6, leaves: opposite(6, 75, 14, { t0: 0.25, t1: 0.95, rise: 0.9 }), nod: 0.45 };
 const DELPHINIUM: SpikeStem = { spike: { floret: delphFloret, n: 16, size: [32, 18], out: 0.4, lift: 0.15, buds: 5, budLen: 12 }, frac: 0.45, stemR: 4.5, leaves: cutLeaves(4, 90, 0.2, 0.85) };
+/** A delphinium belladonna (דלפיניום בלדונה), the florist's BLOSSOM BRANCH: a thin wiry stem, arched, with
+ *  side twigs, and on them single open florets with air between and small buds to the tips. */
+const belladonnaFloret: FloretFn = (rnd) => {
+  const f = emptyMesh();
+  ring(f, 5, rnd() * 6, rnd, P({ base: 0.03, len: 0.95, wid: 0.62, open: 0.95, curl: 0.25, cup: 0.45, rows: 3, cols: 3, dark: 0.74, light: 1 }));
+  return f;
+};
+function belladonnaInto(heads: BloomMesh, green: BloomMesh, path: V3[], len: number, rnd: () => number): void {
+  const TWIGS = 9;
+  const side = (at: V3, dir: V3, L: number, florets: number) => {
+    const twig = arc(at, dir, Z, L, 0.25, 0.35, 5);
+    tubeInto(green, twig, 1.1, 0.6, 0.72, 3);
+    for (let i = 0; i < florets; i++) {
+      const { p, d } = along(twig, florets === 1 ? 1 : 0.35 + (0.65 * i) / (florets - 1));
+      const az = rnd() * 6.28;
+      const look = unit(add(d, [Math.cos(az) * 0.9, Math.sin(az) * 0.9, 0.1]));
+      placeInto(heads, belladonnaFloret(rnd), add(p, mul(look, 5)), look, 0, 15 * (0.8 + 0.45 * rnd()));
+    }
+    budAt(heads, twig[twig.length - 1], unit(sub(twig[twig.length - 1], twig[twig.length - 2])), 9, rnd, 0.4);
+  };
+  for (let k = 0; k < TWIGS; k++) {
+    const t = 0.08 + (0.84 * k) / TWIGS;
+    const { p, d } = along(path, t);
+    const [u, v] = across(d, Math.abs(d[2]) > 0.95 ? X : Z);
+    const az = k * GOLDEN + rnd() * 0.5;
+    side(p, unit(add(add(mul(u, Math.cos(az)), mul(v, Math.sin(az))), mul(d, 0.9))), len * (0.15 * (1 - 0.6 * t)) * (0.8 + 0.4 * rnd()), k < 6 ? 3 : 2);
+  }
+  for (const t of [0.93, 0.97, 1]) budAt(heads, along(path, t).p, along(path, t).d, 9, rnd, 0.4);
+}
+const belladonnaHead: HeadBuilder = (m, rnd) => belladonnaInto(m, m, arc([0, 0, 0], Z, X, 130, 0, 0.2, 8), 420, rnd);
+const belladonnaStem: StemBuilder = (len, rnd) => {
+  const st: StemMesh = { heads: emptyMesh(), green: emptyMesh() };
+  const stem = arc([0, 0, 0], Z, X, len * 0.97, 0, 0.3, 14);
+  tubeInto(st.green, stem, 2.4, 1, 0.62, 4);
+  belladonnaInto(st.heads, st.green, stem.slice(4), len, rnd);
+  return st;
+};
 const STOCK: SpikeStem = { spike: { floret: stockFloret, n: 22, size: [24, 14], out: 0.3, lift: 0.35, buds: 4, budLen: 9 }, frac: 0.35, stemR: 5, leaves: alternate(12, 80, 18, { t0: 0.2, t1: 0.98, rise: 1.4, droop: 0.4 }) };
 
 // --- plumes and chenille -----------------------------------------------------------------------------
@@ -1093,6 +1130,7 @@ export const HEADS_2: Readonly<Record<string, HeadBuilder>> = {
   gladiolus: spikeHead(GLADIOLUS),
   veronica: spikeHead(VERONICA),
   delphinium: spikeHead(DELPHINIUM),
+  "delphinium-belladonna": belladonnaHead,
   stock: spikeHead(STOCK),
   astilbe: astilbeHead,
   "bells-of-ireland": greenBellHead,
@@ -1156,6 +1194,7 @@ export const STEMS_2: Readonly<Record<string, StemBuilder>> = {
   gladiolus: spikeStem(GLADIOLUS),
   veronica: spikeStem(VERONICA),
   delphinium: spikeStem(DELPHINIUM),
+  "delphinium-belladonna": belladonnaStem,
   stock: spikeStem(STOCK),
   astilbe: astilbeStem,
   "bells-of-ireland": greenBellStem,

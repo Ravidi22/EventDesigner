@@ -196,17 +196,12 @@
   .phone-canvas .scene-bar {
     max-width: calc(100% - 16px);
   }
-  /* The client view's bar also has the light and the full screen: its viewpoints take a row of their own. */
+  /* The client view's bar also has the light and the full screen. It stays ONE row like the designer's: the
+     viewpoints' names give way and scroll, and of the dividers only the one beside them is left. */
   .phone-canvas .scene-bar:has(> [role="group"]) {
-    flex-wrap: wrap;
-    justify-content: center;
-    border-radius: 22px;
+    gap: 2px;
   }
-  .phone-canvas .scene-bar:has(> [role="group"]) > .overflow-x-auto {
-    flex: 1 0 100%;
-    justify-content: safe center;
-  }
-  .phone-canvas .scene-bar:has(> [role="group"]) > .overflow-x-auto + span {
+  .phone-canvas .scene-bar:has(> [role="group"]) > button ~ span {
     display: none;
   }
   /* The panel's own fields are up: the bar would cover what is left of the plan. It is back when the
@@ -297,6 +292,10 @@
 
 /* Narrower than the strip and the icon together: it is always under the strip. */
 @media screen and (max-width: 359.98px) {
+  /* All of the client view's bar in one row. */
+  .phone-canvas .scene-bar:has(> [role="group"]) button:has(> svg:only-child) {
+    min-width: 40px;
+  }
   .phone-canvas:has(.view-cluster) .canvas-strip {
     max-width: calc(100% - 16px);
   }

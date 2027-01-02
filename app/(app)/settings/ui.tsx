@@ -6,35 +6,9 @@ import { initialsOf } from "@/lib/team/types";
 import { useViewOnly } from "@/components/view-only";
 
 // The pieces every settings section is built from. Kept here rather than in components/ because
-// nothing outside this route uses them yet — the moment a second screen wants a Panel, it moves.
+// nothing outside this route uses them yet. Panel has moved: the client's help is made of it too.
 
-/** A settings card: heading, optional hint, optional action in the header's end corner. */
-export function Panel({
-  title,
-  hint,
-  action,
-  children,
-  className = "",
-}: {
-  title: string;
-  hint?: ReactNode;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={`rounded-lg card ${className}`}>
-      <header className="flex items-start justify-between gap-4 border-b border-border-soft px-6 py-5">
-        <div className="min-w-0">
-          <h2 className="font-display text-h2 text-ink">{title}</h2>
-          {hint && <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-ink-soft">{hint}</p>}
-        </div>
-        {action && <div className="shrink-0">{action}</div>}
-      </header>
-      <div className="px-6 py-5">{children}</div>
-    </section>
-  );
-}
+export { Panel } from "@/components/panel";
 
 /** Initials disc. The three tones carry meaning: the gradient is you (matching the sidebar's
  *  profile card), tinted is a teammate, and a plain outline is someone from outside the studio —

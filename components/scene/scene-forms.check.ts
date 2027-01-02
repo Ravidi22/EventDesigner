@@ -367,11 +367,12 @@ function count(bodies: BodyNode[], m: number): number {
 // measured no slower for it, its forms being lighter where most of the tables stand. Raised again the same
 // day for Eve's own chairs as measured models, the cloth's soft edge and the smooth vase: a hall of 16 set
 // tables and 160 chairs takes 16 to 21 % longer a frame at the same pixels, and with the fewer pixels a slow
-// machine draws while it moves (motion-quality.ts) 45 % less than before both.
+// machine draws while it moves (motion-quality.ts) 45 % less than before both. Raised by 2.5 % on 2027-01-02,
+// when a full arrangement became packed flowers with no bare green (lib/scene/flower-pack.ts).
 const said: string[] = [];
 for (const [name, bodies, budget] of [
-  ["the drawn setting", table(null), { close: 288_000, near: 162_000, far: 61_000 }],
-  ["a classic setting", classic, { close: 355_000, near: 213_000, far: 77_000 }],
+  ["the drawn setting", table(null), { close: 288_000, near: 165_000, far: 62_000 }],
+  ["a classic setting", classic, { close: 355_000, near: 216_000, far: 78_000 }],
 ] as const) {
   const got = { close: count(bodies, 0), near: count(bodies, 4), far: count(bodies, 14) };
   for (const k of ["close", "near", "far"] as const) assert(got[k] <= budget[k], `${name}: a table ${k} is ${got[k]} triangles, over its ${budget[k]}`);

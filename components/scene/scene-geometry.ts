@@ -1253,6 +1253,18 @@ function bloomGeometry(part: Extract<Part, { shape: "bloom" }>): BufferGeometry 
   g.setAttribute("color", new Float32BufferAttribute(mesh.colours, 3));
   g.setIndex(mesh.indices);
   g.computeVertexNormals();
+  // A mophead is lit as the round thing it is: each sepal by its own face alone, it was a ball of torn paper.
+  if (part.plant === "hydrangea" && part.form === "plant-head") {
+    const nrm = g.getAttribute("normal");
+    for (let i = 0; i < nrm.count; i++) {
+      const [x, y, z] = [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]];
+      const l = Math.hypot(x, y, z) || 1;
+      // Seen from behind, a sepal's own normal is turned over by the two-sided material; here it must not be.
+      const s = nrm.getX(i) * x + nrm.getY(i) * y + nrm.getZ(i) * z < 0 ? -1 : 1;
+      const v = new Vector3(s * nrm.getX(i) + x / l, s * nrm.getY(i) + y / l, s * nrm.getZ(i) + z / l).normalize();
+      nrm.setXYZ(i, v.x, v.y, v.z);
+    }
+  }
   return g;
 }
 
@@ -1442,7 +1454,7 @@ export function partGeometry(part: Part): BufferGeometry {
     case "leaves":
       return leavesGeometry(part);
     case "bloom":
-      return bloomGeometry(part);
+      return tilted(bloomGeometry(part), part.tiltDeg);
     case "extrude":
       return extrudeGeometry(part.outline, part.h, part.holes, part.bevel, part.bevelMm);
     case "lathe": {
@@ -1963,6 +1975,7 @@ export function geometrySignature(body: BodyNode): string {
         if (p.bendDeg) num(p.bendDeg);
         // Marked, so a lean never reads as a bend.
         if (p.leanDeg) str(`lean${p.leanDeg}`);
+        if (p.tiltDeg || p.rotDeg) str(`set${p.tiltDeg ?? 0},${p.rotDeg ?? 0}`);
         break;
       case "leaves":
         v3(p.centre);

@@ -228,7 +228,7 @@ import { EventPalette } from "@/components/event-palette";
 import { ScenePreview } from "./scene-preview";
 import { SceneToggleButton } from "@/components/scene-toggle-button";
 import { HoldWhileDragging } from "./hold-while-dragging";
-import { EndPanel, openEndPanel, PanelGroups, PanelList, PanelListFolded, PanelListHeading, PanelListRow, type PanelGroup } from "@/components/end-panel";
+import { EndPanel, FactRow, openEndPanel, PanelGroups, PanelList, PanelListFolded, PanelListHeading, PanelListRow, type PanelGroup } from "@/components/end-panel";
 import { Note } from "@/components/inspector-bar";
 import { useRoleCan } from "@/components/studio-role-context";
 import { listCrumb, planListRows, type PlanListRow } from "@/lib/studio/plan-list";
@@ -255,16 +255,6 @@ const PLANE_ICON: Record<Plane, LucideIcon> = { tables: Circle, table: Flower2, 
 function rowFigure(row: PlanListRow): string | number {
   if (!row.meta) return row.count;
   return row.plane === "tables" && !row.key.startsWith("block:") ? `${row.count} · ${row.meta}` : row.meta;
-}
-
-/** A read-only figure in an end-panel group: what it is, and how many. */
-function FactRow({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="flex min-h-8 items-center justify-between gap-3 text-[13px]">
-      <span className="text-ink-soft">{label}</span>
-      <span className="nums font-semibold text-ink">{value}</span>
-    </div>
-  );
 }
 
 const uid = () => crypto.randomUUID();
