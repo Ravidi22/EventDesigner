@@ -34,10 +34,12 @@ import { type DeviceProfile, hasSteppedDown, resolveDevice, shownProfile, slowWa
 import { type CameraPose, SceneCamera } from "./scene-camera";
 import { type AssignOpts, EmitterLights, type RigLock, SceneLights } from "./scene-lights";
 import { roofsOf } from "./light-rig";
+import { CeilingRigView } from "./ceiling-rig";
+import { RoomLight } from "./room-light";
 import { motionQuality } from "./motion-quality";
 import { pieceOfHit } from "./drawn-bodies";
 import { OutlineWarmup, SceneNodes } from "./scene-nodes";
-import { isClick, nextClick, type PendingClick } from "./scene-rules";
+import { BEAM_BY_MOOD, isClick, nextClick, type PendingClick } from "./scene-rules";
 import { SETTLE_MS } from "./scene-settle";
 import { StudioGlow } from "./studio-glow";
 import { EXPORT_LOD_SCALE, type ViewerHandle } from "./viewer-handle";
@@ -660,6 +662,11 @@ export default function SceneViewer({
   const rigRef = useRef<RigLock | null>(null);
   const roofs = useMemo(() => roofsOf(scene), [scene]);
   const room = useMemo<RoomFrame>(() => ({ ...scene.bounds, walls: scene.walls, roofs }), [scene, roofs]);
+  // An event's room is lit as an event is (./room-light.ts). Made once: whether it is there is part of every
+  // lit program, so a screen's rooms all have it or none do.
+  const [hall] = useState(() => (scene.pools ? new RoomLight() : null));
+  useLayoutEffect(() => hall?.show(scene, roofs), [hall, scene, roofs]);
+  useEffect(() => () => hall?.dispose(), [hall]);
   const emitters = useMemo(() => scene.nodes.filter((n): n is EmitterNode => n.kind === "emitter"), [scene]);
   if (!webgl) return <NoWebGL className={className} onRetry={retry} />;
   return (
@@ -701,13 +708,16 @@ export default function SceneViewer({
             roofedMm={scene.roofedMm}
             roofs={roofs}
             shadows={profile.shadows}
-            stillShadows={profile.stillShadows}
+            stillShadows={profile.stillShadows || hall !== null}
+            fineShadows={hall !== null && !profile.stillShadows}
             fogScale={profile.fogScale}
             skyEnvironment={skyEnvironment}
             lockRef={onHandle ? rigRef : undefined}
+            hall={hall}
           />
-          <EmitterLights emitters={emitters} mood={settings.mood} count={profile.pointLights} relightRef={onHandle ? relightRef : undefined} />
-          <SceneNodes scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} areaScale={profile.areaScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} physicalGlass={physicalGlass && profile.transmission} />
+          {hall && scene.pools && settings.darkHall && <CeilingRigView roofs={roofs} pools={scene.pools} level={BEAM_BY_MOOD[settings.mood]} />}
+          <EmitterLights hall={hall !== null} emitters={emitters} mood={settings.mood} count={profile.pointLights} relightRef={onHandle ? relightRef : undefined} />
+          <SceneNodes hall={hall} scene={scene} mood={settings.mood} author={author} lodScale={profile.lodScale} areaScale={profile.areaScale} highlight={highlight} outlineColour={accent} lodRef={onHandle ? lodRef : undefined} physicalGlass={physicalGlass && profile.transmission} />
           <SceneCamera
             mode={mode}
             // Hidden, the camera takes no key; as the studio's small card (`compact`), only while the

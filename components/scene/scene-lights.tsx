@@ -44,7 +44,8 @@ import type { Bounds } from "@/lib/studio/geometry";
 import { fromWorld, toWorld } from "@/lib/scene/frame";
 import type { EmitterNode, Mood } from "@/lib/scene/types";
 import { bakeRoom, bakeSky } from "./environment";
-import { blendRig, fadeStep, indoorTarget, rigOf, type Rig, type Roof, toLightPlan } from "./light-rig";
+import { blendRig, fadeStep, indoorTarget, rigOf, roomLevelsAt, type Rig, type Roof, toLightPlan } from "./light-rig";
+import type { RoomLight } from "./room-light";
 import { LAMP_CLASS, LIGHT_BY_MOOD, closeLampShare, intensityOf, lightDistanceM, pickLit } from "./scene-rules";
 import { useCameraSettle } from "./scene-settle";
 import { type Box3 as FitBox, fitGains, fitLight, fitPlacement, liveSeen, roomBox, sceneTop } from "./shadow-fit";
@@ -319,12 +320,14 @@ export function SceneLights({
   roofedMm,
   roofs = NO_ROOFS,
   shadows,
+  fineShadows = false,
   stillShadows = false,
   fogScale = 1,
   sky: withSky = true,
   fog: withFog = true,
   skyEnvironment = true,
   lockRef,
+  hall = null,
 }: {
   mood: Mood;
   bounds: Bounds;
@@ -333,6 +336,8 @@ export function SceneLights({
    *  the house light. None = always the sky's light. */
   roofs?: Roof[];
   shadows: boolean;
+  /** A map twice as fine: a hall's hard lamps throw a chair's legs, not a blot. */
+  fineShadows?: boolean;
   /** The shadow map is drawn again only when something other than the camera changed (a light computer,
    *  device.ts): the sun does not move with the camera, so a turn draws the same map every frame. While
    *  the export holds the rig it is drawn every frame, as on any machine. */
@@ -351,13 +356,15 @@ export function SceneLights({
   skyEnvironment?: boolean;
   /** Filled with the rig's lock while mounted (the viewer's handle: the export's camera). */
   lockRef?: MutableRefObject<RigLock | null>;
+  /** An event's room is lit as an event is (./room-light.ts): its levels follow the rig. null = it is not. */
+  hall?: RoomLight | null;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const get = useThree((s) => s.get);
   // A product's own room (no sky reflected: the catalog's dialog and editor) is lit as a product photo.
-  const rig = rigOf(mood, !skyEnvironment);
+  const rig = rigOf(mood, !skyEnvironment, hall !== null);
   const { cx, cz, diag } = frameOf(bounds);
   const sunRef = useRef<DirectionalLight>(null);
   const skyFillRef = useRef<HemisphereLight>(null);
@@ -440,6 +447,7 @@ export function SceneLights({
       light.color.set(b.colour);
       light.intensity = b.intensity;
       light.shadow.needsUpdate = true;
+      hall?.set(roomLevelsAt(mood, t), scratchToLight);
     }
     if (skyFillRef.current) skyFillRef.current.intensity = b.skyHemisphere;
     const env = b.useSky && skyEnv ? skyEnv : room;
@@ -506,7 +514,7 @@ export function SceneLights({
   useLayoutEffect(() => {
     const light = sunRef.current;
     if (light) {
-      light.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
+      light.shadow.mapSize.setScalar(fineShadows ? 2 * SHADOW_MAP : SHADOW_MAP);
       light.shadow.bias = -0.0005;
       light.shadow.normalBias = 0.02;
     }
@@ -523,7 +531,7 @@ export function SceneLights({
     else applyRef.current(s.t);
     invalidate();
     // boundsKey stands in for the four numbers.
-  }, [sky, rig, outdoorToLight, diag, distance, cx, cz, boundsKey, shadows, roofs, skyEnv, room, get, invalidate]);
+  }, [sky, rig, outdoorToLight, diag, distance, cx, cz, boundsKey, shadows, fineShadows, roofs, skyEnv, room, hall, get, invalidate]);
 
   useLayoutEffect(
     () => () => {
@@ -653,6 +661,8 @@ const scratchToLight = new Vector3();
 
 // --- the emitters' real lights --------------------------------------------------------------------
 
+const HALL_POINTS = 0.1;
+
 interface Placed {
   node: EmitterNode;
   /** World metres. */
@@ -673,11 +683,14 @@ export function EmitterLights({
   emitters,
   mood,
   count,
+  hall = false,
   relightRef,
 }: {
   emitters: EmitterNode[];
   mood: Mood;
   count: number;
+  /** The room's own light map holds what these emitters throw (./room-light.ts): here only what shines off glass and metal is left. */
+  hall?: boolean;
   /** Filled with `assign` while mounted — the viewer's handle lets another camera (the export's)
    *  aim the pool, without redrawing the live view (`{ invalidate: false }`). Absent = nothing is
    *  exposed. */
@@ -686,7 +699,7 @@ export function EmitterLights({
   const invalidate = useThree((s) => s.invalidate);
   const get = useThree((s) => s.get);
   const lights = useRef<(PointLight | null)[]>([]);
-  const factor = LIGHT_BY_MOOD[mood];
+  const factor = LIGHT_BY_MOOD[mood] * (hall ? HALL_POINTS : 1);
   // The pool is mounted whatever the mood and lights go DARK rather than invisible: three counts the
   // visible lights into every material's shader, so a mood switch that changed the count recompiled
   // the whole room (seen headless on 2026-10-23: a 30 s frame) and hitches on a real GPU.
