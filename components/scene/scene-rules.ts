@@ -313,8 +313,8 @@ export function splitMirrored(transforms: readonly Transform[]): { plain: Transf
 /** A large plain surface's fine relief, one shared tileable map per kind (scene-materials.ts): a
  *  wall's and a ceiling's PLASTER (a stipple and a soft mottle, in the bump and the roughness — what
  *  stops a big plain wall reading as plastic under a raking light), a tablecloth's WEAVE (fine
- *  crossed threads in the bump alone). */
-export type SurfaceDetail = "plaster" | "weave";
+ *  crossed threads in the bump alone), a rug's PILE (tufts, and the nap brushed in soft patches). */
+export type SurfaceDetail = "plaster" | "weave" | "pile";
 
 /** Which detail a body's material gets — only where nothing of the designer's already covers it: a
  *  plain matte wall or ceiling (never a texture, a photo or a pattern — a tiled wall is its tiles),
@@ -323,5 +323,6 @@ export type SurfaceDetail = "plaster" | "weave";
 export function surfaceDetailOf(type: BodyNode["tag"]["type"], ref: MaterialRef): SurfaceDetail | null {
   if ((type === "wall" || type === "ceiling") && ref.kind === "matte" && !ref.texture && !ref.image && !ref.pattern) return "plaster";
   if ((type === "cloth" || (ref.shaded && !ref.opacity)) && ref.kind === "fabric") return "weave";
+  if (ref.pile) return "pile";
   return null;
 }

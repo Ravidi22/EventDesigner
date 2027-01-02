@@ -1,5 +1,6 @@
 "use client";
 
+import { isStageRow, STAGE_TONE } from "@/lib/studio/stage-tone";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
 import { memo } from "react";
@@ -7,9 +8,10 @@ import type { Placement, Point } from "@/lib/design-document/types";
 import type { Product } from "@/lib/catalog/types";
 import type { Footprint } from "@/lib/studio/footprint";
 import { aisleOf, chairBlockOf, resolve, type AisleView } from "@/lib/studio/catalog-resolver";
-import { chairStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
+import { chairStyleOf, drawStyleOf, symbolCount } from "@/lib/catalog/symbols";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
+import { planDesignOf, planSymbolOf } from "@/lib/catalog/model-plan";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { pergolaPostOf } from "@/lib/venues/pergola";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
@@ -62,8 +64,8 @@ export function PlacedPiece({
   const f = footprint ?? placementFootprint(p);
   const block = chairBlockOf(p);
   const aisle = block ? null : aisleOf(p);
-  const symbol = block || aisle || p.stage ? null : symbolOf(product, f);
-  const style = resolveStyle(productStyle(product), print ? "monochrome" : "screen", { fill: "var(--color-surface)", stroke: ink ?? "var(--color-border)", strokeWidth: 1.5 });
+  const symbol = block || aisle || p.stage ? null : planSymbolOf(product, f);
+  const style = resolveStyle(productStyle(product), print ? "monochrome" : "screen", { fill: isStageRow(product) ? STAGE_TONE : "var(--color-surface)", stroke: ink ?? "var(--color-border)", strokeWidth: 1.5 });
   const tone = toneOver ?? r?.swatch ?? (productOver ? productOver.variants[0]?.swatch : undefined) ?? product?.appearance?.style?.fill;
   const scale = p.scale || 1;
   // The vase an arrangement stands in, drawn with it (lib/catalog/vessel.ts) as the plan will.
@@ -88,6 +90,7 @@ export function PlacedPiece({
           chairStyle={chairStyleOf(product)}
           chair={chairDrawOf(product, p.variantId)}
           lamp={lampDrawOf(product, p.variantId)}
+          design={planDesignOf(product, p.variantId)}
           drawStyle={drawStyleOf(product)}
           chandelier={chandelierDrawOf(product.appearance, product.variants)}
           chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)}

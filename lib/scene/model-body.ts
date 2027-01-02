@@ -1,12 +1,12 @@
 // THE BODY OF A DESIGN MADE OF PARTS (lib/catalog/item-model.ts `MapAppearance.model`): each of its
 // solids as one of the room's own primitives, its copies laid out, at the item's size. It stands in
-// place of the category's picture; the plan keeps the picture. A hung item keeps its chain. Each solid
+// place of the category's picture; the plan draws it from above (lib/catalog/model-plan.ts). A hung item keeps its chain. Each solid
 // wears its group's finish (lib/catalog/model-groups.ts) and names the group, so a click picks it.
 //
 // Pure. Run: npm run check:item-model
-import { clothOf, copyPlaces, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
-import { drawnPattern, statedFinish, type Pattern } from "@/lib/catalog/finish";
-import { finishedPart, modelGroups } from "@/lib/catalog/model-groups";
+import { clothOf, copyPlaces, FRINGE_FOLD, fringeLine, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
+import { drawnPattern, type Pattern } from "@/lib/catalog/finish";
+import { finishedPart, modelFinish, modelGroups } from "@/lib/catalog/model-groups";
 import { PIPING_SECTION, pipingOf, softGrid } from "@/lib/catalog/soft-shapes";
 import { frontFace } from "@/lib/studio/footprint";
 import type { ItemBuild } from "./collect";
@@ -19,7 +19,9 @@ import { type MaterialRef, type Part, type Vec3, vec3 } from "./types";
  *  where it names no colour. A turned body or a plate is seen from both faces (a shade is open). */
 function surfaceOf(p: ModelPart, tone: string, pattern: Pattern | undefined): MaterialRef {
   const colour = p.colour ?? tone;
-  const ref: MaterialRef = p.glows ? { colour, kind: "lit" } : p.material ? materialRefOf(p.material, p.colour ?? (p.material === "metal" ? undefined : tone)) : { colour, kind: "matte" };
+  const ref: MaterialRef = p.glows ? { colour, kind: "lit" } : p.material ? materialRefOf(p.material, colour) : { colour, kind: "matte" };
+  // Strands, each ending at its own length — the room's own fringe, whatever its cloth.
+  if (p.shape === "fringe") return { colour, kind: p.glows ? "lit" : "fabric", twoSided: true, pattern: { kind: "fringe", lengthMm: Math.round(p.length * 10) } };
   // The designer's pattern, else the design's own stitching; "plain" takes that off too.
   const worn = pattern ? drawnPattern(pattern) : clothOf(p);
   const dressed = dressedIn(ref, { ...(worn ? { pattern: worn } : {}), ...(p.shine && !p.glows ? { shine: p.shine } : {}) });
@@ -39,7 +41,7 @@ export function modelBody(ctx: ModelStand, model: ItemModel): ItemBuild {
   const kr = Math.min(k, kz);
   const mm = ([x, y, z]: P3): Vec3 => vec3(x * k, y * k, z * kz);
   const groups = modelGroups(model, ctx.product?.category ?? "");
-  const worn = groups.map((g) => statedFinish(ctx.product?.appearance, g.key, ctx.resolved?.variant?.id));
+  const worn = groups.map((g) => modelFinish(ctx.product, model, g, ctx.resolved?.variant?.id));
   for (const [i, own] of model.parts.entries()) {
     const at = groups.findIndex((g) => g.parts.includes(i));
     const p = finishedPart(own, groups[at], worn[at]);
@@ -129,6 +131,11 @@ function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, scal
       const { rows, laid } = softGrid(p);
       const to = softPoint(turn, scale);
       return { shape: "sheet", closed: true, rows: rows.map((r) => r.map(to)), laid: laid.map((r) => r.map(([x, y]) => ({ x: x * k, y: y * k }))), at, material };
+    }
+    case "fringe": {
+      const [c, s] = [Math.cos((turn * Math.PI) / 180) * k, Math.sin((turn * Math.PI) / 180) * k];
+      const path = fringeLine(p).map(([x, y]) => ({ x: x * c - y * s, y: x * s + y * c }));
+      return { shape: "ribbon", path, h: p.length * kz, at: vec3(at.x, at.y, at.z - p.length * kz), pleatMm: FRINGE_FOLD * 10, amplitudeMm: 4, material };
     }
     case "plate": {
       if (!p.upright) return { shape: "extrude", outline: { outline: p.outline.map(([x, y]) => ({ x: x * k, y: y * k })) }, h: p.thickness * kz, at, ...rot, material };

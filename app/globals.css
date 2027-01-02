@@ -461,6 +461,17 @@ html[data-theme="dark"] .on-item {
   --color-success-ink: #115c3e;
   --color-warn-ink: #734c00;
   --color-alert-ink: #a52a13;
+  --color-accent-deep: #154a8a;
+  --color-accent-tint: #e3f0ff;
+  --color-border: #d1cac0;
+}
+/* …and on a DARK item's colour (a stage under a black carpet), by day as by night. */
+.on-dark-item {
+  --color-ink: #f8f1e7;
+  --color-ink-soft: #e5ded4;
+  --color-muted: #e5ded4;
+  --color-accent: #ffc98d;
+  --color-accent-deep: #ffe3c8;
 }
 
 :root {

@@ -13,6 +13,7 @@ import type { MapAppearance, Product } from "./types";
 import { CHAIR_MODELS, chairDesignOf, type ChairDesign, type ChairModel } from "./chair";
 import type { LampForm, LampSpec } from "./lamp";
 import { lampSpecOf } from "./lamp";
+import { planDesignOf, type PlanDesign } from "./model-plan";
 import type { GlassSpec } from "./glass";
 import { ownFinish, resolveFinish } from "./finish";
 import { CHAIR_STYLES, chairStyleOf, type ChairStyle, type SymbolKind } from "./symbols";
@@ -121,6 +122,8 @@ export const CHAIR_DESIGN_ON_PLAN: Record<keyof ChairDesign, true | string> = {
 
 /** What the plan draws of one chair beyond its style — undefined when the style alone says it all. */
 export interface ChairDraw {
+  /** A chair an AI designed of parts (./model-plan.ts): drawn as those parts, and nothing else here is read. */
+  design?: PlanDesign;
   /** The model's drawing, where it is not the style's. */
   picture?: ChairPicture;
   /** A round seat (ChairDesign.seat) on a drawing whose seat is otherwise squared. */
@@ -153,6 +156,8 @@ export function chairDrawOf(row: Product | undefined, variantId?: string): Chair
   const appearance = row?.appearance;
   if (!row || row.category !== "chairs" || !appearance) return undefined;
   return cached(appearance, variantId, "chair", () => {
+    const designed = planDesignOf(row, variantId);
+    if (designed) return { design: designed };
     const design = chairDesignOf(appearance);
     const style = chairStyleOf(row) ?? "dining";
     const out: ChairDraw = {};

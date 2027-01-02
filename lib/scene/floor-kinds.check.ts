@@ -73,19 +73,11 @@ const extrudes = crescentBody.parts.filter((p) => p.shape === "extrude");
 assert(extrudes.some((p) => near(top(p), 460 - 120)) && !extrudes.some((p) => p.shape === "extrude" && p.outline.outline.length === arcPts.length && near(top(p), 750)), "bench: a crescent with a sofa stands to the seat under its cushions, not one solid at 75 cm");
 assert(extrudes.some((p) => near(top(p), 750)) && extrudes.some((p) => near(top(p), 460 + 400)), "…its chairs' table and its backrest raised along the band");
 
-// A column ⌀500 × 3000: the shaft 0.74 R, sixteen flutes, the capital reaching 3000.
+// A column and a fountain (./standing-forms.ts, each style in check:scene-standing-forms): the row's height.
 const column = floorKindBody("column", ctxOf({ kind: "circle", diameterMm: 500 }, 3000, DEFAULT_TONE.column));
-assert(cyls(column).some((p) => near(p.rBottom, 185) && near(p.at.z, 360) && near(top(p), 2640)), "column: the shaft 0.74 R from the plinth to 0.88 h");
-assert(cyls(column).filter((p) => near(p.rBottom, 20)).length === 16, "column: sixteen flutes");
-assert(column.parts.some((p) => p.shape === "lathe" && near(top(p), 3000) && p.profile[p.profile.length - 1].r === 250), "column: the capital flares to R at h");
-assert(column.parts[0].shape === "extrude" && near(column.parts[0].h, 360), "column: the plinth is the footprint 0.12 h high");
-
-// A fountain ⌀2000: water at 300 inside a basin 350 high, one splash.
+assert(near(Math.max(...column.parts.map(top)), 3000, 2) && column.parts.some((p) => p.shape === "sheet" && p.rows[0].length === 100), "column: a fluted shaft under its capital, to 3000");
 const fountain = floorKindBody("fountain", ctxOf({ kind: "circle", diameterMm: 2000 }, 1500, DEFAULT_TONE.fountain));
-assert(fountain.parts.some((p) => p.shape === "plane" && near(p.at.z, 300) && p.material?.kind === "water"), "fountain: a water plane at 300");
-assert(fountain.parts.some((p) => p.shape === "extrude" && p.h === 350 && (p.holes?.length ?? 0) === 1), "fountain: the basin is a wall round a well");
-assert(fountain.emitters.length === 1 && fountain.emitters[0].strength === 0.6 && near(fountain.emitters[0].radiusMm, 100), "fountain: one spout, 0.1 R");
-assert(fountain.parts.some((p) => p.shape === "lathe" && p.profile.some((q) => near(q.r, 420))), "fountain: a bowl 0.42 R");
+assert(fountain.parts.some((p) => p.material?.kind === "water") && fountain.emitters.length === 1, "fountain: water, and one glow");
 
 // The entrance (./entrance.ts). An arch 3000×600×2500 keeps its row's size whatever it wears; each style
 // is its own build, and flowers stand on the frame, never floating over it.
@@ -126,14 +118,23 @@ assert(tree.parts.some((p) => p.shape === "leaves") && cyls(tree).some((p) => p.
 
 // A straight bar 3000×600×1100: the body to 1100, the counter top on it, bottles on the shelf.
 const bar = floorKindBody("bar", ctxOf({ kind: "rect", widthMm: 3000, depthMm: 600 }, 1100, DEFAULT_TONE.bar));
-assert(boxes(bar).some((p) => near(top(p), 1100) && p.w === 3000 && p.at.y > 0), "straight bar: the counter to 1100");
+assert(boxes(bar).some((p) => near(top(p), 1100) && p.at.y > 0) && boxes(bar).some((p) => p.w === 3000 && near(p.at.z, 90)), "straight bar: to 1100 under its counter, its front over a plinth set back");
+assert(boxes(bar).filter((p) => near(p.at.z, 0)).every((p) => p.w < 3000 && p.d < 600), "straight bar: the plinth stands back from every face");
+assert(new Set(bar.instanced.map((r) => r.key)).size === 3, "straight bar: three kinds of bottle");
+const framedBar = (frontStyle?: string, shape = "rect") => floorKindBody("bar", ctxOf({ kind: "rect", widthMm: 3000, depthMm: 600 }, 1100, DEFAULT_TONE.bar, { product: { category: "bars", name: "b", variants: [], appearance: { shape, content: "none", frontStyle } } as unknown as ItemContext["product"] }));
+const reach = (b: ItemBuild) => b.parts.flatMap((p) => (p.shape === "sheet" ? p.rows.flat().map((q) => ({ x: q.x + p.at.x, y: q.y + p.at.y, z: q.z + p.at.z })) : []));
+for (const style of ["panels", "flutes"]) {
+  const pts = reach(framedBar(style));
+  assert(pts.some((q) => q.y > 300) && pts.some((q) => q.x > 1500) && pts.some((q) => q.x < -1500) && pts.every((q) => q.z >= 89 && q.z <= 1083 && q.y < 350), `a bar's front (${style}) goes round its three faces, under the counter, over the plinth`);
+}
+assert(!reach(framedBar()).length && !reach(framedBar("arch")).length, "a bar with no front style, or one it is not offered, keeps its plain front");
 assert(boxes(bar).some((p) => near(p.at.z, 1100) && p.h === 40 && near(p.d, 240 + 50) && p.at.y > 0), "straight bar: a counter top counterTopMm(D) deep, 50 proud, on the front");
 assert(bar.instanced.length >= 10 && bar.instanced.every((r) => r.key.startsWith("bottle:") && near(r.at.at.z, 935) && r.at.at.y < 0), `straight bar: bottles every 26 cm on the back shelf at 0.85 h (${bar.instanced.length})`);
 assert(bar.instanced.length === Math.floor((3000 - 120) / BOTTLE_PITCH_MM), "…as many as the plan draws");
 const tallBar = floorKindBody("bar", ctxOf({ kind: "rect", widthMm: 600, depthMm: 3000 }, 1100, DEFAULT_TONE.bar));
 assert(tallBar.instanced.every((r) => Math.abs(r.at.at.y) > 1000 || Math.abs(r.at.at.x) > 0) && boxes(tallBar).every((p) => p.rotDeg === 90), "a bar stored deep runs along y");
 const round = floorKindBody("bar", ctxOf({ kind: "circle", diameterMm: 3000 }, 1100, DEFAULT_TONE.bar));
-assert(round.parts.some((p) => p.shape === "extrude" && p.h === 1100 && (p.holes?.length ?? 0) === 1), "round bar: a ring with its well open");
+assert(round.parts.some((p) => p.shape === "extrude" && near(p.h + p.at.z, 1082) && (p.holes?.length ?? 0) === 1), "round bar: a ring with its well open");
 assert(round.instanced.length === Math.max(6, Math.round((2 * Math.PI * 1500 * 0.3) / 220)) && round.instanced.every((r) => near(Math.hypot(r.at.at.x, r.at.at.y), 450)), "round bar: the plan's ring of bottles at 0.3 R");
 
 // A ח bar 4800×1800 (the counter a third of the short side): the counter top only along the hull
@@ -286,8 +287,11 @@ assert(boxes(floorKindBody("ramp", ctxOf({ kind: "rect", widthMm: 1200, depthMm:
 const rug = rugBody(ctxOf({ kind: "rect", widthMm: 3000, depthMm: 2000 }, 12, "#c9b8a8"));
 assert(rug.parts.length <= 60 && rug.parts[0].shape === "box" && rug.parts[0].h === 12 && rug.material.kind === "fabric", `rug: a 12 mm slab and at most sixty parts (${rug.parts.length})`);
 assert(boxes(rug).filter((p) => p.h === 2).length === 4, "rug: four border strips");
-const fringes = boxes(rug).filter((p) => p.h === 3);
-assert(fringes.length === 40 && fringes.every((p) => Math.abs(p.at.x) > 1500), "rug: twenty fringes off each short end");
+const fringeOfRug = (b: ItemBuild) => b.parts.filter((p): p is Extract<Part, { shape: "sheet" }> => p.shape === "sheet");
+const fringes = fringeOfRug(rug);
+// Four columns a tassel: two of it, and two folded onto its root where the next begins.
+assert(fringes.length === 1 && fringes[0].rows[0].length === 2 * 72 * 4 && fringes[0].rows[2].every((q) => Math.abs(q.x) > 1498) && fringes[0].rows.flat().every((q) => q.z > 0 && q.z < 12), "rug: one sheet of seventy-two tassels off each short end, lying on the floor");
+assert(rug.material.pile === true, "rug: a pile to its face");
 
 // The same rug with its right end bowed out 20%: an extruded slab, a ring border with a hole, and
 // fringe that follows the curve — the bulge reaches past the straight end, and every strand points out.
@@ -296,9 +300,7 @@ const curvedSlab = curved.parts[0];
 assert(curvedSlab.shape === "extrude" && curvedSlab.h === 12 && curvedSlab.outline.edgeCurves?.[1] != null, "curved rug: the slab is the bowed outline, extruded");
 const ring = curved.parts.find((p) => p.shape === "extrude" && p.h === 2);
 assert(ring?.shape === "extrude" && ring.holes?.length === 1, "curved rug: the border is a ring");
-const strands = boxes(curved).filter((p) => p.h === 3);
-assert(strands.length === 40, `curved rug: twenty strands an end (${strands.length})`);
-assert(strands.some((p) => p.at.x > 1500 + 350), "curved rug: the fringe rides the bulge");
+assert(fringeOfRug(curved)[0].rows[2].some((p) => p.x > 1500 + 350), "curved rug: the fringe rides the bulge");
 
 // A rug with a CONTOUR (lib/catalog/border.ts): the woven band gives way to its bands — flat rings
 // on the slab in their colours — and the fringe is the contour's, in its colour or none at all.
@@ -308,9 +310,9 @@ const bands = bordered.parts.filter((p): p is Extract<Part, { shape: "extrude" }
 assert(bordered.parts[0].shape === "box" && bands.length === 2 && bands.every((p) => p.holes?.length === 1), "bordered rug: the slab, then two rings on it");
 assert(bands[0].material?.colour === "#c9a24a" && bands[1].material?.colour === "#ffffff", "bordered rug: each band in its colour");
 assert(!boxes(bordered).some((p) => p.h === 2), "bordered rug: no woven strips under the contour");
-const goldStrands = boxes(bordered).filter((p) => p.h === 3);
-assert(goldStrands.length === 40 && goldStrands.every((p) => p.material?.colour === "#c9a24a"), "bordered rug: the fringe in the contour's colour");
-assert(boxes(rugBody(ctxOf({ kind: "rect", widthMm: 3000, depthMm: 2000 }, 12, "#4b3a6e", { border: { ...gold, fringe: false } }))).filter((p) => p.h === 3).length === 0, "bordered rug: no fringe when it says so");
+const goldStrands = fringeOfRug(bordered);
+assert(goldStrands.length === 1 && goldStrands.every((p) => p.material?.colour === "#c9a24a"), "bordered rug: the fringe in the contour's colour");
+assert(fringeOfRug(rugBody(ctxOf({ kind: "rect", widthMm: 3000, depthMm: 2000 }, 12, "#4b3a6e", { border: { ...gold, fringe: false } }))).length === 0, "bordered rug: no fringe when it says so");
 const bentBordered = rugBody(ctxOf({ kind: "rect", widthMm: 3000, depthMm: 2000 }, 12, "#4b3a6e", { rug: { bows: [0, 0.2, 0, 0], corners: [300, 300, 0, 0] }, border: gold }));
 assert(bentBordered.parts[0].shape === "extrude" && bentBordered.parts.filter((p) => p.shape === "extrude" && p.at.z === 12).length === 2, "bordered curved rug: its bands follow the bowed, rounded slab");
 // A carpet laid to an OUTLINE (lib/studio/cover.ts): an L over a stage with a trap cut in it.

@@ -15,6 +15,7 @@ import { bandResize } from "@/lib/element/elevation";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
+import { planDesignOf } from "@/lib/catalog/model-plan";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import { candleSpecOf } from "@/lib/catalog/candles";
 import { fireSpecOf } from "@/lib/catalog/fire";
@@ -483,11 +484,11 @@ export function PlanView({
             <g transform={`translate(${itemAt.x} ${itemAt.y})`} className="pointer-events-none text-ink-soft">
               {aisle ? (
                 <AisleDrawing view={aisle} />
-              ) : previewSymbol ? (
+              ) : previewSymbol || planDesignOf(preview, shadeId ?? preview.id) ? (
                 <ItemSymbol
-                  kind={previewSymbol}
+                  kind={previewSymbol ?? "design"}
                   footprint={footprint}
-                  count={symbolCount(preview, previewSymbol)}
+                  count={previewSymbol ? symbolCount(preview, previewSymbol) : 1}
                   flowers={
                     previewSymbol === "flowers" || previewSymbol === "centerpiece"
                       ? flowerDrawSpecOf(preview, footprint, shadeTone)
@@ -498,6 +499,7 @@ export function PlanView({
                   chairStyle={chairStyleOf(preview)}
                   chair={chairDrawOf(preview, shadeId ?? preview.id)}
                   lamp={lampDrawOf(preview, shadeId ?? preview.id)}
+                  design={planDesignOf(preview, shadeId ?? preview.id)}
                   drawStyle={drawStyleOf(preview)}
                   chandelier={chandelierDrawOf(preview.appearance, preview.variants)} chuppah={chuppahDrawOf(preview.appearance)} candles={candleSpecOf(preview.appearance)} fire={fireSpecOf(preview.appearance)}
                   postMm={pergolaPostOf(preview)}
