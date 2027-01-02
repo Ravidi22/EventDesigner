@@ -161,39 +161,51 @@ const leafFall: ShadeRecipe = (b, { R, H, chainMm }) => {
   const rnd = seededBy(46355);
   const long = H * 0.228;
   const step = H * 0.0935;
-  const half = R * 0.072;
-  // Across the leaf: a flat tab at the clip, a narrow neck, the belly low down, then a blunt point.
-  const WIDE: readonly (readonly [number, number])[] = [[0, 0.44], [0.12, 0.42], [0.28, 0.36], [0.42, 0.5], [0.56, 0.8], [0.68, 0.98], [0.76, 1], [0.84, 0.84], [0.91, 0.54], [0.96, 0.27], [1, 0.08]];
-  /** One leaf, folded down its middle: the two sides take the light differently, which is what draws each leaf. */
+  const half = R * 0.078;
+  // Across the leaf: a flat tab at the clip, a narrow neck, the belly low down, then straight in to a small round foot.
+  const WIDE: readonly (readonly [number, number])[] = [[0, 0.74], [0.1, 0.6], [0.25, 0.36], [0.38, 0.44], [0.5, 0.68], [0.62, 0.89], [0.72, 0.99], [0.78, 1], [0.83, 0.9], [0.89, 0.64], [0.95, 0.34], [0.985, 0.17], [1, 0.07]];
+  /** One leaf: a ribbon of glass doubled into a trough. Two wings face out, and up the middle between them runs the
+   *  slit where the bulbs shine straight through, down to a thick clear foot. */
   const leaf = (k: number): Part[] => {
-    const [dark, pale] = ([["#9c8352", "#c9b27e"], ["#8d7548", "#bba36e"], ["#ad9461", "#d6c190"]] as const)[k % 3];
+    const [rim, face] = ([["#d0b27e", "#e5cb9c"], ["#c4a56f", "#d9bd8b"], ["#dcc192", "#efd9b0"]] as const)[k % 3];
     const flip = k > 2 ? -1 : 1;
-    // From `u0` to `u1` across it, -1 to 1.
-    const strip = (u0: number, u1: number, colour: string, heart: string): Part => tagged("crystal", {
+    // Cast by hand: no two hang quite straight.
+    const sway = [0.16, -0.22, 0.05, -0.1, 0.24, -0.15][k];
+    // The slit: open at the neck, closing to the foot, its edges never quite even.
+    const slit = (t: number) => (0.07 + 0.3 * Math.max(0, 1 - t) ** 0.75) * (1 + 0.28 * Math.sin(t * 15 + k * 2.1));
+    const lean = (t: number) => flip * (0.06 + 0.05 * (k % 3)) * Math.sin(t * Math.PI * 1.2);
+    const strip = (from: (t: number) => number, to: (t: number) => number, back: number, colour: string, heart: string, zAt: number): Part => tagged("crystal", {
       shape: "sheet", facing: "own", at: O,
-      material: { colour, kind: "lit", twoSided: true, hot: { colour: heart, zMm: -Math.round(long * 0.5), mm: Math.round(long * 0.21) } },
+      material: { colour, kind: "lit", twoSided: true, hot: { colour: heart, zMm: -Math.round(long * zAt), mm: Math.round(long * 0.27) } },
       rows: WIDE.map(([t, w]) => [0, 0.5, 1].map((g) => {
-        const u = u0 + (u1 - u0) * g;
-        // The leaf bows out at its belly and its foot curls; the edges lie back from the fold, which wanders a little.
-        const out = Math.sin(t * Math.PI * 0.85) * R * 0.045 + t ** 6 * R * 0.045;
-        const fold = flip * half * 0.3 * Math.sin(t * Math.PI * 1.6) * (1 - Math.abs(u));
-        return vec3(out - u * u * w * half * 0.6, fold * w + u * w * half, -t * long);
+        const u = from(t) + (to(t) - from(t)) * g;
+        // It bows out at the belly, and the foot hooks outward.
+        const out = Math.sin(t * Math.PI * 0.85) * R * 0.04 + t ** 7 * R * 0.03;
+        return vec3(out - back - u * u * w * half * 0.5, u * w * half * (0.94 + 0.04 * (k % 4)) + sway * t * t * half, -t * long);
       })),
     } as Part);
-    return [strip(-1, -0.1, flip > 0 ? dark : pale, "#dcc592"), strip(-0.1, 0.1, "#f6e6bd", "#fffbe9"), strip(0.1, 1, flip > 0 ? pale : dark, "#f3dfb2")];
+    const [l, r] = [(t: number) => lean(t) - slit(t), (t: number) => lean(t) + slit(t)];
+    const mid = (f: (t: number) => number, side: number) => (t: number) => f(t) + (side - f(t)) * 0.62;
+    const [near, far] = flip > 0 ? [rim, face] : [face, rim];
+    const [lit, dim] = ["#fff4da", "#f8e2b8"];
+    const wing = [
+      strip(() => -1, mid(l, -1), 0, near, flip > 0 ? dim : lit, 0.42), strip(mid(l, -1), l, 0, near, lit, 0.36),
+      strip(r, mid(r, 1), 0, far, lit, 0.36), strip(mid(r, 1), () => 1, 0, far, flip > 0 ? lit : dim, 0.42),
+    ];
+    return [...wing, strip(l, r, half * 0.1, "#fff8e6", "#fffefa", 0.62)];
   };
   const leaves = Array.from({ length: 6 }, (_, k) => leaf(k));
   // The leaves behind stand in the full light of the bulbs: what shows between two leaves is bright.
-  const behind = tagged("crystal", { shape: "sheet", facing: "own", at: O, material: { colour: "#fff9e6", kind: "lit", twoSided: true }, rows: WIDE.map(([t, w]) => [-1, 0, 1].map((u) => vec3(0, u * w * half, -t * long * 0.95))) } as Part);
+  const behind = tagged("crystal", { shape: "sheet", facing: "own", at: O, material: { colour: "#fff6e0", kind: "emissive", twoSided: true }, rows: WIDE.map(([t, w]) => [-1, 0, 1].map((u) => vec3(0, u * w * half, -t * long * 0.95))) } as Part);
   const key = `leaf46355-${Math.round(R)}-${Math.round(H)}`;
   TIFFANY_TIERS.forEach((r, j) => {
     const z = H * 0.982 - j * step;
-    const n = Math.max(6, Math.round((2 * Math.PI * r) / 0.14));
+    const n = Math.max(6, Math.round((2 * Math.PI * r) / 0.163));
     for (let i = 0; i < n; i++) {
       const deg = ((i + (j % 2) * 0.5) * 360) / n;
       const k = Math.floor(rnd() * 6);
-      const turn = deg + (rnd() - 0.5) * 34;
-      const at = at3(r * R, deg, z - rnd() * H * 0.005);
+      const turn = deg + (rnd() - 0.5) * 46;
+      const at = at3(r * R, deg, z - rnd() * H * 0.009);
       leaves[k].forEach((part, s) => laid(b, `${key}-${k}-${s}`, part, at, turn));
       if (r > 0.3 && j) laid(b, `${key}-in`, behind, at3((r - 0.085) * R, deg + 180 / n, z), deg + 180 / n);
     }
