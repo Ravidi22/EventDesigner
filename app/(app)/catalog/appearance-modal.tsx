@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Armchair, ArrowUpFromLine, Frame, Layers, Paintbrush, Ruler, Shapes, Sparkles, Trash2, Type } from "lucide-react";
 import { FRONT_THICK_MM, type MapAppearance, type MapShape, type Product, ROUND_FIELD, usesDiameter } from "@/lib/catalog/types";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
-import { resolveFootprint, roundSizeMm } from "@/lib/studio/footprint";
+import { footprintBounds, resolveFootprint, roundSizeMm } from "@/lib/studio/footprint";
+import { faceSized } from "@/lib/element/elevation";
 import { useHistory } from "@/lib/studio/use-history";
 import { drawnBounds, drawnPieces, lookOf, patchedPart, shapesOf, squareSide } from "@/lib/catalog/shape-list";
 import { categoryHasSymbol, curtainStyleOf, drawStyleOf, symbolCount, symbolOf, type SymbolKind } from "@/lib/catalog/symbols";
@@ -40,6 +41,8 @@ import { AlignMenu } from "../studio/align-menu";
 import { contentOf, type Draft, NUDGE_BIG_MM, NUDGE_MM, shapeOf, useShapeEditor } from "./editor/use-shape-editor";
 import { group, type GroupKey, type Groups, GROUPS_OPEN, ShapePanel } from "./editor/shape-panel";
 import { DrawingBar, MIN_SIZE_CM, mmToCm, moreItems, PaintSummary, ShapeQuickBar } from "./editor/shape-bars";
+import { AddModelPart, ModelSizeCard } from "./editor/model-size-card";
+import { atSize, canRemovePart, measuresOf, withNewPart, withoutPart, withPart, type Edited, type NewPart } from "@/lib/catalog/model-edit";
 import { AddPartMenu, AddPartTiles, type Armed, armedLabel, isFrontPreset, isRailShape, SPIRAL } from "./editor/add-part";
 import { bodyTilesOf, CHANDELIER_SILHOUETTES, CHUPPAH_ROOF_TILES, FLOWER_ENVELOPES, PENDANT_GLASS_TILES, PictureFields, pictureLabel } from "./editor/picture-fields";
 import { IconPicker } from "./icon-picker";
@@ -505,6 +508,57 @@ export function AppearanceModal({
   /** What else a part of the design may be given — a contour, a fringe, pleats (lib/catalog/model-extras.ts):
    *  the part's own, a sewn one's through the part it is sewn to, the item's through its main part. */
   const hung = draft.layer === "ceiling";
+  /** The design in the centimetres the item has now, for an edit of one of its parts (lib/catalog/model-edit.ts). */
+  const sizedModel = () => {
+    if (!model || !footprint) return null;
+    const b = footprintBounds(footprint);
+    return atSize(model, { width: b.w / 10, depth: b.h / 10, height: (draft.dimensions.heightMm || model.sizeCm.height * 10) / 10 });
+  };
+  const byDiameter = !!draft.dimensions.diameterMm;
+  /** A part sized, moved, added or taken off: the design and the size the item has with it, ONE step. */
+  const editDesign = (made: Edited): boolean => {
+    if ("error" in made) {
+      showHint(made.error);
+      return false;
+    }
+    const { width, depth, height } = made.model.sizeCm;
+    const [w, d, h] = [width, depth, height].map((v) => Math.round(v * 10));
+    hist.set((cur) => {
+      const next = lookPatched({ model: made.model })(cur);
+      const look: Product = { ...next.look, dimensions: { ...next.look.dimensions, heightMm: h }, appearance: cleanModelFinishes(next.look.appearance!, next.look.category) };
+      return withShapes(
+        { ...next, look },
+        next.shapes.map((s, i) => (i ? s : s.plane === "front" ? { ...s, ...faceSized(s, { widthMm: w, heightMm: h }), thicknessMm: d } : patchedPart(s, usesDiameter(s.shape) ? { diameterMm: Math.max(w, d) } : { widthMm: w, depthMm: d }))),
+      );
+    });
+    return true;
+  };
+  const designSizeCard = (key: PartKey) => {
+    const now = sizedModel();
+    const part = designed?.find((x) => x.key === key)?.label;
+    const measures = now && part !== undefined ? measuresOf(now, draft.category, part) : null;
+    if (!now || part === undefined || !measures) return null;
+    return <ModelSizeCard key={key} measures={measures} hung={hung} open={groupsOpen.measures} onToggle={() => setGroupsOpen((o) => ({ ...o, measures: !o.measures }))} onChange={(patch) => void editDesign(withPart(now, draft.category, part, patch, hung, byDiameter))} />;
+  };
+  const removeDesignPart = (key: PartKey) => {
+    const now = sizedModel();
+    const part = designed?.find((x) => x.key === key)?.label;
+    if (!now || part === undefined || !canRemovePart(now, draft.category, part)) return null;
+    return (
+      <div className="px-4 py-3">
+        <Button type="button" variant="outline" size="sm" onClick={() => editDesign(withoutPart(now, draft.category, part, hung, byDiameter)) && selectPart(ROOT)}>
+          <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden />
+          הסרת החלק
+        </Button>
+      </div>
+    );
+  };
+  const addDesignPart = (kind: NewPart) => {
+    const now = sizedModel();
+    if (!now) return;
+    const made = withNewPart(now, draft.category, kind, hung, byDiameter);
+    if (editDesign(made) && made.part) selectPart(`model:${made.part}`);
+  };
   const extrasCard = (key: PartKey) => {
     if (!model || !designed) return null;
     const g = key === ROOT ? mainPart(model, draft.category, hung) : designed.find((x) => x.key === key);
@@ -1758,7 +1812,7 @@ export function AppearanceModal({
           the way back to Eve's own picture. */}
       {!drawingPart && designed && !one && shownPart === ROOT && (
         <div className="mx-4 mb-4 rounded-[12px] bg-canvas p-3 text-xs leading-relaxed text-ink-soft">
-          <p>התלת־ממד של הפריט נבנה דרך חיבור ה־AI. בחרו חלק ברשימה או בדגם כדי לשנות את הצבע, החומר, הברק והדוגמה שלו, ולהוסיף לו קונטור, פרנזים או קפלים. צורה ומידה של חלק משנים דרך אפליקציית ה־AI.</p>
+          <p>התלת־ממד של הפריט נבנה דרך חיבור ה־AI. בחרו חלק ברשימה או בדגם כדי לשנות את הצבע, החומר, הברק והדוגמה שלו, את המידות והמקום שלו, ולהוסיף לו קונטור, פרנזים או קפלים. ״+ חלק״ מוסיף גוף פשוט. צורה אחרת לחלק - דרך אפליקציית ה־AI.</p>
           <button type="button" onClick={dropDesign} className="mt-2 font-semibold text-accent-deep underline underline-offset-2">
             חזרה לציור של Eve
           </button>
@@ -1820,8 +1874,10 @@ export function AppearanceModal({
           {shadeCard(treeShade !== null && differsInShade(draft.appearance, shownPart, treeShade), withPartFinish(shownPart, level, null))}
           {shownPart !== ROOT && designed ? (
             <>
+              {designSizeCard(shownPart)}
               {extrasCard(shownPart)}
               {partCard(shownPart)}
+              {removeDesignPart(shownPart)}
             </>
           ) : shownPart !== ROOT ? (
             <>
@@ -2204,9 +2260,19 @@ export function AppearanceModal({
         onClose={requestClose}
         tree={tree}
         addPart={
-          stretch || designed
+          stretch
             ? undefined
-            : (close) => (
+            : designed
+              ? (close) => (
+                  <AddModelPart
+                    hung={hung}
+                    onAdd={(kind) => {
+                      addDesignPart(kind);
+                      close();
+                    }}
+                  />
+                )
+              : (close) => (
                 <AddPartMenu
                   draft={hist.present}
                   kind={kindU}

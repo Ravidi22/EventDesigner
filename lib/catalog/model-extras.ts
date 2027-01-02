@@ -227,10 +227,7 @@ export function mainPart(model: ItemModel, category: string, hung: boolean): Mod
 /** The design with what part `part` is given changed — undefined when a room could not carry it
  *  (item-model.ts). What is absent from `patch` stays. */
 export function withExtras(given: ItemModel, category: string, part: string, patch: { contour?: ModelExtras["contour"]; fringe?: ModelExtras["fringe"]; pleats?: boolean; sides?: number; piping?: number }, hung: boolean): ItemModel | undefined {
-  // Every part's name, written: a design with none is named by what is seen (model-groups.ts derived), and
-  // what is sewn here must not rename it.
-  const named = new Map(modelGroups(given, category).flatMap((x) => x.parts.map((i) => [i, x.label] as const)));
-  const model: ItemModel = { ...given, parts: given.parts.map((p, i) => (p.name === named.get(i) ? p : { ...p, name: named.get(i) })) };
+  const model = namedModel(given, category);
   const g = groupOf(model, category, part);
   const now = modelExtras(model, category, part, hung);
   if (!g || !now) return given;
@@ -285,9 +282,19 @@ export function withExtras(given: ItemModel, category: string, part: string, pat
   // Right after the part itself, where a person reading the design looks for it.
   const last = parts.reduce((k, x, i) => (x.own ? i : k), -1);
   const next = [...parts.slice(0, last + 1).map((x) => x.p), ...added, ...parts.slice(last + 1).map((x) => x.p)];
-  const sum = (of: (p: ModelPart) => number) => next.reduce((n, p) => n + of(p), 0);
-  if (next.length > MODEL_PARTS_MAX || sum(copiesOf) > MODEL_SOLIDS_MAX || sum(trianglesOf) > Math.min(MODEL_TRIANGLES_MAX, modelTrianglesMax(category))) return undefined;
-  return { ...model, parts: next };
+  return withinLimits(next, category) ? { ...model, parts: next } : undefined;
+}
+
+/** Every part's name written: a design with none is named by what is seen (model-groups.ts derived), and an
+ *  edit that moves or adds something would else rename it. */
+export function namedModel(model: ItemModel, category: string): ItemModel {
+  const named = new Map(modelGroups(model, category).flatMap((x) => x.parts.map((i) => [i, x.label] as const)));
+  return { ...model, parts: model.parts.map((p, i) => (p.name === named.get(i) ? p : { ...p, name: named.get(i) })) };
+}
+/** Whether a room can carry a design of these parts (item-model.ts). */
+export function withinLimits(parts: readonly ModelPart[], category: string): boolean {
+  const sum = (of: (p: ModelPart) => number) => parts.reduce((n, p) => n + of(p), 0);
+  return parts.length <= MODEL_PARTS_MAX && sum(copiesOf) <= MODEL_SOLIDS_MAX && sum(trianglesOf) <= Math.min(MODEL_TRIANGLES_MAX, modelTrianglesMax(category));
 }
 
 /** Pleats as Eve's own shade has them (lib/scene/shell-wall.ts "fine"), no deeper than what stands inside allows. */
