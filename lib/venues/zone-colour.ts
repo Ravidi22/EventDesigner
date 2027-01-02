@@ -10,8 +10,9 @@
 // Pure: `npm run check:zone-colour`.
 import type { ZoneKind } from "./zone";
 
-/** In the order they are handed out: neighbours in the list are far apart to the eye. */
-export const ZONE_COLOURS = ["sky", "blush", "mocha", "lilac", "sage", "peach", "mist", "dusk"] as const;
+/** In the order they are handed out: neighbours in the list are far apart to the eye, and lilac, the
+ *  furthest from the brand's blue and chocolate, comes last. */
+export const ZONE_COLOURS = ["sky", "blush", "mocha", "sage", "peach", "mist", "dusk", "lilac"] as const;
 export type ZoneColour = (typeof ZONE_COLOURS)[number];
 
 export const ZONE_COLOUR_LABEL: Record<ZoneColour, string> = {

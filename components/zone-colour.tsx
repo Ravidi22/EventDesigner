@@ -4,7 +4,7 @@ import { Check, Wand2 } from "lucide-react";
 import { ZONE_COLOURS, ZONE_COLOUR_LABEL, type ZoneColour } from "@/lib/venues/zone-colour";
 
 /** A zone's colour as classes, whole words so Tailwind can read them: `tint` is a block's ground, `full`
- *  its dot, its stripe and a phone's mark. */
+ *  its dot and a phone's mark. */
 export const ZONE_COLOUR_THEME: Record<ZoneColour, { tint: string; full: string }> = {
   sky: { tint: "bg-zone-sky-tint", full: "bg-zone-sky" },
   blush: { tint: "bg-zone-blush-tint", full: "bg-zone-blush" },

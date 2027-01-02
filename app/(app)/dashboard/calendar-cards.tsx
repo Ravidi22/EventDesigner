@@ -154,9 +154,11 @@ const TONE_ICON: Record<CardTone, LucideIcon> = { neutral: Pencil, accent: Penci
 // WHERE IS THE GROUND, WHERE IT STANDS IS THE EDGE (2026-12-31, Ravid: "different colors to each zone,
 // so it will be easy to see what is what"). The card is filled with its zone's colour
 // (lib/venues/zone-colour.ts) and names the zone; the status keeps the leading rail and a glyph of its
-// own, with its word in the tooltip, for a screen reader, and on the full-size card. A second zone is a
-// stripe at the far edge, no zone the plain tray. Sun or moon leads: one zone can hold a morning event
-// and an evening one. Two events in one zone in one part of a day wear the red outline.
+// own, with its word in the tooltip, for a screen reader, and on the full-size card. A second zone is
+// its NAME on its own colour, never a bare stripe (Ravid, 2027-01-02: "what is the purple"), no zone the
+// plain tray. Sun or moon leads: one zone can hold a morning event
+// and an evening one. Two events in one zone in one part of a day are said in words, by the day's date
+// and on the full-size card, and wear no outline (Ravid, 2027-01-02).
 //
 // With no zones to colour by (`look.zones` absent: a venue nobody has divided yet) the ground is the
 // status's, as it was before.
@@ -167,6 +169,7 @@ export function EventCard({ event: e, look, compact, onClick }: { event: EventSu
   const [first, ...more] = look.zones ?? [];
   const where = e.zonesLabel || (byZone ? "בלי אזור" : zonesLabelOf(e));
   const what = [e.eventType, where].filter(Boolean).join(" · ");
+  const shown = first && more.length > 0 ? [e.eventType, first.name].filter(Boolean).join(" · ") : what;
   const Part = look.part === "morning" ? Sun : look.part === "evening" ? Moon : Sparkles;
   const Status = look.icon ?? TONE_ICON[look.tone];
   const clash = look.clash && look.part ? `אירוע נוסף באותו אזור ב${DAY_PART_LABEL[look.part]}` : "";
@@ -179,9 +182,7 @@ export function EventCard({ event: e, look, compact, onClick }: { event: EventSu
       title={title}
       className={
         "relative flex flex-col overflow-hidden border-s-[3px] text-start transition-transform hover:-translate-y-px hover:shadow-floating " +
-        size.card + " " + (byZone ? (first ? ZONE_COLOUR_THEME[first.colour].tint : "bg-tray") : theme.bg) + " " + theme.rail +
-        (clash ? " outline-2 outline-alert" : "") +
-        (more.length > 0 ? " pe-3.5!" : "")
+        size.card + " " + (byZone ? (first ? ZONE_COLOUR_THEME[first.colour].tint : "bg-tray") : theme.bg) + " " + theme.rail
       }
     >
       <div className={"flex w-full items-center " + (compact ? "gap-1.5" : "gap-2")}>
@@ -198,7 +199,7 @@ export function EventCard({ event: e, look, compact, onClick }: { event: EventSu
         {e.time && <span className={"nums shrink-0 font-semibold " + size.time + " " + (byZone ? "text-ink" : theme.text)}>{e.time}</span>}
       </div>
       <div className={"flex w-full items-center " + (compact ? "gap-1.5" : "gap-2")}>
-        <span className={"min-w-0 flex-1 truncate text-ink-soft " + size.meta}>{what}</span>
+        <span className={"min-w-0 flex-1 truncate text-ink-soft " + size.meta}>{shown}</span>
         {byZone ? (
           <span className={"flex shrink-0 items-center gap-1 font-semibold text-ink " + size.meta}>
             <span className={compact ? "sr-only" : undefined}>{look.label}</span>
@@ -210,10 +211,13 @@ export function EventCard({ event: e, look, compact, onClick }: { event: EventSu
       </div>
       {clash && <span className={compact ? "sr-only" : "font-semibold text-ink " + size.meta}>{clash}</span>}
       {more.length > 0 && (
-        <span className="absolute inset-y-0 end-0 flex" aria-hidden>
+        <span className={"flex w-full min-w-0 gap-1 " + size.meta}>
           {more.slice(0, 2).map((z) => (
-            <span key={z.id} className={"w-1.5 " + ZONE_COLOUR_THEME[z.colour].full} />
+            <span key={z.id} className={"min-w-0 truncate rounded-sm px-1.5 py-px text-ink " + ZONE_COLOUR_THEME[z.colour].tint}>
+              {z.name}
+            </span>
           ))}
+          {more.length > 2 && <span className="shrink-0 py-px text-ink-soft">+{more.length - 2}</span>}
         </span>
       )}
     </button>

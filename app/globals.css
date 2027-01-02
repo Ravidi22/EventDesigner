@@ -75,7 +75,7 @@
   --color-alert-tint: #ffe5dc;
 
   /* --- A zone's colour in the calendar (lib/venues/zone-colour.ts): the tint is the block, the full hue
-     its dot and stripe. Out of the brand's own family, baby blue first; deep at night. --- */
+     its dot. Out of the brand's own family, baby blue first; deep at night. --- */
   --color-zone-sky: #3f8fdc;
   --color-zone-sky-tint: #b9dcff;
   --color-zone-blush: #c9637c;
