@@ -112,4 +112,4 @@ How an item's footprint and body are defined and edited. Reasoning: `docs/decisi
   - Vase (7c): rim a SECTION (`takesSection`; no משלכם/part mode). Foot height moves item Δ (`footMoved`, ≤ 9×body); ⌀ grows none; no body size. ANY readout < ½ ס״מ: 1 decimal.
 
 - **An AI's design is edited by its own parts (lib/catalog/model-groups.ts, `check:model-groups`, 2026-12-31).**
-  - With `appearance.model` the tree is `modelGroups`, finishes keyed `model:<name>`; Eve's own parts, "+ חלק" and style are not offered.
+  - The tree is `modelGroups`, finishes `model:<name>`; no Eve parts or style. תוספות (`check:model-extras`) are parts of the design, marked `on`.

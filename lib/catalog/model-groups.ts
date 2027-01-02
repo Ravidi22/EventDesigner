@@ -17,6 +17,8 @@ import type { PartKey } from "./part-registry";
 
 export interface ModelGroup {
   key: PartKey;
+  /** The part it is sewn to (model-extras.ts), by its label: the tree lists it under that one. */
+  sewnTo?: string;
   label: string;
   /** Its solids, as indices into `model.parts`. */
   parts: number[];
@@ -178,10 +180,14 @@ export function modelGroups(model: ItemModel, category: string): ModelGroup[] {
       for (let n = 2; used.has(own); n++) own = `${label} ${n}`;
       used.add(own);
       const lead = parts.map((i) => model.parts[i]).reduce((a, b) => (light(b) > light(a) ? b : a));
-      return { key: keyOf(own), label: own, parts, lead };
+      const on = lead.on?.part;
+      return { key: keyOf(own), label: own, parts, lead, ...(on ? { sewnTo: on } : {}) };
     });
-  byCategory.set(category, groups);
-  return groups;
+  // What is sewn to a part comes right after it.
+  const labels = new Set(groups.map((g) => g.label));
+  const ordered = groups.filter((g) => !g.sewnTo || !labels.has(g.sewnTo)).flatMap((g) => [g, ...groups.filter((x) => x.sewnTo === g.label && x !== g)]);
+  byCategory.set(category, ordered);
+  return ordered;
 }
 
 // ── its finish ──
@@ -195,6 +201,8 @@ export const designFinish = (g: ModelGroup): Finish => ({
 
 /** What the card offers on the group, finished as `f`: only what its surface shows. */
 export function modelFields(g: ModelGroup, f: Finish): FinishField[] {
+  // Strands are strands, whatever they are of.
+  if (g.lead.shape === "fringe") return ["colour"];
   if (g.lead.glows) return ["colour", "pattern"];
   const m = f.material;
   // Clear glass, crystal and a mirror keep their own look whatever the colour (materials.ts materialRefOf).

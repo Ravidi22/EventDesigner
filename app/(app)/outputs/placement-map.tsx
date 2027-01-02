@@ -7,6 +7,7 @@ import { BackToStudio } from "./back-to-studio";
 import { Fragment, useId } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
+import { planDesignOf, planSymbolOf } from "@/lib/catalog/model-plan";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement } from "@/lib/design-document/types";
 import { labelAnchor } from "@/lib/studio/label-anchor";
@@ -50,7 +51,7 @@ import { blockSeats } from "@/lib/design-document/block";
 import { ClothDrape, ItemSymbol, RugPattern, SeatChair, SofaCushions } from "@/components/item-symbol";
 import { DanceFloorPattern } from "@/components/dance-floor";
 import { borderOf, darkerShade, type Border } from "@/lib/catalog/border";
-import { chairStyleOf, curtainStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
+import { chairStyleOf, curtainStyleOf, drawStyleOf, symbolCount } from "@/lib/catalog/symbols";
 import { isPergolaRow, pergolaGeometry, pergolaOf, pergolaOfProduct, pergolaPostOf, pergolaPostsInRoom } from "@/lib/venues/pergola";
 import { PergolaGlyph } from "@/components/pergola-glyph";
 import { DEFAULT_TONE } from "@/components/item-symbol";
@@ -2201,7 +2202,7 @@ export function PlacementGlyph({
   const dance = !!stretched && r?.product.category === "dance-floors" && r.product.appearance?.symbol !== false;
   // An aisle is its lining — its piece at every spot, its runner (lib/catalog/aisle.ts) — as the studio draws it.
   const aisle = block ? null : aisleOf(placement);
-  const symbol = placement.stage || block || dance || aisle ? null : symbolOf(r?.product, footprint);
+  const symbol = placement.stage || block || dance || aisle ? null : planSymbolOf(r?.product, footprint);
   // A flight or a ramp on its own: the step it covers on this plan, its slope kept upright.
   const rise = symbol === "stairs" || symbol === "ramp" ? climbRise(r?.product, placement.climb) : undefined;
   const climbProps = rise ? { rise, turnDeg: placement.rotation, mirrored: placement.mirrored, textMm } : {};
@@ -2231,7 +2232,7 @@ export function PlacementGlyph({
         {block && <ChairBlock product={block.product} variantId={placement.variantId} spec={block.spec} tone={own} ink={MUTED} />}
         {aisle && <AisleDrawing view={aisle} ink={MUTED} detail={textMm === undefined || textMm <= 2.6 * 50} />}
         {vessel && <VesselMark variantId={vessel} pass="under" holder={footprint} ink={MUTED} />}
-        {symbol && r && <ItemSymbol kind={symbol} footprint={footprint} count={symbolCount(r.product, symbol)} tone={own} overhead={overhead} chairStyle={chairStyleOf(r.product)} chair={chairDrawOf(r.product, placement.variantId)} lamp={lampDrawOf(r.product, placement.variantId)} drawStyle={drawStyleOf(r.product)} chandelier={chandelierDrawOf(r.product.appearance, r.product.variants)} chuppah={chuppahDrawOf(r.product.appearance)} candles={candleSpecOf(r.product.appearance)} fire={fireSpecOf(r.product.appearance)} postMm={pergolaPostOf(r.product)} {...climbProps} {...benchProps} {...flowerProps} border={symbol === "runner" ? borderOf(placement, r.product) : undefined} {...(symbol === "screen" ? { label: r.product.name, textMm } : {})} />}
+        {symbol && r && <ItemSymbol kind={symbol} footprint={footprint} count={symbolCount(r.product, symbol)} tone={own} overhead={overhead} chairStyle={chairStyleOf(r.product)} chair={chairDrawOf(r.product, placement.variantId)} lamp={lampDrawOf(r.product, placement.variantId)} design={planDesignOf(r.product, placement.variantId)} drawStyle={drawStyleOf(r.product)} chandelier={chandelierDrawOf(r.product.appearance, r.product.variants)} chuppah={chuppahDrawOf(r.product.appearance)} candles={candleSpecOf(r.product.appearance)} fire={fireSpecOf(r.product.appearance)} postMm={pergolaPostOf(r.product)} {...climbProps} {...benchProps} {...flowerProps} border={symbol === "runner" ? borderOf(placement, r.product) : undefined} {...(symbol === "screen" ? { label: r.product.name, textMm } : {})} />}
         {vessel && <VesselMark variantId={vessel} pass="over" holder={footprint} ink={MUTED} />}
         {!symbol && !block && !aisle && cut && (
           <CarpetCut
@@ -2279,7 +2280,7 @@ export function PlacementGlyph({
       {block && <ChairBlock product={block.product} variantId={placement.variantId} spec={block.spec} tone={flat} ink={INK} print />}
       {aisle && <AisleDrawing view={aisle} tone={flat} runnerTone={fl ? fl.rug : "#ffffff"} ink={INK} print detail={textMm === undefined || textMm <= 2.6 * 50} />}
       {vessel && <VesselMark variantId={vessel} pass="under" holder={footprint} ink={INK} print tone={flat} />}
-      {symbol && r && <ItemSymbol kind={symbol} footprint={footprint} count={symbolCount(r.product, symbol)} tone={flat} ink={INK} print overhead={overhead} chairStyle={chairStyleOf(r.product)} chair={chairDrawOf(r.product, placement.variantId)} lamp={lampDrawOf(r.product, placement.variantId)} drawStyle={drawStyleOf(r.product)} chandelier={chandelierDrawOf(r.product.appearance, r.product.variants)} chuppah={chuppahDrawOf(r.product.appearance)} candles={candleSpecOf(r.product.appearance)} fire={fireSpecOf(r.product.appearance)} postMm={pergolaPostOf(r.product)} {...climbProps} {...benchProps} {...flowerProps} border={symbol === "runner" ? borderOf(placement, r.product) : undefined} {...(symbol === "screen" ? { label: r.product.name, textMm } : {})} />}
+      {symbol && r && <ItemSymbol kind={symbol} footprint={footprint} count={symbolCount(r.product, symbol)} tone={flat} ink={INK} print overhead={overhead} chairStyle={chairStyleOf(r.product)} chair={chairDrawOf(r.product, placement.variantId)} lamp={lampDrawOf(r.product, placement.variantId)} design={planDesignOf(r.product, placement.variantId)} drawStyle={drawStyleOf(r.product)} chandelier={chandelierDrawOf(r.product.appearance, r.product.variants)} chuppah={chuppahDrawOf(r.product.appearance)} candles={candleSpecOf(r.product.appearance)} fire={fireSpecOf(r.product.appearance)} postMm={pergolaPostOf(r.product)} {...climbProps} {...benchProps} {...flowerProps} border={symbol === "runner" ? borderOf(placement, r.product) : undefined} {...(symbol === "screen" ? { label: r.product.name, textMm } : {})} />}
       {vessel && <VesselMark variantId={vessel} pass="over" holder={footprint} ink={INK} print />}
       {/* A block's chairs are each outlined; round them all goes the line the crew sets the block
           out by, at the weight of a note. */}

@@ -246,7 +246,7 @@ export function modelTree(input: { product: Product; groups: readonly ModelGroup
         key: g.key,
         label: g.label,
         definite: g.label,
-        depth: 1,
+        depth: g.sewnTo && groups.some((x) => x.label === g.sewnTo) ? 2 : 1,
         look: lookOfFinish({ ...designFinish(g), ...statedFinish(product.appearance, g.key, lookShade) }, tone),
         ...(shade !== null && differsInShade(product.appearance, g.key, shade) ? { differs: true } : {}),
       }),

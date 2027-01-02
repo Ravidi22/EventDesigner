@@ -62,6 +62,8 @@ import { migrateLegacy, shapeMaterialsAsFinishes, withoutOldMaterial } from "@/l
 import { finishFieldsOf, type FinishField } from "@/lib/catalog/part-fields";
 import { MODEL_CATEGORIES, storedModel } from "@/lib/catalog/item-model";
 import { cleanModelFinishes, designFinish, modelFields, modelGroups } from "@/lib/catalog/model-groups";
+import { mainPart, modelExtras, withExtras } from "@/lib/catalog/model-extras";
+import { ExtrasCard } from "./editor/extras-card";
 import { definiteOf, formOf, fromTopOf, parentOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { addPart, KIND_NOUN, removable, removePart, removesPart, type AddablePart } from "@/lib/catalog/added-parts";
 import { customisedKeys, customisedParts, startPointLook, startPointSummary, styleLabel } from "@/lib/catalog/start-point";
@@ -498,6 +500,31 @@ export function AppearanceModal({
     const inherited: Finish = { ...designFinish(g), ...row };
     const shown: Finish = { ...inherited, ...finishAt(draft.appearance, key, { shade: sceneShade }), ...finishAt(draft.appearance, key, level) };
     return { inherited, shown, fields: modelFields(g, shown) };
+  };
+  /** What else a part of the design may be given — a contour, a fringe, pleats (lib/catalog/model-extras.ts):
+   *  the part's own, a sewn one's through the part it is sewn to, the item's through its main part. */
+  const hung = draft.layer === "ceiling";
+  const extrasCard = (key: PartKey) => {
+    if (!model || !designed) return null;
+    const g = key === ROOT ? mainPart(model, draft.category, hung) : designed.find((x) => x.key === key);
+    const part = g?.sewnTo ?? g?.label;
+    const extras = part === undefined ? null : modelExtras(model, draft.category, part, hung);
+    if (part === undefined || !extras) return null;
+    return (
+      <ExtrasCard
+        part={part}
+        named={key === ROOT || !!g?.sewnTo}
+        extras={extras}
+        open={groupsOpen.extras}
+        onToggle={() => setGroupsOpen((o) => ({ ...o, extras: !o.extras }))}
+        onChange={(patch) => {
+          const next = withExtras(model, draft.category, part, patch, hung);
+          // eslint-disable-next-line react-hooks/refs -- runs on a press, never in render: the rule cannot see that through extrasCard()
+          if (!next) return showHint("העיצוב כבר מלא בחלקים - אין מקום לתוספת הזו");
+          setAppearance({ model: next });
+        }}
+      />
+    );
   };
   /** The finish card of part `key` (the root included) at the level edited. */
   const partCard = (key: PartKey) => {
@@ -1608,7 +1635,7 @@ export function AppearanceModal({
           />
         </FoldRow>
       )}
-      {!designed && partCard(ROOT)}
+      {designed ? extrasCard(ROOT) : partCard(ROOT)}
       {!previewSymbol && !stretch && (
         <FoldRow {...g("content")} icon={Type} title="תוכן" summary={CONTENT_OPTIONS.find(([v]) => v === content)?.[1] ?? ""}>
           <div className="space-y-3">
@@ -1696,7 +1723,7 @@ export function AppearanceModal({
         </Note>
       </FoldRow>
       {/* A chair's cushion, seat height, seat, skirt, legs and pattern (lib/catalog/chair.ts). */}
-      {previewSymbol === "chair" && draft.appearance?.symbol !== false && (
+      {!designed && previewSymbol === "chair" && draft.appearance?.symbol !== false && (
         <FoldRow {...g("chair")} icon={Armchair} title="כיסא" summary={chairSummary(draft.appearance)}>
           <ChairFields appearance={draft.appearance} onChange={setAppearance} />
         </FoldRow>
@@ -1730,7 +1757,7 @@ export function AppearanceModal({
           the way back to Eve's own picture. */}
       {!drawingPart && designed && !one && shownPart === ROOT && (
         <div className="mx-4 mb-4 rounded-[12px] bg-canvas p-3 text-xs leading-relaxed text-ink-soft">
-          <p>התלת־ממד של הפריט נבנה דרך חיבור ה־AI. בחרו חלק ברשימה או בדגם כדי לשנות את הצבע, החומר, הברק והדוגמה שלו. צורה ומידה של חלק משנים דרך אפליקציית ה־AI.</p>
+          <p>התלת־ממד של הפריט נבנה דרך חיבור ה־AI. בחרו חלק ברשימה או בדגם כדי לשנות את הצבע, החומר, הברק והדוגמה שלו, ולהוסיף לו קונטור, פרנזים או קפלים. צורה ומידה של חלק משנים דרך אפליקציית ה־AI.</p>
           <button type="button" onClick={dropDesign} className="mt-2 font-semibold text-accent-deep underline underline-offset-2">
             חזרה לציור של Eve
           </button>
@@ -1791,7 +1818,10 @@ export function AppearanceModal({
         <>
           {shadeCard(treeShade !== null && differsInShade(draft.appearance, shownPart, treeShade), withPartFinish(shownPart, level, null))}
           {shownPart !== ROOT && designed ? (
-            partCard(shownPart)
+            <>
+              {extrasCard(shownPart)}
+              {partCard(shownPart)}
+            </>
           ) : shownPart !== ROOT ? (
             <>
               {allRows.find((r) => isPartRow(r, shownPart))?.absent && <p className="px-4 pb-3 text-xs leading-relaxed text-muted">החלק לא נבנה בעיצוב הזה</p>}

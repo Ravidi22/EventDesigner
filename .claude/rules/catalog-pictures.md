@@ -31,7 +31,7 @@ Per-category pictures on the plan and recipes in the 3D room. For a new category
   - Glass (`lib/catalog/glass.ts`, `check:glass`): relief is pressed into the lathe GEOMETRY (`reliefLathe`), never a texture. The Mood `studio` (`ITEM_STUDIO_SETTINGS`) is never in `MOODS`.
   - `lib/catalog/lamp.ts` (`check:lamp`), `lib/catalog/chair.ts` (`check:chair`); rattan is always `basket`.
   - Sami's "אהילים" rows typed as lamps ARE lamps. A fabric pendant is a LAMPSHADE, never `PENDANT_GLASS`'s closed cone/cylinder. A traced profile is read off a ROUND base only. A `chandeliers` row with no `arms` draws five — say `arms: 1`.
-  - Never edit recipe code while a headless shoot runs; re-seed only after the before-shots are complete.
+  - No recipe edits while a headless shoot runs; re-seed after the before-shots.
 
 - **Catalog textures and the default image (`lib/catalog/textures.ts`, `MapAppearance.texture`).**
   - Textures fill outline-drawn items only, never a symbol item or anything overhead. `wood` and `marble` are catalog-only, NOT in `SURFACE_MATERIALS`. Don't texture stages and decks — the user asked for them empty.
@@ -47,21 +47,21 @@ Per-category pictures on the plan and recipes in the 3D room. For a new category
   - Pendants: `arms` is the globes; the base's body is the GLASS'S SHAPE (`PENDANT_GLASS`), not an envelope.
   - An arrangement's body is its ENVELOPE (`FlowerDrawSpec.profile`, set by `flowerDrawSpecOf`): the plan is unchanged, absent = the dome to the digit.
   - A chuppah is one layout for the plan and the room (`lib/catalog/chuppah.ts`, `check:chuppah`): `chuppahPatch` stores only what differs, a row with NO `ChuppahSpec` keeps the old plan drawing to the digit (`chuppahBuilt`), `posts` 0 = hung. `chuppahDrawOf` goes to every caller beside `chandelier`.
-  - A ceiling drape's fairy lights (`runLights`, `lib/studio/ceiling-cloth.ts`) are never counted.
+  - A ceiling drape's fairy lights (`runLights`) are never counted.
   - The studio's "חופה קלאסית" row (height 10 cm, no size) is the user's data — leave it alone.
 
-- **The catalog repairs round of 2026-11-13 (round 1 of six, branch `feat/2026-11-13-catalog-repairs`).**
+- **The catalog repairs round of 2026-11-13 (round 1 of six).**
   - The rod is PLACED (`lib/studio/rail.ts`, `check:rail`): `curtain-rods` is `anchor: "wall"`, `rails: ["rod"]` (NOT stretch), pinned in `RAIL_BUILT_INS`. A bare rod is a placement of the rod's own row (`isRodRow`): never a clearance obstacle, billed by its OWN metres once (`broughtRodMm`; `withRods` folds only what a curtain brings).
   - Where a dropped curtain goes is ONE rule, `curtainDrop` (`dropProduct` and the armed ghost both read it). An adopted rod's placement BECOMES the curtain's: same id and rail, one undo entry (`setPlacementVariant`).
   - A side profile is READ by every picture that has one, never built beside it (`lib/catalog/body-profiles.ts`, `check:body-profiles`; `PROFILE_IS_PICTURE`); `BODY_REPLACES_PICTURE` is gone. A stored profile always runs floor to top (`cleanRevolve`).
   - THE PICTURE BELONGS TO THE ITEM'S FIRST SHAPE (`pictureFrame`, `lib/catalog/picture-frame.ts`, `check:picture-frame`): `symbolOf` does not ask for a circle/ellipse/rectangle. `itemBody` hands the recipe the frame (`frameFootprint`), every added shape is built by the element model (`ownBodyParts` `others`), and the recipe keeps its true footprint, never `own.rest`.
 
-- **The flowers round of 2026-11-13 (round 2 of six; the user: "the סידורי פרחים looks empty — I want it more filled… more shapes like spiral, ring (the shapes I have should behave like bar)… flowers on a wall, on an עמוד, on a canopy, falling off a table"; same branch as the repairs round, uncommitted).**
+- **The flowers round of 2026-11-13 (round 2 of six; the user: "the סידורי פרחים looks empty — I want it more filled… more shapes like spiral, ring (the shapes I have should behave like bar)… flowers on a wall, on an עמוד, on a canopy, falling off a table").**
   - An arrangement is drawn FULL (`filled`, `lib/catalog/flower-draw.ts`). `arrangement.fullness: "spec"` draws exactly the stems listed, the old picture to the digit. Drawing only: the stems ordered and quoted are the rows'.
   - FLOWERS FOLLOW ANY SHAPE (form `shape`; `coverSpots`, `lib/catalog/flower-cover.ts`, `check:flower-cover`; the room in `lib/scene/flower-cover.ts`, `check:scene-flower-cover`): `symbolOf` returns flowers/centerpiece on any footprint, and `itemBody` routes there BEFORE the picture-frame rule. Behind every bloom is a clump of foliage (`flower-mass:` instances), NEVER a solid the shape of the outline.
   - `arrangementPatch` stores nothing for the defaults. A flowers row's added shapes are ALL flowers.
 
-- **The ceiling-drape round of 2026-11-13 (round 4 of six; the user: "the ceiling curtain I wanted to do differently — drag it from point to point and put the curve of it (depth)"; same branch, uncommitted).**
+- **The ceiling-drape round of 2026-11-13 (round 4 of six; the user: "the ceiling curtain I wanted to do differently — drag it from point to point and put the curve of it (depth)").**
   - A בד תקרה is ONE SWAG, drawn by one press-drag (`RodDrawPane drag`, through `startPointerGesture`). `check:ceiling-cloth`, `check:overhead`, `check:scene-focus` hold the round.
   - Nothing of what an end catches is stored — an end is a point (`snapSwagEnd`, `lib/studio/ceiling-cloth.ts`).
   - `newSwag` writes `waves: 1` and a depth (`swagSagFor`); a run drawn AGAIN keeps its own (`redrawnCloth`); a run with no `waves` is the old scalloped run to the digit.
@@ -74,3 +74,5 @@ Per-category pictures on the plan and recipes in the 3D room. For a new category
 - **A tablecloth is three parts — top, קונטור, skirt (2026-12-20, EVE-130).** `lib/catalog/cloth.ts` (`check:cloth`) is the one model: `MapAppearance.cloth` under `Placement.cloth`, field by field; the קונטור and the חצאית are each SWITCHED ON (`on`) — unset = OFF, the plain cloth (Ravid, 2026-12-24, reversing "every cloth"); on, they take 8 cm / 75 cm unless typed. A cloth's old `border` turns the קונטור on in its colour (no bands, no fringe); a runner keeps its contour. The skirt turns in over the top `SKIRT_TURN_MM`, then falls straight (a column); the room reads sizes only through `clothBuildSizes`. The room: `clothBuild` → `cloth:` / `cloth-contour:` / `cloth-skirt:` bodies; the skirt's inset line is `skirtFoot` (lib/scene/cloth.ts, `check:scene-cloth`), clamped with ROOM FOR ITS FOLDS (`check:scene-geometry`), reached along `skirtEase`; a covered table builds NO legs. The plan: `clothDraw` (catalog-resolver). A plan's part picture is a file in the DOCUMENT — vetted by `mapDocumentFiles` in writeDrawing (every drawing write: the autosave, a proposal, an AI app) and saveSketch (`check:document-files`).
 
 - **A chair's and a lamp's plan picture follow their construction (EVE-159, 2026-12-26).** `lib/catalog/plan-draw.ts` (`check:plan-draw`): a chair is its MODEL's drawing, else its style's; a lamp `lampDrawOf`, a form the room's layout (`FORM_VIEWS`). Colours on screen only. Every reader passes `chair=`/`lamp=` with the shade; what is not drawn is listed there, with why.
+
+- **A design is drawn on the plan from its own parts (2027-01-02; `lib/catalog/model-plan.ts`, `check:model-plan`).** `design={planDesignOf(row, shade)}`, kind `planSymbolOf`.

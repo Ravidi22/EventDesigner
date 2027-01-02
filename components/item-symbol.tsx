@@ -1,6 +1,7 @@
 import { memo, type ReactNode } from "react";
 import { footprintBounds, footprintOutlines, pieceOf, type Footprint } from "@/lib/studio/footprint";
 import { pictureFrame } from "@/lib/catalog/picture-frame";
+import type { PlanDesign } from "@/lib/catalog/model-plan";
 import { evenInset } from "@/lib/studio/footprint";
 import {
   CLOTH_DROP_MM,
@@ -113,6 +114,8 @@ export const DEFAULT_TONE: Record<SymbolKind, string> = {
   "dance-floor": "#F5F3F8",
   // Green baize (lib/catalog/game-tables.ts) — a blue or a red cloth says so through its shade.
   billiard: BILLIARD_CLOTH,
+  // A product an AI designed, where its parts and its shade name no colour.
+  design: "#F4F2F9",
 };
 
 export interface ItemSymbolProps {
@@ -150,6 +153,9 @@ export interface ItemSymbolProps {
   /** Which version of the picture (drawStyleOf) — a candlestick's, a chuppah's, a chandelier's, a
    *  gate's entrance… Absent = the category's default. */
   drawStyle?: DrawStyle;
+  /** A product an AI designed of parts (planDesignOf, lib/catalog/model-plan.ts): those parts from above,
+   *  in place of its category's picture. Absent = the category's picture, as always. */
+  design?: PlanDesign;
   /** A chandelier's tiers and crystal (MapAppearance.chandelier, lib/catalog/chandelier.ts). Absent
    *  = the style's own. */
   chandelier?: ChandelierDraw;
@@ -185,7 +191,7 @@ export interface ItemSymbolProps {
   label?: string;
 }
 
-function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, ink = "var(--color-ink-soft)", print, overhead, chairStyle, chair: chairDraw, lamp: lampDraw, drawStyle, chandelier: chandelierSpec, chuppah: chuppahSpec, candles, fire, rise, turnDeg, mirrored, textMm, bench, chairs = true, border, postMm, label }: ItemSymbolProps) {
+function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, ink = "var(--color-ink-soft)", print, overhead, chairStyle, chair: chairDraw, lamp: lampDraw, design, drawStyle, chandelier: chandelierSpec, chuppah: chuppahSpec, candles, fire, rise, turnDeg, mirrored, textMm, bench, chairs = true, border, postMm, label }: ItemSymbolProps) {
   // A pergola — posts on its outline's corners, its roof across them — is the venue's own drawing
   // (components/pergola-glyph.tsx), on ANY outline: a bowed or rounded one too (symbolOf lets it
   // through), so it is drawn before the primitive-box rule below. On paper its posts are solid ink.
@@ -229,7 +235,9 @@ function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, 
   };
   const line = { stroke: c.ink, strokeOpacity: c.inkOpacity, strokeWidth: 1, vectorEffect: "non-scaling-stroke" as const };
   let body: ReactNode;
-  switch (kind) {
+  const designed = design ?? chairDraw?.design;
+  if (designed) body = designMarks(w, h, designed, c, line);
+  else switch (kind) {
     case "candlestick":
       body = candlestick(w, h, round, count, c, line, drawStyle as CandleStyle | undefined, !!candles?.guard && candles.guard !== "none", fire);
       break;
@@ -347,6 +355,23 @@ function ItemSymbolView({ kind, footprint, count, flowers, detail = true, tone, 
       </g>
     );
   return <g className="pointer-events-none">{body}</g>;
+}
+
+/** An AI's design from above (lib/catalog/model-plan.ts), at the item's size — one scale both ways, as
+ *  the room stands it. Overhead and in black and white it is its lines; a wash is colour alone. */
+function designMarks(w: number, h: number, design: PlanDesign, c: Colours, line: Line): ReactNode {
+  const k = Math.min(w / design.widthCm, h / design.depthCm);
+  return (
+    <g transform={`scale(${k})`}>
+      {design.marks.map((m, i) => {
+        if (m.kind === "line") return <path key={i} d={m.d} fill="none" {...line} strokeLinejoin="round" strokeLinecap="round" />;
+        const fill = m.colour ?? c.tone;
+        if (m.kind === "wash") return c.print ? null : <path key={i} d={m.d} fill={fill} fillOpacity={0.28} />;
+        // On paper: white (or the sheet's flat grey), and nothing at all behind what hangs overhead.
+        return <path key={i} d={m.d} fill={c.print ? (c.overhead ? "none" : c.tone) : fill} fillOpacity={c.print ? 1 : c.overhead ? 0.4 : 1} {...line} strokeLinejoin="round" />;
+      })}
+    </g>
+  );
 }
 
 /** The shapes a picture is drawn over when the item is not a plain box (picture-frame.ts): the FIRST
@@ -1365,6 +1390,7 @@ function seatShape(sw: number, top: number, bottom: number, taper: number, r: nu
  * Each drawing is a handful of shapes — a room holds hundreds of chairs.
  */
 function chairTop(w: number, h: number, picture: ChairPicture, c: Colours, line: Line, d?: ChairDraw) {
+  if (d?.design) return designMarks(w, h, d.design, c, line);
   const m = Math.min(w, h);
   const shade = { fill: c.shade, fillOpacity: c.print ? 0 : c.shadeOpacity * 2 };
   const faint = { ...line, strokeOpacity: line.strokeOpacity * 0.45 };

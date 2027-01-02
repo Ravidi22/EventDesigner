@@ -39,6 +39,10 @@ const COMMON = {
   glows: z.literal(true).optional().describe("Lit from inside (a lamp's shade, a bulb)."),
   at: P3.optional().describe("[x, y, z] of its middle, z its BOTTOM (a ball's and a ring's z is their centre). Omit = 0,0,0."),
   turn: z.number().min(-360).max(360).optional().describe("Degrees about its own upright axis."),
+  on: z
+    .object({ part: z.string().min(1).max(MODEL_NAME_MAX), edge: z.enum(["top", "bottom"]), size: z.number().min(0.1).max(200) })
+    .optional()
+    .describe("Written by Eve's own editor on a contour or a fringe the person sewed to the part of that name. Never write it yourself; when you send a design you read with get_product, keep these parts as they are (move them with their part if you move its edge)."),
   repeat: z
     .array(z.union([z.object({ count: z.number().int().min(1).max(200), step: P3 }), z.object({ count: z.number().int().min(1).max(200), around: z.literal(true) })]))
     .max(2)
@@ -98,6 +102,14 @@ export const MODEL_PART = z.discriminatedUnion("shape", [
     crown: z.number().min(0).max(30).optional().describe("How far each face swells in its middle, cm."),
     ...COMMON,
   }),
+  z.object({
+    shape: z.literal("fringe"),
+    length: z.number().min(0.5).max(200).describe("How far the strands hang down from `at`, cm."),
+    radius: size.min(0.5).optional().describe("Round a circle: a round shade's hem."),
+    sides: z.number().int().min(3).max(12).optional().describe("With radius: a flat-sided shade's hem; the radius is then to the middle of a side."),
+    outline: z.array(P2).min(3).max(MODEL_POINTS_MAX).optional().describe("Or round any closed outline, [x, y]."),
+    ...COMMON,
+  }),
 ]);
 
 /** The size a design is held to
@@ -139,7 +151,7 @@ export const MODEL_TOOLS = {
           "Centimetres, in the item's own frame: x to the right, y toward the front, z up; the middle at x=0, y=0 and the bottom at z=0. The whole design must measure what the product measures (it is checked, and refused with both numbers). " +
           "Look at the photo closely and work from the bottom up: read each height and width as a share of the whole, one part for each thing you can see - foot, steps, rings, neck, body, shade, trims. A round body is `turned` with its true outline; grooves are `flutes`; a square stepped foot is `turned` with sides 4; beads are a ball with repeat; a printed or embroidered pattern on a band is thin rods or balls just off its surface, with repeat around. A padded seat is a `cushion` and a curved padded back a `shell` - never a plate, a ball or a tube round an edge; stitching is `quilt`, mottled velvet `brushed`. Look at where the back meets the seat: a back that wraps the seat is WIDER than the seat there, its ends come forward along the seat's sides and run down to its underside, and the seat narrows to sit inside it; a thick back is two shells, the pad and behind it the outer back with its `piping`. Name every part: solids with one name are ONE part in Eve's editor, where the person picks it and changes its colour, material, shine and pattern - so give one name to what is one surface (a body and its grooves), and another to what has another colour (a band, its print). Give each part its colour from the photo as it would look in plain daylight, not under coloured light. " +
           `At most ${MODEL_PARTS_MAX} parts, ${MODEL_SOLIDS_MAX} solids with their copies and about ${MODEL_TRIANGLES_MAX} triangles: small repeated things need few points. A chair: at most ${CHAIR_TRIANGLES_MAX} triangles, for it is drawn again at every seat round the tables; its back stands at y below 0 and the sitter faces +y. ` +
-          "A call replaces the whole design; get_product returns it as design3d with what the person changed in Eve since: to change a part, read it first, and send it all again with the same names. parts: null removes it and brings back Eve's own picture. The plan keeps its symbol. For chairs, lamps, candlesticks, vases, chandeliers, columns, fountains, arches, gates, sofas, bars, chuppahs, backdrops, trees, centrepieces, game tables and other items (takes3d in list_categories). You cannot see the result: tell the person to open the product's 3D in Eve and say what to correct.",
+          "A call replaces the whole design; get_product returns it as design3d with what the person changed in Eve since: to change a part, read it first, and send it all again with the same names. Outline bands and fringes the person sewed on in Eve come back marked `on`: send them back as they are. parts: null removes it and brings back Eve's own picture. The 2D plan is drawn from the same parts, seen from above. For chairs, lamps, candlesticks, vases, chandeliers, columns, fountains, arches, gates, sofas, bars, chuppahs, backdrops, trees, centrepieces, game tables and other items (takes3d in list_categories). You cannot see the result: tell the person to open the product's 3D in Eve and say what to correct.",
         inputSchema: {
           productId: z.string().uuid().describe("The product's id from search_catalog."),
           parts: z.array(MODEL_PART).min(1).max(MODEL_PARTS_MAX).nullable(),
