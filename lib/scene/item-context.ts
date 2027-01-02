@@ -109,6 +109,9 @@ export interface ItemContext {
   /** How high above the floor the item's own foot stands — a table's top under what is on it: how
    *  far a flower runner's fall hangs (lib/scene/flowers.ts). Absent = unknown (a table's height). */
   standMm?: number;
+  /** How far the table's edge is from the item's middle, along the item's long side each way: where a
+   *  runner's fall goes over (./tables.ts). Absent = at the runner's own ends. */
+  edgesMm?: { start: number; end: number };
   /** The vessel an arrangement stands in, from its mouth down (lib/scene/items.ts vesselInsideOf): where
    *  a structured arrangement's stems go, seen through it when it is glass. Absent = none. */
   vessel?: VesselInside;

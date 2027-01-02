@@ -63,7 +63,7 @@ const tris = (m: BloomMesh) => m.indices.length / 3;
 // a stem, a green (a frond, a leaf, a blade, a branch, a twig, a pod, moss, hay) a sprig and a stem.
 for (const id of MODELLED) assert(STEM_PLANTS.has(id), `${id} has its whole stem`);
 for (const id of MODELLED) assert(HEADED_PLANTS.has(id) !== SPRIG_PLANTS.has(id), `${id} is a head or a sprig, never both`);
-assert(HEADED_PLANTS.size === 9 + 37 + 1 + 12 + FLOWER_VARIETIES.length && SPRIG_PLANTS.size === 3 + 4 + 52 + 20 + VARIETY_MODELS.length - FLOWER_VARIETIES.length && STEM_PLANTS.size === MODELLED.length, `59 heads and 79 greens in batches 1–4, and each variety's own model (${HEADED_PLANTS.size}, ${SPRIG_PLANTS.size})`);
+assert(HEADED_PLANTS.size === 10 + 37 + 1 + 12 + FLOWER_VARIETIES.length && SPRIG_PLANTS.size === 3 + 4 + 53 + 20 + VARIETY_MODELS.length - FLOWER_VARIETIES.length && STEM_PLANTS.size === MODELLED.length, `60 heads and 80 greens in batches 1–4, and each variety's own model (${HEADED_PLANTS.size}, ${SPRIG_PLANTS.size})`);
 for (const id of HEADED_PLANTS) assert(STRUCTURE_BLOOM(id) || FLOWER_VARIETIES.includes(id), `${id}'s head is a flower's (its structure blooms)`);
 // The plants whose head is one fixed shape, the same whatever its seed (a spathe, an orchid's face).
 const FIXED = new Set(["calla", "phalaenopsis", "anthurium", "dendrobium", "vanda", "cymbidium"]);
@@ -168,9 +168,13 @@ for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as V3[
 // rose stem's head ⌀96 and the lisianthus's ⌀74 with green buds, and the limonium's puffs are clumps of
 // a real size however short it is cut.
 // 2027-01-02 (photographs of real events beside the room, close up): the rose is lighter in its folds, the
-// hydrangea swells in lobes of broader sepals and the peony is a ruffled spiral.
+// hydrangea swells in lobes of broader sepals and the peony is a ruffled spiral. Later that day: the hydrangea's sepals cup
+// and differ in light, and the amaranthus hangs in knotted cords,
+// the rose keeps its heart shut and lays its outer petals back, and the orchid's lip is deeper than its petals.
+// And again (compared by two reviewers who had not seen it): the rose is a closed dome of a heart in broad pointed petals, the
+// chrysanthemum curls in, the amaranthus is many thin tufted tails.
 {
-  const FROZEN_1_2 = "d39495c00ad8768b76ee932f3e39a95310a0b85067e501b3d460b462d6384a88";
+  const FROZEN_1_2 = "507f10e682175dce9990c257a08c54ae21d83d12cfe94d131b46de317eb3442a";
   const h = createHash("sha256");
   const feed = (m: BloomMesh | null | undefined) => {
     if (!m) return void h.update("-|");
@@ -285,7 +289,7 @@ assert(stemLook("pampas-dried", "#e8a0b4", 600, 1).parts[0].material?.colour ===
 const rose = headLook({ t: "head", kind: "rose", r: 38.2, col: "#ffffff", rot: 1 });
 assert(rose.key.startsWith("flower:rose:#ffffff:38:") && rose.parts[0].shape === "bloom" && rose.parts[0].form === "plant-head" && rose.parts[0].r === 38, "a rose head is keyed by its plant, its colour and its whole-mm size");
 const keys = new Set(Array.from({ length: 200 }, (_, i) => headLook({ t: "head", kind: "rose", r: 38, col: "#ffffff", rot: i * 0.37 }).key));
-assert(keys.size === 3, `a dome of roses is three geometries, not two hundred (${keys.size})`);
+assert(keys.size === 4, `a dome of roses is four geometries, not two hundred (${keys.size})`);
 const calla = headLook({ t: "head", kind: "calla", r: 40, col: "#ffffff" });
 assert(calla.parts.length === 2 && calla.parts[1].shape === "cylinder" && calla.parts[1].material?.colour === "#e2c14a", "a calla head carries its yellow spadix");
 assert(headLook({ t: "fill", kind: "filler", r: 30, col: "#ffffff" }).key === "flower:filler:#ffffff:30", "a kind with no plant keeps its old key");

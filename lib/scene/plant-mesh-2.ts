@@ -258,11 +258,11 @@ const dahlia: HeadBuilder = (m, rnd) => {
   ring(m, 6, 0.3, rnd, P({ base: 0.01, z0: 0.3, len: 0.15, wid: 0.08, open: 0.1, cup: 1, rows: 3, cols: 3, dark: 0.55, light: 0.8 }));
 };
 
-/** A decorative chrysanthemum (חרצית): rings of narrow spooned rays, flat outside and curving in over
- *  the heart. */
+/** A decorative chrysanthemum (חרצית): rings of broad spooned rays, the outer ones lying back, the
+ *  rest curled in over the heart: a ball, never a burr. */
 const chrysanthemum: HeadBuilder = (m, rnd) => {
   for (let k = 0; k < 8; k++) {
-    ring(m, 20 - k, k * GOLDEN, rnd, P({ base: Math.max(0.02, 0.1 - 0.01 * k), z0: -0.05 + 0.045 * k, len: 0.75 - 0.06 * k, wid: 0.1, open: 1.5 - 0.19 * k, curl: -0.2 - 0.05 * k, cup: 0.9, rows: 4, cols: 3, dark: 0.62 + 0.03 * k, light: 1 }));
+    ring(m, 15 - k, k * GOLDEN, rnd, P({ base: Math.max(0.02, 0.1 - 0.01 * k), z0: -0.05 + 0.045 * k, len: 0.75 - 0.05 * k, wid: 0.19 - 0.006 * k, open: 1.5 - 0.19 * k, curl: -0.5 - 0.1 * k, cup: 0.75, rows: 4, cols: 3, dark: 0.62 + 0.03 * k, light: 1 }));
   }
 };
 
@@ -620,27 +620,50 @@ const amaranthusUprightStem: StemBuilder = (len, rnd) => {
   return st;
 };
 
+/** A tufted tail down `path`, `rad(t)` thick: a thin cord, and all over it little pointed tufts standing out and
+ *  down, each its own shade. (A smooth skin read as seaweed, knots round a core as a string of beads.) */
+function fuzzInto(m: BloomMesh, path: V3[], rad: (t: number) => number, tufts: number, rnd: () => number): void {
+  tubeVarInto(m, path.filter((_, i) => i % 4 === 0 || i === path.length - 1), (t) => rad(t) * 0.75, 0.82, 4);
+  for (let i = 0; i < tufts; i++) {
+    const t = (i + rnd()) / tufts;
+    const k = Math.min(path.length - 2, Math.floor(t * (path.length - 1)));
+    const c = path[k];
+    const d = unit(add(path[k + 1], mul(c, -1)));
+    const [u, v] = across(d, Math.abs(d[2]) > 0.95 ? [1, 0, 0] : Z);
+    const a = i * GOLDEN;
+    const r = rad(t);
+    const out = add(mul(u, Math.cos(a)), mul(v, Math.sin(a)));
+    const side = add(mul(u, -Math.sin(a)), mul(v, Math.cos(a)));
+    const at = add(c, add(mul(out, r * 0.35), mul(add(path[k + 1], mul(c, -1)), rnd())));
+    const tip = add(at, add(mul(out, r * (0.9 + 0.5 * rnd())), mul(d, r * (0.2 + 0.8 * rnd()))));
+    const from = m.positions.length / 3;
+    const s = 0.84 + 0.14 * rnd();
+    m.positions.push(...add(at, mul(side, r * 0.8)), ...add(at, mul(side, -r * 0.8)), ...tip);
+    m.colours.push(s * 0.8, s * 0.8, s * 0.77, s * 0.8, s * 0.8, s * 0.77, s, s, s * 0.95);
+    m.indices.push(from, from + 1, from + 2);
+  }
+}
+
 /** Trailing amaranthus (אמרנטוס נשפך): chenille tassels spilling out over the top and hanging down. */
 function tasselsInto(heads: BloomMesh, from: V3, L: number, n: number, rnd: () => number, k = 1): void {
   for (let i = 0; i < n; i++) {
     const az = i * GOLDEN + rnd() * 0.4;
     // Out over the rim a little, then straight down, swaying.
-    const reach = L * (0.7 + 0.45 * rnd()) * (i === 0 ? 1.1 : 1);
-    const out = arc(from, unit([Math.cos(az), Math.sin(az), 0.5]), Z, reach * 0.18, 0.2, 2.0, 6);
+    const reach = L * (0.3 + 0.7 * rnd());
+    const out = arc(from, unit([Math.cos(az), Math.sin(az), 0.5]), Z, reach * (0.05 + 0.1 * rnd()), 0.2, 2.0, 5);
     const o = out[out.length - 1];
     const sway = rnd() * 6;
     const down = Array.from({ length: 18 }, (_, j): V3 => {
       const t = (j + 1) / 18;
-      return [o[0] + Math.cos(az) * reach * 0.06 * t + Math.sin(t * 4 + sway) * reach * 0.02, o[1] + Math.sin(az) * reach * 0.06 * t, o[2] - reach * 0.82 * t];
+      return [o[0] + Math.cos(az) * reach * 0.06 * t + Math.sin(t * 5 + sway) * reach * 0.045 * t, o[1] + Math.sin(az) * reach * 0.06 * t + Math.cos(t * 4 + sway * 2) * reach * 0.04 * t, o[2] - reach * 0.82 * t];
     });
-    const path = [...out, ...down];
-    tubeVarInto(heads, resample(path, 60), (t) => L * 0.03 * k * (1 - 0.55 * t) * (0.7 + 0.3 * Math.abs(Math.sin(t * 40 + i))), 0.9, 5);
+    // Chenille: one soft tail, its skin all little tufts, thick and thin along the way, thinning to its tip.
+    fuzzInto(heads, resample([...out, ...down], 34), (t) => L * 0.011 * k * (1 - 0.6 * t * t) * (0.84 + 0.16 * Math.sin(t * 19 + i * 2)), Math.round(135 * (reach / L)), rnd);
   }
 }
 
 const amaranthusHead: HeadBuilder = (m, rnd) => {
-  ballInto(m, [0, 0, 0.25], 0.1, 0.7);
-  tasselsInto(m, [0, 0, 0.3], 1, 5, rnd, 1.3);
+  tasselsInto(m, [0, 0, 0.3], 1, 15, rnd, 1.15);
 };
 
 const amaranthusStem: StemBuilder = (len, rnd) => {

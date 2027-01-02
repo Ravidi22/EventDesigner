@@ -18,15 +18,18 @@
 // Everything is an instance of the heads the rest of the room already draws (./flowers.ts headPart).
 // Pure. Run: npm run check:scene-flower-cover
 import { composeCover, composeFlowers, type FlowerDrawSpec, type FlowerItem } from "@/lib/catalog/flower-draw";
-import type { CoverShape } from "@/lib/catalog/flower-cover";
+import { coverField, type CoverShape, type FieldCell } from "@/lib/catalog/flower-cover";
 import { panelPoint } from "@/lib/element/front";
 import { flattenEdge, footprintOutlines, pieceOf, type BuiltOutline } from "@/lib/studio/footprint";
 import type { InstanceRequest, ItemBuild } from "./collect";
 import { elementOf, elementParts } from "./element-body";
 import { areaBuild } from "./flower-area";
-import { headLook, massColour, plantOfItem, SPRIG_UNIT_MM, sprigLook } from "./flowers";
+import { flowersShare, type Sprig, sprigsOver } from "./flower-green";
+import { packedOnce, packSurface, patched, type PackKind, type Spot } from "./flower-pack";
+import { headLook, headMaterial, openR, massColour, plantOfItem, shadedLeaf, stemsOf, SPRIG_UNIT_MM, sprigLook } from "./flowers";
 import type { ItemContext } from "./item-context";
 import { foliageMaterial } from "./materials";
+import { leafCards } from "./plants";
 import { type NodeTag, type Part, type Transform, transform, vec3 } from "./types";
 
 const LEAF = "#8fae84";
@@ -54,6 +57,17 @@ const FILL_LOD_MM = 15000;
 
 type Head = Extract<FlowerItem, { t: "head" | "fill" }>;
 const deg = (rad: number) => (rad * 180) / Math.PI;
+/** A low piece (a wreath, a heart, a mat) is PACKED as a round arrangement is, off a grid this fine, with at
+ *  most this many heads. */
+const FIELD_MM = 22;
+const FIELD_CELLS = 5000;
+const PACK_MAX = 700;
+/** …one up to this many of its depth high, which is then all cap. */
+const LOW_CAP_SHARE = 1.9;
+const MASSES_MAX = 60;
+/** An orchid's spray among them is this many open flowers, this wide (half). */
+const SPRAY_BLOOMS = 2;
+const SPRAY_R_MM = 40;
 const petal = (colour: string) => ({ colour, kind: "petal" as const });
 
 /** What the room knows of one outline of the footprint: its bottom, its height, and whether the
@@ -87,7 +101,7 @@ function pushHead(build: ItemBuild, tag: NodeTag, it: Head, x: number, y: number
   const at: Transform = part.shape === "bloom" ? { ...transform(vec3(x, y, z), deg(outRad) - 90), spinDeg: deg(spin) } : transform(vec3(x, y, z), deg(spin));
   const tilt = Math.max(0, Math.min(180, tiltDeg));
   if (part.shape === "bloom" && tilt > 0.5) at.tiltDeg = Math.round(tilt * 10) / 10;
-  const req: InstanceRequest = { key, parts, material: petal(it.col), tag, at, castShadow: false };
+  const req: InstanceRequest = { key, parts, material: parts[0].shape === "bloom" ? headMaterial(plantOfItem(it), it.col) : petal(it.col), tag, at, castShadow: false };
   if (it.t === "fill") req.lod = { tier: "near", beyondMm: FILL_LOD_MM };
   build.instanced.push(req);
 }
@@ -110,12 +124,18 @@ function pushLeaf(build: ItemBuild, tag: NodeTag, col: string, x: number, y: num
   });
 }
 
+/** A sprig lying among packed flowers (./flower-green.ts). */
+export function pushSprig(build: ItemBuild, tag: NodeTag, s: Sprig): void {
+  const look = sprigLook(s.plant, s.col, s.turn);
+  if (look) build.instanced.push({ key: look.key, parts: look.parts, material: foliageMaterial(shadedLeaf(s.col, 0.28)), tag, at: { ...s.at, scale: s.len / SPRIG_UNIT_MM }, castShadow: false });
+}
+
 /** An outline's section: the heights of its lens, wall and cap, and where a head `d` deep in an
  *  outline `dep` deep stands on the cap and how it leans. */
-function sectionOf(piece: CoverPiece, dep: number) {
+function sectionOf(piece: CoverPiece, dep: number, share = CAP_SHARE) {
   const H = Math.max(20, piece.heightMm);
   const lens = piece.zMm >= RAISED_MM;
-  const cap = Math.min(lens ? H / 2 : H, dep * CAP_SHARE);
+  const cap = Math.min(lens ? H / 2 : H, dep * share);
   const under = lens ? cap : 0;
   const wall = H - cap - under;
   const base = piece.zMm + under + wall;
@@ -150,11 +170,77 @@ export function coverBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cov
   const rbar = blooms.length ? blooms.reduce((s, it) => s + it.r, 0) / blooms.length : 40;
   const shapes = spec.cover ?? [];
 
+  // A low piece with a body, its cap down to the table: its heads packed over it, big and small, no bare green.
+  const packedShapes = new Set<number>();
+  if (!spec.sparse && !spec.spiral)
+    shapes.forEach((shape, si) => {
+      const piece = pieceAt(si);
+      const own = heads.filter((it) => it.on!.shape === si);
+      if (piece.skip || !own.some((it) => it.t === "head") || own.some((it) => it.on!.garland)) return;
+      const box = Math.max(...shape.poly.map((p) => p.x)) - Math.min(...shape.poly.map((p) => p.x));
+      const tall = Math.max(...shape.poly.map((p) => p.y)) - Math.min(...shape.poly.map((p) => p.y));
+      const cell = Math.max(FIELD_MM, Math.sqrt((box * tall) / FIELD_CELLS));
+      const field = coverField(shape, cell);
+      const dep = field.reduce((m, q) => Math.max(m, q.d), 0);
+      const S = sectionOf(piece, dep, LOW_CAP_SHARE);
+      if (!field.length || S.lens || S.wall > rbar * 0.6) return;
+      packedShapes.add(si);
+      const tally = new Map<string, PackKind<Head>>();
+      const sprays = items.filter((it): it is Extract<FlowerItem, { t: "trail" }> => it.t === "trail").map((it): Head => ({ t: "head", kind: "orchid", x: 0, y: 0, rot: 0, sc: 1, ang: 0, z: 0, r: SPRAY_R_MM, col: it.col, ...(it.pl ? { pl: it.pl } : {}) }));
+      const named = spec.lines.some((l) => l.kind === "filler");
+      for (const it of [...own, ...sprays]) {
+        // The small flower the plan adds in a hollow is nobody's: the packing fills its own.
+        if (it.kind === "filler" && !it.pl && !named) continue;
+        const k = `${it.t}:${it.kind}:${it.pl ?? ""}:${it.col}`;
+        const have = tally.get(k);
+        if (have) {
+          have.share += it.kind === "orchid" ? SPRAY_BLOOMS : 1;
+          have.r = Math.max(have.r, it.r);
+        } else tally.set(k, { src: it, r: it.r, share: it.kind === "orchid" ? SPRAY_BLOOMS : 1 });
+      }
+      const spot = (x: number, y: number, d: number, nx: number, ny: number): Spot => {
+        const t = S.top(Math.max(0, d));
+        return { x, y, z: t.z, th: Math.atan2(ny, nx), tilt: t.lean };
+      };
+      const cells = field.map((q) => {
+        const s = spot(q.x, q.y, q.d, q.nx, q.ny);
+        return { ...s, q, mm2: (cell * cell) / Math.max(0.3, Math.cos((s.tilt * Math.PI) / 180)) };
+      });
+      const surface = patched(cells, cell / 2, (c, dx, dy) => {
+        const { q } = c as (typeof cells)[number];
+        return spot(c.x + dx, c.y + dy, q.d - dx * q.nx - dy * q.ny, q.nx, q.ny);
+      });
+      const stems = stemsOf(spec);
+      for (const k of tally.values()) k.r = openR(plantOfItem(k.src), k.r);
+      for (const k of tally.values()) k.share = (stems(plantOfItem(k.src), k.src.col) ?? k.share) * (k.src.kind === "orchid" ? SPRAY_BLOOMS : 1);
+      packedOnce(spec, `cover:${si}:${S.H}:${piece.zMm}`, () => packSurface(surface, [...tally.values()], spec.seed + si, PACK_MAX, flowersShare(spec))).forEach((p, i) =>
+        pushHead(build, tag, { ...p.src, r: p.r }, p.x, p.y, Math.max(p.z, piece.zMm + p.r * 0.4), p.outRad, p.tiltDeg, i * 2.39996, p.r >= rbar ? rbar : 0),
+      );
+      // What they sit in: their own shade along the middle of the piece, leafy.
+      const half = Math.min(S.H * 0.3, dep * 0.5);
+      const wide = Math.min(dep * 0.52, half * 2);
+      const deep = field.filter((q) => q.d >= Math.min(dep * 0.85, wide * 1.4));
+      let apart = wide * 0.95;
+      let mid: FieldCell[] = [];
+      do {
+        mid = [];
+        for (const q of deep) if (mid.every((m) => Math.hypot(m.x - q.x, m.y - q.y) >= apart)) mid.push(q);
+        apart *= 1.3;
+      } while (mid.length > MASSES_MAX);
+      const masses = mid.map((q, k): Extract<Part, { shape: "blob" }> => ({ shape: "blob", r: wide, at: vec3(q.x, q.y, piece.zMm + half * 0.9), seed: spec.seed + (k % 5), squash: half / wide, lumps: 12, rough: 0.2, detail: 2, material: petal(massColour(greenCol)) }));
+      build.parts.push(...masses);
+      // A leafy mix shows more of it, so it wears its leaves twice over.
+      const leafy = flowersShare(spec) < 1;
+      const cards = [0, ...(leafy ? [1, 2] : [])].flatMap((n) => leafCards(masses.map((m) => ({ ...m, r: m.r * (1 + 0.14 * n) })), Math.max(45, Math.min(100, wide * 0.65)), spec.seed + si + n * 31));
+      if (cards.length) build.parts.push({ shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, 0), cards, material: { colour: shadedLeaf(greenCol), kind: "leaves" } });
+      for (const s of sprigsOver(spec, surface, spec.seed + si)) pushSprig(build, tag, s);
+    });
+
   // The heads the plan laid: on the cap (and mirrored under a lens); a garland's round its rope.
   heads.forEach((it, i) => {
     const on = it.on!;
     const piece = pieceAt(on.shape);
-    if (piece.skip) return;
+    if (piece.skip || packedShapes.has(on.shape)) return;
     const S = sectionOf(piece, on.dep);
     const out = Math.atan2(on.ny, on.nx);
     // What fills the hollows between the heads stands a little under them.
@@ -178,7 +264,7 @@ export function coverBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cov
   // The WALLS, and the steep foot of every cap: level under level along each outline's rim row.
   shapes.forEach((shape, si) => {
     const piece = pieceAt(si);
-    if (piece.skip) return;
+    if (piece.skip || packedShapes.has(si)) return;
     const rim = blooms.filter((it) => it.on!.shape === si && it.on!.rim);
     if (!rim.length) return;
     const dep = rim[0].on!.dep;
@@ -233,7 +319,7 @@ export function coverBuild(spec: FlowerDrawSpec, pieceAt: (shape: number) => Cov
   // foliage under them, so it has a body.
   const leafy = !blooms.length;
   items.forEach((it, i) => {
-    if (it.t !== "green") return;
+    if (it.t !== "green" || (packedShapes.has(it.sh ?? 0) && flowersShare(spec) < 1)) return;
     const piece = pieceAt(it.sh ?? 0);
     if (piece.skip) return;
     const S = sectionOf(piece, rbar * 2);

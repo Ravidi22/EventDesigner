@@ -1,6 +1,8 @@
 ---
 paths:
   - "components/scene/motion-quality*.ts"
+  - "components/scene/{room-light,light-rig,scene-lights,ceiling-rig}*"
+  - "lib/scene/light-plan.ts"
   - "components/scene/scene-viewer.tsx"
   - "components/scene/scene-materials.ts"
   - "lib/scene/chairs.ts"
@@ -38,3 +40,4 @@ The long form is in `docs/decisions/scene-3d.md` under the same bold titles.
 - **A sofa is upholstered, each kind in its own shape (2027-01-02).** `lib/scene/sofas.ts` (`check:scene-sofas`): cushions are `pad`s, measures the plan's (item-symbol.tsx), all six styles built. Long form: docs/decisions/scene-3d.md.
 - **The product studio's backdrop is midnight blue, its light warm (2027-01-02).** Sweep, fog and `STUDIO_FLOOR` change together; never the lamps, which colour the piece. `BackdropSwitch` stands ON the picture, top end, in the dialog as in the item editor. A row floating over a drawing or the 3D is ONE ground (`segmentFloatClass`), never a framed row in a card. The shade looked at is `ShadePicker` (catalog/shade-picker.tsx), in the dialog and the item editor: never a chip per shade.
 - **A tablecloth's top may be gathered, and its edge fringed (2027-01-02).** `lib/scene/cloth-trim.ts` (`check:cloth-trim`), switched by `ClothSpec.top.gathered` / `colour2` and `ClothSpec.fringe`; both off by default. Folds are at most 2 mm high, since plates stand on them: their look is each point's shade. The fringe is a picture on two ribbons (`FringePattern.cords`), not strands of geometry. The plan shows neither.
+- **A hall is lit as an event is lit (2027-01-02).** `room-light.ts` bakes the lamps' pools, the candles' warmth and the wall lamps into one map every lit material reads (`check:scene-light`); never add a three light for it. Pools: `lib/scene/light-plan.ts`; levels by mood: `HALL_LIGHT`. Key near white, flames amber. Only scenes with `pools`: a product by itself and the home hall keep their light.

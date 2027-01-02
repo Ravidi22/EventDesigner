@@ -41,6 +41,7 @@ import { isCraft, type CraftPattern } from "@/lib/catalog/finish";
 import { craftTextures, type CraftTextures } from "./craft-patterns";
 import { CORD_MM, FRINGE_STRAND_MM, LATTICE_BAR_MM, LINEN_THREAD_MM, TWILL_PERIOD, darkerOf, patternAngle, patternColour, patternRepeat, stripeBands, tint, twillOver, weaveSecond, type PatternIn } from "@/lib/scene/pattern";
 import type { BodyNode, ClothWash, MaterialRef, Mood, SceneTexture } from "@/lib/scene/types";
+import type { RoomLight } from "./room-light";
 import { BOUNCE_BY_MOOD, LIT_BY_MOOD, MAX_SURFACE_RANK, polygonOffsetOf, shadowShare, SHINE_ROUGHNESS, shineApplies, type SurfaceDetail, WASH_BY_MOOD } from "./scene-rules";
 import { glassMaterialOf, glassOrderOf, insideWritesDepth, sheetGlass } from "./glass-materials";
 import { CUT_BY_MOOD, LAMPLIT_METAL, cutCrystal, cutLevel, cutVessel, isCutVessel, lampMetal, VESSEL_BY_MOOD, vesselLevel } from "./cut-crystal";
@@ -1342,6 +1343,20 @@ const throughPetals: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
   shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;");
 };
 
+/** A flower's head (`MaterialRef.head`) lit as one round thing: each fragment's normal leans from its own petal's
+ *  toward out of the head's middle, whichever face of the petal is seen. By the petal alone a rose was a dark cup in a bright
+ *  rim, and a hydrangea torn paper. */
+const HEAD_ROUND = 0.6;
+const roundHead: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
+  shader.vertexShader = `varying vec3 vHead;\nvarying float vHeadUp;\n${shader.vertexShader.replace(
+    "#include <begin_vertex>",
+    "#include <begin_vertex>\n  vec3 headOut = position + vec3( 0.0, 0.0001, 0.0 );\n  #ifdef USE_INSTANCING\n    headOut = mat3( instanceMatrix ) * headOut;\n  #endif\n  vHead = normalMatrix * headOut;\n  vHeadUp = normalize( position + vec3( 0.0, 0.0001, 0.0 ) ).y;",
+  )}`;
+  // Its underside lies among the others, in their shade.
+  const shaded = shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb *= mix( 0.34, 1.0, smoothstep( -0.55, 0.42, vHeadUp ) );");
+  shader.fragmentShader = `varying vec3 vHead;\nvarying float vHeadUp;\n${shaded.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n  normal = normalize( mix( normal, normalize( vHead ), ${HEAD_ROUND.toFixed(2)} ) );`)}`;
+};
+
 /** A crown's leaf cards (Part "leaves"): a 2×2 atlas of LEAF CLUSTERS on a transparent ground —
  *  twigs from a cell's foot fanning out, a few dozen pointed leaves along them in lighter and
  *  darker tints of the leaf colour, the gaps between them clear so the sky shows through a crown.
@@ -1755,6 +1770,10 @@ function baseMaterial(ref: MaterialRef, physical = false): MeshStandardMaterial 
         mat.emissive = colour.clone();
         mat.onBeforeCompile = throughPetals;
         mat.customProgramCacheKey = () => "hung";
+      } else if (ref.head) {
+        mat.roughness = 0.78;
+        mat.onBeforeCompile = roundHead;
+        mat.customProgramCacheKey = () => "head";
       }
       break;
     case "leaves":
@@ -2083,6 +2102,8 @@ export class MaterialCache {
     private readonly anisotropy = 4,
     private readonly physicalGlass = false,
     private loader: PictureLoader | null = null,
+    /** An event's own light (./room-light.ts), in the program of every lit material. */
+    private readonly hall: RoomLight | null = null,
   ) {}
 
   /** A picture through /api/files, laid at `tileMm` and `rotationDeg` (`laid`) — one load per (url,
@@ -2380,7 +2401,7 @@ export class MaterialCache {
     this.cutAt.lamps.value = lamps;
     this.cutAt.air.value = air;
     const vessel = VESSEL_BY_MOOD[mood];
-    this.vesselAt.lamps.value = vessel.lamps;
+    this.vesselAt.lamps.value = vessel.lamps * (this.hall && mood !== "day" ? 0.5 : 1); // a hall is darker than a product's room: full, a vase is a white blot
     this.vesselAt.edge.value = vessel.edge;
     this.vesselAt.shade.value = vessel.shade;
     this.lamplit = lamplit;
@@ -2532,6 +2553,7 @@ export class MaterialCache {
       mat.polygonOffsetFactor = offset;
       mat.polygonOffsetUnits = offset;
     }
+    this.hall?.light(mat);
     this.materials.set(key, mat);
     // Worn with a made picture: let go with it when the scene no longer has it (`sweepPictures`).
     const made = madeKeyOf(ref);
