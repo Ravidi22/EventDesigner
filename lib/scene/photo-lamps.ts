@@ -37,16 +37,16 @@ const worn = (colour: string, under: PatternColour, sizeMm: number): MaterialRef
 const CREAM: MaterialRef = { colour: "#d8c4a4", kind: "gloss", shine: "satin" };
 /** A white casting, its paint thin on the edges. */
 const CAST: MaterialRef = { colour: "#ddd6ca", kind: "matte" };
-const FRAME: MaterialRef = { colour: "#c39a70", kind: "gloss", shine: "satin" };
+const FRAME: MaterialRef = { colour: "#c99b74", kind: "gloss", shine: "satin" };
 
 /** A clear filament lamp standing in its holder: a lit wire you can see through the glass. `long`: a tube, not a pear. */
 const filamentBulb = (z: number, r: number, h: number, socket: MaterialRef, long = false): Extra => (b, { R, H }) => {
   const [q, tall, z0] = [r * R, h * H, z * H];
   put(b, "candles", cyl(q * 0.62, tall * 0.34, vec3(0, 0, z0 - tall * 0.34), socket, q * 0.62, 20));
   const line: Line = long ? [[0.5, 0], [0.9, 0.08], [1, 0.2], [1, 0.8], [0.8, 0.95], [0.02, 1]] : [[0.45, 0], [0.55, 0.14], [0.95, 0.42], [1, 0.62], [0.72, 0.86], [0.25, 0.98], [0.02, 1]];
-  put(b, "bulb", lathe(smooth(line, 3).map(([a, t]) => ({ r: a * q, z: t * tall })), vec3(0, 0, z0), { colour: "#ffe2a6", kind: "glass", opacity: 0.2, glass: "bulb", noShadow: true }, { segments: 24 }));
+  put(b, "bulb", lathe(smooth(line, 3).map(([a, t]) => ({ r: a * q, z: t * tall })), vec3(0, 0, z0), { colour: "#ffe9bd", kind: "glass", opacity: 0.12, glass: "bulb", noShadow: true }, { segments: 24 }));
   // Lit, the wire is one bright bar, its light in the glass round it.
-  put(b, "bulb", lathe([[0.1, 0.16], [0.36, 0.22], [0.42, 0.45], [0.38, 0.7], [0.1, 0.8]].map(([a, t]) => ({ r: a * q, z: t * tall })), vec3(0, 0, z0), { colour: "#ffe9b4", kind: "emissive" }, { segments: 16 }));
+  put(b, "bulb", lathe([[0.1, 0.1], [0.5, 0.18], [0.66, 0.45], [0.58, 0.74], [0.1, 0.88]].map(([a, t]) => ({ r: a * q, z: t * tall })), vec3(0, 0, z0), { colour: "#ffe9b4", kind: "emissive" }, { segments: 16 }));
   const hot: MaterialRef = { colour: "#fff4cc", kind: "emissive" };
   for (let i = 0; i < 4; i++) {
     const p = at3(q * 0.34, i * 90 + 45, z0);
@@ -54,10 +54,12 @@ const filamentBulb = (z: number, r: number, h: number, socket: MaterialRef, long
   }
   b.emitters.push({ at: vec3(0, 0, z0 + tall * 0.5), radiusMm: q * 3.4, colour: ENVELOPE.bulb, strength: 1 });
 };
-/** A cage of wires along an outline, and rings where they are tied. */
-const cage = (line: Line, count: number, mm: number, rings: Line): Extra => (b, { R, H }) => {
+/** A cage of wires along an outline, and rings where they are tied. `lean`: how far round a folded top comes back down. */
+const cage = (line: Line, count: number, mm: number, rings: Line, lean = 0): Extra => (b, { R, H }) => {
   const c = smooth(line);
-  for (let i = 0; i < count; i++) put(b, "shade.outside", tubePart(c.map(([r, z]) => at3(r * R, (i * 360) / count, z * H)), mm, O, FRAME, { radialSegments: 6, tubularSegments: c.length * 2 }));
+  // A wire that folds over at its top comes back down to one side of itself.
+  const from = lean ? c.reduce((best, [, z], i) => (z > c[best][1] ? i : best), 0) - 2 : c.length;
+  for (let i = 0; i < count; i++) put(b, "shade.outside", tubePart(c.map(([r, z], k) => at3(r * R, (i * 360) / count + (k > from ? (lean * (k - from)) / (c.length - 1 - from) : 0), z * H)), mm, O, FRAME, { radialSegments: 6, tubularSegments: c.length * 2 }));
   for (const [r, z] of rings) put(b, "shade.outside", torus(r * R, mm * 1.1, vec3(0, 0, z * H), FRAME, { segments: 44 }));
 };
 
@@ -212,14 +214,32 @@ const seams = (from: readonly [number, number], to: readonly [number, number], v
   const line = curveOf([[from[0], 0], ...via.map(([r, q]) => [r, q] as [number, number]), [to[0], 1]], 4);
   for (let i = 0; i < n; i++) put(b, "trim", tubePart(line.map(([r, q]) => at3(r * R + 1, (i * 360) / n + 22, (from[1] + (to[1] - from[1]) * q) * H)), 2, O, { colour, kind: "lit" }, { radialSegments: 6, tubularSegments: line.length * 2 }));
 };
+/** A bell sewn of flat panels, each in its own light: eight planes that meet on the seams, not one round skin. */
+const panels = (from: readonly [number, number], to: readonly [number, number], via: Line, n: number, turn: number, cloth: (z0: number, z1: number) => MaterialRef, tones: readonly string[], edge: string): Extra => (b, { R, H }) => {
+  const line = curveOf([[from[0], 0], ...via.map(([r, q]) => [r, q] as [number, number]), [to[0], 1]], 4).map(([r, q]) => [r * R, (from[1] + (to[1] - from[1]) * q) * H] as const);
+  const m = cloth(from[1] * H, to[1] * H);
+  for (let i = 0; i < n; i++) {
+    const [a, c] = [(i * 360) / n + turn, ((i + 1) * 360) / n + turn];
+    const rows = line.map(([r, z]) => { const [p, q] = [at3(r, a, z), at3(r, c, z)]; 
+      // The frame's rings are round and the cloth is pulled flat between: half way from a plane to a round skin.
+      return [0, 0.25, 0.5, 0.75, 1].map((t) => { const o = at3(r, a + (c - a) * t, z); return vec3((p.x + (q.x - p.x) * t) * 0.45 + o.x * 0.55, (p.y + (q.y - p.y) * t) * 0.45 + o.y * 0.55, z); });
+    });
+    for (const row of [rows[0], rows[rows.length - 1]]) put(b, "trim", tubePart(row, 2.6, O, { colour: edge, kind: "matte" }, { radialSegments: 6, tubularSegments: 8 }));
+    put(b, "shade.outside", sheet(rows, tones.length ? { ...m, colour: tones[i % tones.length] } : m));
+  }
+  const z = ((from[1] + to[1]) / 2) * H;
+  bulbInside(b, vec3(0, 0, z), 26);
+  b.emitters.push({ at: vec3(0, 0, z), radiusMm: R * 0.7, colour: ENVELOPE.bulb, strength: 1 });
+};
 const BELL: Line = [[0.79, 0.16], [0.6, 0.44], [0.48, 0.74]];
-const ranch = (cloth: Trace["shade"], seam: string): Trace => ({
+/** Turned and painted white, the paint rubbed thin: a base like an urn, then lengths that swell at both ends. */
+const RUBBED: MaterialRef = { ...CAST, pattern: { kind: "worn", sizeMm: 120, colour: "#d2c1a6", colours: ["#e4ddd1", "#ddd5c8"] } };
+const ranch = (cloth: (z0: number, z1: number) => MaterialRef, tones: readonly string[], edge: string, seam: string): Trace => ({
   stand: [
-    { m: CAST, line: [[0.124, 0.08], [0.122, 0.096], [0.11, 0.106], [0.082, 0.112], [0.078, 0.122], [0.086, 0.126], [0.07, 0.136], [0.082, 0.146], [0.07, 0.156], [0.074, 0.19], [0.09, 0.204]] },
-    { m: CAST, line: [[0.09, 0.2], [0.096, 0.212], [0.082, 0.222], [0.096, 0.232], [0.07, 0.25], [0.066, 0.29], [0.07, 0.325], [0.09, 0.336], [0.08, 0.346], [0.092, 0.357], [0.07, 0.37], [0.066, 0.41], [0.076, 0.45], [0.094, 0.462], [0.08, 0.473], [0.092, 0.484], [0.066, 0.5], [0.06, 0.59]] },
+    { m: RUBBED, line: [[0.136, 0.08], [0.134, 0.094], [0.128, 0.108], [0.1, 0.116], [0.088, 0.124], [0.098, 0.13], [0.084, 0.139], [0.098, 0.149], [0.078, 0.158], [0.076, 0.182], [0.09, 0.204]] },
+    { m: RUBBED, line: [[0.09, 0.202], [0.108, 0.212], [0.088, 0.224], [0.108, 0.235], [0.09, 0.25], [0.074, 0.275], [0.074, 0.305], [0.088, 0.33], [0.106, 0.341], [0.086, 0.351], [0.104, 0.362], [0.086, 0.378], [0.074, 0.405], [0.076, 0.435], [0.09, 0.458], [0.108, 0.469], [0.086, 0.48], [0.102, 0.491], [0.082, 0.506], [0.078, 0.53], [0.094, 0.575], [0.09, 0.62]] },
   ],
-  shade: cloth,
-  extra: all(acanthusFoot(64), seams([1, 0.58], [0.42, 1], BELL, 8, seam)),
+  extra: all(acanthusFoot(64), panels([1, 0.58], [0.42, 1], BELL, 8, 22, cloth, tones, edge), seams([1, 0.58], [0.42, 1], BELL, 8, seam)),
 });
 
 /** The scrolls printed round a drum (46373), traced stroke by stroke off the photograph: one half of the motif, from the
@@ -246,7 +266,7 @@ const SCROLLS: readonly { w: number; p: Line; twin?: number }[] = ([
   [1, [[262, 994], [246, 985], [240, 1000], [222, 1012], [200, 1008]]], [1, [[244, 940], [238, 965], [220, 990], [214, 1012]]], [0.9, [[256, 975], [250, 1000], [256, 1012]]], [1.1, [[330, 830], [318, 812], [322, 800]]], [1, [[366, 955], [352, 940], [350, 924]]],
 ] as const).map(([w, p, twin]) => ({ w, twin, p: p.map(([x, y]) => [Math.asin(Math.min(0.999, x / 397)) / (Math.PI / 2) * 1.1, (1115 - y) / 503] as const) }));
 const leafScroll = (z0: number): Extra => (b, { R, H }) => {
-  const ink: MaterialRef = { colour: "#6f5a47", kind: "matte", twoSided: true };
+  const ink: MaterialRef = { colour: "#6a5440", kind: "matte", twoSided: true };
   const at = (k: number, x: number, t: number): Vec3 => at3(R + 1.4, (k % 2 ? 90 * (k + 1) - 90 * x : 90 * k + 90 * x) + 98, (z0 + (1 - z0) * t) * H);
   const px = ((1 - z0) * H) / 503;
   const quarter = (Math.PI * R) / 2;
@@ -265,9 +285,9 @@ const leafScroll = (z0: number): Extra => (b, { R, H }) => {
         });
         put(b, "trim", sheet(rows, ink));
       };
-      stroke(0, 3.6 * w);
+      stroke(0, 2.7 * w);
       if (!twin) continue;
-      stroke(twin, 2, 2);
+      stroke(twin, 1.7, 2);
       // Short nicks across it, the veins of its leaf.
       for (let i = 3; i < c.length - 2; i += 3) {
         const [x, t] = c[i];
@@ -307,7 +327,7 @@ const crackled = (zc: number, r: number): Extra => (b, { R, H }) => {
   const c = vec3(0, 0, zc * H);
   const e1 = 1.2;
   // The grout: pale, the light in it.
-  put(b, "shade.outside", lathe(Array.from({ length: 29 }, (_, i) => { const e = -e1 + (i / 28) * 2 * e1; return { r: q * 0.985 * Math.cos(e), z: q * 0.985 * Math.sin(e) }; }), c, { colour: "#e0b88c", kind: "lit", hot: { colour: "#ffe6c6", zMm: 0, mm: Math.round(q * 1.1) } }, { segments: 48 }));
+  put(b, "shade.outside", lathe(Array.from({ length: 29 }, (_, i) => { const e = -e1 + (i / 28) * 2 * e1; return { r: q * 0.985 * Math.cos(e), z: q * 0.985 * Math.sin(e) }; }), c, { colour: "#efd3ae", kind: "lit", hot: { colour: "#fff0d8", zMm: 0, mm: Math.round(q * 1.1) } }, { segments: 48 }));
   const on = (deg: number, e: number, k = 1): Vec3 => { const p = polar(q * k * Math.cos(e), deg); return vec3(p.x, p.y, c.z + q * k * Math.sin(e)); };
   const rnd = seededBy(46235);
   const tile = (pts: readonly (readonly [number, number])[], colour: string, k = 1) => put(b, "shade.outside", sheet([[on(...pts[0], k), on(...pts[1], k)], [on(...pts[3], k), on(...pts[2], k)]], { colour, kind: "lit", twoSided: true }));
@@ -330,7 +350,7 @@ const crackled = (zc: number, r: number): Extra => (b, { R, H }) => {
         const [md, me] = [(pts[0][0] + pts[1][0] + pts[2][0]) / 3, (pts[0][1] + pts[1][1] + pts[2][1]) / 3];
         if (Math.abs(md) > edge(me) - 5) continue;
         const [p0, p1, p2] = pts.map(([d, e]): [number, number] => [mid + md + (d - md) * 0.8, me + (e - me) * 0.8]);
-        tile([p0, p1, p2, p2], rnd() < 0.36 ? pick(amber) : pick(pale));
+        tile([p0, p1, p2, p2], rnd() < 0.24 ? pick(amber) : pick(pale));
       }
     // Beside it, course by course: the zigzags white, the lozenges between them gold and brown.
     const lines = 42;
@@ -338,7 +358,7 @@ const crackled = (zc: number, r: number): Extra => (b, { R, H }) => {
       const [e0, e2] = [-pole + (j / lines) * 2 * pole, -pole + ((j + 1) / lines) * 2 * pole];
       const [a0, a2] = [edge(e0), edge(e2)];
       const gap = (e2 - e0) * 0.1;
-      for (const s of [-1, 1]) for (const [from, to, white] of [[-3.6, -1.2, 1], [-0.8, 1.6, 1], [2, 3.8, 1], [4.8, 8.2, 0], [9.2, 12.8, 0], [14, 16.6, 1], [17, 19.4, 1], [20.6, 24, 0], [25, 28.6, 0], [29.8, 32.4, 1], [33.4, 36.8, 0]] as const) {
+      for (const s of [-1, 1]) for (const [from, to, white] of [[-4.4, -1.5, 1], [-1.1, 1.8, 1], [2.2, 4, 1], [4.8, 8.2, 0], [9.2, 12.8, 0], [14, 16.6, 1], [17, 19.4, 1], [20.6, 24, 0], [25, 28.6, 0], [29.8, 32.4, 1], [33.4, 36.8, 0]] as const) {
         if (Math.max(a0, a2) + to > 60.5 || (!white && j % 2)) continue;
         const tall = white ? 1 : 1.75;
         const e3 = e0 + (e2 - e0) * tall;
@@ -360,7 +380,10 @@ const crackled = (zc: number, r: number): Extra => (b, { R, H }) => {
   }
   b.emitters.push({ at: c, radiusMm: q * 1.5, colour: ENVELOPE.bulb, strength: 1 });
 };
-const AGED = metalMaterial("#5e442a");
+const AGED = metalMaterial("#70502c");
+/** The same brass cast in flowers, black down in them. */
+const FLOWERED = chased(AGED, 62);
+const PITCH: MaterialRef = { colour: "#120c07", kind: "matte" };
 /** A ring of beads. */
 const beads = (r: number, z: number, n: number, mm: number, m: MaterialRef, piece: PartKey = "base"): Extra => (b, { R, H }) => { for (let i = 0; i < n; i++) put(b, piece, sphere(mm, at3(r * R, (i * 360) / n, z * H), m, 10)); };
 
@@ -371,8 +394,8 @@ const hangingLantern = (b: ItemBuild, x: number, top: number, r: number, h: numb
   const spin = (line: Line, piece: PartKey = "trim", m = old) => put(b, piece, lathe(smooth(line, 3).map(([q, t]) => ({ r: q * r, z: z(t) })), vec3(x, 0, 0), m, { segments: 36 }));
   // From the foot: a finial of balls, the cup, the broad belly, its collar, a small dome, a turned neck.
   spin([[0.01, 0], [0.05, 0.016], [0.035, 0.03], [0.06, 0.05], [0.09, 0.075], [0.07, 0.094], [0.13, 0.12], [0.1, 0.134], [0.14, 0.16], [0.1, 0.186], [0.17, 0.2], [0.22, 0.23], [0.2, 0.245], [0.23, 0.25]]);
-  const pierced = (sizeMm: number): MaterialRef => ({ colour: "#3a200c", kind: "gloss", shine: "satin", twoSided: true, pattern: { kind: "openwork", motif: "arabesque", sizeMm, glow: "#ffc24e" } });
-  const dotted = (sizeMm: number): MaterialRef => ({ ...pierced(sizeMm), pattern: { kind: "openwork", motif: "dots", sizeMm, glow: "#ffc24e" } });
+  const pierced = (sizeMm: number): MaterialRef => ({ colour: "#3a2712", kind: "gloss", shine: "satin", twoSided: true, pattern: { kind: "openwork", motif: "arabesque", sizeMm, glow: "#ffd05c" } });
+  const dotted = (sizeMm: number): MaterialRef => ({ ...pierced(sizeMm), pattern: { kind: "openwork", motif: "dots", sizeMm, glow: "#ffd05c" } });
   const shell = (line: Line, m: MaterialRef) => put(b, "shade.outside", fittedPart(lathe(smooth(line, 5).map(([q, t]) => ({ r: q * r, z: z(t) })), vec3(x, 0, 0), m, { segments: 64 })));
   shell([[0.23, 0.25], [0.33, 0.28], [0.39, 0.31], [0.38, 0.346]], dotted(r * 0.8));
   shell([[0.5, 0.358], [0.7, 0.381], [0.84, 0.414], [0.97, 0.46], [1, 0.518], [0.96, 0.577], [0.83, 0.629], [0.62, 0.668], [0.5, 0.687]], pierced((2 * Math.PI * r) / 4));
@@ -383,7 +406,7 @@ const hangingLantern = (b: ItemBuild, x: number, top: number, r: number, h: numb
   for (let i = 0; i < 2; i++) put(b, "trim", torus(r * 0.05, r * 0.014, vec3(x, 0, z(0.962 + i * 0.024)), old, { tiltDeg: 90, segments: 18 }));
   const c = vec3(x, 0, z(0.49));
   for (const [dx, dy] of [[-0.2, -0.16], [0.2, -0.16], [0, 0.22]] as const) bulbInside(b, vec3(c.x + dx * r, dy * r, c.z), r * 0.15);
-  b.emitters.push({ at: c, radiusMm: r * 1.4, colour: ENVELOPE.bulb, strength: 0.9 });
+  b.emitters.push({ at: c, radiusMm: r * 1.2, colour: "#fff1c4", strength: 1.5 });
 };
 
 /** A milk-glass bracket: a slim plate in beads and scrolls, a fluted half cup, two arms out of brass collars (16932). */
@@ -472,12 +495,13 @@ const wireBasket: Extra = (b, { W, D, H, mount }) => {
 };
 
 const WOOD = turnedWood("#94602f", 520, true);
-const STONE = worn("#b5a18f", "#8c7868", 70);
+/** Old wood under thin white paint, pink where it is bare. */
+const STONE = worn("#c9ab94", "#a07d66", 90);
 const BRONZE = metalMaterial("#3a2b20");
 export const PHOTO_LAMPS: Record<string, Trace> = {
   "16868": {
-    stand: [{ m: CREAM, line: [[0.96, 0], [1, 0.012], [0.98, 0.028], [0.87, 0.056], [0.64, 0.083], [0.36, 0.1], [0.17, 0.106]] }],
-    extra: all(cage([[0.17, 0.1], [0.18, 0.13], [0.25, 0.165], [0.2, 0.195], [0.26, 0.212], [0.38, 0.235], [0.34, 0.258], [0.22, 0.285], [0.19, 0.31], [0.26, 0.355], [0.42, 0.39], [0.43, 0.41], [0.32, 0.437], [0.24, 0.462], [0.3, 0.478], [0.43, 0.497], [0.38, 0.517], [0.24, 0.54], [0.19, 0.562], [0.22, 0.59], [0.4, 0.638], [0.64, 0.704], [0.83, 0.79], [0.91, 0.88], [0.9, 0.94], [0.84, 0.972], [0.76, 0.992], [0.66, 0.998]], 22, 2.5, [[0.66, 0.998], [0.185, 0.308], [0.19, 0.562]]), filamentBulb(0.68, 0.22, 0.15, CREAM, true)),
+    stand: [{ m: CREAM, line: [[0.97, 0], [1, 0.008], [0.985, 0.02], [0.89, 0.044], [0.68, 0.067], [0.4, 0.082], [0.17, 0.088]] }],
+    extra: all(cage([[0.15, 0.084], [0.18, 0.12], [0.27, 0.16], [0.2, 0.195], [0.26, 0.212], [0.38, 0.235], [0.34, 0.258], [0.22, 0.285], [0.19, 0.31], [0.26, 0.355], [0.42, 0.39], [0.43, 0.41], [0.32, 0.437], [0.24, 0.462], [0.3, 0.478], [0.43, 0.497], [0.38, 0.517], [0.24, 0.54], [0.19, 0.562], [0.22, 0.59], [0.4, 0.638], [0.64, 0.704], [0.81, 0.79], [0.88, 0.88], [0.875, 0.94], [0.82, 0.972], [0.74, 0.992], [0.64, 0.998]], 22, 2.3, [[0.64, 0.998], [0.185, 0.308], [0.19, 0.562]]), filamentBulb(0.675, 0.25, 0.165, CREAM, true)),
   },
   "16869": {
     stand: [
@@ -485,7 +509,7 @@ export const PHOTO_LAMPS: Record<string, Trace> = {
       { m: CREAM, line: [[0.6, 0.041], [0.61, 0.046], [0.57, 0.052], [0.55, 0.066], [0.46, 0.088], [0.35, 0.1], [0.34, 0.108], [0.24, 0.114], [0.16, 0.128], [0.15, 0.142], [0.19, 0.152], [0.19, 0.166]] },
     ],
     // Every wire runs out over the top and bends back in to the ring.
-    extra: all(cage([[0.17, 0.163], [0.18, 0.24], [0.22, 0.286], [0.34, 0.318], [0.36, 0.334], [0.27, 0.355], [0.19, 0.376], [0.22, 0.395], [0.33, 0.41], [0.47, 0.438], [0.53, 0.475], [0.68, 0.496], [0.86, 0.512], [0.89, 0.527], [0.85, 0.565], [0.76, 0.645], [0.71, 0.735], [0.75, 0.825], [0.87, 0.9], [0.97, 0.95], [1, 0.984], [0.96, 0.997], [0.87, 0.982], [0.79, 0.953]], 22, 2.5, [[0.79, 0.952], [0.19, 0.377]]), filamentBulb(0.475, 0.26, 0.155, CREAM), vineBand(0.61, 0.021, 0.014)),
+    extra: all(cage([[0.17, 0.163], [0.18, 0.24], [0.22, 0.286], [0.34, 0.318], [0.36, 0.334], [0.27, 0.355], [0.19, 0.376], [0.22, 0.395], [0.33, 0.41], [0.47, 0.438], [0.53, 0.475], [0.68, 0.496], [0.86, 0.512], [0.89, 0.527], [0.85, 0.565], [0.76, 0.645], [0.71, 0.735], [0.75, 0.825], [0.87, 0.9], [0.95, 0.945], [0.995, 0.978], [0.99, 0.994], [0.94, 0.992], [0.8, 0.958]], 20, 2.4, [[0.79, 0.955], [0.19, 0.377]], 9), filamentBulb(0.475, 0.3, 0.165, CREAM), vineBand(0.61, 0.021, 0.014)),
   },
   "16916": {
     stand: [{ m: CREAM, line: [[0.55, 0], [0.56, 0.01], [0.5, 0.018], [0.51, 0.03], [0.44, 0.038], [0.3, 0.06], [0.17, 0.085], [0.1, 0.115], [0.1, 0.13], [0.14, 0.138], [0.1, 0.147], [0.14, 0.156], [0.085, 0.168], [0.095, 0.185], [0.068, 0.2], [0.064, 0.4], [0.064, 0.6], [0.11, 0.61], [0.078, 0.62], [0.125, 0.645], [0.13, 0.665], [0.09, 0.688], [0.13, 0.698], [0.08, 0.708], [0.11, 0.718], [0.05, 0.73]] }],
@@ -502,8 +526,8 @@ export const PHOTO_LAMPS: Record<string, Trace> = {
     ],
     extra: all(castFoot(0.47, 0.08, 62, 0.21), squareShade(0.74, 0.39, 0.69, 22)),
   },
-  "16925": ranch({ from: [1, 0.58], to: [0.42, 1], via: BELL, cloth: ivory(), trim: ["#efe5d2", 3.2] }, "#e2d2b2"),
-  "16926": ranch({ from: [1, 0.58], to: [0.42, 1], via: BELL, cloth: lit("#e2a763", { kind: "worn", sizeMm: 200, colour: "#c58a48", colours: ["#edbf80", "#c98b48"] }), trim: ["#b98548", 3.2] }, "#b07c40"),
+  "16925": ranch(ivory("#f1e6d2", "#ffeabf"), [], "#f3ead9", "#e6d8ba"),
+  "16926": ranch(lit("#dfa055", { kind: "worn", sizeMm: 330, colour: "#d99b52", colours: ["#e3a860", "#db9e55"] }), ["#d9984e", "#e6ae66"], "#b98548", "#b57f40"),
   "16929": { extra: wireBasket },
   "16932": { extra: milkBracket },
   "34988": {
@@ -512,7 +536,7 @@ export const PHOTO_LAMPS: Record<string, Trace> = {
       const x = W * 0.325;
       for (const s of [-1, 1]) {
         put(b, "arm", tubePart([vec3(0, 0, H - 15), vec3(s * x * 0.45, 0, H - 15), vec3(s * (x - 48), 0, H - 15), vec3(s * (x - 14), 0, H - 26), vec3(s * x, 0, H - 62), vec3(s * x, 0, H * 0.88)], 13, O, BRUSHED_BRASS, { radialSegments: 12, tubularSegments: 48 }));
-        hangingLantern(b, s * x, H * 0.9, W * 0.172, H * 0.455);
+        hangingLantern(b, s * x, H * 0.915, W * 0.2, H * 0.52);
       }
     },
   },
@@ -534,13 +558,13 @@ export const PHOTO_LAMPS: Record<string, Trace> = {
   "46235": {
     stand: [
       { m: AGED, line: [[0.92, 0], [0.95, 0.012], [0.93, 0.024], [0.84, 0.03], [0.86, 0.04]] },
-      { m: AGED, lobes: [18, 0.055], line: [[0.86, 0.038], [0.92, 0.055], [0.86, 0.082], [0.72, 0.095]] },
+      { m: FLOWERED, lobes: [18, 0.055], line: [[0.86, 0.038], [0.92, 0.055], [0.86, 0.082], [0.72, 0.095]] },
       { m: AGED, lobes: [18, 0.03], line: [[0.7, 0.093], [0.66, 0.105], [0.46, 0.135], [0.28, 0.175], [0.19, 0.215]] },
       { m: AGED, line: [[0.19, 0.212], [0.25, 0.222], [0.25, 0.232], [0.13, 0.245], [0.17, 0.27], [0.17, 0.29], [0.11, 0.305], [0.15, 0.32], [0.1, 0.34], [0.14, 0.36], [0.2, 0.372]] },
-      { m: AGED, lobes: [14, 0.02], line: [[0.2, 0.37], [0.34, 0.385], [0.43, 0.41], [0.42, 0.432]] },
+      { m: FLOWERED, lobes: [14, 0.02], line: [[0.2, 0.37], [0.34, 0.385], [0.43, 0.41], [0.42, 0.432]] },
       { m: AGED, line: [[0.42, 0.43], [0.45, 0.438], [0.38, 0.446], [0.4, 0.456], [0.3, 0.46]] },
     ],
-    extra: all(crackled(0.62, 0.97), beads(0.93, 0.062, 18, 4.5, AGED), beads(0.43, 0.415, 10, 3.6, AGED), beads(0.36, 0.835, 12, 3.2, AGED, "trim"), (b, { R, H }) => {
+    extra: all(crackled(0.62, 0.97), beads(0.91, 0.058, 18, 5.2, AGED), beads(0.885, 0.072, 18, 3.4, PITCH), beads(0.4, 0.404, 9, 5, PITCH), beads(0.36, 0.392, 18, 2.6, AGED), beads(0.44, 0.421, 22, 2.2, AGED), beads(0.36, 0.835, 12, 3.2, AGED, "trim"), (b, { R, H }) => {
       const cap = (line: Line, lobes?: number) => put(b, "trim", turned(smooth(line, 3), R, H, O, AGED, 40, lobes ? { count: lobes, depthMm: R * 0.02 } : undefined));
       cap([[0.34, 0.788], [0.42, 0.795], [0.42, 0.806], [0.36, 0.812]]);
       cap([[0.36, 0.81], [0.43, 0.826], [0.42, 0.85], [0.3, 0.872], [0.24, 0.878]], 12);
@@ -570,7 +594,8 @@ export const PHOTO_LAMPS: Record<string, Trace> = {
       { m: STONE, line: [[0.18, 0.243], [0.25, 0.27], [0.295, 0.315], [0.31, 0.365], [0.32, 0.372], [0.32, 0.384], [0.28, 0.39], [0.285, 0.402], [0.245, 0.418], [0.18, 0.45], [0.135, 0.495], [0.122, 0.535], [0.165, 0.542], [0.165, 0.553], [0.13, 0.56], [0.14, 0.58], [0.19, 0.595], [0.23, 0.608], [0.235, 0.62], [0.07, 0.622]] },
       { m: { colour: "#19191b", kind: "gloss", shine: "satin" }, hard: true, line: [[0.07, 0.62], [0.07, 0.68]] },
     ],
-    shade: { from: [1, 0.655], to: [1, 1], cloth: { colour: "#b5a08c", kind: "fabric", twoSided: true, pattern: LINEN }, trim: ["#bba48c", 2.6] },
+    shade: { from: [1, 0.655], to: [1, 1], cloth: { colour: "#bea28c", kind: "matte", twoSided: true, pattern: LINEN }, trim: ["#c2a791", 2.6] },
+    lamp: 0,
     extra: leafScroll(0.655),
   },
 };
