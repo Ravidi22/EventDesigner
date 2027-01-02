@@ -238,7 +238,12 @@ import { missingByShape } from "@/lib/design-document/stage";
 import { flightCarpeted, surfaceIsCarpet } from "@/lib/design-document/stair-carpet";
 import { pieceName } from "@/lib/studio/stage-rim";
 import { NumberingFields, ClearAreasList, RemovedFeaturesList, SketchList } from "./document-groups";
-import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Palette, Puzzle, ShieldAlert, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArchiveRestore, Armchair, ArrowLeftRight, Circle, Flower2, Lamp, Layers, LayoutTemplate, ListOrdered, Palette, Puzzle, ShieldAlert, TriangleAlert, Warehouse, type LucideIcon } from "lucide-react";
+import { measureTotals } from "@/lib/design-document/measure";
+import { settingRows } from "@/lib/design-document/setting-count";
+import { measureContext } from "@/lib/outputs/lookup";
+import { fetchStockElsewhere } from "@/lib/production/actions";
+import { shortStock, shortWords, type StockElsewhere } from "@/lib/production/short-stock";
 import { useViewOnly } from "@/components/view-only";
 
 /** The end panel's list: a small glyph per plane for a row with no shade of its own. */
@@ -5198,7 +5203,7 @@ export function StudioScreen({
   );
   // בדיקות: every breach of a safety distance, then every stage with a piece missing — each a row
   // that selects what it describes. A venue feature's own label may be empty; its kind names it.
-  const checkRows = useMemo<CheckRow[]>(() => {
+  const planChecks = useMemo<CheckRow[]>(() => {
     const labels = new Map(clearance.subjects.map((s) => [s.key, s.label]));
     const labelOf = (key: string) => {
       const label = labels.get(key);
@@ -5212,6 +5217,51 @@ export function StudioScreen({
     };
     return [...clearanceRows(clearance.issues, labelOf), ...keepOutRows(keepOutHits, tableName), ...missingChecks];
   }, [clearance, keepOutHits, doc, missingChecks, plan.structure]);
+  // What the studio does not own enough of for this day (lib/production/short-stock.ts). The studio's own
+  // screen alone: never in the meeting, where the client is looking at it too.
+  const [stockElsewhere, setStockElsewhere] = useState<StockElsewhere | null>(null);
+  const stockEventId = mode === "full" ? workspace?.event?.id : undefined;
+  useEffect(() => {
+    if (!stockEventId) return;
+    let live = true;
+    const read = () =>
+      fetchStockElsewhere(stockEventId)
+        .then((s) => live && setStockElsewhere(s))
+        .catch(() => {});
+    void read();
+    window.addEventListener("focus", read);
+    return () => {
+      live = false;
+      setStockElsewhere(null);
+      window.removeEventListener("focus", read);
+    };
+  }, [stockEventId]);
+  const stockDoc = useSettled(doc, STAGE_SETTLE_MS);
+  const shortItems = useMemo(() => {
+    if (!stockElsewhere) return [];
+    const rows = [...measureTotals(stockDoc, measureContext(plan.structure, stockDoc)), ...settingRows(stockDoc).map((r) => [r.variantId, r.quantity] as const)];
+    return shortStock(rows, stockElsewhere, (id) => {
+      const r = resolve(id);
+      return r && { label: r.label, stock: (r.product.stockKind ?? "owned") === "owned" ? r.product.stockQty : undefined };
+    });
+    // The catalog: resolve() reads the cache it primes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
+  }, [stockDoc, stockElsewhere, plan.structure, catalog]);
+  const stockRows: CheckRow[] = shortItems.map((s) => ({
+    key: `stock:${s.variantId}`,
+    kind: "stock",
+    text: `${s.label} - ${shortWords(s)}`,
+    refs: [
+      ...doc.placements.filter((p) => p.variantId === s.variantId).map((p) => ({ kind: "placement" as const, id: p.id })),
+      ...doc.tables.filter((t) => t.variantId === s.variantId || t.chairVariantId === s.variantId).map((t) => ({ kind: "table" as const, id: t.id })),
+    ],
+  }));
+  const checkRows = [...planChecks, ...stockRows];
+  // Said on the canvas too, for what is in hand: the moment it is placed or picked.
+  const shortInHand = (() => {
+    const ids = new Set(selected.flatMap((r) => (r.kind === "placement" ? (doc.placements.find((p) => p.id === r.id)?.variantId ?? []) : r.kind === "table" ? (doc.tables.find((t) => t.id === r.id)?.variantId ?? []) : [])));
+    return shortItems.find((s) => ids.has(s.variantId));
+  })();
   // The list folds to one line while something is selected (the selection's groups go under it);
   // its folded row unfolds it for THAT selection, and a new pick folds it again (halls' pattern).
   const [unfoldedFor, setUnfoldedFor] = useState<SelectionRef[] | null>(null);
@@ -7343,6 +7393,7 @@ export function StudioScreen({
                     : `לחצו על צד של הבמה או של מפלס - שם ${stageTool.edgeKind === "bench" ? "יעמוד הבנקט" : stageTool.edgeKind === "barrier" ? "יעמוד המחסום" : "יעמדו המדרגות"} · לחיצה על קטע פתוח ממלאת את כולו${touch ? "" : " · Esc ליציאה"}`}
               </HintPill>
             )}
+            {shortInHand && !placing && <HintPill tone="warn">{`${shortInHand.label} - ${shortWords(shortInHand)}`}</HintPill>}
             {/* A קאנט picked on a table: its sides are lines on the plan (KantSideHandles). */}
             {!placing &&
               (() => {
@@ -7488,11 +7539,11 @@ export function StudioScreen({
                     summary: checkRows.length === 0 ? "הכול תקין" : checkRows.length === 1 ? "בעיה אחת" : `${checkRows.length} בעיות`,
                     body:
                       checkRows.length === 0 ? (
-                        <Note>אין חריגה ממרחק ביטחון, אין שולחן בשטח שנשמר פנוי, ולכל במה יש בקטלוג כל הפלטות.</Note>
+                        <Note>אין חריגה ממרחק ביטחון, אין שולחן בשטח שנשמר פנוי, לכל במה יש בקטלוג כל הפלטות, ומה שנספר במלאי מספיק.</Note>
                       ) : (
                         <div className="-mx-1.5 flex flex-col gap-px">
                           {checkRows.map((row) => {
-                            const RowIcon = row.kind === "clearance" ? ArrowLeftRight : row.kind === "keepout" ? Ban : Puzzle;
+                            const RowIcon = row.kind === "clearance" ? ArrowLeftRight : row.kind === "keepout" ? Ban : row.kind === "stock" ? Warehouse : Puzzle;
                             return (
                               // A row selects what it describes — both sides of a breach, the stage.
                               <button

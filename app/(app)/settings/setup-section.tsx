@@ -16,6 +16,8 @@ import { useViewOnly } from "@/components/view-only";
 //
 //   השעות הרגילות  what a new event's setup day starts from in /production's panel — each event still
 //                  types its own, and changing these never rewrites one already typed.
+//   בוקר וערב      where the calendar's evening starts (lib/events/day-part.ts): two events in one zone, or
+//                  one item in two events, meet only inside the same part of a day.
 //   למי לחזור      when "למי לחזור היום" on /production names a client, a supplier or an event, and
 //                  when /suppliers calls an unsent order late.
 //
@@ -95,6 +97,15 @@ export function SetupSection({ initialRules, onRules, editable }: { initialRules
               <TimeField label="פירוק" value={d.teardownTime ?? ""} onChange={(t) => day({ teardownTime: t })} placeholder="—" />
               <TextField label="מאיפה מעמיסים" value={d.loadFrom ?? ""} onChange={(t) => day({ loadFrom: t })} placeholder="מחסן" />
               <TextField label="הובלה" value={d.transport ?? ""} onChange={(t) => day({ transport: t })} placeholder="משאית 12 טון, דני הובלות" wrapperClassName="col-span-2" />
+            </div>
+          </FieldGroup>
+
+          <FieldGroup title="בוקר וערב">
+            <p className="-mt-1 mb-3 text-[13px] leading-relaxed text-ink-soft">
+              אירוע שמתחיל לפני השעה הזו נחשב לאירוע בוקר. אותו אזור במתחם יכול לקבל אירוע בבוקר ואירוע בערב, ופריט שיצא בבוקר פנוי שוב לערב.
+            </p>
+            <div className="grid grid-cols-3 gap-x-4">
+              <TimeField label="הערב מתחיל ב־" value={rules.eveningFrom} onChange={(t) => write({ ...rules, eveningFrom: t || DEFAULT_SETUP_RULES.eveningFrom })} />
             </div>
           </FieldGroup>
 

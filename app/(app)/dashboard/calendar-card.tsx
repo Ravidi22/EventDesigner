@@ -3,7 +3,7 @@
 import { SkeletonText } from "@/components/skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight, Lock, Plus, Sparkles, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Lock, Plus, Send, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { EventSummary } from "@/lib/events/types";
 import { STATUS_LABEL, STATUS_TONE, eventProgress, eventStatus } from "@/lib/events/types";
 import type { Appointment } from "@/lib/appointments/types";
@@ -30,6 +30,8 @@ import {
   PAST_DAY_HATCH,
 } from "./dashboard-view-utils";
 import { AppointmentChip, BusyChip, EventCard, type EventLook } from "./calendar-cards";
+import { DAY_PART_LABEL } from "@/lib/events/day-part";
+import { useZoneLook, type CalendarZones } from "./zone-view";
 import { DayPopover } from "./day-popover";
 import { quickAddHeading } from "./quick-add";
 
@@ -97,7 +99,7 @@ export function useEventLook(look?: (e: EventSummary) => EventLook): (e: EventSu
   return (e) => {
     if (look) return look(e);
     const status = eventStatus(e, flow);
-    return { label: STATUS_LABEL[status], tone: STATUS_TONE[status], progress: eventProgress(e, flow) };
+    return { label: STATUS_LABEL[status], tone: STATUS_TONE[status], progress: eventProgress(e, flow), icon: status === "sent" ? Send : undefined };
   };
 }
 
@@ -133,11 +135,10 @@ function LayerToggle({ on, icon: Icon, label, onToggle }: { on: boolean; icon: L
 // which a week answers only until Thursday. Week is the toggle now, for the days actually in
 // hand. There is no venue filter here anymore — `events` arrives from the parent already scoped
 // to whichever venue is active in the sidebar, the one place that scoping decision lives.
-// `onOpenEvent` is likewise supplied by the parent; each event's own card color comes from `STATUS_CARD_THEME`,
-// keyed to its status, so no external color resolver is needed here.
+// `onOpenEvent` is likewise supplied by the parent, and so is what colours an event (`where`).
 //
 // TWO KINDS OF THING LAND IN A DAY, and they now wear ONE CARD. An EVENT is the wedding — filled in
-// its status colour, with a progress bar, because it is a body of work. A DIARY ENTRY is an hour in
+// its ZONE's colour, its status on the edge (EventCard). A DIARY ENTRY is an hour in
 // a diary, filled in its KIND's colour — a sit-down, an אילוץ, a חופשה, a delivery — because what
 // kind of thing it is, is the only fact it has to give. Same radius, same padding, same type sizes:
 // a day's contents read as one list of what is happening, not as two competing widget styles.
@@ -156,6 +157,7 @@ export function CalendarCard({
   onOpenEvent,
   onOpenAppointment,
   look,
+  where,
   summary,
   addItems,
   suggestGoogle = false,
@@ -174,6 +176,9 @@ export function CalendarCard({
   /** How an event's card reads. Absent = a designer's: its meeting status and progress. A hall
    *  passes its booking status (app/(app)/dashboard/venue-dashboard.tsx). */
   look?: (e: EventSummary) => EventLook;
+  /** The venue's zones and how a day is halved: what an event's card is coloured by (./zone-view.ts).
+   *  Absent = by its status. */
+  where?: CalendarZones;
   /** The line under the title for the range on screen. Absent = how many events and diary entries. */
   summary?: (range: { from: string; to: string; events: EventSummary[] }) => ReactNode;
   /** What a day's "+" offers — ./quick-add.ts, one menu for both businesses (board 4f). */
@@ -198,7 +203,7 @@ export function CalendarCard({
   const [openDay, setOpenDay] = useState<{ iso: string; anchor: HTMLElement } | null>(null);
   // Stable, so the popover's listeners are bound once per opening rather than once per render.
   const closeDay = useCallback(() => setOpenDay(null), []);
-  const lookOf = useEventLook(look);
+  const { lookOf, clashOn, inOrder } = useZoneLook(events, where, useEventLook(look));
   const [layers, setLayers] = useState(ALL_LAYERS);
   const toggleLayer = (l: Layer) => {
     setOpenDay(null);
@@ -258,7 +263,7 @@ export function CalendarCard({
   // One pass for the whole grid, not per cell: a band's label depends on the cell before it.
   const notes = dayNotes(days);
   const rangeLabel = mode === "week" ? weekLabel(days) : monthLabel(anchor);
-  const maxVisible = mode === "week" ? Infinity : 2;
+  const maxVisible = mode === "week" ? Infinity : 3;
   // The range the summary speaks for: the month itself in month mode (not the spill-over days of
   // the weeks either side), the seven days in week mode.
   const rangeDays = mode === "week" ? days : days.filter((d) => d.getMonth() === anchor.getMonth());
@@ -390,7 +395,7 @@ export function CalendarCard({
             {days.map((d, i) => {
               const iso = toISODate(d);
               // A layer taken off is gone from the cell, from its "+N" and from the day popover alike.
-              const dayEvents = layers.events ? (eventsByDate.get(iso) ?? []) : [];
+              const dayEvents = layers.events ? inOrder(eventsByDate.get(iso) ?? []) : [];
               const dayAppointments = layers.diary ? (appointmentsByDate.get(iso) ?? []) : [];
               const dayBusy = layers.google ? (busy.byDate.get(iso) ?? []) : [];
               const isToday = sameDay(d, today);
@@ -401,7 +406,7 @@ export function CalendarCard({
               // Each kind gets its own allowance rather than sharing one, so a day with three
               // meetings on it can't push the wedding out of its own cell.
               const visible = dayEvents.slice(0, maxVisible);
-              const visibleAppointments = dayAppointments.slice(0, maxVisible);
+              const visibleAppointments = dayAppointments.slice(0, mode === "week" ? maxVisible : 2);
               // ONE busy block visible in a month cell. These are the designer's private errands, not
               // the studio's work: they earn a place so a day that looks free is not quietly
               // double-booked, and they must not be the reason a wedding is hidden.
@@ -412,6 +417,7 @@ export function CalendarCard({
                 (dayAppointments.length - visibleAppointments.length) +
                 (dayBusy.length - visibleBusy.length);
               const isOpen = openDay?.iso === iso;
+              const clash = layers.events ? clashOn(iso) : undefined;
               const note = notes[i];
               const dayLabel = d.toLocaleDateString("he-IL", { day: "numeric", month: "long" });
 
@@ -446,6 +452,17 @@ export function CalendarCard({
                     >
                       {d.getDate()}
                     </span>
+                    {clash && (
+                      <span
+                        title={`${clash.count} אירועים באותו אזור ב${DAY_PART_LABEL[clash.part]}`}
+                        className="me-auto flex min-w-0 items-center gap-1 rounded-sm bg-alert-tint px-1.5 py-0.5 text-[11px] leading-4 font-bold text-alert-ink"
+                      >
+                        <TriangleAlert className="h-3 w-3 shrink-0" strokeWidth={2.25} aria-hidden />
+                        {/* A month's cell has room for two words beside its "+"; the whole sentence is said to a reader. */}
+                        <span className="truncate" aria-hidden>{mode === "month" ? "אזור תפוס" : `${clash.count} באותו אזור ב${DAY_PART_LABEL[clash.part]}`}</span>
+                        <span className="sr-only">{`${clash.count} אירועים באותו אזור ב${DAY_PART_LABEL[clash.part]}`}</span>
+                      </span>
+                    )}
                     {/* The write, beside the day it writes to. Quiet until the day is hovered so 42
                         plus signs don't compete with the month (shown at rest on every free day of a
                         hall's, they did) — never `hidden`: focus brings it back, and focus-within
@@ -546,7 +563,7 @@ export function CalendarCard({
           key={openDay.iso}
           iso={openDay.iso}
           anchor={openDay.anchor}
-          events={layers.events ? (eventsByDate.get(openDay.iso) ?? []) : []}
+          events={layers.events ? inOrder(eventsByDate.get(openDay.iso) ?? []) : []}
           appointments={layers.diary ? (appointmentsByDate.get(openDay.iso) ?? []) : []}
           busy={layers.google ? (busy.byDate.get(openDay.iso) ?? []) : []}
           lookOf={lookOf}

@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import { CircleCheck, Sparkles } from "lucide-react";
+import { CircleCheck, Moon, Sparkles, Sun } from "lucide-react";
 import type { EventSummary } from "@/lib/events/types";
 import type { Appointment } from "@/lib/appointments/types";
 import { APPOINTMENT_KIND_LABEL } from "@/lib/appointments/types";
 import { hourOf, weekAhead, type AgendaRow, type WeekDay } from "@/lib/appointments/week-ahead";
+import { ZONE_COLOUR_THEME } from "@/components/zone-colour";
 import type { EventLook } from "./calendar-cards";
 import { KIND_DOT, KIND_ICON, STATUS_CARD_THEME, addDays, kindTheme, toISODate } from "./dashboard-view-utils";
 
@@ -147,20 +148,25 @@ function AgendaLine({
     const e = row.event;
     const look = lookOf(e);
     const theme = STATUS_CARD_THEME[look.tone];
-    // An event's row is the week's headline: bold, on its status's tint, the status word beside it.
+    const first = look.zones?.[0];
+    const ink = look.zones ? "text-ink" : theme.text;
+    const Part = look.part === "morning" ? Sun : look.part === "evening" ? Moon : Sparkles;
+    // An event's row is the week's headline: bold, on the calendar's own ground (its zone's colour, or
+    // its status's where no zone is drawn), the status word beside it.
     return (
       <button
         type="button"
         onClick={() => onOpenEvent(e)}
-        className={"flex items-center gap-2 rounded-sm px-1.5 py-[5px] text-start transition-shadow hover:shadow-floating " + theme.bg}
+        className={"flex items-center gap-2 rounded-sm px-1.5 py-[5px] text-start transition-shadow hover:shadow-floating " + (look.zones ? (first ? ZONE_COLOUR_THEME[first.colour].tint : "bg-tray") : theme.bg)}
+        title={e.zonesLabel || undefined}
       >
-        <Sparkles className={"h-[13px] w-[13px] shrink-0 " + theme.text} strokeWidth={2} aria-hidden />
+        <Part className={"h-[13px] w-[13px] shrink-0 " + ink} strokeWidth={2} aria-hidden />
         <span className={"min-w-0 flex-1 truncate text-[13px] font-bold " + (look.struck ? "text-muted line-through" : "text-ink")}>
           {e.clientName}
         </span>
-        <span className={"shrink-0 text-[11px] font-bold " + theme.text}>{look.label}</span>
+        <span className={"shrink-0 text-[11px] font-bold " + ink}>{look.label}</span>
         {e.time && (
-          <span className="nums shrink-0 text-xs font-semibold text-muted" dir="ltr">
+          <span className={"nums shrink-0 text-xs font-semibold " + (look.zones ? "text-ink-soft" : "text-muted")} dir="ltr">
             {e.time}
           </span>
         )}

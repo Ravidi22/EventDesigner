@@ -38,12 +38,13 @@
 // `npm run check:costs` does not name it — but "no prices in a room with a client in it" is the
 // same rule, and the crew role, whose entire line is "מפות הצבה ורשימות הובלה בלבד — בלי מחירים",
 // is refused the total below rather than trusted to look away.
-import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { auditAiWrite } from "@/lib/ai-connections/audit";
 import { db } from "@/lib/db";
 import { currentActor } from "@/lib/db/org";
 import { revalidateProduction } from "@/lib/db/revalidate";
 import {
+  packingSpares,
   designDocuments,
   eventCrew,
   eventLikedImages,
@@ -63,6 +64,9 @@ import { ROLE_CAPABILITIES } from "@/lib/team/types";
 import { grantedVenueIds } from "@/lib/venues/granted";
 import { assembleDemands } from "@/lib/suppliers/demand";
 import { ORDER_STATUS_LABEL, type OrderStatus } from "@/lib/orders/types";
+import { dayPartOf } from "@/lib/events/day-part";
+import { readEveningFrom } from "@/lib/settings/evening";
+import type { StockElsewhere } from "./short-stock";
 import { readiness, type OrderedLine, type Readiness } from "./readiness";
 import { buildRunway, type EventFacts, type Runway } from "./runway";
 import { documentsForEvents } from "@/lib/billing/reads";
@@ -445,7 +449,7 @@ export async function fetchEventProduction(eventId: string): Promise<EventProduc
   const database = db();
 
   const [event] = await database
-    .select({ id: events.id, clientName: events.clientName, eventDate: events.eventDate, venueId: events.venueId, confirmedAt: events.confirmedAt })
+    .select({ id: events.id, clientName: events.clientName, eventDate: events.eventDate, startTime: events.startTime, venueId: events.venueId, confirmedAt: events.confirmedAt })
     .from(events)
     .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId)));
   if (!event) throw new Error("event not found");
@@ -493,7 +497,7 @@ export async function fetchEventProduction(eventId: string): Promise<EventProduc
     // the stock has to cover all of them at once.
     date
       ? database
-          .select({ id: events.id, clientName: events.clientName, eventDate: events.eventDate, venueId: events.venueId, confirmedAt: events.confirmedAt })
+          .select({ id: events.id, clientName: events.clientName, eventDate: events.eventDate, startTime: events.startTime, venueId: events.venueId, confirmedAt: events.confirmedAt })
           .from(events)
           .where(and(eq(events.organizationId, organizationId), eq(events.eventDate, date), eq(events.archived, false), isNull(events.lostAt)))
       : Promise.resolve([]),
@@ -516,7 +520,8 @@ export async function fetchEventProduction(eventId: string): Promise<EventProduc
   }
 
   // The day's demand. This event is reduced whatever its state (the drawer is asking about IT);
-  // the others count against the stock only once the client has booked them, as procurement does.
+  // the others count against the stock only once the client has booked them, as procurement does, and
+  // only in the same half of the day (what a morning used is back by evening).
   let readinessOf: Readiness | null = null;
   let measured = true;
   if (date) {
@@ -527,7 +532,7 @@ export async function fetchEventProduction(eventId: string): Promise<EventProduc
       measured = mine.measured;
       const elsewhere = new Map<string, number>();
       for (const d of demands) {
-        if (d.eventId === eventId || !d.committed) continue;
+        if (d.eventId === eventId || !d.committed || d.part !== mine.part) continue;
         for (const r of d.rows) elsewhere.set(r.variantId, (elsewhere.get(r.variantId) ?? 0) + r.quantity);
       }
       readinessOf = readiness(mine.rows, elsewhere, lookup, ordered);
@@ -558,6 +563,58 @@ export async function fetchEventProduction(eventId: string): Promise<EventProduc
       quote: stamp("quote"),
     },
     proposalSince: proposalRows[0]?.submittedAt?.getTime(),
+  };
+}
+
+/**
+ * What the studio needs to say "this is already out" while the drawing is made (./short-stock.ts): the
+ * owned, counted items of every other confirmed event in the same half of this event's day, and this
+ * event's own spares. The live drawing is counted in the browser. Names and counts, never a cost.
+ */
+export async function fetchStockElsewhere(eventId: string): Promise<StockElsewhere> {
+  const actor = await currentActor();
+  const organizationId = actor.organizationId;
+  await assertEventOwned(organizationId, eventId);
+  const database = db();
+
+  const [[event], spares, eveningFrom] = await Promise.all([
+    database
+      .select({ eventDate: events.eventDate, startTime: events.startTime })
+      .from(events)
+      .where(and(eq(events.id, eventId), eq(events.organizationId, organizationId))),
+    database.select({ variantId: packingSpares.variantId, quantity: packingSpares.quantity }).from(packingSpares).where(eq(packingSpares.eventId, eventId)),
+    readEveningFrom(organizationId),
+  ]);
+  if (!event) throw new Error("event not found");
+  if (!event.eventDate) return { spares, others: [] };
+
+  const part = dayPartOf(event.startTime, eveningFrom);
+  const booked = await database
+    .select({ id: events.id, clientName: events.clientName, eventDate: events.eventDate, startTime: events.startTime, venueId: events.venueId, confirmedAt: events.confirmedAt })
+    .from(events)
+    .where(
+      and(
+        eq(events.organizationId, organizationId),
+        eq(events.eventDate, event.eventDate),
+        eq(events.archived, false),
+        isNull(events.lostAt),
+        isNotNull(events.confirmedAt),
+        ne(events.id, eventId),
+      ),
+    );
+  const together = booked.filter((e) => dayPartOf(e.startTime, eveningFrom) === part);
+  // Most days hold one event, and then there is no catalog to read.
+  if (together.length === 0) return { spares, others: [] };
+
+  const { demands, lookup } = await assembleDemands(actor, together);
+  return {
+    spares,
+    others: demands.flatMap((d) =>
+      d.rows.flatMap((r) => {
+        const item = lookup(r.variantId);
+        return item?.stockKind === "owned" && item.stockQty !== undefined ? [{ variantId: r.variantId, eventLabel: d.label, quantity: r.quantity }] : [];
+      }),
+    ),
   };
 }
 

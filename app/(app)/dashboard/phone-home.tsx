@@ -14,7 +14,9 @@ import { IconButton } from "@/components/icon-button";
 import { Menu, type MenuItem } from "@/components/menu";
 import { SkeletonText } from "@/components/skeleton";
 import { segmentClass, segmentFrameClass } from "@/components/segmented";
+import { ZONE_COLOUR_THEME } from "@/components/zone-colour";
 import { useEventLook } from "./calendar-card";
+import { useZoneLook, type CalendarZones } from "./zone-view";
 import { AppointmentChip, BusyChip, EventCard, type EventLook } from "./calendar-cards";
 import {
   KIND_DOT,
@@ -56,6 +58,7 @@ export function PhoneHome({
   appointments,
   busy,
   look,
+  where,
   summary,
   onOpenEvent,
   onOpenAppointment,
@@ -68,6 +71,8 @@ export function PhoneHome({
   appointments: Appointment[];
   busy: BusyHandle;
   look?: (e: EventSummary) => EventLook;
+  /** What an event is coloured by, as on the wide calendar (./zone-view.ts). */
+  where?: CalendarZones;
   /** A hall's line for the month: what is taken, what is held (CalendarCard's own). */
   summary?: (range: { from: string; to: string; events: EventSummary[] }) => ReactNode;
   onOpenEvent: (e: EventSummary) => void;
@@ -79,7 +84,7 @@ export function PhoneHome({
   /** The rows are still being read: the calendar's dates are real, everything else is a bar. */
   pending?: boolean;
 }) {
-  const lookOf = useEventLook(look);
+  const { lookOf, inOrder } = useZoneLook(events, where, useEventLook(look));
   const todayIso = toISODate(new Date());
   const [chosen, setChosen] = useState(todayIso);
   const [mode, setMode] = useState<"week" | "month">("week");
@@ -110,7 +115,7 @@ export function PhoneHome({
       )}
 
       <PhoneCalendar
-        {...{ events, appointments, busy, lookOf, summary, onOpenEvent, onOpenAppointment, addItems, pending, todayIso, chosen, mode }}
+        {...{ events, appointments, busy, lookOf, inOrder, summary, onOpenEvent, onOpenAppointment, addItems, pending, todayIso, chosen, mode }}
         onChoose={setChosen}
         onMode={setMode}
       />
@@ -198,6 +203,7 @@ function PhoneCalendar({
   appointments,
   busy,
   lookOf,
+  inOrder,
   summary,
   onOpenEvent,
   onOpenAppointment,
@@ -213,6 +219,7 @@ function PhoneCalendar({
   appointments: Appointment[];
   busy: BusyHandle;
   lookOf: (e: EventSummary) => EventLook;
+  inOrder: (list: EventSummary[]) => EventSummary[];
   summary?: (range: { from: string; to: string; events: EventSummary[] }) => ReactNode;
   onOpenEvent: (e: EventSummary) => void;
   onOpenAppointment: (a: Appointment) => void;
@@ -239,7 +246,7 @@ function PhoneCalendar({
     for (const e of events) if (e.date) map.set(e.date, [...(map.get(e.date) ?? []), e]);
     return map;
   }, [events]);
-  const on = (iso: string) => ({ events: eventsOn.get(iso) ?? [], entries: entriesOn.get(iso) ?? [], busy: busy.byDate.get(iso) ?? [] });
+  const on = (iso: string) => ({ events: inOrder(eventsOn.get(iso) ?? []), entries: entriesOn.get(iso) ?? [], busy: busy.byDate.get(iso) ?? [] });
 
   const step = (n: number) => {
     if (week) return onChoose(toISODate(addDays(day, n * 7)));
@@ -319,11 +326,13 @@ function PhoneCalendar({
               >
                 {d.getDate()}
               </span>
-              {/* An event is a dash in its status's hue, a diary entry a dot in its kind's. */}
+              {/* An event is a dash in its zone's colour (its status's hue with no zones), a diary entry a dot in its kind's. */}
               <span className="flex h-1.5 max-w-full items-center gap-[3px] overflow-hidden" aria-hidden>
-                {has.events.slice(0, 2).map((e) => (
-                  <span key={e.id} className={"h-1.5 w-3.5 shrink-0 rounded-full " + STATUS_CARD_THEME[lookOf(e).tone].bar} />
-                ))}
+                {has.events.slice(0, 2).map((e) => {
+                  const { zones, tone } = lookOf(e);
+                  const fill = !zones ? STATUS_CARD_THEME[tone].bar : zones[0] ? ZONE_COLOUR_THEME[zones[0].colour].full : "bg-faint";
+                  return <span key={e.id} className={"h-1.5 w-3.5 shrink-0 rounded-full " + fill} />;
+                })}
                 {has.entries.slice(0, 3).map((a) => (
                   <span key={a.id} className={"h-1.5 w-1.5 shrink-0 rounded-full " + (a.done ? "bg-faint" : KIND_DOT[a.kind])} />
                 ))}

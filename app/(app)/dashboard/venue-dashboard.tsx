@@ -19,6 +19,9 @@ import { useNewEventRequest } from "@/components/new-event-request";
 import { BookingDialog, type BookingSeed } from "../bookings/booking-dialog";
 import { BookingDrawer } from "../bookings/booking-drawer";
 import { AppointmentDialog } from "./appointment-dialog";
+import { slotPart } from "@/lib/events/day-part";
+import type { ColouredZone } from "@/lib/venues/zone-colour";
+import type { CalendarZones } from "./zone-view";
 import { CalendarCard, type EventLook } from "./calendar-card";
 import { TodayFocus } from "./today-focus";
 import { PhoneHome } from "./phone-home";
@@ -40,6 +43,8 @@ export interface VenueDashboardData {
   bookings: Booking[];
   appointments: Appointment[];
   busy: BusyBlock[];
+  /** What the calendar colours a booking by (lib/venues/zone-colours-read.ts). */
+  zones: ColouredZone[];
   dishes: Dish[];
   packages: MenuPackage[];
   googleConnected: boolean;
@@ -69,6 +74,7 @@ export function VenueDashboard({
           initialBookings={value.bookings}
           initialAppointments={value.appointments}
           initialBusy={value.busy}
+          zones={value.zones}
           busyWindow={busyWindow}
           googleConnected={value.googleConnected}
           suggestGoogle={value.suggestGoogle}
@@ -87,6 +93,7 @@ function VenueDashboardBody({
   initialBookings,
   initialAppointments,
   initialBusy,
+  zones,
   busyWindow,
   googleConnected,
   suggestGoogle = false,
@@ -97,6 +104,7 @@ function VenueDashboardBody({
   initialBookings: Booking[];
   initialAppointments: Appointment[];
   initialBusy: BusyBlock[];
+  zones: ColouredZone[];
   busyWindow: { from: string; to: string };
   googleConnected: boolean;
   /** Google is set up on this deployment and this person's calendar pull is off — the calendar's
@@ -139,6 +147,12 @@ function VenueDashboardBody({
   const visibleAppointments = useMemo(
     () => appointments.filter((a) => !a.venueId || a.venueId === activeVenueId),
     [appointments, activeVenueId],
+  );
+
+  // A booking says its own half of the day (its slot), whatever its hour.
+  const where = useMemo<CalendarZones>(
+    () => ({ zones, venueId: activeVenueId, partOf: (e) => slotPart(byId.get(e.id)?.hosting.slot ?? "evening") }),
+    [zones, activeVenueId, byId],
   );
 
   const look = (e: EventSummary): EventLook => {
@@ -187,6 +201,7 @@ function VenueDashboardBody({
             appointments={visibleAppointments}
             busy={busy}
             look={look}
+            where={where}
             summary={summary}
             onOpenEvent={(e) => setOpenId(e.id)}
             onOpenAppointment={editSitting}
@@ -205,6 +220,7 @@ function VenueDashboardBody({
       ) : (
         <div className="mb-6 grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
           <TodayFocus
+            where={where}
             events={events}
             appointments={visibleAppointments}
             busy={busy.byDate.get(today) ?? []}
@@ -228,6 +244,7 @@ function VenueDashboardBody({
         onOpenEvent={(e) => setOpenId(e.id)}
         onOpenAppointment={editSitting}
         look={look}
+        where={where}
         summary={summary}
         addItems={addItems}
       />

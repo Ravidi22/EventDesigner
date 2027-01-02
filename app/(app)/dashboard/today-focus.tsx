@@ -20,6 +20,7 @@ import { useEventLook } from "./calendar-card";
 import type { EventLook } from "./calendar-cards";
 import { KIND_ICON, kindTheme, toISODate } from "./dashboard-view-utils";
 import { WeekAhead } from "./week-ahead";
+import { useZoneLook, type CalendarZones } from "./zone-view";
 
 // TODAY + THIS WEEK, AS THREE TILES (2026-11-10, the "Dashboard structure design" board, 1b). The
 // top row was today's two lists (2026-10-30, the user: "remove the event stats tile; instead separate
@@ -39,6 +40,7 @@ export function TodayFocus({
   appointments,
   busy,
   look,
+  where,
   onOpenEvent,
   onOpenAppointment,
   onCreateAppointment,
@@ -50,6 +52,8 @@ export function TodayFocus({
   busy: BusyBlock[];
   /** How an event reads — absent = a designer's meeting status (CalendarCard's own rule). */
   look?: (e: EventSummary) => EventLook;
+  /** What colours an event by its zone, as on the calendar below. */
+  where?: CalendarZones;
   onOpenEvent: (e: EventSummary) => void;
   onOpenAppointment: (a: Appointment) => void;
   onCreateAppointment: () => void;
@@ -57,7 +61,7 @@ export function TodayFocus({
   onJump: (iso: string) => void;
 }) {
   const today = new Date();
-  const lookOf = useEventLook(look);
+  const { lookOf } = useZoneLook(events, where, useEventLook(look));
   // Lost and archived events are no part of today or of what is next — the calendar keeps them.
   const live = useMemo(() => events.filter((e) => !e.archived && !e.lostAt), [events]);
   return (

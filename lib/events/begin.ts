@@ -28,6 +28,8 @@ export async function beginEvent(input: {
   contacts?: EventContact[];
   billingAddress?: string;
   date: string;
+  /** When it starts, "HH:mm". Absent = not said, which counts as an evening (./day-part.ts). */
+  time?: string;
   /** Load-in day (ISO yyyy-mm-dd). Absent = the event day itself — see EventSummary.setupDate. */
   setupDate?: string;
   guests: number;
@@ -53,6 +55,7 @@ export async function beginEvent(input: {
     ...(input.clients ? { clients: input.clients, contacts: input.contacts ?? [] } : {}),
     ...(input.billingAddress !== undefined ? { billingAddress: input.billingAddress } : {}),
     date: input.date,
+    time: input.time,
     setupDate: input.setupDate,
     venueId: input.venueId,
     zoneIds: input.zoneIds,

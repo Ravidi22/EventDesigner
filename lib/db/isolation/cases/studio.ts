@@ -11,7 +11,7 @@ import { DEFAULT_LAYOUT } from "@/lib/quotes/layout";
 import { readQuoteDraft } from "@/lib/quotes/draft-write";
 import { fetchExports, fetchNextExportNumber, fetchSpares, recordExport, saveSpare } from "@/lib/outputs/actions";
 import { fetchSceneLinks, fetchSceneSettings, mintSceneLink, revokeSceneLink, saveSceneSettings } from "@/lib/scene/actions";
-import { fetchEventProduction, fetchLoadIn, fetchRunway, setEventCrew } from "@/lib/production/actions";
+import { fetchEventProduction, fetchLoadIn, fetchRunway, fetchStockElsewhere, setEventCrew } from "@/lib/production/actions";
 import { addComment, deleteComment, editComment, fetchComments, replyToComment, resolveComment } from "@/lib/comments/actions";
 import { fetchPendingProposals, fetchSubmittedProposal, resolveProposal } from "@/lib/proposals/actions";
 import { deletePresentation, fetchFolder, fetchImages, fetchPresentations, saveImage, saveImagesBatch, savePresentation, toggleLike } from "@/lib/gallery/actions";
@@ -133,6 +133,7 @@ export const STUDIO_CASES: Cases = {
   // An empty crew: A's member is already on it, so naming them again would change nothing even for A.
   "lib/production/actions.ts#setEventCrew": { call: (a) => setEventCrew(a.eventId, []) },
   "lib/production/actions.ts#fetchEventProduction": { call: (a) => fetchEventProduction(a.eventId) },
+  "lib/production/actions.ts#fetchStockElsewhere": { call: (a) => fetchStockElsewhere(a.eventId) },
   "lib/production/actions.ts#fetchLoadIn": { call: (a) => fetchLoadIn(a.eventId) },
 
   // ── a client's proposals ──

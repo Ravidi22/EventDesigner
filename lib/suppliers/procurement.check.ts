@@ -46,30 +46,30 @@ const lookup: ProcurementLookup = (id) => ITEMS[id];
 
 const demands: EventDemand[] = [
   {
-    eventId: "e1", label: "כהן", date: "2026-09-03", committed: true, drawn: true, measured: true,
+    eventId: "e1", label: "כהן", date: "2026-09-03", part: "evening", committed: true, drawn: true, measured: true,
     rows: [{ variantId: "flowers", quantity: 20 }, { variantId: "chairs", quantity: 30 }, { variantId: "drape", quantity: 14 }],
   },
   // Same DAY as e1 — this is what makes the chairs peak 55, not 30.
   {
-    eventId: "e2", label: "לוי", date: "2026-09-03", committed: true, drawn: true, measured: true,
+    eventId: "e2", label: "לוי", date: "2026-09-03", part: "evening", committed: true, drawn: true, measured: true,
     rows: [{ variantId: "chairs", quantity: 25 }, { variantId: "carpet", quantity: 7.5 }],
   },
   // A different week: chairs again, but they are the SAME chairs — must not add to the peak.
   {
-    eventId: "e3", label: "מזרחי", date: "2026-09-17", committed: true, drawn: true, measured: false,
+    eventId: "e3", label: "מזרחי", date: "2026-09-17", part: "evening", committed: true, drawn: true, measured: false,
     rows: [{ variantId: "chairs", quantity: 38 }, { variantId: "flowers", quantity: 10 }],
   },
   // No quote yet: must not reach the order, and must be counted as exposure — but only the
   // flowers. The chairs are already owned, so they are not money about to be spent.
   {
-    eventId: "e4", label: "פרץ", date: "2026-09-20", committed: false, drawn: true, measured: true,
+    eventId: "e4", label: "פרץ", date: "2026-09-20", part: "evening", committed: false, drawn: true, measured: true,
     rows: [{ variantId: "flowers", quantity: 100 }, { variantId: "chairs", quantity: 60 }],
   },
   // Booked, never drawn: contributes nothing and must be confessed.
-  { eventId: "e5", label: "אזולאי", date: "2026-09-25", committed: true, drawn: false, measured: false, rows: [] },
+  { eventId: "e5", label: "אזולאי", date: "2026-09-25", part: "evening", committed: true, drawn: false, measured: false, rows: [] },
   // Outside the window entirely.
   {
-    eventId: "e6", label: "דהן", date: "2026-11-02", committed: true, drawn: true, measured: true,
+    eventId: "e6", label: "דהן", date: "2026-11-02", part: "evening", committed: true, drawn: true, measured: true,
     rows: [{ variantId: "flowers", quantity: 999 }],
   },
 ];
@@ -96,6 +96,8 @@ assert(r.events.map((e) => e.eventId).join() === "e1,e2,e3,e5", "the committed e
 // Owned: the peak is the busiest DAY, never the monthly sum.
 const chairs = r.stock.find((s) => s.variantId === "chairs")!;
 assert(chairs.peak === 55, "30 + 25 on one day is the peak — not 93 across the month");
+const split = procurementReport(demands.map((d) => (d.eventId === "e1" ? { ...d, part: "morning" as const } : d)), lookup, { from: "2026-09-01", to: "2026-09-30" }).stock.find((s) => s.variantId === "chairs")!;
+assert(split.peakEvents === 1 && split.peak < chairs.peak, "a morning's chairs are free again that evening: the peak is one event's");
 assert(chairs.peakDate === "2026-09-03" && chairs.peakEvents === 2, "the peak names its day and how many events share it");
 assert(chairs.shortfall === 15, "55 needed against 40 owned");
 const carpet = r.stock.find((s) => s.variantId === "carpet")!;
@@ -120,7 +122,7 @@ assert(chairs.peak === 55, "an uncommitted event does not raise the owned peak e
 
 // פחת: a consumable with a rate orders that much over the count; a rental never does.
 const spared = procurementReport(
-  [{ eventId: "s", label: "s", date: "2026-09-05", committed: true, drawn: true, measured: true, rows: [{ variantId: "roses", quantity: 20 }, { variantId: "drape", quantity: 10 }] }],
+  [{ eventId: "s", label: "s", date: "2026-09-05", part: "evening", committed: true, drawn: true, measured: true, rows: [{ variantId: "roses", quantity: 20 }, { variantId: "drape", quantity: 10 }] }],
   (id) => (id === "roses" ? { ...ITEMS.flowers, spareRate: 10 } : id === "drape" ? { ...ITEMS.drape, spareRate: 10 } : undefined),
   { from: "2026-09-01", to: "2026-09-30" },
 );
@@ -131,7 +133,7 @@ assert(spared.rentals[0].lines[0].quantity === 10 && spared.rentals[0].lines[0].
 
 // An item the catalog no longer resolves must be skipped, not crash the screen.
 const orphan = procurementReport(
-  [{ eventId: "x", label: "x", date: "2026-09-05", committed: true, drawn: true, measured: true, rows: [{ variantId: "gone", quantity: 5 }] }],
+  [{ eventId: "x", label: "x", date: "2026-09-05", part: "evening", committed: true, drawn: true, measured: true, rows: [{ variantId: "gone", quantity: 5 }] }],
   lookup,
   { from: "2026-09-01", to: "2026-09-30" },
 );

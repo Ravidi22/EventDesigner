@@ -1,6 +1,7 @@
 // npm run check:availability — the self-check of ./availability.ts, kept beside it so it never ships in the browser bundle (EVE-54).
 import type { EventSummary } from "./types";
 import { availabilityLine } from "./availability";
+import { dayPartOf } from "./day-part";
 
 const assert = (c: boolean, m: string) => {
   if (!c) throw new Error("FAIL: " + m);
@@ -18,8 +19,8 @@ const ev = (id: string, patch: Partial<EventSummary>): EventSummary => ({
   ...patch,
 });
 const base = { date: "2026-11-12", venueId: "v1", zoneIds: ["hall"], place: "אולם גדול" };
-const line = (events: EventSummary[], over: Partial<typeof base> & { selfId?: string } = {}) =>
-  availabilityLine({ ...base, ...over, events });
+const line = (events: EventSummary[], over: Partial<Parameters<typeof availabilityLine>[0]> = {}) =>
+  availabilityLine({ part: "evening", partOf: (e) => dayPartOf(e.time), ...base, ...over, events });
 
 // No date, nothing to say.
 assert(line([ev("נועה ואיתי", { date: "2026-11-12", venueId: "v1", zoneIds: ["hall"] })], { date: "" }) === null, "no date: null");
@@ -27,9 +28,20 @@ assert(line([ev("נועה ואיתי", { date: "2026-11-12", venueId: "v1", zone
 // The same day, the same venue, a zone in common: the room is taken.
 const clash = line([ev("נועה ואיתי", { date: "2026-11-12", venueId: "v1", zoneIds: ["hall", "garden"], zonesLabel: "אולם גדול · גן" })]);
 assert(clash?.tone === "busy", "shared zone: busy");
-assert(!!clash?.text.startsWith("ביום הזה כבר: נועה ואיתי"), "shared zone: names the client — " + clash?.text);
+assert(!!clash?.text.startsWith("בערב הזה כבר: נועה ואיתי"), "shared zone: names the client — " + clash?.text);
 
-// The same day, the same venue, another part of it.
+// The same zone that MORNING: both fit, and the line says so without calling it taken.
+const morning = ev("נועה ואיתי", { date: "2026-11-12", venueId: "v1", zoneIds: ["hall"], zonesLabel: "אולם גדול", time: "10:00" });
+assert(line([morning])?.tone === "info" && line([morning])?.text === "ביום הזה גם: נועה ואיתי · אולם גדול · בבוקר", "a morning event leaves the evening free: " + line([morning])?.text);
+assert(!!line([morning], { part: "morning" })?.text.startsWith("בבוקר הזה כבר: נועה ואיתי"), "two mornings in one zone: taken");
+
+// A taken zone names the free ones; a shared kitchen is neither a clash nor an offer.
+const zones = [{ id: "hall", name: "אולם גדול", kind: "hall" as const }, { id: "garden", name: "גן", kind: "open" as const }, { id: "roof", name: "גג", kind: "open" as const }, { id: "kitchen", name: "מטבח", kind: "service" as const }];
+const two = [ev("א", { date: "2026-11-12", venueId: "v1", zoneIds: ["hall", "kitchen"] }), ev("ב", { date: "2026-11-12", venueId: "v1", zoneIds: ["garden"] })];
+assert(line(two, { zones })?.text === "בערב הזה כבר: א · פנוי: גג", "the free zones are named: " + line(two, { zones })?.text);
+assert(line(two, { zones, zoneIds: ["roof", "kitchen"] })?.tone === "info", "a shared kitchen is no clash");
+
+// The same day, the same venue, another zone of it.
 const beside = line([ev("נועה ואיתי", { date: "2026-11-12", venueId: "v1", zoneIds: ["garden"], zonesLabel: "גן" })]);
 assert(beside?.tone === "info", "same venue, no shared zone: info");
 assert(beside?.text === "ביום הזה גם: נועה ואיתי · גן", "same venue, no shared zone: client and zones — " + beside?.text);
@@ -61,7 +73,7 @@ const busyEve = line([
   ev("ב", { date: "2026-11-12", venueId: "v1", zoneIds: ["hall"] }),
   ev("א", { date: "2026-11-11", venueId: "v1" }),
 ]);
-assert(busyEve?.tone === "busy" && busyEve.text === "ביום הזה כבר: ב · ערב קודם: א (11.11)", "busy with an eve — " + busyEve?.text);
+assert(busyEve?.tone === "busy" && busyEve.text === "בערב הזה כבר: ב · ערב קודם: א (11.11)", "busy with an eve — " + busyEve?.text);
 
 // What never counts: archived, lost, the event itself.
 const sameDay = { date: "2026-11-12", venueId: "v1", zoneIds: ["hall"] };

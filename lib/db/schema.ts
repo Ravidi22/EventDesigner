@@ -976,6 +976,9 @@ export const zones = pgTable(
      *  the materials are an app vocabulary that grows, and a value this build does not know reads as
      *  null (toZone). */
     surface: text("surface"),
+    /** The zone's colour in the calendar, a key of ZONE_COLOURS (lib/venues/zone-colour.ts). Null =
+     *  automatic. Not `style`, which is its tint on the plan. */
+    colour: text("colour"),
     createdAt: created(),
   },
   (t) => [index("zones_venue_idx").on(t.venueId), index("zones_org_idx").on(t.organizationId)],
