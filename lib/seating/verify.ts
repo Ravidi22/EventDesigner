@@ -250,8 +250,10 @@ async function main() {
     // ── who may not ──
     // A phone is for whoever invites: the studio's makers and the client who edits. Everyone else reads none.
     const noPhone = async () => {
+      // The ids are left out of the look: one is random, and ten digits in a row turn up in some.
+      const none = (list: Awaited<ReturnType<typeof fetchGuestList>>) => !/\d{3}-?\d{7}/.test(JSON.stringify(list, (key, v) => (key === "id" || key.endsWith("Id") ? undefined : v)));
       const v = await fetchSeating(eventId);
-      return !v.phones && !/\d{3}-?\d{7}/.test(JSON.stringify(v.list)) && !/\d{3}-?\d{7}/.test(JSON.stringify(await fetchGuestList(eventId)));
+      return !v.phones && none(v.list) && none(await fetchGuestList(eventId));
     };
     actAsUserForScript(editor);
     check("a client who edits reads the phones", !(await noPhone()));
