@@ -65,6 +65,11 @@ export function surfaceMaterial(texture: Texture, tint?: string): MaterialRef {
 
 export const clothMaterial = (colour: string): MaterialRef => ({ colour, kind: "fabric" });
 export const fabricMaterial = clothMaterial;
+/** Cloth that hangs in folds (./hanging.ts), each point of it with its own shade; a `sheer` one is seen through. */
+export const hungMaterial = (colour: string, sheer = false): MaterialRef => ({ ...clothMaterial(colour), twoSided: undefined, shaded: true, ...(sheer ? { opacity: SHEER_OPACITY } : {}) });
+const SHEER_OPACITY = 0.62;
+/** …and one overhead, a roof or a swag, seen from below against the light: some of it comes through. */
+export const airyMaterial = (colour: string, sheer = false): MaterialRef => ({ ...hungMaterial(colour, sheer), hung: true });
 /** Clear glass: barely there, its edges and reflections doing the work (0.35 read as frosted). */
 export const glassMaterial = (colour = "#e8f0f5"): MaterialRef => ({ colour, kind: "glass", opacity: 0.22 });
 export const metalMaterial = (colour: string): MaterialRef => ({ colour, kind: "metal" });

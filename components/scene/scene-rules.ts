@@ -312,6 +312,6 @@ export type SurfaceDetail = "plaster" | "weave";
  *  its program is the one it always had. */
 export function surfaceDetailOf(type: BodyNode["tag"]["type"], ref: MaterialRef): SurfaceDetail | null {
   if ((type === "wall" || type === "ceiling") && ref.kind === "matte" && !ref.texture && !ref.image && !ref.pattern) return "plaster";
-  if (type === "cloth" && ref.kind === "fabric") return "weave";
+  if ((type === "cloth" || (ref.shaded && !ref.opacity)) && ref.kind === "fabric") return "weave";
   return null;
 }
