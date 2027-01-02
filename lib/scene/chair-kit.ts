@@ -91,7 +91,7 @@ export interface RodOpts {
   r: number | readonly number[];
   /** Turned double rings, at these fractions of it. */
   rings?: readonly number[];
-  /** How proud a ring stands (1.14 = a seventh). */
+  /** How proud a ring stands, mm: a lathe's bead is as tall on a thin rung as on a leg. */
   proud?: number;
   /** Half a ring's width, mm. */
   half?: number;
@@ -104,35 +104,41 @@ export interface RodOpts {
   /** A foot or a tip rounded over (the rod's start / its end). */
   roundStart?: boolean;
   roundEnd?: boolean;
+  /** Cut from one piece with a rod that ended here (mm along): its grain runs on. */
+  onward?: number;
   /** Fewer sides and a plain ring: Eve's own chairs, three hundred to a hall. */
   lite?: boolean;
 }
+/** A turned double ring, from foot to foot: two round beads and the cut between them ([half widths along
+ *  the rod, share of its height]). Its feet and its cut are edges (scene-geometry.ts TURNED_GROOVE). */
+const RING: readonly (readonly [number, number])[] = [[-1, 0], [-0.76, 0.88], [-0.34, 0.92], [0, 0.12], [0.34, 0.92], [0.76, 0.88], [1, 0]];
 /** A turned rod along `pts`, its rings where a bamboo's knuckles stand. */
 export function rodAlong(pts: readonly Vec3[], mat: MaterialRef, o: RodOpts): Part {
   const [from, to] = [o.from ?? 0, o.to ?? 1];
   const bent = pts.length > 2 || (typeof o.r !== "number" && o.r.length > 2);
   const steps = bent ? Math.max(2, o.lite ? Math.ceil((o.steps ?? 14) * 0.7) : (o.steps ?? 14)) : 1;
   const length = range(24).reduce((s, i) => s + len(sub(curveAt(pts, lerp(from, to, (i + 1) / 24)), curveAt(pts, lerp(from, to, i / 24)))), 0);
-  const half = o.half ?? 8;
+  const half = o.half ?? 7;
   const mm = (to - from) / Math.max(1, length);
-  const proud = (o.proud ?? 1.14) - 1;
+  const proud = o.proud ?? 2.5;
   const rings = (o.rings ?? []).filter((u) => u > from && u < to);
-  const us = new Map<number, number>();
+  /** At each station: its share of the rod's own radius, and what a ring adds to it, mm. */
+  const us = new Map<number, readonly [number, number]>();
   for (const i of range(steps + 1)) {
     const u = lerp(from, to, i / steps);
-    if (!rings.some((c) => Math.abs(c - u) < half * mm * 1.5)) us.set(u, 1);
+    if (!rings.some((c) => Math.abs(c - u) < half * mm * 1.5)) us.set(u, [1, 0]);
   }
-  for (const c of rings) for (const [k, g] of o.lite ? [[-1, 0], [0, 1], [1, 0]] : [[-1, 0], [-0.5, 1], [0, 0.3], [0.5, 1], [1, 0]]) us.set(c + k * half * mm, 1 + g * proud);
-  // A cut end is shaded with its cap: kept to half a millimetre, so two rods that meet read as one.
-  const tip = 0.5 * mm;
+  // (A curve's own pace at a ring: its points do not stand evenly along it.)
+  const pace = (c: number) => 0.01 / Math.max(1e-6, len(sub(curveAt(pts, Math.min(1, c + 0.005)), curveAt(pts, Math.min(1, c + 0.005) - 0.01))));
+  for (const c of rings) for (const [k, g] of o.lite ? [[-1, 0], [0, 1], [1, 0]] : RING) us.set(c + k * half * (bent ? pace(c) : mm), [1, g * proud]);
   if (o.roundStart) {
-    us.set(from, 0.72);
-    us.set(from + 4 * mm, 1);
-  } else if (!o.lite) us.set(from + tip, 1);
+    us.set(from, [0.78, 0]);
+    us.set(from + 3 * mm, [1, 0]);
+  }
   if (o.roundEnd) {
-    us.set(to, 0.72);
-    us.set(to - 4 * mm, 1);
-  } else if (!o.lite) us.set(to - tip, 1);
+    us.set(to, [0.78, 0]);
+    us.set(to - 3 * mm, [1, 0]);
+  }
   const rAt = (u: number): number => {
     if (typeof o.r === "number") return o.r;
     const f = ((u - from) / (to - from)) * (o.r.length - 1);
@@ -145,8 +151,19 @@ export function rodAlong(pts: readonly Vec3[], mat: MaterialRef, o: RodOpts): Pa
     typeof o.r === "number" ? o.r : Math.max(...o.r),
     vec3(0, 0, 0),
     mat,
-    { radii: sorted.map(([u, k]) => rAt(u) * k), smooth: false, radialSegments: o.lite ? Math.min(6, o.sides ?? 6) : (o.sides ?? ((typeof o.r === "number" ? o.r : Math.max(...o.r)) < 12 ? 8 : 10)) },
+    { radii: sorted.map(([u, [k, more]]) => rAt(u) * k + more), smooth: false, ...(o.onward && !o.lite ? { startMm: Math.round(o.onward) } : {}), radialSegments: o.lite ? Math.min(6, o.sides ?? 6) : (o.sides ?? ((typeof o.r === "number" ? o.r : Math.max(...o.r)) < 12 ? 10 : 14)) },
   );
+}
+
+/** Where a washed or painted rod has been rubbed through to the pale under it: a hair's width round the
+ *  high side of each of its rings. */
+export function wornRings(pts: readonly Vec3[], r: (u: number) => number, rings: readonly number[], mat: MaterialRef, proud = 2.5, half = 7, sides = 14): Part[] {
+  return rings.map((c) => {
+    const pace = 0.01 / Math.max(1e-6, len(sub(curveAt(pts, Math.min(1, c + 0.005)), curveAt(pts, Math.min(1, c + 0.005) - 0.01))));
+    const on = [0.4, 0.68].map((k) => curveAt(pts, c + k * half * pace));
+    const q = r(c) + proud * 0.9 + 0.25;
+    return tube(on, q, vec3(0, 0, 0), mat, { radii: [q + 0.1, q - 0.1], smooth: false, radialSegments: sides });
+  });
 }
 
 // ── bands ──
@@ -193,6 +210,53 @@ export function bandAlong(pts: readonly Vec3[], section: (k: number, n: number) 
   return { shape: "sheet", rows: range(m + 1).map((j) => all.map((ring) => ring[j % m])), at: vec3(0, 0, 0), material: mat };
 }
 
+/** A frame of moulding mitred at its corners: each side its own piece of `section` ([out, forward]), cut where
+ *  the line between its two neighbours runs. `corners` go round it as its face is seen, counter-clockwise from
+ *  below on the left. */
+export function mitred(corners: readonly Vec3[], section: readonly (readonly [number, number])[], mat: MaterialRef): Part[] {
+  const n = corners.length;
+  const flat = (a: Vec3, b: Vec3): Point => {
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    return { x: (b.x - a.x) / l, y: (b.z - a.z) / l };
+  };
+  // At each corner, the step that is 1 out from both of the sides that meet there.
+  const out = corners.map((c, i) => {
+    const [a, b] = [flat(corners[(i + n - 1) % n], c), flat(c, corners[(i + 1) % n])];
+    const [na, nb] = [{ x: a.y, y: -a.x }, { x: b.y, y: -b.x }];
+    const k = 1 / (1 + na.x * nb.x + na.y * nb.y);
+    return { x: (na.x + nb.x) * k, y: (na.y + nb.y) * k };
+  });
+  const at = (i: number, u: number, v: number) => vec3(corners[i].x + out[i].x * u, corners[i].y + v, corners[i].z + out[i].y * u);
+  return corners.map((_, i) => ({ shape: "sheet", rows: [...section, section[0]].map(([u, v]) => [at((i + 1) % n, u, v), at(i, u, v)]), at: vec3(0, 0, 0), material: mat }) as Part);
+}
+
+/** A board standing on edge, sawn to a line along its top and another along its bottom (a crest, a splat's
+ *  rail): `at(x, z)` the middle of it there, `t` through, its arrises eased by `ease`. Its faces stay flat
+ *  however its edges wave, which a band bent along them does not. */
+export function plank(line: readonly { x: number; lo: number; hi: number }[], at: (x: number, z: number) => Vec3, t: number, mat: MaterialRef, ease = 3): Part {
+  const n = line.length;
+  // Round its section from the middle of its foot: the back up, the front down.
+  const round = (q: { x: number; lo: number; hi: number }, shrink: number): Vec3[] => {
+    const mid = (q.lo + q.hi) / 2;
+    const p = (out: number, z: number) => {
+      const c = at(q.x, mid + (z - mid) * shrink);
+      return vec3(c.x, c.y + out * shrink, c.z);
+    };
+    // (Near a turned end it is too low for the whole of its arrises.)
+    const own = Math.min(ease, (q.hi - q.lo) * 0.48);
+    const k = own * 0.3;
+    const half: [number, number][] = [[0, 0], [t / 2 - own, 0], [t / 2 - k, k], [t / 2, own]];
+    const up = half.map(([o, z]) => p(-o, q.lo + z));
+    const over = [...half].reverse().map(([o, z]) => p(-o, q.hi - z));
+    const down = half.slice(1).map(([o, z]) => p(o, q.hi - z));
+    const back = [...half].reverse().slice(0, 3).map(([o, z]) => p(o, q.lo + z));
+    return [...up, ...over, ...down, ...back];
+  };
+  const rings = [round(line[0], 0.0001), ...line.map((q) => round(q, 1)), round(line[n - 1], 0.0001)];
+  const m = rings[0].length;
+  return { shape: "sheet", rows: range(m + 1).map((j) => rings.map((ring) => ring[j % m])), at: vec3(0, 0, 0), material: mat };
+}
+
 // ── seats ──
 
 /** A chair seat seen from above: `wf` at its front, `wb` at its back, from `yb` to `yf`, its front edge
@@ -207,8 +271,9 @@ export interface SeatShape {
   belly?: number;
   rf?: number;
   rb?: number;
-  /** A square notch for the back posts at each back corner: how far in, how far forward. */
-  notch?: [number, number];
+  /** Cut in round the back posts at each back corner: how far in, how far forward — and, where the side
+   *  sweeps in rather than turning a corner, over how long. */
+  notch?: [number, number, number?];
 }
 export function seatOutline(F: Frame, s: SeatShape): Point[] {
   const { wf, wb, yf, yb, bow = 0, backBow = 0, belly = 0, rf = 40, rb = 20 } = s;
@@ -241,15 +306,20 @@ export function seatOutline(F: Frame, s: SeatShape): Point[] {
   const ks = [c.br, c.fr, c.fl, c.bl];
   let out = edges.flatMap((e, i) => [...e, ...corner(e[e.length - 1], ks[i], edges[(i + 1) % 4][0])]);
   if (s.notch) {
-    const [inX, inY] = s.notch;
+    const [inX, inY, sweep] = s.notch;
     const y0 = yb + inY;
-    const kept = out.filter((p) => p.y > y0 || Math.abs(p.x) < wb / 2 - inX);
-    const firstRight = kept.findIndex((p) => p.y > y0);
+    const kept = out.filter((p) => p.y > y0 + (sweep ?? 9) || Math.abs(p.x) < wb / 2 - inX);
+    const firstRight = kept.findIndex((p) => p.y > y0 + (sweep ?? 0));
     const sideX = kept[firstRight].x;
-    const right: Point[] = [{ x: wb / 2 - inX, y: yb + backBow * 0.5 }, { x: wb / 2 - inX + 2, y: y0 - 3 }, { x: sideX - 1, y: y0 }];
+    // Turned in round the post: a hollow corner at its root, a round one where it leaves the side.
+    const xi = wb / 2 - inX;
+    const wide = sideX - xi;
+    const [hollow, lip] = [wide * 0.62, wide * 0.3];
+    const turn = (cx: number, cy: number, r: number, a0: number, a1: number): Point[] => range(5).map((i) => ({ x: cx + r * Math.cos(lerp(a0, a1, i / 4)), y: cy + r * Math.sin(lerp(a0, a1, i / 4)) }));
+    const right: Point[] = sweep ? [{ x: xi, y: yb + backBow * 0.5 }, ...range(8).map((i) => ({ x: lerp(xi, sideX, (i / 8) ** 2 * (3 - i / 4)), y: y0 + (sweep * i) / 8 }))] : [{ x: xi, y: yb + backBow * 0.5 }, ...turn(xi + hollow, y0 - hollow, hollow, Math.PI, Math.PI / 2), ...turn(sideX - lip, y0 + lip, lip, -Math.PI / 2, 0)];
     const body = kept.slice(firstRight);
-    const back = body.filter((p) => p.y <= y0);
-    const rest = body.filter((p) => p.y > y0);
+    const back = body.filter((p) => p.y <= y0 + (sweep ?? 0));
+    const rest = body.filter((p) => p.y > y0 + (sweep ?? 0));
     const backPts = [...back, ...kept.slice(0, firstRight)].sort((a, b) => a.x - b.x);
     out = [...backPts, ...right, ...rest, ...right.map((p) => ({ x: -p.x, y: p.y })).reverse()];
   }
@@ -265,16 +335,16 @@ export function inset(line: readonly Point[], by: number): Point[] {
   });
 }
 /** A board cut to `line`, its arrises rounded by `round`. */
-export const board = (line: readonly Point[], bottom: number, thick: number, mat: MaterialRef, round = 7, lite = false): Part => ({ shape: "extrude", outline: { outline: lite ? sparer(line) : [...line] }, h: thick, at: vec3(0, 0, bottom), bevel: { mm: Math.min(round, thick * 0.48), segments: lite ? 2 : 4 }, material: mat });
+export const board = (line: readonly Point[], bottom: number, thick: number, mat: MaterialRef, round = 4, lite = false): Part => ({ shape: "extrude", outline: { outline: lite ? sparer(line) : [...line] }, h: thick, at: vec3(0, 0, bottom), bevel: { mm: Math.min(lite ? round * 0.8 : round, thick * 0.48), segments: lite ? 2 : 4 }, material: mat });
 
-/** An outline with every other point gone where its neighbours' chord stands within a millimetre and a half of it. */
+/** An outline with every other point gone where its neighbours' chord stands within two millimetres of it. */
 function sparer(line: readonly Point[]): Point[] {
   const out: Point[] = [line[0]];
   for (let i = 1; i < line.length; i++) {
     const [a, p, b] = [out[out.length - 1], line[i], line[(i + 1) % line.length]];
     const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const off = Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / l;
-    if (off > 1.5 || (i > 1 && out[out.length - 1] !== line[i - 1])) out.push(p);
+    if (off > 2 || (i > 1 && out[out.length - 1] !== line[i - 1])) out.push(p);
   }
   return out;
 }
@@ -317,11 +387,18 @@ export function pad(line: readonly Point[], bottom: number, thick: number, crown
   const span = yf - mid.y;
   const low = Math.min(thick * 0.4, edge);
   const rows: Vec3[][] = [];
+  const half = Math.max(...line.map((p) => Math.abs(p.x)));
+  // Its level lines are the seat's own outline at the edge and grow round toward the middle: scaled copies of
+  // the outline kept its corners all the way in, and four creases ran to the middle of every cushion.
   const ring = (by: number, share: number, z: number) =>
     rows.push(
       inset(line, by).map((p) => {
-        const x = mid.x + (p.x - mid.x) * share;
-        const y = mid.y + (p.y - mid.y) * share;
+        const [dx, dy] = [p.x - mid.x, p.y - mid.y];
+        const own = Math.hypot(dx, dy) || 1;
+        const oval = 1 / Math.hypot(dx / own / (half - by), dy / own / (span - by));
+        const k = share * lerp(Math.min(own, oval) / own, 1, Math.min(1, share) ** 2);
+        const x = mid.x + dx * k;
+        const y = mid.y + dy * k;
         const fall = drop * Math.max(0, (y - mid.y) / span) ** 3;
         return vec3(x, y, z - fall * ((z - bottom) / (thick + crown)));
       }),
@@ -343,7 +420,7 @@ export function pad(line: readonly Point[], bottom: number, thick: number, crown
     const a = (i / 5) * (Math.PI / 2);
     ring(edge * (1 - Math.cos(a)), 1, top - edge + edge * Math.sin(a));
   }
-  for (const s of [1, 0.84, 0.62, 0.36, 0.002]) ring(edge, s, top + crown * (1 - s ** 2.2));
+  for (const s of crown > 8 ? [1, 0.93, 0.83, 0.7, 0.54, 0.34, 0.002] : [1, 0.84, 0.62, 0.36, 0.002]) ring(edge, s, top + crown * (1 - s ** 2.2));
   return { shape: "sheet", closed: true, rows, laid: unrolled(rows, mid), at: vec3(0, 0, 0), material: mat };
 }
 /** A welt along an outline at height `z`. */
@@ -411,6 +488,9 @@ export function web(half: (v: number) => number, on: (x: number, v: number) => V
 export function turnedRod(a: Vec3, b: Vec3, stations: readonly (readonly [number, number])[], mat: MaterialRef, sides = 10): Part {
   return tube(stations.map(([u]) => lerp3(a, b, u)), Math.max(...stations.map(([, r]) => r)), vec3(0, 0, 0), mat, { radii: stations.map(([, r]) => r), smooth: false, radialSegments: sides });
 }
+/** A turned bead for `turnedRod`: round over `half` its width either side of `u`, `r` at its top, cut in to
+ *  `neck` at both feet. */
+export const bead = (u: number, half: number, r: number, neck: number): [number, number][] => [[u - half, neck], [u - half * 0.55, lerp(neck, r, 0.93)], [u + half * 0.55, lerp(neck, r, 0.93)], [u + half, neck]];
 /** `n` + 1 points along a curve, for a band. */
 export const along = (pts: readonly Vec3[], n: number, from = 0, to = 1): Vec3[] => range(n + 1).map((i) => curveAt(pts, lerp(from, to, i / n)));
 /** A bentwood brace under a seat: out of the inside of one leg at `a`, up round under the seat's rim at

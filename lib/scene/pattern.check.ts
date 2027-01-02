@@ -130,5 +130,11 @@ assert(JSON.stringify(fittedIn(turnedPart, plainRef).material) === JSON.stringif
   assert(row(TWILL_PERIOD).every((v, c) => v === row(0)[c]) && row(-1).every((v, c) => v === row(TWILL_PERIOD - 1)[c]), "…and repeats every TWILL_PERIOD rows, either way");
 }
 
+// — What only a scene part names: a chair's own cane, cord and split rattan (2027-01-02) —
+{
+  assert(patternRepeat({ kind: "cane", pitchMm: 16 }).wMm === 32 && patternRepeat({ kind: "cane" }).wMm === 24, "a cane repeats over two of its holes, at its own pitch or the usual one");
+  assert(patternRepeat({ kind: "cord", mm: 4 }).wMm === 24 && patternRepeat({ kind: "basket", fine: true }).wMm > patternRepeat({ kind: "basket" }).wMm, "cord repeats over six, and split rattan over a wider field than a coarse basket");
+}
+
 console.log(failed ? `\n${failed} FAILED` : "\nscene pattern ok");
 process.exit(failed ? 1 : 0);

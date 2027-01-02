@@ -25,6 +25,8 @@ export type PatternIn = Frozen<ScenePattern>;
  *  row looks as it did; a bouclé's is wider, because its loops are scattered and a short repeat showed
  *  as rows of little marks across a seat. */
 export const WEAVE_REPEAT_MM = { cane: 24, boucle: 96, basket: 32 } as const;
+/** A split-rattan seat's repeat (types.ts BasketPattern `fine`): sixteen strips. */
+export const FINE_BASKET_MM = 76;
 /** A lattice's diamond (plan 2026-12-11 part shapes 4, C11), mm across, and its bars' width. */
 export const LATTICE_REPEAT_MM = 40;
 export const LATTICE_BAR_MM = 6;
@@ -103,9 +105,15 @@ export function patternRepeat(p: PatternIn): { wMm: number; hMm: number } {
       return { wMm: p.sizeMm, hMm: (p.sizeMm * 2) / 3 };
     case "dots":
       return { wMm: p.dotMm + p.gapMm, hMm: p.dotMm + p.gapMm };
-    case "cane":
+    case "cane": {
+      const w = "pitchMm" in p && p.pitchMm ? p.pitchMm * 2 : WEAVE_REPEAT_MM.cane;
+      return { wMm: w, hMm: w };
+    }
+    case "cord":
+      return { wMm: p.mm * 6, hMm: p.mm * 6 };
     case "boucle":
     case "basket":
+      if (p.kind === "basket" && p.fine) return { wMm: FINE_BASKET_MM, hMm: FINE_BASKET_MM };
       return { wMm: WEAVE_REPEAT_MM[p.kind], hMm: WEAVE_REPEAT_MM[p.kind] };
     case "lattice":
       return { wMm: LATTICE_REPEAT_MM, hMm: LATTICE_REPEAT_MM };

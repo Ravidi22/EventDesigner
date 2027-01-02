@@ -437,335 +437,335 @@
  },
  "kiss/art-deco@brushed": {
   "name": "כיסא ארט דקו עץ מוברש · עץ מוברש",
-  "hash": "afbd7446f7fb27b4cf9842aed7655b72cecbbf0b86b0a0b6d57f7400cbf8776b"
+  "hash": "a835a4fa465783ec843fdaf3f17edabde00cef2c7b298818e8847256d56a1b55"
  },
  "kiss/australian@black": {
   "name": "כיסא אוסטרלי · שחור",
-  "hash": "796939081f4e907eeb59ada11ecb1e715843d81ee01aab82a1571f0c71ac861c"
+  "hash": "d9492ee302f80f9641531767b65b97d42ec507a9c4bfbb5b0123806bc41cb8b6"
  },
  "kiss/australian@rubbed": {
   "name": "כיסא אוסטרלי · עץ משופשף",
-  "hash": "815268dc735dd542ffa5106e69228ec7d30d3f3fc45e81503767b3510bd5b790"
+  "hash": "f089de8a836093c5e75049e88d7d5d5f6bb8ff313bcd6bfe2c20b65e19f29792"
  },
  "kiss/australian@white": {
   "name": "כיסא אוסטרלי · לבן",
-  "hash": "cb53e5d3469766c665031b8354015e982fdf1a44b21886d495a58ea290455161"
+  "hash": "23c06a97f5e3bf62aff276e8ab4a69e90b105b5e8c758f929960b10e86df25a8"
  },
  "kiss/bamboo-folding@bamboo": {
   "name": "כיסא במבוק מתקפל · במבוק",
-  "hash": "b082e6c2d2d89ad1ff4a3ca58677442bb069e08622244f8272b2f9015fe78eb9"
+  "hash": "2b6d5e0bbed00f75ae157ab1ee0c1565f49f464c7b378c5f477e2d07ec00741e"
  },
  "kiss/belmond-boucle@black": {
   "name": "כיסא בלמונד בוקלה · שחור",
-  "hash": "72af6e845a1e52f58eddda1d2e4d872000defdd756b9c8c9407c65e9d1af5258"
+  "hash": "f5002e4e8748f40eea92ec3e22189d1491460436bdf6d880294f73695f6ce5b7"
  },
  "kiss/belmond-boucle@mocha": {
   "name": "כיסא בלמונד בוקלה · מוקה",
-  "hash": "0685ce2804895f3cff615d9c014a628c9749e592701397ff4acae1d6e523d069"
+  "hash": "9dccadb0cc07b6def84df0c86d6d5503d9dec1876ee119e7d3500e2c198d9bf5"
  },
  "kiss/belmond-boucle@white": {
   "name": "כיסא בלמונד בוקלה · לבן",
-  "hash": "305b08db6b95f9b725b1b09f2749286d74d75c2e488009cc6231c3a74e25dcfa"
+  "hash": "08492dcc9b26148d8350ae7f888c2216042317284f69db628809db0500318dfd"
  },
  "kiss/belmond@black-black": {
   "name": "כיסא בלמונד · מסגרת שחורה · קטיפה שחורה",
-  "hash": "a370f10d0e652438f7adcec0fcc1334d4168ece6fea4c2312a7e988f5cb4d2e4"
+  "hash": "9d2b67c25a3763dc8cdaf5fa3ffe5423ee92593d4ca0201226c4357b50df0c93"
  },
  "kiss/belmond@black-green": {
   "name": "כיסא בלמונד · מסגרת שחורה · קטיפה ירוקה",
-  "hash": "eba77e5b048e4ae9a177ef25d419613e665fea1918e772e2fe3972084f2f394d"
+  "hash": "78cd9d1529762f7aaf4c462aa80864bf5b3fd4c61c38f56b5828df553eb0c226"
  },
  "kiss/belmond@gold-black": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה שחורה",
-  "hash": "0910908336847d520e0950c67b6d8197703a0214ca5805a982fb1dab3322457c"
+  "hash": "8b6fcea5ded2c330b70a4795cfed2779af6bc49aa67abae83be21ef0b3232879"
  },
  "kiss/belmond@gold-burgundy": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה בורדו",
-  "hash": "b280195bacefd0524bd192b363a7fe830eb3660b50fd3c377691cc6f789c0f5b"
+  "hash": "68f4564d865abdd0f0718ab6cbb94adf7fe338341c16ba8232631cee6a083ef3"
  },
  "kiss/belmond@gold-lightblue": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה תכלת",
-  "hash": "e04213f78df8519f16edbc078988520bbc50686b83ec46b44bcf2c7e9726eaf8"
+  "hash": "2c45faea2449c7a90c8a414c4e9b9a9b14c14d3592b6a60ad3f4c749ea3e8111"
  },
  "kiss/belmond@gold-white": {
   "name": "כיסא בלמונד · מסגרת זהב · קטיפה לבנה",
-  "hash": "433ebd9d349530407bad2f76db7a8afa0ef626226fb41f61ed3ee5648b07a991"
+  "hash": "d00189dcb857f9b5fccd8d5e26e0b371e59feddf69d336cf24b32d3646b12e0a"
  },
  "kiss/belmond@white-blue": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה כחולה",
-  "hash": "b9aab6ff42652b4a42c73946210877afc9f10ec4e63c0227a5676bc7bec297d5"
+  "hash": "f99b4d56f02d00a90a9a1e12f54d1e00d1c3e7bff41ebd83eb08d0a468eb37ae"
  },
  "kiss/belmond@white-green": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה ירוקה",
-  "hash": "e460f0624db2cb72bc750614b0b1cd9d34b64e0fad093f1ae54e4333d0f1c19e"
+  "hash": "ccbbeb990299391d3ddb164cb8a7730c4a56b1fb7c0a7321bf84816aaef59b09"
  },
  "kiss/belmond@white-lightblue": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה תכלת",
-  "hash": "34775e5212bc0f8ef01f773b76d3996c63339384e9af3232823473fd3fbef423"
+  "hash": "5955a5d33dc4987c773af2d808d07077fbf50f5776f7736ea152002313bcc54b"
  },
  "kiss/belmond@white-white": {
   "name": "כיסא בלמונד · מסגרת לבנה · קטיפה לבנה",
-  "hash": "453a74fc1adabebab7ef915158421bc7d7a6a563dc79882023475df78afd4a3a"
+  "hash": "7d39868c289fb2152eae8e55b037dc0fdd3aaba58126a1eab74ab8b0b57040f4"
  },
  "kiss/bistro-paris@bw": {
   "name": "כיסא ביסטרו פריז עץ · שחור־לבן",
-  "hash": "78882b34c5f4a0882f6edbca2f69f46beebd32e577871e559a8a33d0a63a84d3"
+  "hash": "4eb18fd11d1917b00aa9d08d721ec36f665672d523f7c6e429efa2291d2ae9eb"
  },
  "kiss/chanel@black": {
   "name": "כיסא שאנל · שחור",
-  "hash": "c48fba71e4a61b5d37425bb19a968d44e426d8421102e7dff96e82376c8193e0"
+  "hash": "2548282349cc79237b0369da339f017265a4f3f240bd50a9cc10d3d5458d3798"
  },
  "kiss/chanel@clear": {
   "name": "כיסא שאנל · שקוף",
-  "hash": "5af9d1eac8dab64c8466eecdde18c35c0a2c0db805d35c29ae29d0846c1c0171"
+  "hash": "55d33ba46a189723af63026624ba5437d5d6ec8d7bff90ace771903077295428"
  },
  "kiss/chanel@gold": {
   "name": "כיסא שאנל · זהב",
-  "hash": "f20a4fdb3c0f1fc8f401dbdcc1b550bf30d0b75fe365e7956fd3a719c47389b3"
+  "hash": "7d851a10c7781c27c093ed69094b396bb24f8cada6c40d1e8f11ad349b2ad36e"
  },
  "kiss/chanel@white": {
   "name": "כיסא שאנל · לבן",
-  "hash": "71f1db15fa5f327a70f04977a4ccc9e38db812ab42f2793440248c8faddcb7b5"
+  "hash": "40e1e60f849ee885f81661f965355d3309d80cac5fa3a8b673372926c21fe639"
  },
  "kiss/chiavari-white-cane@white": {
   "name": "כיסא צ׳יברי עץ לבן גב רשת · לבן",
-  "hash": "d269b18dd40387f40b2d74d59cab8505e5c50f5c0fbe188a2672ff8a676be382"
+  "hash": "9413b31283db20517603e5eebe7a7d5e402293a1655f717227c64ccb44e35a15"
  },
  "kiss/chiavari-wood-cane@natural": {
   "name": "כיסא עץ צ׳יברי רשת · עץ טבעי",
-  "hash": "18fccdb343d791db84a49bc53c388657e7aab003aa774929170d9cb36ef32822"
+  "hash": "d493ad589bae038646e05c15d32e78b8d0f497acd684564869003e3e429c52ba"
  },
  "kiss/chiavari@black": {
   "name": "כיסא צ׳יברי · שחור",
-  "hash": "df8e87540beaaaa7d4bad819f4645ed7ecfee04a4d3e35f67a1e8a5ef68b6cfd"
+  "hash": "7f28279b7063a7924954bf1f3f4e4752f5943a419f3573249a1de33174fb6425"
  },
  "kiss/chiavari@clear": {
   "name": "כיסא צ׳יברי · שקוף",
-  "hash": "035d3bd4269cb503043dc5ce4072c85ae3b76b5c09aad7ca4b2b05e20211464a"
+  "hash": "8f6c012be7f0c2eecaae909bff6765647fd85d82eb0cb7d496155e5eaedd537e"
  },
  "kiss/chiavari@gold": {
   "name": "כיסא צ׳יברי · זהב",
-  "hash": "47491dfe1e721b90de5929c1964c5853dca37e5fed7c906b4dbc28be203ef8d9"
+  "hash": "10cea21076d23b8afd6eb08b1994e32e03b04facdcee37e4a1383ae422a86f80"
  },
  "kiss/chiavari@silver": {
   "name": "כיסא צ׳יברי · כסף",
-  "hash": "6450e852573fb6487c3668890cd7f5d84d401d8bbe54cb5ac36d68b9eabe79dd"
+  "hash": "847371276c28aee35229d092c93b637c108faf5f5b63989e807d9c4e5a0d7ada"
  },
  "kiss/chiavari@white": {
   "name": "כיסא צ׳יברי · לבן",
-  "hash": "2c09a3b027ad70d79f155224206ecbb7b830ff55d773a3b83e415d0b5ef9cd4d"
+  "hash": "4b4f0a110c2fec9f82ca2df12a034779c6f819cf9ce52f9c6351f7e437953bfd"
  },
  "kiss/cross-light@light": {
   "name": "כיסא עץ קרוס בהיר · עץ בהיר",
-  "hash": "d06dc60aba42888bd5c27729aad77c099ba4f73ee93dfe1a85bad927b019c44b"
+  "hash": "7d487520d45090d0130136e4fcca4d68cf973639a95493800bb1ed9375f9d566"
  },
  "kiss/diamond@wood": {
   "name": "כיסא עץ דיימונד · עץ",
-  "hash": "8df20ad6ac18a0da645d8aa9d3bd71a0c0cfa1816df29dc2a603a58afecae5c8"
+  "hash": "f91193d5d9630434568c20d85f9e12863aa1f078637b9083336ac5396d5f0099"
  },
  "kiss/ixim@black": {
   "name": "כיסא איקסים · שחור",
-  "hash": "68dac52daa6fafe0eab04cd2fa36188cd23e4c325d7120963e77b3116cd35dae"
+  "hash": "ed7f7215263d7f4c4ba6b297dd1b7dbfae219b0d4e074949af6afb3b01bbc7fd"
  },
  "kiss/ixim@clear": {
   "name": "כיסא איקסים · שקוף",
-  "hash": "70157a19ae7aadb44074596e90429500a2dd0aa631a113cc1dc39e0c27edf6b7"
+  "hash": "981bbe24ff76d2af68f2c29f55dc6b4930c8691820c3db7e739fbf866cca03b9"
  },
  "kiss/ixim@white": {
   "name": "כיסא איקסים · לבן",
-  "hash": "a02ba9aba7245447e6f07fb44248bc4356f72c8cdfb37070e81cb76c73846664"
+  "hash": "1082ee93ea3aca00d278b511f2693aed4163af8df57c6501923ccb767feeebfc"
  },
  "kiss/madonna@natural-black": {
   "name": "כיסא מדונה · עץ טבעי · שחור",
-  "hash": "603deac3a7d996daa02d334b4c2427cbd1812ef0ef6fdfc08efc29c17fb62d8c"
+  "hash": "73cff6b153f75f596a4647b5cb733aea191fbf15f9632387dd8c8d3a64b924f4"
  },
  "kiss/madonna@natural-burgundy": {
   "name": "כיסא מדונה · עץ טבעי · בורדו",
-  "hash": "2a07122f92d3db2731589799df5bf64c3df7db2fb8eb0c7970cdeb88e7352aa6"
+  "hash": "6a48c9753b3b54eb39bf680c61c9b962342f9b92ce408403b26b244330c0dab4"
  },
  "kiss/madonna@natural-green": {
   "name": "כיסא מדונה · עץ טבעי · ירוק",
-  "hash": "da7c6e5f15885d6f9c3ae4e2e66deb02e1f41971787cd5ca3753f030a125d03f"
+  "hash": "579426c6c3f3d36339c998295278a1be3abd1db3033330670e49d3248e3a323f"
  },
  "kiss/madonna@natural-lightblue": {
   "name": "כיסא מדונה · עץ טבעי · תכלת",
-  "hash": "2b08f03e2b242ef339abba8145f8c9f5ae50be87a7f8c833e58e093efe72834f"
+  "hash": "24555a366e69bb19758a2648f4900ff25e1a3c022445f1a3dec3318b4d10eab4"
  },
  "kiss/madonna@natural-mustard": {
   "name": "כיסא מדונה · עץ טבעי · חרדל",
-  "hash": "58e27bece474c2a96b94eee784544e134f2cb4ef0970ed399df4af78aa4afd6c"
+  "hash": "6f378e164829d4923f1e1a14761e5c89e424b2881f218baa531a211783141aae"
  },
  "kiss/madonna@natural-white": {
   "name": "כיסא מדונה · עץ טבעי · לבן",
-  "hash": "d2541df39248f8dba4bc632a2c5ba1855c0d6e8d2cef4c04a716e76a99344a06"
+  "hash": "c0dd3329b37d279991c6cb9c798e24c1eccb79511b1ac16029301388f31863f9"
  },
  "kiss/madonna@white-black": {
   "name": "כיסא מדונה · מסגרת לבנה · שחור",
-  "hash": "ae1347a048283295f43bae5a6bed9ada79b31894a1351de524e9f64dcb224a9c"
+  "hash": "5fbd856b9bc6a1394e15d2dce1c2eb26f6d46afb8a41de63b0fa9b0df773d9da"
  },
  "kiss/madonna@white-burgundy": {
   "name": "כיסא מדונה · מסגרת לבנה · בורדו",
-  "hash": "1bee0a3c53024ae6f4ddfa6d04e6ab069ad65e7dce968156d81ae441864375a6"
+  "hash": "5e3e15aced9557f1461533270a988bdcdba8c323a8f6f459ce85062d60d62811"
  },
  "kiss/madonna@white-green": {
   "name": "כיסא מדונה · מסגרת לבנה · ירוק",
-  "hash": "72dad88a2cf0350561559fc89d68c7896b09cda7dc8c070e48a39253d5aaf7ab"
+  "hash": "340b4a78521ad1d85c7973254d6a62d2282d0fb1af32d317d364fe42b11a3ad1"
  },
  "kiss/madonna@white-lightblue": {
   "name": "כיסא מדונה · מסגרת לבנה · תכלת",
-  "hash": "6842fe3862b51ea8ee3a6d17ee73e0578e885fc5846905077635e98d64644507"
+  "hash": "6b2852b2e93c8e19dd05838848a2c69902f83f4c9c05a241ec5fcc74e850f4c7"
  },
  "kiss/madonna@white-mustard": {
   "name": "כיסא מדונה · מסגרת לבנה · חרדל",
-  "hash": "4b3e58f021b751dc490df957993ef8da192eb3733e69719321003c7edded0eed"
+  "hash": "0555e74062b031870e2188e47f1edc5a168a0a4ae1415eeaf68f62c0dbccfe23"
  },
  "kiss/madonna@white-white": {
   "name": "כיסא מדונה · מסגרת לבנה · לבן",
-  "hash": "89bbab82ca95da815ea2b4c51ae59e65bdf0a1d81d5b93664f07372c33020cf3"
+  "hash": "4e835050b7d2ad5f3a886b3c0e7a6b1fb3fc19472c57f48cf23b41b5d28dcec0"
  },
  "kiss/nairobi@wood": {
   "name": "כיסא עץ ניירובי · עץ",
-  "hash": "d3cb6276b96395a85c10d9a6e0143c94ed073c953ed20c59832f7eef9b33b8c5"
+  "hash": "cb1ee1c6ec237789927549099a683e69bfd963b54fa03d9a004f98febc8a640d"
  },
  "kiss/napoleon@black": {
   "name": "כיסא נפוליאון · שחור",
-  "hash": "87b4d2267832a6fd21b5a8465441721da339e560f017224f7f2dd881eef7776d"
+  "hash": "bf682ede6921908b3e02a3541b22a1daa6b947ea88785940d518d35a0f7e869f"
  },
  "kiss/napoleon@clear": {
   "name": "כיסא נפוליאון · שקוף",
-  "hash": "af412264bcf8444cb29ed1b883e9cc6b00075c3d1ca896d8d84a413e7c08dcd8"
+  "hash": "bc979ecf4e7f448394f53a1a6610d088a985762b4aa2c44c1670927800ca0eda"
  },
  "kiss/napoleon@gold-velvet": {
   "name": "כיסא נפוליאון · זהב · מושב קטיפה",
-  "hash": "c79e1d8df04b964f80cce30d3c1b5ad6b24987b4142d9fbd3ff14d0ef0dc5766"
+  "hash": "bd727dd3f21912c1ff54b712706a1aae30af7be13a34e08ec2655500e9cd78f4"
  },
  "kiss/napoleon@white": {
   "name": "כיסא נפוליאון · לבן",
-  "hash": "04594fe191bee3c232ed18b3d9943f3a364f7570c0fd88ca8a9ee252d562b118"
+  "hash": "f78e252572a089aedf8f78e2aa10154299f62266792a433011d8221c1701bc34"
  },
  "kiss/romeo@black": {
   "name": "כיסא רומיאו ברזל שחור · שחור",
-  "hash": "6240759cfbc6d8aa8cfec6a7ff8c4f431f752d205e66789abc40a98d8aa89abc"
+  "hash": "21bbe1a51e44b422a0a196ae7926fe034f901adc6c62b528d5972e19153eadab"
  },
  "kiss/safari@wood": {
   "name": "כיסא עץ ספארי · עץ",
-  "hash": "baa0e16c6c3f49d88f8cdc851562195469b1c4ee3736bbd2966fd655ca420a16"
+  "hash": "3c43d912a678afb65fdf03595c117085117ec76dc2055abc0dc83b21c395d242"
  },
  "kiss/saint-tropez-bar@beige": {
   "name": "כיסא בר סן טרופז · בז׳",
-  "hash": "d94362fcc532630c3887358dbdda71f8c0d0de19a1b391105d6bbfb201baf8bc"
+  "hash": "4ef9d445445894a9c96a20e62808812ac112e63689cbc57d7ff522b5538837a5"
  },
  "kiss/saint-tropez-bar@beige-stripes": {
   "name": "כיסא בר סן טרופז · בז׳ פסים",
-  "hash": "44738f93d09da3063b32ddfacd104e27d12899ae1596e5642160342197bd5dc1"
+  "hash": "030ca72bcfd6a4e9f4dea4ba4eb802f312823dafb55bb03d26c115638c43f43a"
  },
  "kiss/saint-tropez-bar@black": {
   "name": "כיסא בר סן טרופז · שחור",
-  "hash": "eadf2f97fb7a7509a17c50a457496ab3c11c2b2a90b37aaf0723d49a0b49ace1"
+  "hash": "e04db1af9efd7a1fda6ff5ae052dadb521a147703409b0888e3e243b484c5154"
  },
  "kiss/saint-tropez-bar@black-stripes": {
   "name": "כיסא בר סן טרופז · שחור פסים",
-  "hash": "a8cb77b9239f833ef92e7548639feb5652c2df121b90ca4506310bc3eb231710"
+  "hash": "bd240bc9b196f7aa62dd34775d5bba8ee721c2d8f1407b1d113ce337c0eb97c7"
  },
  "kiss/saint-tropez-bar@green": {
   "name": "כיסא בר סן טרופז · ירוק",
-  "hash": "585846ba0203544fa6cd48574079d39551ac54916689eba4d5198f5dfc14129a"
+  "hash": "9faa8413e55596792c5a099f5032df5383015250ebe3e222b56797938dbce1c1"
  },
  "kiss/saint-tropez-bar@green-stripes": {
   "name": "כיסא בר סן טרופז · ירוק פסים",
-  "hash": "99e2814a9de9a9bd47912e4b1a8c469f57527998b4ee8f0ee0e3351ccf86adaf"
+  "hash": "b1328e6214954450be749c1d978b332447b7cb897add10a6924f8cd804f5a208"
  },
  "kiss/saint-tropez-bar@white": {
   "name": "כיסא בר סן טרופז · לבן",
-  "hash": "19b0cbccb0bf9df5e5e65885799849e66727888905befb52503803e781bb6b02"
+  "hash": "6eb9e793ef0a567c00061540edb44469f6fd735bcebe32224e5d8396f59e7bdd"
  },
  "kiss/saint-tropez-bar@yellow-stripes": {
   "name": "כיסא בר סן טרופז · צהוב פסים",
-  "hash": "5d5ee7de1a6300052ec7ba8a6de3e6e5b10df40d58a6276beb7e3d054aba5881"
+  "hash": "0c7279f22ba5d565fd7de630df608c8430b96f89af65dcf39e06e51a0b4f99b2"
  },
  "kiss/saint-tropez@beige": {
   "name": "כיסא סן טרופז · בז׳",
-  "hash": "30eddd7c6ec9e39d37e5e32f44df668260c1c9adc6786493457f3010cd658ddd"
+  "hash": "85d6df17b0522afa6ec443ebec1268aac81f985dac186e8735797a12f1882d80"
  },
  "kiss/saint-tropez@beige-stripes": {
   "name": "כיסא סן טרופז · בז׳ פסים",
-  "hash": "260f14493c669878002dbcb97470e0f52186fcd81e780105f62d06f8ec87ec30"
+  "hash": "23514f82e6332bb9c8c445ad364cbacae68245beb92c9266fedeff4b34e271d5"
  },
  "kiss/saint-tropez@black": {
   "name": "כיסא סן טרופז · שחור",
-  "hash": "19eb90a81456d935d52aed1bea00016325e2ce8a51fed99db70708614ba6a8d8"
+  "hash": "625dcbc278d2ffe9c5360662b35a7260cb63d9143fbf7e815e6d7548e269e61c"
  },
  "kiss/saint-tropez@black-stripes": {
   "name": "כיסא סן טרופז · שחור פסים",
-  "hash": "8c6177f99ac4647146ea603b3f4c4e83eb97608b75eaed4553f7db073c75b34e"
+  "hash": "56af44a87f086c19f302e47a51a9a7e917d71015ca6a75d0c5e5c44f599dcc7a"
  },
  "kiss/saint-tropez@green": {
   "name": "כיסא סן טרופז · ירוק",
-  "hash": "4a7fdcba98990f87774cf75d5c2abc3b27feced4792a1621e98bbb41a23e8dae"
+  "hash": "4aa4a787957e978c889b365bbe49d8dc4ae3cd26af6c64ae71d9b5a0478133b9"
  },
  "kiss/saint-tropez@green-stripes": {
   "name": "כיסא סן טרופז · ירוק פסים",
-  "hash": "df2a09610c20926b3c9278880af1adc3a5b1f3a48784430612fb1f03f0191e9a"
+  "hash": "49a940cfa685c63962b17aaea8aab2186d968ac4c8153d88c00580fd7b154b40"
  },
  "kiss/saint-tropez@white": {
   "name": "כיסא סן טרופז · לבן",
-  "hash": "5591acfd8b6f93c4daf2965aefb0d2fc3d466d8f8907e6d69f8673bfc8df92de"
+  "hash": "4ea04ee7e6cb8e7ed853859ccd1672314f5773e803f8ec66393a1922f26ffb07"
  },
  "kiss/saint-tropez@yellow-stripes": {
   "name": "כיסא סן טרופז · צהוב פסים",
-  "hash": "e94dec7e91c119c53c539660c7a51cd5e007d4efc573ef5fe071664b74b34578"
+  "hash": "1df4f2ceed03113fa1a4bd2d2e57d56e89a6fe0d7745dedfc10dfcf1e8e119d1"
  },
  "kiss/vegas@black": {
   "name": "כיסא וגאס · ריפוד שחור",
-  "hash": "099aeba38ca4bb4cc7150580c8ce38cf5c4dcc7b676710618c6d5cc08c0a8f6d"
+  "hash": "2dd144ab05491a88b9a4ed57feb2ef98079abd763d3a8a39b7688c14377cc9b2"
  },
  "kiss/vegas@blue": {
   "name": "כיסא וגאס · ריפוד כחול",
-  "hash": "798c58d392ac1303915d3930d631ef322705f32e7f4517be6426b2ffed972e75"
+  "hash": "4d2b2a69a65024483d4c69832e9d79256a9a3060752a980df33e97b367e6b1cd"
  },
  "kiss/vegas@light-blue": {
   "name": "כיסא וגאס · ריפוד תכלת",
-  "hash": "ca7703e655c5db3329659268ea9145766fd75275d6364004edae4d28b38bb372"
+  "hash": "08bacacc7caa0ab9cec97263411fe2c03018ca184858503a11943b6663d60875"
  },
  "kiss/vegas@red": {
   "name": "כיסא וגאס · ריפוד אדום",
-  "hash": "94f4638ecc187632c445540fb2ea600af8ae98896a9cd4ccd210f67123e4cbf6"
+  "hash": "ef192162387205dd4a1e8e1f8ffdf79a54cb472a5ed7e05b046d20e2d057f370"
  },
  "kiss/vegas@white": {
   "name": "כיסא וגאס · ריפוד לבן",
-  "hash": "73892cb52f32fffb20e984a197f6b50086e26679e57c43349124a6084346e1da"
+  "hash": "1e17042c3d16edb40e953974d08e3e1f65757971e97d682a691404571b79b185"
  },
  "kiss/venezia@black": {
   "name": "כיסא ונציה · שחור",
-  "hash": "eb5ccf72cee9423a5fe7344245f039a8ad791e2acd522c0cac8ec24e5aef1541"
+  "hash": "e8f8b6e00740ad77c989490eeded1f03ba90e9c6bc918c8713c183ff009525e0"
  },
  "kiss/venezia@clear": {
   "name": "כיסא ונציה · שקוף",
-  "hash": "7ade24afded1a87c9783aa45045f99dc76f30f9fe7f833a8a7939c35a820df15"
+  "hash": "c64d3636c6b47c0270d81de93c2ca8372a23539d33a2b97d37b519a81a95b458"
  },
  "kiss/venezia@gold": {
   "name": "כיסא ונציה · זהב",
-  "hash": "ed5565ca76aef200dae8e3c04a5a39f412df1f42b3221f552379beeeb29c0b5f"
+  "hash": "5e01b1b784422f4cd4f456a4c2418278a98ddb6d4bd8c5305b5a24227ce97bfe"
  },
  "kiss/venezia@white": {
   "name": "כיסא ונציה · לבן",
-  "hash": "8b0fde6f2f4e700ba04189f64e36073c70d806ab57875abc86f54aba8167e4e1"
+  "hash": "b51ba582783fa9d7c5eb8735af390ef0824505ab037a1730942928c9b8eb96d1"
  },
  "kiss/versailles@wood": {
   "name": "כיסא עץ מתקפל ורסאי · עץ",
-  "hash": "37abf8f1e5cff5d231fb3319a53f8aedbff5e99c5a4d8cc6f61e289ced54cb9f"
+  "hash": "80d3628b41a794dadf92d34e0e709bf494e220be05bf499c0843fe386a3b2e61"
  },
  "kiss/vienna@white": {
   "name": "כיסא וינה · לבן",
-  "hash": "285464395195b7516b0670c314e86670a1679dc3db4c37469c5a28e919d2271c"
+  "hash": "12eadc0841bc35275b87883f1d689ecbac573e947133b27a47e9879348035ced"
  },
  "kiss/viking@rubbed": {
   "name": "כיסא ויקינג עץ משופשף · עץ משופשף",
-  "hash": "9c943fe5a5476337c70618c85c91b0ba29a462e8287edc0b12b96bebd3eecd56"
+  "hash": "0fff65e5a44222d96b154fb5d2b9d327c09562977283b6e97b733164935f94ab"
  },
  "kiss/wash@rubbed": {
   "name": "כיסא עץ ווש משופשף · עץ משופשף",
-  "hash": "391321c7aea96af7da5cf6a4bf6a38b59d7eee7bd241a71fcfaaaeb226e87776"
+  "hash": "bb044ff40a7df656bd2e0ba144b2a364e29bb4f5d79696449bb8cf92c3818349"
  },
  "sami/15563@s0": {
   "name": "מנורת שולחן עמוד פיליפ סטארק חיתוך לייזר · כסף",
@@ -3029,7 +3029,7 @@
  },
  "standard/chair-napoleon": {
   "name": "כיסא נפוליאון",
-  "hash": "849187e9b3f1ce533dbb2f7009b8895cd87d9d4d0e0dd2d2a39a711b2734b5c0"
+  "hash": "6059aa02762dd1c4368c6354342e8657025eb19faecf953f8dbbd884ee070319"
  },
  "standard/deck-244x122": {
   "name": "פלטת במה 244×122",

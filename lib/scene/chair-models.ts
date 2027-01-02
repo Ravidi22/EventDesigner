@@ -7,11 +7,12 @@
 import type { ChairDesign, ChairModel } from "@/lib/catalog/chair";
 import type { PartKey } from "@/lib/catalog/part-registry";
 import type { Point } from "@/lib/studio/hall";
-import { along, arch, atZ, backPad, bandAlong, bar, barSection, board, curveAt, drum, type Frame, frameOf, inset, lerp, lerp3, pad, ringPoints, rodAlong, type RodOpts, seatOutline, type SeatShape, side, SIDES, type Size, turnedAlong, turnedRod, uAtZ, web, welt, welt3 } from "./chair-kit";
+import { along, arch, atZ, backPad, bandAlong, bar, barSection, bead, board, curveAt, drum, type Frame, frameOf, inset, lerp, lerp3, mitred, pad, plank, ringPoints, rodAlong, type RodOpts, seatOutline, type SeatShape, side, SIDES, type Size, turnedAlong, turnedRod, uAtZ, web, welt, welt3, wornRings } from "./chair-kit";
 import { namedLegs } from "./chair-legs";
 import type { ChairLook } from "./chairs";
 import { cyl, lathe, matte, rad, sphere } from "./item-primitives";
 import { metalMaterial } from "./materials";
+import { tint } from "./pattern";
 import { type MaterialRef, type Part, tagged, tagRest, type Vec3, vec3 } from "./types";
 
 /** What a recipe builds with. */
@@ -34,8 +35,17 @@ interface Kit {
 const CHIAVARI: Size = [414, 459, 920, 430, -21];
 const MEDALLION: Size = [400, 474, 920, 430, -29];
 /** A chiavari's rear member from its foot to its top: kicked back under the seat, leaning out and back over it. */
-const CHIAVARI_REAR = (F: Frame, top = 896): Vec3[] => [F.at(190, -217, 0), F.at(170, -182, 245), F.at(160, -172, 400), F.at(150, -190, 560), F.at(157, -213, 740), F.at(172, -233, top)];
-const CHIAVARI_SEAT: SeatShape = { wf: 398, wb: 326, yf: 208, yb: -182, bow: 20, belly: 6, rf: 62, rb: 10, notch: [32, 26] };
+const CHIAVARI_REAR = (F: Frame, top = 896): Vec3[] => [F.at(206, -209, 0), F.at(183, -198, 110), F.at(163, -190, 245), F.at(152, -184, 400), F.at(149, -193, 560), F.at(155, -211, 740), F.at(171, -231, top)];
+const CHIAVARI_SEAT: SeatShape = { wf: 408, wb: 334, yf: 209, yb: -184, bow: 12, belly: 3, rf: 44, rb: 8, notch: [30, 54] };
+/** The timber ones' seat, laid flat off two photographs: a long tail between the posts, its sides cut in. */
+const TIMBER_SEAT: SeatShape = { ...CHIAVARI_SEAT, yb: -174, notch: [27, 92] };
+
+/** A rung between two legs, its radius at even steps along it. */
+const RUNG = 8.3;
+/** The plain ones' front leg: one small vase turned into it, two thirds of the way up. */
+const PLAIN_LEG: [number, number][] = [[0, 11.4], [0.007, 13], [0.3, 14.6], [0.648, 16], [0.662, 15.6], [0.676, 12.2], [0.697, 13.9], [0.714, 14.9], [0.732, 14.2], [0.748, 12.8], [0.757, 13], [0.764, 15.2], [0.775, 16.2], [1, 15.8]];
+/** The moulded ones' seat: its front more bowed, a shallow cut round each post. */
+const MOULDED_SEAT: SeatShape = { ...CHIAVARI_SEAT, bow: 20, belly: 5, rf: 50, rb: 14, notch: [26, 40] };
 
 interface Base {
   F: Frame;
@@ -44,94 +54,133 @@ interface Base {
   across: (z: number, r: number, rings: readonly number[]) => Part;
 }
 /** The base the whole family stands on. `plain`: the wooden ones whose rear legs carry no rings. */
-function chiavariBase(K: Kit, rear: (F: Frame) => Vec3[], seat: MaterialRef, o: { top?: number; plain?: boolean; oneFront?: boolean; r?: number; postR?: readonly number[]; size?: Size } = {}): Base {
+function chiavariBase(K: Kit, rear: (F: Frame) => Vec3[], seat: MaterialRef, o: { top?: number; plain?: boolean; oneFront?: boolean; r?: number; postR?: readonly number[]; size?: Size; seat?: SeatShape; worn?: MaterialRef; rings?: readonly number[]; sockets?: boolean } = {}): Base {
   const { L, add, lite } = K;
   const F = frameOf(K.w, K.d, K.h, K.seatZ, o.size ?? CHIAVARI);
   const R = rear(F);
-  const r = o.r ?? 16.5;
-  const rod: Base["rod"] = (pts, rr, rings = [], mat = L.frame, more = {}) => rodAlong(pts, mat, { r: rr, rings, lite, ...more });
+  const r = o.r ?? 15.6;
+  const rod: Base["rod"] = (pts, rr, rings = [], mat = L.frame, more = {}) => {
+    if (o.worn && !lite) {
+      const list = typeof rr === "number" ? [rr, rr] : rr;
+      const [a, b] = [more.from ?? 0, more.to ?? 1];
+      const at = (u: number) => {
+        const f = Math.min(0.9999, Math.max(0, (u - a) / (b - a))) * (list.length - 1);
+        return lerp(list[Math.floor(f)], list[Math.floor(f) + 1], f % 1);
+      };
+      add(null, ...wornRings(pts, at, rings, o.worn, more.proud, more.half));
+    }
+    return rodAlong(pts, mat, { r: rr, rings, lite, ...more });
+  };
   const under = F.z(430) - 24;
-  const front = [F.at(176, 183, 0), F.at(170, 170, 418)];
+  const front = [F.at(176, 180, 0), F.at(169, 166, 418)];
   const zs = (pts: readonly Vec3[], list: readonly number[]) => list.map((z) => uAtZ(pts, F.z(z)));
   const seam = uAtZ(R, F.z(418));
   for (const sx of SIDES) {
-    add("legs", rod(side(front, sx), [r * 0.93, r], zs(front, o.plain ? [300, 336] : [155, 240, 318, 392]), L.legs, { roundStart: true, sides: lite ? 7 : 10 }));
-    add("legs", rod(side(R, sx), [r * 0.93, r, r], o.plain ? [] : zs(R, [160, 245, 322, 396]), L.legs, { to: seam, roundStart: true, sides: lite ? 7 : 10, steps: 9 }));
+    if (o.plain) add("legs", turnedRod(side(front, sx)[0], side(front, sx)[1], PLAIN_LEG, L.legs, lite ? 7 : 14));
+    else add("legs", rod(side(front, sx), [r * 0.93, r], zs(front, [155, 245, 323, 396]), L.legs, { roundStart: true, sides: lite ? 7 : 14 }));
+    add("legs", rod(side(R, sx), [r * 0.93, r, r], o.plain ? [] : zs(R, [150, 245, 323]), L.legs, { to: seam, roundStart: true, sides: lite ? 7 : 14, steps: 9 }));
     // Each side's two rungs, level, from leg to leg.
-    for (const z of o.plain ? [330, 264] : [323, 245]) add(null, rod([atZ(side(front, sx), F.z(z)), atZ(side(R, sx), F.z(z))], 9.5, o.plain ? [0.28, 0.72] : [0.2, 0.4, 0.6, 0.8]));
+    for (const z of o.plain ? [330, 264] : [323, 245]) add(null, rod([atZ(side(front, sx), F.z(z)), atZ(side(R, sx), F.z(z))], RUNG, o.plain ? [0.28, 0.72] : [0.2, 0.4, 0.6, 0.8]));
   }
+  // A moulded chair's side rungs plug into sleeves that stand out of its rear legs.
+  if (o.sockets && !lite)
+    for (const sx of SIDES)
+      for (const z of [323, 245]) {
+        const [a, b] = [atZ(side(R, sx), F.z(z)), atZ(side(front, sx), F.z(z))];
+        add(null, rodAlong([a, lerp3(a, b, 0.13)], L.frame, { r: 11.4, rings: [0.9], proud: 1, half: 5, sides: 12 }));
+      }
   const over = (pts: readonly Vec3[], z: number, rr: number, rings: readonly number[]) => rod([atZ(side(pts, -1), F.z(z)), atZ(pts, F.z(z))], rr, rings);
-  if (o.oneFront) add(null, over(front, 216, 9.5, [0.5]));
-  else for (const z of [288, 192]) add(null, over(front, z, 9.5, [0.2, 0.4, 0.6, 0.8]));
-  add(null, over(R, 283, 9.5, [0.2, 0.4, 0.6, 0.8]));
-  add("seat", board(seatOutline(F, CHIAVARI_SEAT), under, 24, seat, 7, lite));
-  if (o.top) for (const sx of SIDES) add(null, rod(side(R, sx), o.postR ?? [r, r, r * 0.97], o.plain ? [] : zs(R, [520, 622, 702, 815]), L.frame, { from: seam, to: uAtZ(R, F.z(o.top)), sides: lite ? 7 : 10, steps: 11 }));
+  if (o.oneFront) add(null, over(front, 216, RUNG, [0.25, 0.75]));
+  else for (const z of [288, 192]) add(null, over(front, z, RUNG, [0.2, 0.4, 0.6, 0.8]));
+  add(null, over(R, 283, RUNG, [0.2, 0.4, 0.6, 0.8]));
+  add("seat", board(seatOutline(F, o.seat ?? CHIAVARI_SEAT), under, 24, seat, 3.5, lite));
+  // The seat's upper arris, rubbed the same.
+  if (o.worn && !lite) add(null, welt(inset(seatOutline(F, o.seat ?? CHIAVARI_SEAT), 1.5), under + 22.6, 1.1, o.worn));
+  if (o.top) for (const sx of SIDES) add(null, rod(side(R, sx), o.postR ?? [r, r, r * 0.97], o.plain ? [] : zs(R, o.rings ?? [507, 584, 661, 740, 813, 882]), L.frame, { from: seam, onward: F.z(430), to: uAtZ(R, F.z(o.top)), sides: lite ? 7 : 14, steps: 11 }));
   return { F, rear: R, rod, across: (z, rr, rings) => over(R, z, rr, rings) };
 }
 /** The cushion tied on a chiavari: a boxed pad the seat's own shape, welted at both edges. */
-function chiavariCushion(K: Kit, F: Frame, thick = 40) {
+function chiavariCushion(K: Kit, F: Frame, thick = 36, welted = true) {
   if (!K.L.cushion) return;
   const line = seatOutline(F, { ...CHIAVARI_SEAT, wf: 396, wb: 330, yb: -158, rf: 66, rb: 30, notch: undefined });
   const m = K.L.cushion.material;
-  K.add("cushion", pad(line, F.z(430), thick, 12, m, { edge: 15 }));
-  if (!K.lite) K.add("cushion", welt(inset(line, 3), F.z(430) + thick - 7, 2.6, m));
+  // (A boxed one has an edge top and bottom, corded; the plain chiavari's is soft.)
+  K.add("cushion", pad(line, F.z(430), thick, welted ? 7 : 12, m, welted ? { edge: 6, tuck: 1 } : { edge: 17, tuck: 5 }));
+  if (!K.lite && welted) for (const z of [2.5, thick - 2.5]) K.add("cushion", welt(inset(line, 0.6), F.z(430) + z, 1.8, m));
 }
-/** The turned knob on a chiavari's post. */
-const finial = (at: Vec3, r: number, mat: MaterialRef, lite = false): Part =>
-  ({ ...lathe([{ r: r * 1.0, z: -3 }, { r: r * 1.1, z: 0 }, { r: r * 0.94, z: 2.5 }, { r: r * 0.94, z: 6 }, { r: r * 1.1, z: 9 }, { r: r * 1.12, z: 17 }, { r: r * 1.0, z: 23 }, { r: r * 0.6, z: 27 }, { r: 0, z: 28 }], at, mat), ...(lite ? { segments: 7 } : {}) }) as Part;
+/** The turned knob on a chiavari's post, over its last ring: a hollow neck, then a cup whose top is all but
+ *  flat. `high` from the ring to its crown. */
+const finial = (at: Vec3, r: number, high: number, mat: MaterialRef, lite = false, domed = false): Part =>
+  ({ ...lathe((lite ? [[0.96, 0], [0.8, 0.24], [0.98, 0.5], [0.98, 0.94], [0, 1]] : domed ? [[1.02, 0], [0.98, 0.16], [0.8, 0.22], [0.78, 0.42], [0.94, 0.5], [1.04, 0.58], [1.06, 0.7], [0.98, 0.84], [0.72, 0.95], [0, 1]] : [[0.98, 0], [0.84, 0.13], [0.79, 0.24], [0.83, 0.35], [0.93, 0.46], [0.98, 0.56], [1, 0.84], [0.96, 0.92], [0.86, 0.97], [0, 1]]).map(([q, v]) => ({ r: r * q, z: high * v })), at, mat), segments: lite ? 7 : 18 }) as Part;
 
 function chiavari(K: Kit, model: "chiavari" | "wash" | "chiavari-cane") {
   const { L, add, lite } = K;
   const cane = model === "chiavari-cane";
-  const B = chiavariBase(K, (F) => CHIAVARI_REAR(F), model === "chiavari" ? K.pan : L.seat, { top: 896 });
+  const B = chiavariBase(K, (F) => CHIAVARI_REAR(F), model === "chiavari" ? K.pan : L.seat, { top: cane ? 900 : 890, rings: cane ? [514, 592, 667, 748, 819, 893] : undefined, seat: model === "chiavari" ? undefined : TIMBER_SEAT, worn: model === "wash" ? matte("#CFAF82") : undefined });
   const { F, rear, rod } = B;
-  for (const sx of SIDES) add(null, finial(atZ(side(rear, sx), F.z(892)), 16.5, L.frame, lite));
+  // (The washed one's knob is a low round cap on a short neck, its rails and spindles finer.)
+  const fine = model === "wash";
+  const neck = F.z(cane ? 896 : 888);
+  for (const sx of SIDES) add(null, finial(atZ(side(rear, sx), neck), fine ? 14.6 : 15.4, K.h - neck, L.frame, lite, fine || cane));
   const rings5 = [0.14, 0.32, 0.5, 0.68, 0.86];
   if (!cane) {
-    add(null, B.across(886, 10, rings5), B.across(740, 10, rings5), B.across(661, 9.5, rings5), B.across(584, 9.5, rings5));
-    const [lo, hi] = [atZ(rear, F.z(740)), atZ(rear, F.z(886))];
-    for (const k of [-2, -1, 0, 1, 2]) add(null, rod([vec3((lo.x * k * 0.68) / 2, lo.y, lo.z), vec3((hi.x * k * 0.71) / 2, hi.y, hi.z)], [5, 7.5, 8.5, 7.5, 5], [0.3, 0.68], L.frame, { proud: 1.22, half: 7, steps: 4, sides: 8 }));
-    chiavariCushion(K, F);
+    add(null, ...([[882, 8.6], [740, 8.6], [661, 8.4], [584, 8.4]] as const).map(([z, r]) => B.across(z, fine ? r - 1 : r, rings5)));
+    const [lo, hi] = [atZ(rear, F.z(740)), atZ(rear, F.z(882))];
+    for (const k of [-2, -1, 0, 1, 2]) add(null, rod([vec3(lo.x * k * 0.36, lo.y, lo.z), vec3(hi.x * k * 0.36, hi.y, hi.z)], (fine ? [4.6, 6, 6.4, 6, 4.6] : [5.2, 7.2, 7.6, 7.2, 5.2]), lite ? [0.27, 0.73] : [0.27, 0.5, 0.73], L.frame, { proud: 1.7, half: 6, steps: 4, sides: 10 }));
+    chiavariCushion(K, F, 36, false);
     return;
   }
-  // The cane one: a moulded frame between two turned rails, the cane let into it.
-  add(null, B.across(886, 9.5, [0.2, 0.4, 0.6, 0.8]), B.across(586, 9.5, [0.2, 0.4, 0.6, 0.8]));
-  const [zl, zh] = [F.z(609), F.z(864)];
-  const corner = (z: number, by: number) => {
-    const p = atZ(rear, z);
-    return vec3(p.x - 15 - by, p.y, z);
+  // The cane one: a mitred frame filling the whole of the way between two turned rails, the cane let into it,
+  // and behind the cane's edge the lip it is pinned to.
+  add(null, B.across(895, 8.6, rings5), B.across(588, 8.6, rings5));
+  const corner = (z: number, sx: number) => {
+    const p = atZ(rear, F.z(z));
+    return vec3(sx * (p.x - 25), p.y, F.z(z));
   };
-  const [bl, tl] = [corner(zl, 9), corner(zh, 9)];
-  const frameBar = (a: Vec3, b: Vec3) => bandAlong([a, b], () => barSection(20, 22, 0.25, 1), L.frame);
-  add(null, frameBar(bl, tl), frameBar(vec3(-bl.x, bl.y, bl.z), vec3(-tl.x, tl.y, tl.z)), frameBar(vec3(-bl.x - 10, bl.y, zl), vec3(bl.x + 10, bl.y, zl)), frameBar(vec3(-tl.x - 10, tl.y, zh), vec3(tl.x + 10, tl.y, zh)));
-  add("backPanel", web((v) => lerp(bl.x, tl.x, v), (x, v) => vec3(x, lerp(bl.y, tl.y, v), lerp(bl.z, tl.z, v)), K.panel));
-  if (L.cushion && !lite) {
-    // The white one's own cushion: a deep pillow, no welt.
-    add("cushion", pad(seatOutline(F, { ...CHIAVARI_SEAT, wf: 402, wb: 330, yb: -158, rf: 74, rb: 34, notch: undefined }), F.z(430), 30, 20, L.cushion.material, { edge: 24 }));
-  } else chiavariCushion(K, F);
+  const four = [corner(604, -1), corner(604, 1), corner(879, 1), corner(879, -1)];
+  // (Bare timber's frame is cut from darker, redder stock than its turned posts.)
+  const moulding = L.frame.texture === "timber" && L.frame.colour ? { ...L.frame, colour: tint(L.frame.colour, "#5a2408", 0.42) } : L.frame;
+  add(null, ...mitred(four, [[-7.5, -9], [7.5, -9], [7.5, 6], [5.5, 9], [-1, 9.5], [-5, 7.5], [-7.5, 3]], moulding));
+  if (!lite) add(null, ...mitred(four, [[-7, -9], [-24, -9], [-24, -5], [-7, -5]], moulding));
+  const [[bl, tl], in_] = [[four[1], four[2]], 6];
+  add("backPanel", web((v) => lerp(bl.x - in_, tl.x - in_, v), (x, v) => vec3(x, lerp(bl.y, tl.y, v), lerp(bl.z + in_, tl.z - in_, v)), K.panel));
+  // The white one's own cushion: a deep pillow of coarse linen, no welt.
+  if (L.cushion && !lite) add("cushion", pad(seatOutline(F, { ...CHIAVARI_SEAT, wf: 404, wb: 334, yb: -162, rf: 74, rb: 34, notch: undefined }), F.z(430), 26, 34, L.cushion.material.pattern ? L.cushion.material : { ...L.cushion.material, pattern: { kind: "linen", fine: true } }, { edge: 15, tuck: 4 }));
+  else chiavariCushion(K, F);
 }
 
 /** A trellis between two turned rails: three lozenges across and two up, each rod turned at its middle. */
 function ixim(K: Kit) {
   const { L, add } = K;
-  const B = chiavariBase(K, (F) => CHIAVARI_REAR(F), K.pan, { top: 896 });
+  const B = chiavariBase(K, (F) => [F.at(191, -203, 0), F.at(170, -185, 110), F.at(154, -177, 245), F.at(149, -182, 400), F.at(147, -193, 560), F.at(150, -214, 740), F.at(167, -244, 896)], K.pan, { top: 898, rings: [498, 636, 790, 896], postR: [15, 13.6, 12.6] });
   const { F, rear, rod } = B;
-  for (const sx of SIDES) add(null, finial(atZ(side(rear, sx), F.z(892)), 15, L.frame, K.lite));
-  add(null, B.across(903, 8, [0.17, 0.5, 0.83]), B.across(552, 8, [0.17, 0.5, 0.83]));
+  for (const sx of SIDES) add(null, finial(atZ(side(rear, sx), F.z(899)), 12.6, K.h - F.z(899), L.frame, K.lite, true));
+  const [lo, hi] = [540, 889];
+  add(null, B.across(hi, 7.6, [0.17, 0.5, 0.83]), B.across(lo, 7.6, [0.17, 0.5, 0.83]));
+  // Three lozenges across and two up, on a net of half-lozenges 78 high, the crossings of its top and its
+  // bottom row standing a little inside the rails: every rod runs on past them to a rail, or to a post.
+  const [z0, step] = [556, 77.5];
   const at = (c: number, r: number): Vec3 => {
-    const z = F.z(lerp(552, 903, r / 4));
+    const z = F.z(z0 + step * r);
     const p = atZ(rear, z);
-    return vec3((p.x - 12) * (c / 3), p.y, z);
+    return vec3((p.x - 11) * (c / 3), p.y, z);
   };
-  // Three lozenges across and two up, on a net of half-lozenges: every rod runs until it meets a rail or a post.
+  const [below, above] = [(z0 - lo) / step, (hi - z0) / step - 4];
   for (const way of [1, -1])
     for (const c0 of [-2, 0, 2]) {
       const n = Math.min(4, 3 - way * c0);
-      const o = { proud: 1.45, half: 9, sides: 6 };
-      const rings = Array.from({ length: n }, (_, i) => (i + 0.5) / n);
-      add(null, rod([at(c0, 0), at(c0 + way * n, n)], 4.6, rings, L.frame, o));
+      const run = (from: [number, number], to: [number, number], first: number) => {
+        const [a, b] = [at(...from), at(...to)];
+        const long = Math.abs(to[1] - from[1]);
+        // A ring between every two crossings, and the rod full there, drawn in at the crossings themselves.
+        const rings = Array.from({ length: n }, (_, i) => (first + i + 0.5) / long);
+        const swell = Array.from({ length: Math.round(long * 6) + 1 }, (_, i) => 4.1 + 1.3 * Math.abs(Math.sin(Math.PI * (i / 6 - first))));
+        add(null, rod([a, b], K.lite ? 4.8 : swell, rings, L.frame, { proud: 1.8, half: 6, sides: 8, steps: 4 * n }));
+      };
+      const end = n === 4 ? above : 0;
+      run([c0 - way * below, -below], [c0 + way * (n + end), n + end], below);
       // Its twin from the top rail, unless the one rod ran all the way up.
-      if (n < 4) add(null, rod([at(-c0, 4), at(-c0 - way * n, 4 - n)], 4.6, rings, L.frame, o));
+      if (n < 4) run([-c0 + way * above, 4 + above], [-c0 - way * n, 4 - n], above);
     }
   chiavariCushion(K, F);
 }
@@ -142,41 +191,54 @@ function medallion(K: Kit, model: "vienna" | "venezia" | "chanel" | "diamond") {
   const M = {
     venezia: { rx: 171, lo: 482, hi: 920, band: 46, deep: 30 },
     chanel: { rx: 171, lo: 474, hi: 920, band: 31, deep: 24 },
-    vienna: { rx: 166, lo: 493, hi: 920, band: 42, deep: 26 },
+    vienna: { rx: 172, lo: 493, hi: 920, band: 42, deep: 26 },
     diamond: { rx: 166, lo: 527, hi: 920, band: 28, deep: 24 },
   }[model];
   const cz0 = (M.lo + M.hi) / 2;
   const rz0 = (M.hi - M.lo) / 2;
-  const lean = (z: number) => (model === "venezia" ? -184 : -194) - (z - 480) * 0.125;
+  // Upright at its foot and bending back, as the gold one shows from the side.
+  const lean = (z: number) => -178 - (model === "vienna" ? 62 : 82) * Math.max(0, (z - 480) / 440) ** 1.6;
   // Where the post runs into the oval: its side, well under the middle.
   const a = rad(-37);
   const jx = (M.rx - M.band / 2) * Math.cos(a);
   const jz = cz0 + (rz0 - M.band / 2) * Math.sin(a);
-  const B = chiavariBase(K, (F) => [F.at(183, -220, 0), F.at(166, -184, 220), F.at(152, -168, 380), F.at(140, -172, 470), F.at(132, lean(526) + 2, 526), F.at(jx + 1, lean(jz), jz)], model === "diamond" ? L.seat : K.pan, {
+  const B = chiavariBase(K, (F) => [F.at(184, -202, 0), F.at(158, -184, 220), F.at(141, -171, 380), F.at(128, -174, 470), F.at(125, lean(526), 526), F.at(jx + 1, lean(jz), jz)], model === "diamond" ? L.seat : K.pan, {
     top: jz - 1,
     plain: model === "diamond",
     oneFront: model === "diamond",
     r: 15.5,
     size: MEDALLION,
-    postR: [15.5, 15, 12],
+    postR: [15.5, 15.5, 15],
+    rings: model === "vienna" ? [500] : [],
+    sockets: model !== "diamond",
+    seat: model === "diamond" ? undefined : MOULDED_SEAT,
   });
   const { F } = B;
+  // Moulded in one piece with the ring, the post's inner side runs on round under it.
+  if (!lite && (model === "venezia" || model === "chanel"))
+    for (const sx of SIDES) {
+      const q = (deg: number, in_: number) => {
+        const z = cz0 + (rz0 - in_) * Math.sin(rad(deg));
+        return F.at(sx * (M.rx - in_) * Math.cos(rad(deg)), lean(z), z);
+      };
+      add(null, rodAlong([F.at(sx * 127, lean(500), 500), F.at(sx * 118, lean(528), 528), ...(model === "chanel" ? [q(-49, 9), q(-55, 11)] : [q(-51, 6), q(-58, 14)])], L.frame, { r: model === "chanel" ? [12, 9.5, 6.5, 3] : [12, 11, 10, 9], steps: 8, sides: 10 }));
+    }
   const yAt = (z: number) => F.y(lean(430 + ((z - K.seatZ) * 490) / Math.max(1, K.h - K.seatZ)));
   const [cz, rz] = [F.z(cz0), (F.z(M.hi) - F.z(M.lo)) / 2];
   const rx = F.x(M.rx);
   const line = ringPoints(rx - M.band / 2, rz - M.band / 2, cz, yAt, lite ? 32 : 48);
-  // Venezia's ring is a moulding: a broad face falling away to a thin inner lip.
+  // Venezia's ring is a broad flat band; Chanel's a round outer rim, a groove, and a flat step inside it.
   const section: [number, number][] =
     model === "venezia"
-      ? [[0, -15], [-16, -13], [-22, -6], [-23, 2], [-19, 7], [-12, 9], [0, 14], [10, 15], [18, 11], [23, 3], [22, -7], [15, -14]]
+      ? barSection(44, 32, 0.1, 2)
       : model === "chanel"
-        ? [[0, -11], [-12, -9], [-15, -2], [-13, 5], [-7, 7], [-5, 11], [4, 12], [12, 9], [15, 2], [14, -6], [9, -11]]
+        ? [[0, -11], [-10, -11], [-15, -6], [-15.5, 2], [-13, 8], [-8, 11], [-3, 10], [0.4, 6.4], [1.4, 2.6], [2.6, 2.4], [3, 4.6], [3.6, 5], [13.6, 5], [14.6, 4], [15, -6], [13, -11]]
         : barSection(M.band, M.deep, 0.3, 2);
   add(null, bandAlong(line, () => section, L.frame, { closed: true }));
   if (model === "vienna") {
     const [ix, iz] = [rx - M.band + 5, rz - M.band + 5];
     const z = (v: number) => cz - iz + 2 * iz * v;
-    add("backPanel", web((v) => Math.max(0.5, ix * Math.sqrt(1 - (2 * v - 1) ** 2)), (x, v) => vec3(x, yAt(z(v)), z(v)), K.panel, 28, 2));
+    add("backPanel", web((v) => Math.max(0.5, ix * Math.sqrt(1 - (2 * v - 1) ** 2)), (x, v) => vec3(x, yAt(z(v)), z(v)), K.panel.pattern?.kind === "cane" ? { ...K.panel, pattern: { ...K.panel.pattern, pitchMm: 16 } } : K.panel, 28, 2));
   }
   const [ix, iz] = [rx - M.band, rz - M.band];
   const P = (u: number, v: number, y = 0): Vec3 => vec3(u * ix, yAt(cz + v * iz) + y, cz + v * iz);
@@ -186,18 +248,24 @@ function medallion(K: Kit, model: "vienna" | "venezia" | "chanel" | "diamond") {
     const ctrl: [number, number][] = [[-0.86, -0.37], [-0.64, -0.52], [-0.32, -0.57], [0, -0.5], [0.36, -0.28], [0.6, 0.06], [0.64, 0.46], [0.44, 0.82], [0, 1], [-0.44, 0.82], [-0.64, 0.46], [-0.6, 0.06], [-0.36, -0.28], [0, -0.5], [0.32, -0.57], [0.64, -0.52], [0.86, -0.37]];
     const line2 = ctrl.map(([u, v], i) => P(u, v, 5 * Math.cos((i / (ctrl.length - 1)) * Math.PI)));
     const n = lite ? 48 : 84;
-    add(null, bandAlong(Array.from({ length: n + 1 }, (_, i) => curveAt(line2, i / n)), () => barSection(17, 14, 0.45, 2), L.frame), sphere(11, line2[0], L.frame), sphere(11, line2[line2.length - 1], L.frame));
+    add(null, bandAlong(Array.from({ length: n + 1 }, (_, i) => curveAt(line2, i / n)), () => barSection(17, 13, 0.16, 1), L.frame), sphere(11, line2[0], L.frame), sphere(11, line2[line2.length - 1], L.frame));
   }
   if (model === "diamond") {
-    // Four curved boards meeting the ring at its four points, broad where they meet it.
+    // Fretwork: one flat board cut to four arcs round the ring's corners, 26 broad between them and running
+    // together along the two axes, so the opening in its middle is a star of four points.
+    const [far, deep] = [1.04, 26];
     for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-      const n = 12;
-      const pts = Array.from({ length: n + 1 }, (_, i) => {
-        const q = ((Math.PI / 2) * i) / n;
-        // A quarter of a circle about the ring's corner.
-        return P(sx * (1.02 - 1.0 * Math.sin(q)), sz * (1.02 - 1.0 * Math.cos(q)));
-      });
-      add(null, bandAlong(pts, (k) => barSection(17 + 24 * Math.abs((k / n) * 2 - 1) ** 3, 20, 0.2, 1), L.frame));
+      const n = lite ? 10 : 20;
+      const stem = (half: number) => far - 12.5 / half;
+      const q = (k: number) => ((Math.PI / 2) * k) / n;
+      const pts = Array.from({ length: n + 1 }, (_, k) => P(sx * (far - stem(ix) * Math.sin(q(k))), sz * (far - stem(iz) * Math.cos(q(k)))));
+      add(null, bandAlong(pts, (k) => {
+        // How far in the board may run before it crosses an axis into its neighbour.
+        const [x, z] = [Math.abs(pts[k].x), Math.abs(pts[k].z - cz)];
+        const inn = Math.min(deep, z / Math.max(0.05, Math.cos(q(k))), x / Math.max(0.05, Math.sin(q(k)))) + 0.4;
+        const [lo, hi] = sx * sz > 0 ? [0, inn] : [-inn, 0];
+        return [[(lo + hi) / 2, -7], [hi - 0.8, -7], [hi, -6.2], [hi, 6.2], [hi - 0.8, 7], [lo + 0.8, 7], [lo, 6.2], [lo, -6.2], [lo + 0.8, -7]];
+      }, L.frame));
     }
   }
   chiavariCushion(K, F);
@@ -205,61 +273,71 @@ function medallion(K: Kit, model: "vienna" | "venezia" | "chanel" | "diamond") {
 
 // ── the napoleon: turned front legs, sabre rear ones, a wavy crest on six fanned balusters ──
 
+/** Its turnings, read off the photograph of the black one: [share of the length, mm]. */
+const NAPOLEON_LEG = [[0, 10.4], [0.008, 11.4], [0.455, 15], [0.463, 14.6], [0.474, 11], ...bead(0.498, 0.022, 14.8, 11), [0.526, 14.8], [0.54, 16], [0.745, 15.4], [0.754, 14.6], [0.762, 12], ...bead(0.776, 0.012, 14.8, 12), ...bead(0.801, 0.012, 14.8, 11.4), [0.828, 11.2], [0.842, 14.4], [0.866, 16.2], [0.89, 14.6], [0.9, 12], ...bead(0.919, 0.018, 15.2, 12), [0.94, 15.2], [1, 15.6]] as [number, number][];
+const NAPOLEON_POST = [[0, 13], [0.05, 14.4], [0.1, 12.4], [0.112, 11], ...bead(0.144, 0.022, 14.4, 10.2), [0.168, 9.4], [0.196, 12], [0.25, 14], [0.297, 12.2], [0.32, 9.8], ...bead(0.342, 0.018, 13.4, 9.8), ...bead(0.385, 0.018, 13.4, 9.8), ...bead(0.428, 0.018, 13.4, 9.8), ...bead(0.471, 0.018, 13.4, 9.8), [0.5, 10], [0.537, 12.4], [0.585, 14], [0.624, 12.4], [0.65, 11], ...bead(0.672, 0.018, 12.6, 11), [0.7, 11.2], [0.97, 8.2], [1, 8.4]] as [number, number][];
+const NAPOLEON_BALUSTER = [[0, 6.4], [0.03, 5], ...bead(0.055, 0.012, 6.8, 5), [0.225, 5.9], ...bead(0.243, 0.012, 7.8, 5.9), [0.262, 6.1], [0.31, 7.7], [0.365, 9.4], [0.392, 8.4], [0.404, 6.1], ...bead(0.42, 0.015, 9.2, 6.1), ...bead(0.46, 0.015, 9.2, 6.1), ...bead(0.5, 0.015, 9.2, 6.1), ...bead(0.54, 0.015, 9.2, 6.1), [0.566, 6], [0.586, 8.6], [0.61, 9.8], [0.66, 8.2], [0.69, 6.8], ...bead(0.709, 0.012, 8.2, 6.8), [0.73, 6.7], [0.875, 5.3], ...bead(0.893, 0.011, 6.5, 5.2), [0.96, 5.2], [1, 6.6]] as [number, number][];
+const HALF_RUNG = [[0, 4.8], [0.16, 5.6], ...bead(0.183, 0.014, 7.6, 5.2), [0.21, 5.2], [0.3, 7.6], [0.36, 8.2], [0.385, 7], [0.394, 5.6], ...bead(0.412, 0.014, 8, 5.6), [0.45, 7.4]] as [number, number][];
+const NAPOLEON_RUNG = [...HALF_RUNG, [0.5, 8.4] as [number, number], ...[...HALF_RUNG].reverse().map(([u, r]): [number, number] => [1 - u, r])];
+/** Eve's own in a hall of hundreds: the swells, without the beads between them. */
+const plainly = (list: readonly (readonly [number, number])[], keep: number) => list.filter((_, i) => i === 0 || i === list.length - 1 || i % keep === 0);
+
 function napoleon(K: Kit) {
   const { L, add, lite } = K;
   const F = frameOf(K.w, K.d, K.h, K.seatZ, [424, 486, 920, 440, -38]);
   const frame = L.frame;
-  const sides = lite ? 7 : 10;
   const under = 410;
-  const turned: [number, number][] = [[0, 10], [0.01, 11], [0.42, 15.5], [0.435, 17], [0.45, 12], [0.465, 17], [0.48, 12], [0.495, 17], [0.51, 12.5], [0.53, 16], [0.64, 16.5], [0.67, 17], [0.79, 17], [0.805, 11.5], [0.82, 17], [0.835, 12], [0.855, 18], [0.875, 12], [0.89, 18], [0.905, 12], [0.92, 17], [1, 17.5]];
-  for (const sx of SIDES) add("legs", turnedRod(F.at(sx * 181, 169, 0), F.at(sx * 180, 168.5, under + 4), turned, L.legs, sides));
-  // The rear leg: a square sabre, and the back's post from one piece with it up to the lower rail.
-  const rear = [F.at(212, -228, 0), F.at(188, -208, 140), F.at(170, -193, 290), F.at(165, -185, 440), F.at(168, -198, 540), F.at(173, -208, 592)];
+  const turned = (a: Vec3, b: Vec3, list: readonly (readonly [number, number])[], sides: number) => turnedRod(a, b, lite ? plainly(list, 2) : list, frame, lite ? 6 : sides);
+  for (const sx of SIDES) add("legs", { ...turned(F.at(sx * 182, 167, 0), F.at(sx * 180, 166, under + 4), NAPOLEON_LEG, 14), material: L.legs });
+  // The rear leg: a square sabre, and the back's post from one piece with it up over the lower rail.
+  const rear = [F.at(213, -228, 0), F.at(188, -204, 140), F.at(170, -189, 290), F.at(165, -185, 440), F.at(167, -195, 540), F.at(171, -204, 596)];
   const seam = uAtZ(rear, F.z(425));
   for (const sx of SIDES) {
-    add("legs", bar(along(side(rear, sx), 10, 0, seam), [25, 31, 33], [26, 32, 34], L.legs, { round: 0.22 }));
-    add(null, bar(along(side(rear, sx), 6, seam, 1), [33, 32], [34, 31], frame, { round: 0.22 }));
+    add("legs", bar(along(side(rear, sx), lite ? 7 : 12, 0, seam), [22, 27, 29], [23, 28, 30], L.legs, { round: 0.2 }));
+    add(null, bar(along(side(rear, sx), lite ? 4 : 7, seam, 1), [29, 28.5, 28, 28, 28, 27, 21], [30, 29, 28, 28, 28, 27, 21], frame, { round: 0.22 }));
   }
-  const yAt = (z: number) => lerp(-208, -228, (z - 592) / 248);
-  const baluster = (x0: number, x1: number, z0: number, z1: number, k: number) => {
-    const at = (x: number, z: number) => F.at(x, yAt(z), z);
-    const st: [number, number][] = [[0, 9], [0.06, 9], [0.08, 7], [0.1, 10], [0.12, 7], [0.2, 9], [0.3, 11], [0.36, 8], [0.38, 11], [0.4, 8], [0.425, 11], [0.45, 8], [0.475, 11], [0.5, 8], [0.56, 12], [0.64, 10.5], [0.68, 7.5], [0.7, 10.5], [0.725, 7.5], [0.75, 10], [0.775, 7], [0.93, 9], [0.95, 7.5], [0.97, 10.5], [1, 9]];
-    return turnedRod(at(x0, z0), at(x1, z1), st.map(([u, r]) => [u, r * k] as const), frame, lite ? 6 : 8);
+  const yAt = (z: number) => {
+    const u = (z - 592) / 300;
+    return lerp(-203, -230, u) - 3 * Math.sin(Math.PI * Math.max(0, Math.min(1, u)));
   };
-  for (const sx of SIDES) add(null, baluster(sx * 173, sx * 191, 588, 848, 1.5));
-  for (const k of [-1.5, -0.5, 0.5, 1.5]) add(null, baluster(k * 57, k * 77, 566, 850, 0.92));
-  // The lower rail: straight under, a rise at each baluster's foot.
-  const n = lite ? 36 : 72;
+  const up = (x0: number, x1: number, z0: number, z1: number, list: readonly (readonly [number, number])[], sides: number) => turned(F.at(x0, yAt(z0), z0), F.at(x1, yAt(z1), z1), list, sides);
+  for (const sx of SIDES) add(null, up(sx * 172, sx * 190, 580, 828, NAPOLEON_POST, 14));
+  for (const k of [-1.5, -0.5, 0.5, 1.5]) add(null, up(k * 57, k * 75, 556, 830, NAPOLEON_BALUSTER, 10));
+  const n = lite ? 36 : 96;
   const xs = Array.from({ length: n + 1 }, (_, i) => (i / n) * 2 - 1);
-  const wave = (x: number, of: readonly number[], wide: number) => Math.max(...of.map((c) => Math.max(0, 1 - Math.abs(x - c) / wide)));
-  const rail = xs.map((u) => {
-    const x = u * 164;
-    const top = 556 + 12 * wave(x, [-85.5, -28.5, 28.5, 85.5], 17) ** 0.6 + 26 * Math.max(0, (Math.abs(x) - 128) / 36) ** 0.7;
-    return { x, lo: 523, top };
-  });
-  const plate = (list: { x: number; lo: number; top: number }[], t: number) => bandAlong(list.map((q) => F.at(q.x, yAt((q.lo + q.top) / 2), (q.lo + q.top) / 2)), (k) => barSection(F.z(list[k].top) - F.z(list[k].lo), t, 0.3, 1), frame, { caps: true });
-  add(null, plate(rail, 24));
-  const crest = xs.map((u) => {
-    const x = u * 202;
+  const at = (x: number, z: number) => F.at(x, yAt(z), z);
+  const sawn = (list: { x: number; lo: number; hi: number }[], t: number) => plank(list, at, t, frame, 3.5);
+  const near = (x: number, list: readonly number[]) => Math.min(...list.map((c) => Math.abs(x - c)));
+  const step = (a: number, b: number, v: number) => {
+    const q = Math.max(0, Math.min(1, (v - a) / (b - a)));
+    return q * q * (3 - 2 * q);
+  };
+  // The lower rail: straight under; over it a raised seat for each baluster's foot and a shoulder to each post.
+  add(null, sawn(xs.map((u) => {
+    const x = u * 162;
+    return { x, lo: 514, hi: 543 + 14 * Math.max(1 - step(9, 17, near(x, [-85.5, -28.5, 28.5, 85.5])), step(126, 140, Math.abs(x))) };
+  }), 22));
+  // The crest: a high swell between two lower ones, flat at its ends, and under it a round arch between
+  // every two heads, each head stepped.
+  const heads = [-1.5, -0.5, 0.5, 1.5].map((k) => k * 75).concat([-192, 192]);
+  add(null, sawn(xs.map((u) => {
+    const x = u * 204;
     const a = Math.abs(x);
-    const end = Math.max(0, (a - 179) / 23);
-    const swell = a < 62 ? 910 + 10 * Math.cos((a / 62) * (Math.PI / 2)) ** 1.5 : a < 190 ? 910 + 4 * Math.sin(((a - 62) / 110) * Math.PI) : 905;
-    // Round arches between the balusters' heads, and a deep one to each post.
-    const arch5 = 868 - 22 * (Math.abs(((a + 38.5) % 77) - 38.5) / 38.5) ** 3.2;
-    const foot = a > 154 ? 868 - 36 * Math.min(1, (a - 154) / 26) ** 2.4 : arch5;
-    return { x, lo: foot + 5 * end ** 6, top: swell - 12 * end ** 4 };
-  });
-  add(null, plate(crest, 30));
-  const rung: [number, number][] = [[0, 8], [0.16, 9], [0.18, 7], [0.2, 10.5], [0.23, 7], [0.26, 10.5], [0.3, 7.5], [0.46, 11.5], [0.48, 8], [0.5, 12], [0.52, 8], [0.54, 11.5], [0.7, 7.5], [0.74, 10.5], [0.77, 7], [0.8, 10.5], [0.82, 7], [0.84, 9], [1, 8]];
-  add(null, turnedRod(F.at(-180, 170, 322), F.at(180, 170, 322), rung, frame, 8));
-  for (const sx of SIDES) add(null, turnedRod(F.at(sx * 181, 168, 298), F.at(sx * 169, -192, 282), rung, frame, 8));
+    const hi = 896 + (a < 64 ? 24 * Math.cos((a / 64) * (Math.PI / 2)) ** 1.6 : 0) + (a > 58 && a < 176 ? 13 * Math.sin(((a - 58) / 118) * Math.PI) ** 1.3 : 0);
+    const d = near(x, heads);
+    const lo = 824 + 3 * step(10, 11.5, d) + 20 * Math.sqrt(1 - (1 - Math.min(1, Math.max(0, d - 12) / 22)) ** 2);
+    const end = Math.max(0, (a - 193) / 11);
+    const round = 11 * (1 - Math.sqrt(1 - Math.min(1, end) ** 2));
+    return { x, lo: lo + round * 0.7, hi: hi - round };
+  }), 26));
+  add(null, turned(F.at(-180, 170, 322), F.at(180, 170, 322), NAPOLEON_RUNG, 10));
+  for (const sx of SIDES) add(null, turned(F.at(sx * 181, 168, 298), F.at(sx * 169, -189, 282), NAPOLEON_RUNG, 10));
   // The apron the seat is stuffed over.
-  const seat: SeatShape = { wf: 404, wb: 336, yf: 206, yb: -184, bow: 20, belly: 6, rf: 46, rb: 14, notch: [22, 20] };
-  add("seat", board(seatOutline(F, seat), F.z(under), F.z(440) - F.z(under), K.pan, 6, lite));
+  const seat: SeatShape = { wf: 398, wb: 336, yf: 192, yb: -184, bow: 10, belly: 4, rf: 26, rb: 12, notch: [20, 34, 84] };
+  add("seat", board(seatOutline(F, seat), F.z(under), F.z(440) - F.z(under), K.pan, 3, lite));
   if (L.cushion) {
-    const line = seatOutline(F, { ...seat, wf: 442, wb: 326, yf: 220, yb: -176, rf: 60, rb: 26, notch: undefined });
-    add("cushion", pad(line, F.z(438), 31, 23, L.cushion.material, { edge: 20, tuck: 4 }));
-    if (!lite) add("cushion", welt(inset(line, -1), F.z(438) + 7, 3, L.cushion.material));
+    const line = seatOutline(F, { ...seat, wf: 436, wb: 352, yf: 216, yb: -188, bow: 14, rf: 40, rb: 12, notch: [22, 30, 120] });
+    add("cushion", pad(line, F.z(438), 24, 26, L.cushion.material, { edge: 13, tuck: 3 }));
   }
 }
 
@@ -280,8 +358,8 @@ function bentBase(K: Kit, size: Size, o: { front: readonly (readonly [number, nu
   const under = o.top - o.thick;
   const seam = uAtZ(rear, F.z(under + 4));
   for (const sx of SIDES) {
-    add("legs", rodAlong(side(front, sx), L.legs, { r: [r * 0.92, r, r * 1.02], lite, steps: 10, sides: lite ? 7 : 10 }));
-    add("legs", rodAlong(side(rear, sx), L.legs, { r: [r * 0.92, r, r * 1.02], to: seam, lite, steps: 10, sides: lite ? 7 : 10 }));
+    add("legs", rodAlong(side(front, sx), L.legs, { r: [r * 0.92, r, r * 1.02], lite, steps: 10, sides: lite ? 7 : 14 }));
+    add("legs", rodAlong(side(rear, sx), L.legs, { r: [r * 0.92, r, r * 1.02], to: seam, lite, steps: 10, sides: lite ? 7 : 14 }));
   }
   const foot = (pts: readonly Vec3[], sx: number, z: number) => atZ(side(pts, sx), F.z(z));
   const at = F.z(under) - 9;
@@ -295,51 +373,51 @@ function bentBase(K: Kit, size: Size, o: { front: readonly (readonly [number, nu
     if (!lite) add("seat", welt(inset(line, 26), F.z(o.top) - 0.6, 1.6, L.frame, true));
     return { F, rear, seam };
   }
-  add(null, board(line, F.z(under), thick, L.frame, 9, lite));
+  add(null, board(line, F.z(under), thick, L.frame, 5, lite));
   // The woven middle, drawn tight over the frame and swelling.
-  add("seat", pad(inset(line, 36), F.z(o.top) - 3, 5, 15, L.seat, { edge: 4, under: false }));
+  add("seat", pad(inset(line, 36), F.z(o.top) - 3, 6, 15, L.seat.pattern?.kind === "basket" ? { ...L.seat, pattern: { ...L.seat.pattern, fine: true } } : L.seat, { edge: 5, under: false }));
   return { F, rear, seam };
 }
 /** A dark bolt's head, looking along ±y. */
-const bolt = (at: Vec3, y: number, r = 5): Part => ({ shape: "cylinder", rTop: r, rBottom: r, h: 3, at: vec3(at.x, at.y + y - 1.5, at.z), tiltDeg: 90, segments: 10, material: matte("#2b211a") });
+const bolt = (at: Vec3, y: number, r = 5, mat = matte("#2b211a")): Part => ({ shape: "cylinder", rTop: r, rBottom: r, h: 3, at: vec3(at.x, at.y + y - 1.5, at.z), tiltDeg: 90, segments: 10, material: mat });
 const BENT_SEAT: SeatShape = { wf: 402, wb: 306, yf: 212, yb: -172, bow: 44, belly: 20, rf: 118, rb: 54 };
 
 function nairobi(K: Kit) {
   const { L, add, lite } = K;
   const { F, rear, seam } = bentBase(K, [446, 474, 900, 435, -29], {
     front: [[194, 188, 0], [176, 178, 70], [154, 162, 190], [141, 152, 405]],
-    rear: [[204, -226, 0], [182, -205, 80], [156, -180, 210], [143, -168, 340], [141, -170, 440], [146, -181, 520], [156, -190, 590]],
+    rear: [[204, -226, 0], [182, -198, 80], [158, -167, 210], [144, -159, 340], [141, -170, 440], [146, -181, 520], [156, -190, 590]],
     seat: BENT_SEAT,
     top: 435,
     thick: 36,
     woven: true,
   });
-  const yAt = (z: number) => F.y(-176 - ((z - K.seatZ) / Math.max(1, K.h - K.seatZ)) * 62);
+  const yAt = (z: number) => F.y(-173 - ((z - K.seatZ) / Math.max(1, K.h - K.seatZ)) * 76);
   // The flat oval, and its two feet run down into the legs.
-  const [rx, band] = [F.x(192), 44];
+  const [rx, band] = [F.x(198), 44];
   const [lo, hi] = [F.z(458), F.z(900)];
   const [cz, rz] = [(lo + hi) / 2, (hi - lo) / 2];
   add(null, bandAlong(ringPoints(rx - band / 2, rz - band / 2, cz, yAt, lite ? 32 : 48), () => barSection(band, 27, 0.22, 2), L.frame, { closed: true }));
-  for (const sx of SIDES) add(null, bar([...along(side(rear, sx), 8, seam - 0.02, 1), ...[[166, 636], [170, 690]].map(([x, z]) => vec3(F.x(sx * x), yAt(F.z(z)), F.z(z)))], [31, 32, 37, 41, 38], [31, 29, 27, 25, 22], L.frame, { round: 0.4, n: 3 }));
+  for (const sx of SIDES) add(null, bar([...along(side(rear, sx), 8, seam - 0.02, 1), ...[[166, 636], [170, 690]].map(([x, z]) => vec3(F.x(sx * x), yAt(F.z(z)), F.z(z)))], [31, 32, 37, 41, 38], [31, 29, 26, 22, 16], L.frame, { round: 0.4, n: 3 }));
   const [ix, iz] = [rx - band + 3, rz - band + 3];
   const z = (v: number) => cz - iz + 2 * iz * v;
-  add("backPanel", web((v) => Math.max(0.5, ix * Math.sqrt(1 - (2 * v - 1) ** 2)), (x, v) => vec3(x, yAt(z(v)), z(v)), K.panel, 28, 2));
+  add("backPanel", web((v) => Math.max(0.5, ix * Math.sqrt(1 - (2 * v - 1) ** 2)), (x, v) => vec3(x, yAt(z(v)), z(v)), K.panel.pattern?.kind === "cane" ? { ...K.panel, pattern: { ...K.panel.pattern, pitchMm: 13 } } : K.panel, 28, 2));
   // The cane's bead round it.
   if (!lite) add(null, welt3(ringPoints(ix - 1, iz - 1, cz, (q) => yAt(q) + 6, 44), 3.4, L.frame));
 }
 
-/** A curved crest rail with round ends, `half` long each way, sagging `sag` at its middle. */
-function crest(F: Frame, half: number, z: number, y: number, tall: number, thick: number, sag: number, hug: number, mat: MaterialRef, lite: boolean): Part {
-  const n = lite ? 14 : 22;
-  const end = tall / 2;
-  const xs = [-half, -half + end * 0.04, -half + end * 0.14, -half + end * 0.35, -half + end * 0.66, ...Array.from({ length: n - 1 }, (_, i) => lerp(-half + end, half - end, i / (n - 2))), half - end * 0.66, half - end * 0.35, half - end * 0.14, half - end * 0.04, half];
-  const tallAt = (x: number) => {
-    const e = Math.max(0, (Math.abs(x) - (half - end)) / end);
-    return tall * Math.max(0.16, Math.sqrt(Math.max(0, 1 - e * e)));
-  };
-  return bandAlong(xs.map((x) => F.at(x, y + hug * (x / half) ** 2, z - sag * (1 - (x / half) ** 2))), (k) => barSection(tallAt(xs[k]), thick, 0.42, 3), mat);
+/** A sawn crest rail: `hi` and `lo` its two edges at each x ∈ [-1, 1], its ends turned by `r`, bent round the back
+ *  by `hug`. */
+function crestBoard(F: Frame, half: number, hi: (u: number) => number, lo: (u: number) => number, r: number, y: number, hug: number, thick: number, ease: number, mat: MaterialRef, lite: boolean): Part {
+  const n = lite ? 12 : 24;
+  const ends = [0, 0.03, 0.12, 0.28, 0.5, 0.75].map((k) => half - r * k);
+  const xs = [...ends.map((x) => -x), ...Array.from({ length: n + 1 }, (_, i) => lerp(-half + r, half - r, i / n)), ...[...ends].reverse()];
+  return plank(xs.map((x) => {
+    const e = Math.max(0, (Math.abs(x) - half + r) / r);
+    const cut = (r - 0.6) * (1 - Math.sqrt(Math.max(0, 1 - e * e)));
+    return { x, lo: lo(x / half) + cut, hi: hi(x / half) - cut };
+  }), (x, z) => F.at(x, y + hug * (x / half) ** 2, z), thick, mat, ease);
 }
-
 function safari(K: Kit) {
   const { L, add, lite } = K;
   const { F, rear, seam } = bentBase(K, [484, 480, 920, 440, -33], {
@@ -350,36 +428,43 @@ function safari(K: Kit) {
     thick: 36,
     woven: true,
   });
-  for (const sx of SIDES) add(null, rodAlong(side(rear, sx), L.frame, { r: [15, 14.5, 14], from: seam, lite, steps: 9, sides: lite ? 7 : 10 }));
+  for (const sx of SIDES) add(null, rodAlong(side(rear, sx), L.frame, { r: [15, 14.5, 14], from: seam, lite, steps: 9, sides: lite ? 7 : 14 }));
   const top = atZ(rear, F.z(886));
-  add(null, crest(F, 241, 890, -246, 54, 26, 8, 30, L.frame, lite));
+  add(null, crestBoard(F, 243, (u) => 919 - 9 * (1 - u * u), (u) => 864 - 9 * (1 - u * u), 27, -246, 30, 27, 9, L.frame, lite));
   if (!lite) for (const sx of SIDES) add(null, bolt(vec3(sx * top.x, top.y, F.z(892)), 14));
-  // The cord: wound round both posts, and woven between them — three strands together each way.
-  const cord = K.panel;
+  // The cord: wound turn on turn round both posts, and woven between them, three cords together each way, its
+  // foot packed close and its head let into slots in the crest.
+  const plain = K.panel.pattern ? K.panel : { ...K.panel, pattern: { kind: "cord" as const, mm: 5 } };
   const on = (u: number, z: number, out = 0): Vec3 => {
     const p = atZ(rear, F.z(z));
     return vec3(p.x * u, p.y - 16 * (1 - u * u) + out, p.z);
   };
-  const wound = (sx: number) => {
-    const n = lite ? 10 : 26;
-    const us = Array.from({ length: n * 2 + 1 }, (_, i) => i / (n * 2));
-    return turnedAlong(us.map((u) => on(sx, lerp(654, 868, u))), us.map((_, i) => 18 + (i % 2 ? 1.5 : -1)), cord, lite ? 6 : 8);
+  const wound = (sx: number): Part => {
+    const S = lite ? 8 : 14;
+    const zs = lite ? [654, 872] : [652, 654, 700, 760, 820, 870, 872];
+    return { shape: "sheet", rows: zs.map((z, i) => {
+      const c = on(sx, z);
+      const r = i === 0 || i === zs.length - 1 ? 16.5 : 19;
+      return Array.from({ length: S + 1 }, (_, k) => vec3(c.x + r * Math.cos((k / S) * 2 * Math.PI), c.y + r * Math.sin((k / S) * 2 * Math.PI), c.z));
+    }), at: vec3(0, 0, 0), material: plain };
   };
   add("backPanel", wound(-1), wound(1));
-  const flat = (pts: Vec3[], across: number) => bar(pts, across, 7, cord, { round: 0.5, n: 1 });
-  const cols = 12;
-  const rows = 7;
-  const reach = 0.86;
+  const flat = (pts: Vec3[], across: number) => bar(pts, across, 7, plain, { round: 0.5, n: lite ? 1 : 2 });
+  const [cols, rows, reach] = lite ? [12, 7, 0.86] : [15, 8, 0.885];
+  const wide = lite ? 17 : 14;
   for (let c = 0; c < cols; c++) {
     const u = lerp(-reach, reach, c / (cols - 1));
-    add("backPanel", flat(Array.from({ length: rows + 2 }, (_, j) => on(u * (1 - 0.0 * j), lerp(626 + 14 * u * u, 872 - 4 * (1 - u * u), j / (rows + 1)), (j + c) % 2 ? 4 : -4)), 17));
+    const head = 884 - 6 * (1 - u * u);
+    add("backPanel", flat(Array.from({ length: rows + 2 }, (_, j) => on(u, lerp(630 + 12 * u * u, head, j / (rows + 1)), j === rows + 1 ? 16 : (j + c) % 2 ? 4.5 : -4.5)), wide));
+    if (!lite) add(null, { shape: "box", w: 15, d: 4, h: 9, at: vec3(on(u, head).x, on(u, head).y + 14, F.z(head) - 3), bevelMm: 1.5, material: matte("#1c120a") });
   }
   for (let j = 0; j < rows; j++) {
-    const z = lerp(672, 846, j / (rows - 1));
-    add("backPanel", flat(Array.from({ length: cols + 2 }, (_, c) => on(lerp(-1, 1, c / (cols + 1)), z, (j + c) % 2 ? 4 : -4)), 15));
+    const z = lerp(678, 852, j / (rows - 1));
+    add("backPanel", flat(Array.from({ length: cols + 2 }, (_, c) => on(lerp(-1, 1, c / (cols + 1)), z, (j + c) % 2 ? 4.5 : -4.5)), wide));
   }
-  // Packed close along its foot.
-  add("backPanel", bar(Array.from({ length: 13 }, (_, i) => on(lerp(-1, 1, i / 12), 640 + 10 * (i / 6 - 1) ** 2)), 34, 13, cord, { round: 0.5 }));
+  // Its foot: cord beside cord, over and round.
+  const foot = Array.from({ length: 15 }, (_, i) => i / 7 - 1);
+  add("backPanel", { shape: "sheet", rows: foot.map((u) => [[655, -8], [628, -8], [622, 0], [628, 8], [662, 9]].map(([z, y]) => on(u * 0.93, z + 10 * u * u, y))), at: vec3(0, 0, 0), material: plain });
 }
 
 function crossLight(K: Kit) {
@@ -393,14 +478,17 @@ function crossLight(K: Kit) {
     woven: true,
   });
   for (const sx of SIDES) add(null, bar(along(side(rear, sx), 10, seam, 1), [30, 28, 29], [28, 24, 22], L.frame, { round: 0.34 }));
-  add(null, crest(F, 253, 854, -268, 66, 27, 2, 50, L.frame, lite));
-  // Two long slats, from behind the crest's ends down across each other to the seat's back corners.
+  add(null, crestBoard(F, 250, (u) => 889.5 - 20 * u * u, (u) => 825 - 2 * (1 - u * u), 14, -268, 50, 27, 7, L.frame, lite));
+  const iron = matte("#5b5650");
+  // Two long flat slats, from behind the crest's ends down across each other, round the front of the other
+  // side's post, to the seat's rim.
   for (const sx of SIDES) {
-    const slat = [F.at(sx * 232, -240, 866), F.at(sx * 124, -262, 742), F.at(0, -252 - (sx > 0 ? 9 : 0), 598), F.at(-sx * 104, -208, 508), F.at(-sx * 162, -138, 444)];
-    add(null, bar(along(slat, lite ? 8 : 12), [30, 32, 32, 30], 9, L.frame, { round: 0.3, n: 1 }));
-    if (!lite) add(null, bolt(F.at(sx * 222, -226, 852), 1, 7), bolt(F.at(sx * 222, -266, 852), 1, 7));
+    const over = sx > 0 ? -9 : 0;
+    const slat = [F.at(sx * 226, -240, 846), F.at(sx * 124, -254 + over, 746), F.at(0, -238 + over, 640), F.at(-sx * 104, -196 + over * 0.4, 550), F.at(-sx * 168, -154, 488), F.at(-sx * 200, -96, 436)];
+    add(null, bar(along(slat, lite ? 8 : 20), [27, 28, 28, 27], 8, L.frame, { round: 0.22, n: 1 }));
+    if (!lite) add(null, bolt(F.at(sx * 205, -222, 858), 1, 6, iron), bolt(F.at(-sx * 168, -149, 488), 1, 6, iron));
   }
-  if (!lite) add(null, bolt(F.at(0, -240, 598), 0), bolt(F.at(0, -264, 598), 0));
+  if (!lite) add(null, bolt(F.at(0, -233, 640), 0, 6, iron));
 }
 
 /** The café chair: a wide hoop and a narrow one inside it, both drawn in at the seat. */
@@ -408,17 +496,17 @@ function australian(K: Kit) {
   const { L, add, lite } = K;
   const { F, seam, rear } = bentBase(K, [420, 480, 890, 437, -17], {
     front: [[187, 176, 0], [168, 162, 110], [150, 148, 250], [143, 142, 407]],
-    rear: [[202, -226, 0], [180, -200, 110], [158, -176, 250], [146, -163, 380], [146, -163, 460], [151, -174, 540], [163, -192, 640], [174, -210, 730]],
+    rear: [[202, -226, 0], [180, -200, 110], [158, -176, 250], [146, -163, 380], [146, -163, 460], [150, -172, 540], [158, -189, 640], [165, -206, 730]],
     round: [204, 19],
     top: 437,
     thick: 30,
     r: 13.5,
   });
-  const hoop = [...along(rear, 8, seam, 1), ...[[175, -217, 768], [166, -226, 806], [144, -235, 838], [106, -242, 862], [56, -246, 875]].map(([x, y, z]) => F.at(x, y, z))];
+  const hoop = [...along(rear, 8, seam, 1), ...[[164, -212, 768], [154, -220, 806], [133, -229, 838], [98, -236, 862], [52, -240, 875]].map(([x, y, z]) => F.at(x, y, z))];
   const loop = (half: readonly Vec3[], top: Vec3): Vec3[] => [...half, top, ...[...half].reverse().map((p) => vec3(-p.x, p.y, p.z))];
-  add(null, rodAlong(loop(hoop, F.at(0, -247, 877)), L.frame, { r: 13, lite, steps: lite ? 34 : 52, sides: lite ? 7 : 10 }));
-  const inner = [[54, -182, 420], [56, -184, 470], [62, -190, 540], [76, -204, 630], [92, -220, 710], [98, -230, 760], [92, -236, 800], [72, -241, 831], [38, -244, 848]].map(([x, y, z]) => F.at(x, y, z));
-  add(null, rodAlong(loop(inner, F.at(0, -245, 852)), L.frame, { r: 11.5, lite, steps: lite ? 30 : 44, sides: lite ? 7 : 9 }));
+  add(null, rodAlong(loop(hoop, F.at(0, -241, 877)), L.frame, { r: 13, lite, steps: lite ? 34 : 52, sides: lite ? 7 : 14 }));
+  const inner = [[54, -182, 420], [56, -184, 470], [62, -190, 540], [74, -202, 630], [87, -216, 710], [91, -225, 760], [85, -230, 800], [66, -235, 831], [35, -238, 848]].map(([x, y, z]) => F.at(x, y, z));
+  add(null, rodAlong(loop(inner, F.at(0, -239, 852)), L.frame, { r: 11.5, lite, steps: lite ? 30 : 44, sides: lite ? 7 : 9 }));
 }
 
 // ── upholstered on metal ──
@@ -469,19 +557,21 @@ function leaf(at: Vec3, rx: number, rz: number, turn: number, mat: MaterialRef):
 function belmond(K: Kit) {
   const { L, add, lite } = K;
   const F = frameOf(K.w, K.d, K.h, K.seatZ, [516, 526, 800, 450, -26]);
+  // (A looped pile is fuller, shows no seam, and stands on black feet.)
+  const pile = L.seat.pattern?.kind === "boucle";
   for (const sx of SIDES) {
     const [foot, top] = [F.at(sx * 202, 201, 0), F.at(sx * 202, 201, 430)];
     add("legs", rodAlong([foot, top], L.legs, { r: 11.5, roundEnd: true, sides: 12 }));
     add("legs", rodAlong([F.at(sx * 133, -232, 0), F.at(sx * 133, -232, 405)], L.legs, { r: 11.5, sides: 12 }));
     add(null, rodAlong([F.at(sx * 133, -232, 404), F.at(sx * 130, -238, 700)], L.frame, { r: 11.5, sides: 12 }));
-    if (!lite) for (const at of [foot, F.at(sx * 133, -232, 0)]) add("legs", cyl(11.9, 7, at, matte("#e9eaea"), 11.9, 12));
+    if (!lite) for (const at of [foot, F.at(sx * 133, -232, 0)]) add("legs", cyl(11.9, 7, at, matte(pile ? "#1a1918" : "#e9eaea"), 11.9, 12));
     // The arm that carries the seat, and its web.
     const inY = F.at(sx * 120, 120, 380);
     add(null, bar([F.at(sx * 200, 199, 382), inY], [34, 18], 10, L.frame, { round: 0.1, n: 1, front: vec3(1, -1, 0) }), bar([F.at(sx * 133, -226, 384), F.at(sx * 110, -150, 384)], [26, 16], 10, L.frame, { round: 0.1, n: 1, front: vec3(1, 0, 0) }));
   }
   const line = Array.from({ length: 48 }, (_, i): Point => ({ x: F.x(257 * Math.cos((i / 48) * Math.PI * 2)), y: F.y(12 + 226 * Math.sin((i / 48) * Math.PI * 2)) }));
-  add("seat", pad(line, F.z(390), F.z(450) - F.z(390), L.seat.pattern?.kind === "boucle" ? 22 : 11, L.seat, { edge: 24, tuck: 2 }));
-  if (!lite) add("seat", welt(inset(line, 2), F.z(450) - 15, 2, L.seat));
+  add("seat", pad(line, F.z(380), F.z(450) - F.z(380), pile ? 20 : 11, L.seat, pile ? { edge: 30, tuck: 6 } : { edge: 17, tuck: 2 }));
+  if (!lite && !pile) add("seat", welt(inset(line, 1), F.z(450) - 13, 1.4, L.seat));
   const tall = F.z(798) - F.z(618);
   add("back", backPad(F.x(516), tall, 74, tall * 0.41, 34, 10, F.at(0, -222, 618), L.back, { lite, full: 0.62 }));
 }
@@ -518,7 +608,7 @@ function viking(K: Kit) {
   const { L, add, lite } = K;
   const F = frameOf(K.w, K.d, K.h, K.seatZ, [574, 558, 760, 440, -58]);
   const S = lite ? 8 : 12;
-  const rear = [F.at(194, -222, 0), F.at(188, -205, 220), F.at(184, -192, 420), F.at(182, -194, 530), F.at(194, -178, 602), F.at(224, -146, 656), F.at(260, -114, 700)];
+  const rear = [F.at(194, -222, 0), F.at(188, -205, 220), F.at(184, -192, 420), F.at(182, -194, 530), F.at(194, -178, 602), F.at(222, -150, 652), F.at(262, -118, 692)];
   const seam = uAtZ(rear, F.z(430));
   for (const sx of SIDES) {
     add("legs", rodAlong([F.at(sx * 212, 202, 0), F.at(sx * 210, 189, 461)], L.legs, { r: [16, 19, 20], steps: 2, sides: S }));
@@ -540,19 +630,38 @@ function viking(K: Kit) {
   // The Y: one board, split by a slot with a round foot.
   const ySplat = (z: number) => lerp(-200, -312, (z - 428) / 310);
   const stem = [428, 480, 530, 580].map((z) => F.at(0, ySplat(z), z));
-  add(null, bar(stem, [52, 58, 68, 80], 11, L.frame, { round: 0.3, n: 1 }));
-  for (const sx of SIDES) add(null, bar([578, 620, 680, 738].map((z, i) => F.at(sx * [25, 29, 37, 46][i], ySplat(z), z)), [31, 29, 27, 26], 11, L.frame, { round: 0.3, n: 1 }));
+  add(null, bar(stem, [52, 58, 68, 80], 11, L.frame, { round: 0.12, n: 1 }));
+  for (const sx of SIDES) add(null, bar([578, 620, 680, 738].map((z, i) => F.at(sx * [25, 29, 37, 46][i], ySplat(z), z)), [31, 29, 27, 26], 11, L.frame, { round: 0.12, n: 1 }));
   // The seat: cord wound over four rails, its four fields meeting along the envelope's folds.
   const [yf, yb, xf, xb, top] = [206, -204, 228, 190, 440];
-  const roll = (a: Vec3, b: Vec3, r: number) => rodAlong([a, b], L.seat, { r, sides: lite ? 8 : 12 });
+  // (Cord, unless the row says another stuff: every cord goes over its rail and in to the fold.)
+  const cord: MaterialRef = L.seat.pattern?.kind === "basket" ? { ...L.seat, pattern: { kind: "cord", mm: 4 } } : L.seat;
   const rr = 15;
-  add("seat", roll(F.at(-xf + 36, yf - 4, top - rr), F.at(xf - 36, yf - 4, top - rr), rr), roll(F.at(-xb + 24, yb + 8, top - rr), F.at(xb - 24, yb + 8, top - rr), rr), ...SIDES.map((sx) => roll(F.at(sx * (xf - 12), yf - 34, top - rr), F.at(sx * (xb - 2), yb + 28, top - rr), rr)));
+  const S2 = lite ? 8 : 14;
+  const roll = (a: Vec3, b: Vec3): Part => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const [nx, ny] = [(b.y - a.y) / l, -(b.x - a.x) / l];
+    return { shape: "sheet", rows: [[0, 12], [0.004, rr], [0.996, rr], [1, 12]].map(([t, r]) => Array.from({ length: S2 + 1 }, (_, k) => {
+      const q = (k / S2) * Math.PI * 2;
+      const c = lerp3(a, b, t);
+      return vec3(c.x + nx * r * Math.cos(q), c.y + ny * r * Math.cos(q), c.z + r * Math.sin(q));
+    })), at: vec3(0, 0, 0), material: cord };
+  };
+  add("seat", roll(F.at(-xf + 30, yf - 4, top - rr), F.at(xf - 30, yf - 4, top - rr)), roll(F.at(-xb + 24, yb + 8, top - rr), F.at(xb - 24, yb + 8, top - rr)), ...SIDES.map((sx) => roll(F.at(sx * (xf - 12), yf - 30, top - rr), F.at(sx * (xb - 2), yb + 28, top - rr))));
   const c = [F.at(-xf + 12, yf - 4, top), F.at(xf - 12, yf - 4, top), F.at(xb - 2, yb + 8, top), F.at(-xb + 2, yb + 8, top)];
-  const [e1, e2] = [F.at(0, 32, top - 7), F.at(0, -26, top - 7)];
-  const field = (a: Vec3, b: Vec3, p: Vec3, q: Vec3): Part => ({ shape: "sheet", rows: Array.from({ length: 5 }, (_, j) => Array.from({ length: 5 }, (_, i) => lerp3(lerp3(a, b, i / 4), lerp3(p, q, i / 4), j / 4))), at: vec3(0, 0, 0), material: L.seat });
-  add("seat", field(c[0], c[1], e1, e1), field(c[2], c[3], e2, e2), field(c[1], c[2], e1, e2), field(c[3], c[0], e2, e1));
-  for (const [i, e] of [[0, e1], [1, e1], [2, e2], [3, e2]] as const) add("seat", rodAlong([c[i], e], L.seat, { r: 2.6, sides: 6 }));
-  add("seat", board([c[0], c[1], c[2], c[3]].map((p) => ({ x: p.x * 0.97, y: p.y })), F.z(top) - 27, 12, L.seat, 2));
+  const [e1, e2] = [F.at(0, 32, top - 10), F.at(0, -26, top - 10)];
+  // Each field's cords run square to its own rail.
+  // (The two that run with the chair lie in their own shadow, as on the photograph.)
+  const deep: MaterialRef = cord.pattern?.kind === "cord" ? { ...cord, pattern: { ...cord.pattern, deep: true } } : cord;
+  const field = (a: Vec3, b: Vec3, p: Vec3, q: Vec3, across: boolean): Part => {
+    const rows = Array.from({ length: 5 }, (_, j) => Array.from({ length: 5 }, (_, i) => lerp3(lerp3(a, b, i / 4), lerp3(p, q, i / 4), j / 4)));
+    return { shape: "sheet", rows, laid: rows.map((row) => row.map((v) => (across ? { x: v.y, y: v.x } : { x: v.x, y: v.y }))), at: vec3(0, 0, 0), material: across ? cord : deep };
+  };
+  add("seat", field(c[0], c[1], e1, e1, false), field(c[2], c[3], e2, e2, false), field(c[1], c[2], e1, e2, true), field(c[3], c[0], e2, e1, true));
+  // The fold itself, where the cords turn down into the seat.
+  const fold: MaterialRef = { ...L.seat, pattern: undefined, colour: tint(L.seat.colour, "#4a2a0c", 0.45) };
+  if (!lite) add("seat", ...[[c[0], e1], [c[1], e1], [c[2], e2], [c[3], e2], [e1, e2]].map(([a, b]) => rodAlong([a, b], fold, { r: 1.1, sides: 4 })));
+  add("seat", board([c[0], c[1], c[2], c[3]].map((p) => ({ x: p.x * 0.97, y: p.y })), F.z(top) - 27, 12, cord, 2));
 }
 
 // ── iron ──
@@ -560,7 +669,7 @@ function viking(K: Kit) {
 function romeo(K: Kit) {
   const { L, add, lite } = K;
   const F = frameOf(K.w, K.d, K.h, K.seatZ, [404, 462, 880, 465, -27]);
-  const S = lite ? 6 : 8;
+  const S = lite ? 6 : 10;
   const iron = (pts: readonly Vec3[], r: number, steps: number) => rodAlong(pts, L.frame, { r, steps, sides: S, lite });
   const front = [F.at(182, 188, 0), F.at(178, 184, 60), F.at(164, 172, 150), F.at(157, 166, 215), F.at(150, 160, 320), F.at(147, 156, 418)];
   const rear = [F.at(170, -190, 0), F.at(167, -187, 60), F.at(154, -174, 150), F.at(148, -168, 215), F.at(142, -160, 320), F.at(140, -158, 424)];
@@ -568,14 +677,14 @@ function romeo(K: Kit) {
     for (const sx of SIDES) {
       // Two rods side by side, bound near their top, on a flat ball of a foot.
       const p = side(pts, sx);
-      for (const o of [-5.5, 5.5]) add(o < 0 ? "legs" : null, rodAlong(p.map((q) => vec3(q.x + o * 0.7, q.y - o * 0.7 * sx, q.z)), L.legs, { r: 5.8, steps: 8, sides: S, lite }));
+      for (const o of [-4.6, 4.6]) add(o < 0 ? "legs" : null, rodAlong(p.map((q) => vec3(q.x + o * 0.7, q.y - o * 0.7 * sx, q.z)), L.legs, { r: 4.9, steps: 8, sides: S + 2, lite }));
       add("legs", lathe([{ r: 0, z: 0 }, { r: 10, z: 0 }, { r: 14, z: 5 }, { r: 13, z: 11 }, { r: 8, z: 14 }, { r: 0, z: 15 }], vec3(p[0].x, p[0].y, 0), L.legs));
-      add(null, rodAlong([atZ(p, F.z(352)), atZ(p, F.z(370))], L.frame, { r: 10.5, sides: 10 }));
+      add(null, rodAlong([atZ(p, F.z(352)), atZ(p, F.z(370))], L.frame, { r: 9.2, sides: 10 }));
     }
   // From each leg a rod bends over under the seat to the next.
   const brace = (a: Vec3, b: Vec3) => {
     const z = [F.z(366), F.z(404), F.z(416)];
-    return iron([vec3(a.x, a.y, z[0]), lerp3(vec3(a.x, a.y, z[1]), vec3(b.x, b.y, z[1]), 0.025), lerp3(vec3(a.x, a.y, z[2]), vec3(b.x, b.y, z[2]), 0.12), lerp3(vec3(a.x, a.y, z[2]), vec3(b.x, b.y, z[2]), 0.88), lerp3(vec3(a.x, a.y, z[1]), vec3(b.x, b.y, z[1]), 0.975), vec3(b.x, b.y, z[0])], 5, 20);
+    return iron([vec3(a.x, a.y, z[0]), lerp3(vec3(a.x, a.y, z[1]), vec3(b.x, b.y, z[1]), 0.025), lerp3(vec3(a.x, a.y, z[2]), vec3(b.x, b.y, z[2]), 0.12), lerp3(vec3(a.x, a.y, z[2]), vec3(b.x, b.y, z[2]), 0.88), lerp3(vec3(a.x, a.y, z[1]), vec3(b.x, b.y, z[1]), 0.975), vec3(b.x, b.y, z[0])], 4.4, 20);
   };
   const [fl, fr, rl, rr] = [side(front, -1)[4], front[4], side(rear, -1)[4], rear[4]];
   add(null, brace(fl, fr), brace(rl, rr), brace(fl, rl), brace(fr, rr));
@@ -585,16 +694,16 @@ function romeo(K: Kit) {
   const y = (z: number) => lerp(-182, -250, (z - 420) / 460);
   const P = (x: number, z: number) => F.at(x, y(z), z);
   const halfHoop = [[134, 412], [138, 470], [152, 560], [168, 645], [173, 710], [166, 766], [142, 818], [102, 854], [52, 870]].map(([x, z]) => P(x, z));
-  add(null, iron([...halfHoop, P(0, 874), ...[...halfHoop].reverse().map((p) => vec3(-p.x, p.y, p.z))], 7.5, lite ? 36 : 56));
+  add(null, iron([...halfHoop, P(0, 874), ...[...halfHoop].reverse().map((p) => vec3(-p.x, p.y, p.z))], 6.5, lite ? 36 : 56));
   for (const sx of SIDES) {
     const heart = [[4, 420], [5, 500], [20, 545], [58, 604], [104, 668], [130, 726], [132, 776], [110, 820], [74, 838], [38, 826], [14, 798], [7, 768], [16, 742], [38, 730], [58, 742], [61, 764], [50, 779], [41, 772], [44, 764]];
-    add(null, iron(heart.map(([x, z]) => P(sx * x, z)), 4.3, lite ? 44 : 76));
+    add(null, iron(heart.map(([x, z]) => P(sx * x, z)), 3.9, lite ? 44 : 76));
   }
   add(null, rodAlong([P(0, 492), P(0, 512)], L.frame, { r: 9, sides: 8 }), rodAlong([P(0, 776), P(0, 790)], L.frame, { r: 8, sides: 8 }));
   const seat = ring(198);
   add("seat", board(ring(182), F.z(426), 8, L.cushion ? K.pan : L.seat, 2));
-  add(L.cushion ? "cushion" : "seat", drum(F.x(198), vec3(0, F.y(4), F.z(433)), 30, 13, L.cushion?.material ?? L.seat, { edge: 16, tuck: 2 }));
-  if (!lite) add(L.cushion ? "cushion" : "seat", welt(inset(seat, 1), F.z(433) + 8, 2.4, L.cushion?.material ?? L.seat));
+  add(L.cushion ? "cushion" : "seat", drum(F.x(198), vec3(0, F.y(4), F.z(433)), 34, 10, L.cushion?.material ?? L.seat, { edge: 9, tuck: 1 }));
+  if (!lite) add(L.cushion ? "cushion" : "seat", welt(inset(seat, 1), F.z(433) + 29, 1.9, L.cushion?.material ?? L.seat));
 }
 
 /** A welted drum and a welted disc between two iron posts with ball ends. */
@@ -687,7 +796,13 @@ function scallops(r: number, y: number, top: number, drop: number, least: number
 function bamboo(K: Kit) {
   const { L, add, lite } = K;
   const F = frameOf(K.w, K.d, K.h, K.seatZ, [478, 624, 850, 385, -30]);
-  const cane = (a: Vec3, b: Vec3, r: number, knots: readonly number[], mat = L.frame, sides = 8) => rodAlong([a, b], mat, { r: [r, r * 0.96, r * 1.02, r * 0.97, r], rings: knots, proud: 1.12, half: 5, sides, steps: 4, lite });
+  const scorch = { ...L.frame, colour: tint(L.frame.colour, "#2a1006", 0.72) };
+  const cane = (a: Vec3, b: Vec3, r: number, knots: readonly number[], mat = L.frame, sides = 8) => {
+    const at = (u: number) => [1.03, 0.95, 1.04, 0.95, 1.02].map((k) => r * k + 0.5)[Math.round(u * 4)];
+    // Each knuckle scorched dark along its ridge.
+    if (!lite) add(null, ...wornRings([a, b], at, knots, scorch, 1.5, 4.5, sides + 2));
+    return rodAlong([a, b], mat, { r: [r * 1.03, r * 0.95, r * 1.04, r * 0.95, r * 1.02], rings: knots, proud: 1.5, half: 4.5, sides: sides + 2, steps: 8, lite });
+  };
   const long = (sx: number, z: number) => F.at(sx * 223, 200 - 0.464 * z, z);
   const rear = (sx: number, z: number) => F.at(sx * 205, -322 + 0.38 * z, z);
   for (const sx of SIDES) {
@@ -713,17 +828,19 @@ function bamboo(K: Kit) {
   const y = (z: number) => 200 - 0.464 * z;
   const B = (x: number, z: number, out = 0) => F.at(x, y(z) + out, z);
   const railAt = (u: number, top: boolean) => (top ? 816 + 26 * (1 - u * u) : 600 - 18 * (1 - u * u));
-  const rail = (top: boolean) => rodAlong([-1, -0.5, 0, 0.5, 1].map((u) => B(u * 223, railAt(u, top), -14 * (1 - u * u))), L.frame, { r: top ? 13.5 : 12, rings: [0.3, 0.5, 0.7], proud: 1.12, half: 5, steps: 12, sides: 10, lite });
+  const rail = (top: boolean) => rodAlong([-1, -0.5, 0, 0.5, 1].map((u) => B(u * 223, railAt(u, top), -14 * (1 - u * u))), L.frame, { r: top ? 13.5 : 12, rings: [0.3, 0.5, 0.7], proud: 1.5, half: 5, steps: 12, sides: 10, lite });
   add(null, rail(true), rail(false));
-  const wrap = L.back;
+  const wrap = { ...L.back, colour: tint(L.back.colour, "#ffd596", 0.3) };
   const bind = (a: Vec3, b: Vec3, r: number) => {
-    const n = 7;
-    return turnedAlong(Array.from({ length: n * 2 + 1 }, (_, i) => lerp3(a, b, i / (n * 2))), Array.from({ length: n * 2 + 1 }, (_, i) => r + (i % 2 ? 1.6 : -0.6)), wrap, 9);
+    // Turn on turn of split cane, each one round.
+    const n = Math.max(4, Math.round(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 5.4));
+    const turn = [-1.2, 1, 1.7, 1];
+    return turnedAlong(Array.from({ length: n * 4 + 1 }, (_, i) => lerp3(a, b, i / (n * 4))), Array.from({ length: n * 4 + 1 }, (_, i) => r + turn[i % 4]), wrap, 12);
   };
   for (const sx of SIDES) {
-    add(null, rodAlong([B(sx * 163, 606), B(sx * 163, 822)], L.frame, { r: 11.5, rings: [0.5], proud: 1.1, half: 5, sides: 9, lite }));
+    add(null, rodAlong([B(sx * 163, 606), B(sx * 163, 822)], L.frame, { r: 11.5, rings: [0.5], proud: 1.3, half: 5, sides: 9, lite }));
     if (lite) continue;
-    add(null, bind(long(sx, 776), long(sx, 812), 17), bind(B(sx * 163, 612, -5), B(sx * 163, 640, -3), 13.6), bind(B(sx * 163, 784, -3), B(sx * 163, 812, -4), 13.6), bind(B(sx * 176, 594, -5), B(sx * 206, 598, -2), 14), bind(B(sx * 174, 824, -5), B(sx * 206, 819, -2), 15));
+    add(null, bind(long(sx, 786), long(sx, 826), 17), bind(B(sx * 163, 612), B(sx * 163, 640), 13.6), bind(B(sx * 163, 784), B(sx * 163, 812), 13.6), bind(B(sx * 176, 594, -5), B(sx * 206, 598, -2), 14), bind(B(sx * 174, 824, -5), B(sx * 206, 819, -2), 15));
   }
   const reeds = lite ? 11 : 15;
   for (let i = 0; i < reeds; i++) {
@@ -744,7 +861,7 @@ function versailles(K: Kit) {
   for (const sx of SIDES) {
     add("legs", plank(long(sx, 0), long(sx, 432), 44, 24, L.legs));
     add(null, plank(long(sx, 431), long(sx, 742), 44, 24, L.frame, 0.2));
-    add("legs", plank(rear(sx, 0), rear(sx, 580), 40, 22, L.legs));
+    add("legs", plank(rear(sx, 0), rear(sx, 540), 40, 22, L.legs));
   }
   const board2 = (a: Vec3, b: Vec3, tall: number, t: number) => bar([a, b], tall, t, L.frame, { round: 0.15, n: 1 });
   add(null, board2(long(-1, 188), long(1, 188), 48, 20), board2(rear(-1, 150), rear(1, 150), 42, 20));
@@ -752,10 +869,10 @@ function versailles(K: Kit) {
   const seat: SeatShape = { wf: 396, wb: 372, yf: 222, yb: -166, rf: 20, rb: 20 };
   const line = seatOutline(F, seat);
   const thick = F.z(432) - F.z(392);
-  add(null, { shape: "extrude", outline: { outline: line }, holes: [{ outline: [...inset(line, 34)].reverse() }], h: thick, at: vec3(0, 0, F.z(392)), bevel: { mm: 6, segments: 3 }, material: L.frame });
-  const [y0, y1] = [F.y(-166) + 30, F.y(222) - 30];
+  add(null, { shape: "extrude", outline: { outline: line }, holes: [{ outline: [...inset(line, 29)].reverse() }], h: thick, at: vec3(0, 0, F.z(392)), bevel: { mm: 6, segments: 3 }, material: L.frame });
+  const [y0, y1] = [F.y(-166) + 25, F.y(222) - 25];
   // The cane gives a little in its middle; so the seat has a depth, which a cut seat takes.
-  add("seat", web((v) => lerp(F.x(186), F.x(198), v) - 30, (x, v) => vec3(x, lerp(y0, y1, v), F.z(432) - 3 - 16 * v * (1 - v)), L.seat, 4));
+  add("seat", web((v) => lerp(F.x(186), F.x(198), v) - 25, (x, v) => vec3(x, lerp(y0, y1, v), F.z(432) - 3 - 16 * v * (1 - v)), L.seat, 4));
   // The back: its own small framed panel between the rails, leaning with them, rising past their ends.
   const lean = (z: number) => F.y(232 - 0.54 * z);
   const [lo, hi, half] = [F.z(622), F.z(798), F.x(197)];
@@ -765,10 +882,10 @@ function versailles(K: Kit) {
   for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]] as const)
     for (let i = 0; i <= 5; i++) {
       const q = rad(a0 + i * 18);
-      ring.push(P(sx * (half - 13 - c) + c * Math.cos(q), (sz > 0 ? hi - 13 - c : lo + 13 + c) + c * Math.sin(q)));
+      ring.push(P(sx * (half - 10.5 - c) + c * Math.cos(q), (sz > 0 ? hi - 10.5 - c : lo + 10.5 + c) + c * Math.sin(q)));
     }
-  add(null, bandAlong(ring, () => barSection(26, 30, 0.16, 2), L.frame, { closed: true }));
-  add("backPanel", web(() => half - 24, (x, v) => P(x, lerp(lo + 24, hi - 24, v), 4), K.panel));
+  add(null, bandAlong(ring, () => barSection(21, 28, 0.1, 2), L.frame, { closed: true }));
+  add("backPanel", web(() => half - 19, (x, v) => P(x, lerp(lo + 19, hi - 19, v), 4), K.panel));
 }
 
 // ── carved and woven ──
@@ -777,7 +894,7 @@ function versailles(K: Kit) {
 function artDeco(K: Kit) {
   const { L, add, lite } = K;
   const F = frameOf(K.w, K.d, K.h, K.seatZ, [486, 470, 900, 428, -26]);
-  const S = lite ? 7 : 10;
+  const S = lite ? 7 : 14;
   const front = [F.at(210, 176, 0), F.at(192, 158, 110), F.at(178, 144, 250), F.at(168, 134, 394)];
   const rear = [F.at(213, -236, 0), F.at(192, -208, 110), F.at(176, -185, 250), F.at(171, -174, 400), F.at(171, -180, 520), F.at(180, -204, 700), F.at(193, -240, 900)];
   const seam = uAtZ(rear, F.z(394));
@@ -817,7 +934,7 @@ function artDeco(K: Kit) {
 function bistro(K: Kit) {
   const { L, add, lite } = K;
   const F = frameOf(K.w, K.d, K.h, K.seatZ, [450, 480, 880, 440, -26]);
-  const S = lite ? 7 : 10;
+  const S = lite ? 7 : 14;
   const brass = metalMaterial("#6f5a3a");
   const black = matte("#1a1918");
   const under = 391;

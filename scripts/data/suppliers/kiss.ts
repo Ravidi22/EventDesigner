@@ -22,30 +22,30 @@ const C = {
   glossBlack: "#161616",
   gold: "#D9B04A",
   /** The gilt paint of the chiavari and the gold Napoleon: older and browner than polished gold. */
-  gilt: "#BD9A52",
+  gilt: "#C2A275",
   /** The brushed tube of the Vegas, and the pale polished one of the Belmond. */
   brushedGold: "#CDA872",
-  paleGold: "#EBCB90",
+  paleGold: "#FFD092",
   /** The solid moulded gold of Venezia and Chanel: redder than the gilt of the chiavari. */
-  mouldedGold: "#CF9340",
+  mouldedGold: "#F2B264",
   silver: "#D0D4D8",
   clear: "#E9EFF2",
   beige: "#DCCFBD",
   mocha: "#E2D7C7",
   wood: "#A87D52",
-  lightOak: "#C69D6B",
+  lightOak: "#C7965F",
   paleRattan: "#E3C6A6",
-  honeyOak: "#B47A42",
+  honeyOak: "#A26B38",
   safariOak: "#94602F",
-  safariCord: "#C68A4C",
+  safariCord: "#DF9D58",
   caramelWood: "#B67B43",
-  honeyTeak: "#A97E52",
-  goldenCane: "#D3AF74",
+  honeyTeak: "#8F6C4B",
+  goldenCane: "#D2A459",
   rubbed: "#A69788",
   brushedWood: "#8C7668",
-  paleOak: "#BE9670",
-  limedOak: "#BB9B74",
-  paperCord: "#D6C2A3",
+  paleOak: "#B98F6B",
+  limedOak: "#BD966A",
+  paperCord: "#DDBF93",
   washOak: "#A69076",
   darkWood: "#6E4B3C",
   bamboo: "#B87634",
@@ -89,7 +89,7 @@ function stSeat(colour: `#${string}`): Record<string, Finish> {
  *  striped photograph (seen 2026-11-30), so its shades stop the seat's stripes there with the finish
  *  model's explicit "plain" (`skirt: "plain"`); the dining chair's striped photographs show no skirt
  *  at all, so its skirt is left as it was. */
-const ST_BAND = { beige: "#ccbdaa", black: "#2a2927", yellow: "#e8b255", green: "#a2af74" } as const;
+const ST_BAND = { beige: "#bdab92", black: "#2a2927", yellow: "#e8b255", green: "#a2af74" } as const;
 function stStriped(key: keyof typeof ST_BAND, name: string, swatch: string, id: number, opts: { skirt?: "plain" } = {}): ShadeDef {
   const finishes = stSeat(ST_BAND[key]);
   if (opts.skirt === "plain") finishes.skirt = { pattern: { kind: "plain" } };
@@ -128,12 +128,14 @@ const PIECES: Record<
 > = {
   // A white cushion on every frame; the black chair's is black, the clear one's white.
   chiavari: { cushion: "seat", pieces: { cushion: { colour: C.white, material: "velvet" } }, shades: { black: { cushion: { colour: C.black } } }, shadeFinishes: { gold: { frame: { shine: "satin" } }, silver: { frame: { shine: "satin" } } } },
+  // A wash of pale paint rubbed back on warm oak, the turned edges worn through to cream.
+  wash: { finishes: { frame: { colour: "#9C7650", material: "wood", grain: "washed" }, seat: { colour: "#CBA478", material: "wood", grain: "washed" } } },
   // Natural caramel wood Chiavari: solid smooth wood seat (NO cane on seat), open-weave cane ONLY on upper back panel!
   "chiavari-wood-cane": {
     finishes: {
-      frame: { colour: C.caramelWood, material: "wood" },
-      seat: { colour: "#C48A50", material: "wood" },
-      backPanel: { colour: "#C99C62", material: "velvet", pattern: { kind: "cane", colour: "#6E4722" } },
+      frame: { colour: "#BF7A42", material: "wood" },
+      seat: { colour: "#C98A55", material: "wood" },
+      backPanel: { colour: "#C48A4C", material: "velvet", pattern: { kind: "cane", colour: "#47200B" } },
     },
   },
   // White wood Chiavari: smooth white seat rail (NO cane on seat), bright white cane on upper back panel, domed oatmeal-linen cushion!
@@ -143,8 +145,8 @@ const PIECES: Record<
     finishes: {
       frame: { colour: C.white, material: "ceramic", shine: "satin" },
       seat: { colour: C.white, material: "ceramic", shine: "satin" },
-      backPanel: { colour: "#F3F2EE", material: "linen", pattern: { kind: "cane", colour: "#D8D4CC" } },
-      cushion: { colour: C.oatmeal, material: "linen" },
+      backPanel: { colour: "#F3F2EE", material: "linen", pattern: { kind: "cane", colour: "#A29E97" } },
+      cushion: { colour: "#D2C6B6", material: "linen" },
     },
   },
   // Napoleon III: glossy black resin frame + satin black built-in cushion; gold shade with beige velvet seat.
@@ -154,7 +156,7 @@ const PIECES: Record<
     shades: { black: { cushion: { colour: "#232323" } }, "gold-velvet": { cushion: { colour: C.beige } } },
     shadeFinishes: {
       "gold-velvet": { frame: { shine: "satin" } },
-      black: { frame: { colour: C.glossBlack, material: "ceramic", shine: "gloss" }, cushion: { colour: "#242424", material: "leather", shine: "satin" } },
+      black: { frame: { colour: C.glossBlack, material: "ceramic", shine: "gloss" }, cushion: { colour: "#101011", material: "leather", shine: "satin" } },
     },
   },
   // Venezia & Chanel: reference gold photographs show bare solid moulded gold seats (no white cushion).
@@ -164,30 +166,34 @@ const PIECES: Record<
   chanel: {
     finishes: { frame: { shine: "satin" } },
   },
+  // Diamond: oiled oak, its open grain plain on the seat, the turned parts redder.
+  diamond: {
+    finishes: { frame: { colour: "#9C6A40", material: "wood" }, seat: { colour: "#C09068", material: "wood" } },
+  },
   ixim: {
     cushion: "seat",
     pieces: { cushion: { colour: "#F2F2F0", material: "velvet" } },
     shades: { black: { cushion: { colour: C.black } } },
     shadeFinishes: {
-      white: { frame: { colour: C.coolWhite, material: "ceramic", shine: "satin" } },
-      black: { frame: { colour: C.black, material: "ceramic", shine: "satin" } },
+      white: { frame: { colour: C.coolWhite, material: "ceramic", shine: "gloss" } },
+      black: { frame: { colour: C.glossBlack, material: "ceramic", shine: "gloss" } },
     },
   },
   // Vienna: all-white smooth resin frame & seat rail (NO cane on seat rail!), white open cane ONLY in back oval!
   vienna: {
     cushion: "seat",
-    pieces: { cushion: { colour: C.white, material: "velvet" } },
+    pieces: { cushion: { colour: "#F6F6F7", material: "velvet" } },
     finishes: {
-      frame: { colour: "#F2F3F5", material: "ceramic", shine: "satin" },
-      seat: { colour: "#F2F3F5", material: "ceramic", shine: "satin" },
-      backPanel: { colour: "#F3F3F1", material: "linen", pattern: { kind: "cane", colour: "#D6D6D2" } },
+      frame: { colour: "#F3F3F1", material: "ceramic", shine: "satin" },
+      seat: { colour: "#F3F3F1", material: "ceramic", shine: "satin" },
+      backPanel: { colour: "#F3F3F1", material: "linen", pattern: { kind: "cane", colour: "#A5A5A1" } },
     },
   },
   // Vegas: brushed silver/gold round metal frame + velvet seat & upper pad above the X + rosette!
   vegas: {
     cushion: "seat-back",
     pieces: { frame: { colour: C.brushedGold, material: "metal" }, cushion: { material: "velvet" } },
-    finishes: { frame: { shine: "satin" } },
+    finishes: { frame: { shine: "satin" }  },
     shades: { white: { frame: { colour: C.silver } } },
     shadeFinishes: { white: { frame: { colour: C.silver, material: "metal", shine: "satin" } } },
   },
@@ -202,7 +208,7 @@ const PIECES: Record<
       ].map(([k, c, mat]) => [k, { frame: { colour: c, material: mat as MaterialName } }]),
     ),
     shadeFinishes: Object.fromEntries(
-      ["white-white", "white-lightblue", "white-blue", "white-green", "black-black", "black-green"].map((k) => [
+      ["white-white", "white-lightblue", "white-blue", "white-green", "black-black", "black-green", "gold-burgundy", "gold-white", "gold-black", "gold-lightblue"].map((k) => [
         k,
         { frame: { shine: "satin" as const } },
       ]),
@@ -211,6 +217,7 @@ const PIECES: Record<
   "belmond-boucle": {
     pieces: { frame: { colour: C.black, material: "ceramic" } },
     finishes: { frame: { colour: "#1A1A1A", material: "ceramic", shine: "satin" } },
+    shadeFinishes: { mocha: { seat: { colour: "#E8D4BD" }, back: { colour: "#E8D4BD" } } },
   },
   madonna: {
     pieces: { frame: { material: "wood" } },
@@ -221,9 +228,9 @@ const PIECES: Record<
       ]),
     ),
     shadeFinishes: Object.fromEntries(
-      ["white", "mustard", "lightblue", "green", "black", "burgundy"].map((v) => [
-        `white-${v}`,
-        { frame: { colour: "#F5F4F1", material: "ceramic", shine: "matte" } },
+      ["white", "mustard", "lightblue", "green", "black", "burgundy"].flatMap((v) => [
+        [`white-${v}`, { frame: { colour: "#F5F4F1", material: "ceramic" as const, shine: "matte" as const }, ...(v === "white" && { seat: { colour: "#EEECE5", material: "linen" as const }, back: { colour: "#EEECE5", material: "linen" as const } }) }],
+        [`natural-${v}`, { frame: { colour: C.paleOak, material: "wood" as const, grain: "figured" as const }, ...(v === "white" && { seat: { colour: "#EEECE5", material: "linen" as const }, back: { colour: "#EEECE5", material: "linen" as const } }) }],
       ]),
     ),
   },
@@ -232,29 +239,30 @@ const PIECES: Record<
     pieces: { frame: { colour: C.darkWood, material: "wood" } },
     finishes: {
       frame: { colour: C.darkWood, material: "wood", grain: "figured" },
-      seat: { colour: "#222222", material: "linen", pattern: { kind: "chevron", colours: ["#1e1e1e", "#f4f2ee"], sizeMm: 155, direction: "along" } },
-      backPanel: { colour: "#222222", material: "linen", pattern: { kind: "chevron", colours: ["#1e1e1e", "#f4f2ee"], sizeMm: 145, direction: "along" } },
+      seat: { colour: "#222222", material: "linen", pattern: { kind: "chevron", colours: ["#1e1e1e", "#eee5d6"], sizeMm: 155, direction: "along" } },
+      backPanel: { colour: "#222222", material: "linen", pattern: { kind: "chevron", colours: ["#1e1e1e", "#eee5d6"], sizeMm: 145, direction: "along" } },
     },
   },
   // Australian: distressed grey-taupe/mushroom frame with slightly warmer tan seat center!
   australian: {
     shadeFinishes: {
+      black: { frame: { colour: "#2B2A2E", material: "wood", grain: "figured" }, seat: { colour: "#2B2A2E", material: "wood", grain: "figured" } },
       rubbed: { frame: { colour: "#A79081", material: "wood", grain: "limed" }, seat: { colour: "#9C877B", material: "wood" } },
     },
   },
   // Nairobi: honey oak frame + tight woven rattan seat inset + open octagonal cane back medallion!
   nairobi: {
     finishes: {
-      frame: { colour: C.honeyOak, material: "wood" },
-      seat: { colour: "#D8954F", material: "rattan" },
-      backPanel: { colour: "#C99A5C", material: "linen", pattern: { kind: "cane", colour: "#6A4522" } },
+      frame: { colour: C.honeyOak, material: "wood", grain: "figured" },
+      seat: { colour: "#E08F4A", material: "rattan" },
+      backPanel: { colour: "#C69A66", material: "linen", pattern: { kind: "cane", colour: "#4A2A12" } },
     },
   },
   // Safari: honey-brown oak frame + tight rattan seat inset + lighter tan twisted paper-cord back!
   safari: {
     finishes: {
       frame: { colour: C.safariOak, material: "wood", grain: "figured" },
-      seat: { colour: "#D8954F", material: "rattan" },
+      seat: { colour: "#E08F4A", material: "rattan" },
       backPanel: { colour: C.safariCord, material: "linen" },
     },
   },
@@ -281,14 +289,14 @@ const PIECES: Record<
   },
   // Bamboo folding: glossy honey-amber tortoise bamboo with dark burn spots (C.bamboo is its shade's swatch)!
   "bamboo-folding": {
-    finishes: { frame: { colour: "#BF6F2A", material: "wood", grain: "tortoise", shine: "gloss" } },
+    finishes: { frame: { colour: "#B8662B", material: "wood", grain: "tortoise", shine: "gloss" }, seat: { colour: "#CE8D48", material: "wood" }, back: { colour: "#CB8743", material: "wood" } },
   },
   // Versailles folding: honey teak timber frame + golden open cane seat & back inserts!
   versailles: {
     finishes: {
       frame: { colour: C.honeyTeak, material: "wood" },
-      seat: { colour: C.goldenCane, material: "linen", pattern: { kind: "cane", colour: "#7C582D" } },
-      backPanel: { colour: C.goldenCane, material: "linen", pattern: { kind: "cane", colour: "#7C582D" } },
+      seat: { colour: C.goldenCane, material: "linen", pattern: { kind: "cane", colour: "#6A4216" } },
+      backPanel: { colour: C.goldenCane, material: "linen", pattern: { kind: "cane", colour: "#6A4216" } },
     },
   },
   // San Tropez dining & bar: matte/satin black wrought-iron frame; satin white leatherette on white shade!

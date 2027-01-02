@@ -9,7 +9,7 @@
 //
 // Each row is built the way the catalog's 3D pane builds it (lib/scene/item-scene.ts itemScene), in
 // the shade being checked (itemScene's `variantId`). The colours and widths below were read off the
-// photographs (2026-11-30), independently of the data: a coloured band and a cream one, the same
+// photographs (2026-11-30; the beige again on 2027-01-02, from its dark side to its light one), independently of the data: a coloured band and a cream one, the same
 // fabric on both chairs.
 import { itemScene } from "@/lib/scene/item-scene";
 import type { BodyNode, Part } from "@/lib/scene/types";
@@ -24,7 +24,7 @@ const assert = (ok: boolean, what: string) => {
 const CREAM = "#e2ded4";
 /** Shade key → the coloured band, read off its photographs. */
 const READ: Record<string, string> = {
-  "beige-stripes": "#ccbdaa",
+  "beige-stripes": "#bdab92",
   "black-stripes": "#2a2927",
   "yellow-stripes": "#e8b255",
   "green-stripes": "#a2af74",

@@ -298,10 +298,56 @@ function extrudeGeometry(outline: BuiltOutline, h: number, holes?: BuiltOutline[
     } else g = sharp();
     g.clearGroups();
     g.rotateX(-Math.PI / 2);
+    shadeCurves(g);
     return g;
   } catch {
     return new BufferGeometry();
   }
+}
+
+/** Two facets that meet at less than this are one curve cut into steps; past it they meet at an edge. */
+const CURVE_COS = Math.cos(rad(36));
+
+/** The shading of a cut body (three gives every facet its own flat normal, so a rounded corner read as a
+ *  row of planes): each corner takes the facets round it that bend less than CURVE_COS from its own,
+ *  weighted by their SIZE, so a flat top stays flat right up to its rounded edge. In place, non-indexed. */
+function shadeCurves(g: BufferGeometry): void {
+  const pos = g.getAttribute("position");
+  if (!pos || g.index) return;
+  const n = pos.count - (pos.count % 3);
+  const face = new Float64Array(n);
+  const unit = new Float64Array(n);
+  const at = new Map<string, number[]>();
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  for (let t = 0; t < n; t += 3) {
+    a.fromBufferAttribute(pos, t);
+    b.fromBufferAttribute(pos, t + 1).sub(a);
+    c.fromBufferAttribute(pos, t + 2).sub(a);
+    b.cross(c).toArray(face, t);
+    const l = b.length() || 1;
+    for (let k = 0; k < 3; k++) {
+      unit[t + k] = face[t + k] / l;
+      const key = `${Math.round(pos.getX(t + k) / OUTLINE_WELD_M)},${Math.round(pos.getY(t + k) / OUTLINE_WELD_M)},${Math.round(pos.getZ(t + k) / OUTLINE_WELD_M)}`;
+      const list = at.get(key);
+      if (list) list.push(t);
+      else at.set(key, [t]);
+    }
+  }
+  const normal = new Float32Array(pos.count * 3);
+  for (let t = 0; t < n; t += 3)
+    for (let k = 0; k < 3; k++) {
+      const key = `${Math.round(pos.getX(t + k) / OUTLINE_WELD_M)},${Math.round(pos.getY(t + k) / OUTLINE_WELD_M)},${Math.round(pos.getZ(t + k) / OUTLINE_WELD_M)}`;
+      let [x, y, z] = [0, 0, 0];
+      for (const f of at.get(key)!)
+        if (unit[f] * unit[t] + unit[f + 1] * unit[t + 1] + unit[f + 2] * unit[t + 2] > CURVE_COS) {
+          x += face[f];
+          y += face[f + 1];
+          z += face[f + 2];
+        }
+      const l = Math.hypot(x, y, z) || 1;
+      normal.set([x / l, y / l, z / l], (t + k) * 3);
+    }
+  g.setAttribute("normal", new Float32BufferAttribute(normal, 3));
 }
 
 /** Whether `p` lies inside the polygon `pts` (its curves read as straight — enough to say which face
@@ -742,7 +788,7 @@ function pleated(path: Point[], pleatMm: number, amplitudeMm: number): Point[] {
 /** A cloth in the air (Part "sheet" — a sail, a swag): its grid as given, plan mm into three metres,
  *  stitched into quads and smooth-shaded — and stitched AGAIN with the winding reversed over its own
  *  copy of the points, so it is lit from below as well as above whatever the material's side. */
-function sheetGeometry(rows: Vec3[][], own = false): BufferGeometry {
+function sheetGeometry(rows: Vec3[][], own = false, laid?: Point[][]): BufferGeometry {
   const R = rows.length;
   const C = R ? rows[0].length : 0;
   const g = new BufferGeometry();
@@ -759,7 +805,8 @@ function sheetGeometry(rows: Vec3[][], own = false): BufferGeometry {
     rows.forEach((row, j) =>
       row.forEach((q, i) => {
         pos.push(m(q.x), m(q.z), m(q.y));
-        uv.push(m(own ? across[j][i] : q.x), m(own ? up[j] : q.y));
+        const on = laid?.[j]?.[i];
+        uv.push(m(on ? on.x : own ? across[j][i] : q.x), m(on ? on.y : own ? up[j] : q.y));
       }),
     );
   const idx: number[] = [];
@@ -1288,6 +1335,9 @@ function tilted(g: BufferGeometry, tiltDeg: number | undefined): BufferGeometry 
   return g;
 }
 
+/** A turned tube's groove sharper than this is an edge, not a curve. */
+const TURNED_GROOVE = rad(22);
+
 /** A 3D swept tube along `part.points` (plan mm, z up) using Rotation-Minimizing Frames so planar
  *  S-curves and hoops never kink or twist. Supports per-point radius tapering and optional end caps. */
 function tubeGeometry(part: Extract<Part, { shape: "tube" }>): BufferGeometry {
@@ -1393,58 +1443,89 @@ function tubeGeometry(part: Extract<Part, { shape: "tube" }>): BufferGeometry {
   }
 
   // Cumulative arc length for metre UVs.
-  const arcLen = [0];
+  const arcLen = [m(part.startMm ?? 0)];
   for (let i = 1; i < count; i++) arcLen.push(arcLen[i - 1] + pts[i].distanceTo(pts[i - 1]));
   const rMax = Math.max(...radii);
 
+  // How the surface leans between one station and the next, and at each: a rounded swell is shaded as one
+  // curve, but the bottom of a groove (a ring's foot, the cut between two beads) is an EDGE. Averaged
+  // there, as three's own normals are, a turned ring melted into its rod (TURNED_GROOVE_DEG).
+  const lean = pts.map((p, i) => (i + 1 < count ? Math.atan2(radii[i + 1] - radii[i], Math.max(1e-7, p.distanceTo(pts[i + 1]))) : 0));
+  const area = pts.map((p, i) => (i + 1 < count ? p.distanceTo(pts[i + 1]) * (radii[i] + radii[i + 1]) + 1e-12 : 0));
+  const leansAt = (i: number): number[] => {
+    const before = i > 0 ? i - 1 : closed ? count - 2 : -1;
+    const after = i < count - 1 ? i : closed ? 0 : -1;
+    if (before < 0) return [lean[after]];
+    if (after < 0) return [lean[before]];
+    if (lean[after] - lean[before] > TURNED_GROOVE) return [lean[before], lean[after]];
+    return [(lean[before] * area[before] + lean[after] * area[after]) / (area[before] + area[after])];
+  };
+
   const positions: number[] = [];
+  const shading: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
   const ringStride = radialSegs + 1;
+  /** Each station's ring as the stretch before it and the stretch after it use it (one, but at a groove). */
+  const rings: { into: number; out: number }[] = [];
 
   for (let i = 0; i < count; i++) {
     const p = pts[i];
     const r = radii[i];
     const n = normals[i];
     const b = binormals[i];
-    for (let j = 0; j <= radialSegs; j++) {
-      const phi = (j / radialSegs) * Math.PI * 2;
-      const c = Math.cos(phi);
-      const s = Math.sin(phi);
-      positions.push(p.x + r * (c * n.x + s * b.x), p.y + r * (c * n.y + s * b.y), p.z + r * (c * n.z + s * b.z));
-      uvs.push((j / radialSegs) * 2 * Math.PI * rMax, arcLen[i]);
+    const t = tangents[i];
+    const first = positions.length / 3;
+    const leans = leansAt(i);
+    for (const a of leans) {
+      const [ca, sa] = [Math.cos(a), Math.sin(a)];
+      for (let j = 0; j <= radialSegs; j++) {
+        const phi = (j / radialSegs) * Math.PI * 2;
+        const c = Math.cos(phi);
+        const s = Math.sin(phi);
+        const [ox, oy, oz] = [c * n.x + s * b.x, c * n.y + s * b.y, c * n.z + s * b.z];
+        positions.push(p.x + r * ox, p.y + r * oy, p.z + r * oz);
+        shading.push(ox * ca - t.x * sa, oy * ca - t.y * sa, oz * ca - t.z * sa);
+        uvs.push((j / radialSegs) * 2 * Math.PI * rMax, arcLen[i]);
+      }
     }
+    rings.push({ into: first, out: first + (leans.length - 1) * ringStride });
   }
   for (let i = 0; i < count - 1; i++) {
     for (let j = 0; j < radialSegs; j++) {
-      const a = i * ringStride + j;
-      const b = (i + 1) * ringStride + j;
-      const c = (i + 1) * ringStride + j + 1;
-      const d = i * ringStride + j + 1;
-      indices.push(a, d, b, b, d, c);
+      const a = rings[i].out + j;
+      const b = rings[i + 1].into + j;
+      indices.push(a, a + 1, b, b, a + 1, b + 1);
     }
   }
 
-  // Flat end caps on open tubes, each facing out along the tube (turned in, a cut rod was seen into).
+  // Flat end caps on open tubes, each facing out along the tube (turned in, a cut rod was seen into), on
+  // points of their own: shared with the side, a cut end was shaded round.
   if (!closed) {
-    // Start cap
-    const sCenter = positions.length / 3;
-    positions.push(pts[0].x, pts[0].y, pts[0].z);
-    uvs.push(0, 0);
-    for (let j = 0; j < radialSegs; j++) indices.push(sCenter, j + 1, j);
-    // End cap
-    const eRing = (count - 1) * ringStride;
-    const eCenter = positions.length / 3;
-    positions.push(pts[count - 1].x, pts[count - 1].y, pts[count - 1].z);
-    uvs.push(0, arcLen[count - 1]);
-    for (let j = 0; j < radialSegs; j++) indices.push(eCenter, eRing + j, eRing + j + 1);
+    for (const [i, way] of [[0, -1], [count - 1, 1]] as const) {
+      const ring = rings[i].into;
+      const t = tangents[i];
+      const centre = positions.length / 3;
+      positions.push(pts[i].x, pts[i].y, pts[i].z);
+      uvs.push(0, arcLen[i]);
+      for (let j = 0; j < radialSegs; j++) {
+        positions.push(positions[(ring + j) * 3], positions[(ring + j) * 3 + 1], positions[(ring + j) * 3 + 2]);
+        uvs.push(uvs[(ring + j) * 2], uvs[(ring + j) * 2 + 1]);
+      }
+      for (let j = 0; j <= radialSegs; j++) shading.push(t.x * way, t.y * way, t.z * way);
+      for (let j = 0; j < radialSegs; j++) {
+        const [q, k] = [centre + 1 + j, centre + 1 + ((j + 1) % radialSegs)];
+        if (way < 0) indices.push(centre, k, q);
+        else indices.push(centre, q, k);
+      }
+    }
   }
 
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  g.setAttribute("normal", new Float32BufferAttribute(shading, 3));
   g.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
   g.setIndex(indices);
-  g.computeVertexNormals();
   return g;
 }
 
@@ -1496,7 +1577,7 @@ export function partGeometry(part: Part): BufferGeometry {
       return ribbonGeometry(part.path, part.h, part.pleatMm, part.amplitudeMm, part.scallop);
     case "sheet":
       if (part.shade && !part.closed) return clothGeometry(part.rows, part.shade);
-      return part.closed ? skinGeometry(part.rows, part.facing === "front" ? "front" : undefined, part.laid, part.only) : sheetGeometry(part.rows, part.facing === "own");
+      return part.closed ? skinGeometry(part.rows, part.facing === "front" ? "front" : undefined, part.laid, part.only) : sheetGeometry(part.rows, part.facing === "own", part.laid);
     case "panel":
       return panelGeometry(part);
     case "tube":
@@ -1738,15 +1819,14 @@ function patternFrame(g: BufferGeometry, shape: Part["shape"]): BufferGeometry {
  * seat's rim — an extrude's walls, 40 mm high — read the 900 mm grain as stripes straight up the
  * edge, and a lying box rail's sides the same. Each flat triangle of a box or an extrude takes, in
  * the part's own frame before it is placed (so a tilted or turned part keeps its grain), the part's
- * longest extent that lies in its face as v — up a post, along a rail, side to side across a seat's
- * top and its front rim — and the face's other in-plane axis as u, both in metres as `planar` is.
+ * longest extent that lies in its face as v — up a post, along a rail, along a seat's front rim — and the face's other in-plane axis as u, both in metres as `planar` is.
  * A cylinder or a lathe lays its level faces flat; a DISC of one (lower than it is wide: a round
  * seat, its rim 34 mm high) runs v round its rim, a tall one keeps v up its side. A torus is
  * swapped as a pattern's is: v round the ring. Sweeps already run v along the rod. A SHEET (a
  * moulded band: an oval back's frame, a crest rail) runs v along its path and u across its profile,
  * where its plain UVs are a view from above — straight stripes across an upright oval (round 8's
- * reviewers). A level face of a box or an extrude runs side to side unless the part is clearly
- * deeper than wide (a seat's grain runs across it). Only timber comes here: every other surface
+ * reviewers). A level face of a box or an extrude runs front to back, as the supplier's seats
+ * do laid flat off their photographs (2027-01-02), unless the part is clearly wider than deep (a bench). Only timber comes here: every other surface
  * keeps its UVs.
  */
 function timberFrame(g: BufferGeometry, part: Part): BufferGeometry {
@@ -1798,7 +1878,7 @@ function timberFrame(g: BufferGeometry, part: Part): BufferGeometry {
     n.normalize();
     // The longest of the part's own axes that lies in this face (not along its normal).
     const level = Math.abs(n.y) >= 0.9;
-    const axis = level ? (ext[2] > ext[0] * 1.33 ? 2 : 0) : (axes.find((k) => Math.abs(n.getComponent(k)) < 0.9) ?? axes[0]);
+    const axis = level ? (ext[0] > ext[2] * 1.33 ? 0 : 2) : (axes.find((k) => Math.abs(n.getComponent(k)) < 0.9) ?? axes[0]);
     along.set(0, 0, 0).setComponent(axis, 1);
     along.addScaledVector(n, -along.dot(n)).normalize();
     across.crossVectors(n, along);
@@ -1855,7 +1935,7 @@ export function bodyGeometry(body: BodyNode): Built[] {
     if (onFace) panelFaceUv(g, part);
     if (material.texture === "timber" && !material.pattern) g = timberFrame(g, part);
     g.applyMatrix4(partMatrix(part.at, rotDegOf(part)));
-    if (material.pattern) g = part.shape === "sheet" && material.pattern.kind === "cane" ? (part.facing === "own" ? g : sheetAlongUv(g, part.rows)) : patternFrame(g, part.shape);
+    if (material.pattern) g = part.shape === "sheet" && !part.closed && (material.pattern.kind === "cane" || material.pattern.kind === "cord") ? (part.facing === "own" || part.laid ? g : sheetAlongUv(g, part.rows)) : patternFrame(g, part.shape);
     group.pieces.push(g);
     if (!onFace) group.fromAbove.push(g);
   }
@@ -2103,6 +2183,7 @@ export function geometrySignature(body: BodyNode): string {
         num(p.tubularSegments ?? 0);
         num(p.closed ? 1 : 0);
         num(p.smooth === false ? 0 : 1);
+        num(p.startMm ?? 0);
         num(p.rotDeg ?? 0);
         num(p.points.length);
         for (const q of p.points) v3(q);

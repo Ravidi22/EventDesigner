@@ -60,7 +60,7 @@ export const tube = (
   r: number,
   at: Vec3 = vec3(0, 0, 0),
   material?: MaterialRef,
-  opts?: { radii?: number[]; radialSegments?: number; tubularSegments?: number; closed?: boolean; smooth?: boolean; rotDeg?: number },
+  opts?: { radii?: number[]; radialSegments?: number; tubularSegments?: number; closed?: boolean; smooth?: boolean; startMm?: number; rotDeg?: number },
 ): Part => {
   const p: Part = { shape: "tube", points, r, at, ...opts };
   if (material) p.material = material;
