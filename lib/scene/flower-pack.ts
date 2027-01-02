@@ -42,6 +42,8 @@ const SINK = 0.3;
 const RAGGED = 0.34;
 /** A mophead lies deeper than the rest, and they crowd over its edge: it is the ground a florist sets roses in. */
 const MOP_SINK = 0.26;
+/** Among leaves a head on the steep side comes out by this share of itself: the leaves hang over it there. */
+const FOOT_OUT = 0.3;
 const MOP_ROOM = 0.82;
 /** …and among leaves it stands out of them. */
 const PROUD = 0.1;
@@ -54,6 +56,8 @@ const GROUP = 4;
 const FEW = 0.25;
 /** What the heads cover of the surface before the gaps are filled. */
 const COVER = 0.74;
+/** …and, where leaves have their share, all the flowers' faces together of the flowers' share: they overlap. */
+const LAID = 1.35;
 /** Flowers of one kind lie in patches about this wide. */
 const PATCH_MM = 130;
 
@@ -261,6 +265,7 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
   if (!mix.length || area <= 0) return [];
   const out: Packed<T>[] = [];
   const on: { x: number; y: number; z: number; r: number }[] = [];
+  let laid = 0;
   // A grid, so a tower of a thousand heads is not a million distances.
   const cell = Math.max(20, mix[0].r * 2);
   const grid = new Map<string, number[]>();
@@ -279,6 +284,7 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
   };
   const put = (q: Spot, k: PackKind<T>) => {
     const key = keyOf(q.x, q.y, q.z);
+    laid += Math.PI * k.r * k.r;
     grid.set(key, [...(grid.get(key) ?? []), on.length]);
     const mop = k.r > BUD_MOST_MM && mix.length > 1;
     on.push({ x: q.x, y: q.y, z: q.z, r: mop ? k.r * MOP_ROOM : k.r });
@@ -288,10 +294,12 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
     const sink = k.r * (mop ? MOP_SINK + (rnd() - 0.5) * RAGGED : full < 1 ? PROUD * 2 * rnd() : Math.max(0, SINK + (rnd() - 0.5) * 2 * RAGGED));
     const n = (q.tilt * Math.PI) / 180;
     const deep = sink - k.r * (k.proud ?? 0);
+    // Sideways only: no head leaves the piece's height.
+    const aside = full < 1 && !mop ? deep - k.r * FOOT_OUT * Math.sin(n) : deep;
     out.push({
       src: k.src, r: k.r,
-      x: round(q.x - Math.cos(q.th) * Math.sin(n) * deep),
-      y: round(q.y - Math.sin(q.th) * Math.sin(n) * deep),
+      x: round(q.x - Math.cos(q.th) * Math.sin(n) * aside),
+      y: round(q.y - Math.sin(q.th) * Math.sin(n) * aside),
       z: round(q.z - Math.cos(n) * deep),
       outRad: round(q.th + turn, 1e4),
       tiltDeg: round(tilt, 10),
@@ -344,7 +352,9 @@ export function packSurface<T>(surface: Surface, kinds: readonly PackKind<T>[], 
     return small.find((k) => (pick -= k.share) < 0) ?? small[0];
   });
   const steps = Math.min(6000, Math.ceil(area / (least * least * 0.5)));
-  for (let i = 0; i < steps * 2 && out.length < max; i++) {
+  // With leaves among them the gaps are the leaves': the heads stop at their own share of it.
+  const most = full < 1 ? area * full * LAID : Infinity;
+  for (let i = 0; i < steps * 2 && out.length < max && laid < most; i++) {
     // All over it from the start: where the heads run out, they run out everywhere a little.
     const q = spot((0.5 + (i % steps) * 0.7548776662) % 1, (i * 0.5698402909) % 1);
     // A mix with small flowers has filled them already.

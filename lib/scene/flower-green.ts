@@ -40,11 +40,11 @@ export function flowersShare(spec: Spec): number {
   const all = spec.lines.reduce((n, l) => n + Math.max(0, l.qty), 0);
   const green = leavesOf(spec).reduce((n, l) => n + l.qty, 0);
   const g = all ? green / all : 0;
-  return g <= LEAFY_FROM ? 1 : Math.max(0.4, 1 - 1.05 * g);
+  return g <= LEAFY_FROM ? 1 : Math.max(0.52, 1 - 1.3 * g);
 }
 
 /** A sprig among the flowers is this long, give or take a quarter, and covers this much of its own square. */
-const SPRIG_MM = 190;
+const SPRIG_MM = 155;
 const SPRIG_COVERS = 0.16;
 const SPRIGS_MAX = 320;
 

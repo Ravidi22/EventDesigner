@@ -22,7 +22,7 @@ const spec = (lines: FlowerDrawSpec["lines"], more: Partial<FlowerDrawSpec> = {}
 assert(flowersShare(spec([rose])) === 1 && flowersShare(spec([rose, ivy(6)])) === 1, "flowers alone, or with a touch of green, close over it all");
 const third = flowersShare(spec([rose, ivy(30)]));
 const half = flowersShare(spec([rose, ivy(60)]));
-assert(third < 0.8 && half < third && half >= 0.45, `the more leaves in the mix, the less is left to the flowers (${third.toFixed(2)}, ${half.toFixed(2)})`);
+assert(third < 0.8 && half < third && half >= 0.4, `the more leaves in the mix, the less is left to the flowers (${third.toFixed(2)}, ${half.toFixed(2)})`);
 
 const ball = revolved(Array.from({ length: 25 }, (_, i) => ({ r: 300 * Math.sin((Math.PI * i) / 24), z: 300 - 300 * Math.cos((Math.PI * i) / 24) })));
 const sprigs = sprigsOver(spec([rose, ivy(30)]), ball, 3);

@@ -223,7 +223,7 @@ const blush = (hex: string): number => {
 };
 /** A white phalaenopsis is clear; a coloured one is spotted. */
 const drawnAs = (plant: string, colour: string): string => (plant === "phalaenopsis" && blush(colour) < 0.3 ? SPOTTED : plant);
-const SOFTENED: Readonly<Record<string, readonly [to: string, by: number]>> = { hydrangea: ["#ddd6c8", 0.3], phalaenopsis: ["#ffffff", 0.56] };
+const SOFTENED: Readonly<Record<string, readonly [to: string, by: number]>> = { hydrangea: ["#ddd6c8", 0.14], phalaenopsis: ["#ffffff", 0.56] };
 export const headMaterial = (plant: string | undefined, colour: string) => {
   const soft = plant ? SOFTENED[plant] : undefined;
   return { ...petal(soft ? mixHex(colour, soft[0], soft[1]) : plant && ROSY.has(plant) ? mixHex(colour, "#fffaf5", blush(colour)) : colour), head: true as const };
@@ -505,7 +505,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     packedOnce(spec, `${H}${part}`, () => packSurface(surface, [...tally.values()], spec.seed + salt, PACK_MAX, fullness)).forEach((q, i) => head({ ...q.src, r: q.r, x: cx + q.x, y: q.y, rot: i * 2.39996 + (spec.seed % 7) }, q.z, { outRad: q.outRad, tiltDeg: q.tiltDeg }));
     for (const s of sprigsOver(spec, surface, spec.seed + salt)) {
       const look = sprigLook(s.plant, s.col, s.turn);
-      if (look) build.instanced.push({ key: look.key, parts: look.parts, material: foliageMaterial(shadedLeaf(s.col, 0.28)), tag, at: { ...s.at, at: vec3(cx + s.at.at.x, s.at.at.y, s.at.at.z), scale: s.len / SPRIG_UNIT_MM }, castShadow: false });
+      if (look) build.instanced.push({ key: look.key, parts: look.parts, material: foliageMaterial(shadedLeaf(s.col, 0.08)), tag, at: { ...s.at, at: vec3(cx + s.at.at.x, s.at.at.y, s.at.at.z), scale: s.len / SPRIG_UNIT_MM }, castShadow: false });
     }
   };
 

@@ -127,7 +127,7 @@ function pushLeaf(build: ItemBuild, tag: NodeTag, col: string, x: number, y: num
 /** A sprig lying among packed flowers (./flower-green.ts). */
 export function pushSprig(build: ItemBuild, tag: NodeTag, s: Sprig): void {
   const look = sprigLook(s.plant, s.col, s.turn);
-  if (look) build.instanced.push({ key: look.key, parts: look.parts, material: foliageMaterial(shadedLeaf(s.col, 0.28)), tag, at: { ...s.at, scale: s.len / SPRIG_UNIT_MM }, castShadow: false });
+  if (look) build.instanced.push({ key: look.key, parts: look.parts, material: foliageMaterial(shadedLeaf(s.col, 0.08)), tag, at: { ...s.at, scale: s.len / SPRIG_UNIT_MM }, castShadow: false });
 }
 
 /** An outline's section: the heights of its lens, wall and cap, and where a head `d` deep in an

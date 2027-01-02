@@ -1320,7 +1320,7 @@ const roundHead: MeshStandardMaterial["onBeforeCompile"] = (shader) => {
     "#include <begin_vertex>\n  vec3 headOut = position + vec3( 0.0, 0.0001, 0.0 );\n  #ifdef USE_INSTANCING\n    headOut = mat3( instanceMatrix ) * headOut;\n  #endif\n  vHead = normalMatrix * headOut;\n  vHeadUp = normalize( position + vec3( 0.0, 0.0001, 0.0 ) ).y;",
   )}`;
   // Its underside lies among the others, in their shade.
-  const shaded = shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb *= mix( 0.34, 1.0, smoothstep( -0.55, 0.42, vHeadUp ) );");
+  const shaded = shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb *= mix( 0.5, 1.0, smoothstep( -0.7, 0.22, vHeadUp ) );");
   shader.fragmentShader = `varying vec3 vHead;\nvarying float vHeadUp;\n${shaded.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n  normal = normalize( mix( normal, normalize( vHead ), ${HEAD_ROUND.toFixed(2)} ) );`)}`;
 };
 
