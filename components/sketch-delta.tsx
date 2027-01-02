@@ -28,6 +28,10 @@ const INK = {
   edit: "var(--color-accent)",
 } as const;
 
+/** Laid under every line: the marks lie over whatever stands there, in its own colour (an ivory stage in
+ *  a dark hall, a black carpet in a light one), and read on all of it. */
+const CASING = "var(--color-canvas)";
+
 const footprintOf = (x: DesignTable | Placement) => ("layer" in x ? placementFootprint(x) : tableFootprint(x));
 
 function Placed({ t, children }: { t: DesignTable | Placement; children: React.ReactNode }) {
@@ -36,22 +40,24 @@ function Placed({ t, children }: { t: DesignTable | Placement; children: React.R
   );
 }
 
-function Arrow({ from, to, ink, width, head }: { from: Point; to: Point; ink: string; width: number; head: number }) {
+function Arrow({ from, to, ink, width, head, edge, reach }: { from: Point; to: Point; ink: string; width: number; head: number; edge: number; /** How far from `to` the tip stops: just inside the thing's rim. */ reach: number }) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const len = Math.hypot(dx, dy);
   if (len < head * 1.5) return null;
   const ux = dx / len;
   const uy = dy / len;
-  // Stop short of the centre so the head lands on the table, not under its number.
-  const tip = { x: to.x - ux * head * 0.6, y: to.y - uy * head * 0.6 };
+  // Stop at the rim: the marks lie over the table, and a head at its middle hid its number.
+  const short = Math.min(Math.max(reach, head * 0.6), len - head * 1.2);
+  const tip = { x: to.x - ux * short, y: to.y - uy * short };
   const base = { x: tip.x - ux * head, y: tip.y - uy * head };
   const nx = -uy * head * 0.55;
   const ny = ux * head * 0.55;
   return (
-    <g>
+    <g strokeLinejoin="round">
+      <line x1={from.x} y1={from.y} x2={base.x} y2={base.y} stroke={CASING} strokeWidth={width + edge * 2} strokeLinecap="round" strokeDasharray="none" />
       <line x1={from.x} y1={from.y} x2={base.x} y2={base.y} stroke={ink} strokeWidth={width} strokeLinecap="round" />
-      <polygon points={`${tip.x},${tip.y} ${base.x + nx},${base.y + ny} ${base.x - nx},${base.y - ny}`} fill={ink} />
+      <polygon points={`${tip.x},${tip.y} ${base.x + nx},${base.y + ny} ${base.x - nx},${base.y - ny}`} fill={ink} stroke={CASING} strokeWidth={edge} strokeDasharray="none" paintOrder="stroke" />
     </g>
   );
 }
@@ -69,6 +75,13 @@ function Tag({ at, text, ink, mm }: { at: Point; text: string; ink: string; mm: 
       </text>
     </g>
   );
+}
+
+/** The radius of the circle that fits inside a thing, a little in from its rim. */
+function innerRadius(t: DesignTable | Placement): number {
+  const f = footprintOf(t);
+  const d = f.kind === "circle" ? f.diameterMm : f.kind === "rect" || f.kind === "ellipse" ? Math.min(f.widthMm, f.depthMm) : 0;
+  return d * 0.42;
 }
 
 /** Where a tag goes: above the thing's box (or under it), in the room's frame. */
@@ -94,6 +107,7 @@ export const SketchDelta = memo(function SketchDelta({ marks, mm }: { marks: Del
           <g key={m.key} opacity={faint ? 0.55 : 1}>
             {m.ghost && (
               <Placed t={m.ghost}>
+                <FootprintShape footprint={footprintOf(m.ghost)} fill="none" stroke={CASING} strokeWidth={stroke + mm(3)} />
                 <FootprintShape
                   footprint={footprintOf(m.ghost)}
                   fill={m.kind === "remove" ? "var(--color-alert-tint)" : "none"}
@@ -124,7 +138,7 @@ export const SketchDelta = memo(function SketchDelta({ marks, mm }: { marks: Del
             )}
             {m.from && m.to && (
               <g strokeDasharray={faint ? `${mm(6)} ${mm(4)}` : undefined}>
-                <Arrow from={m.from} to={m.to} ink={ink} width={stroke} head={mm(14)} />
+                <Arrow from={m.from} to={m.to} ink={ink} width={stroke} head={mm(14)} edge={mm(1.5)} reach={m.at ? innerRadius(m.at) : 0} />
               </g>
             )}
             {m.tag && (m.at ?? m.ghost) && <Tag at={beside((m.at ?? m.ghost)!, mm, m.below)} text={m.tag} ink={ink} mm={mm} />}

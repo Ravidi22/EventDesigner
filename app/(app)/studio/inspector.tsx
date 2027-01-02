@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Ban } from "lucide-react";
 import { keepOutWords } from "@/lib/studio/keep-out";
 import { textMatches } from "@/lib/catalog/search";
@@ -455,6 +456,8 @@ export type InspectorProps = {
   /** The event has a guest list (EVE-213): how many of it sit at each unit, by the unit's id. The typed
    *  occupancy is then read by nobody, so the panel shows this one and offers no field. */
   listed?: ReadonlyMap<string, number> | null;
+  /** The address of the seating screen open on one table. Absent = no event, or a crew. */
+  guestsAt?: (unitId: string) => string;
   /** The same, for a whole block — one number for the lot, spread back over its tables. */
   onGroupSeated: (groupId: string, seated: number) => void;
   /** How many chairs go round a whole block — spread evenly back over its tables. */
@@ -763,6 +766,7 @@ export function Inspector({
   onSeated,
   onBlockedSides,
   listed,
+  guestsAt,
   onGroupSeated,
   onGroupSeats,
   doc,
@@ -1132,6 +1136,7 @@ export function Inspector({
             seated={group.seated}
             onSeats={(v) => onGroupSeats(group.id, v)}
             onSeated={listed ? undefined : (v) => onGroupSeated(group.id, v)}
+            guests={group.tableIds[0] ? guestsAt?.(group.tableIds[0]) : undefined}
             chair={blockChair}
             chairLabel="סוג הכיסא סביב הבלוק"
             onChair={onChairForSelection}
@@ -2635,7 +2640,7 @@ export function Inspector({
                 onSofaHeight={(mm) => onBench(p.id, { sofaHeightMm: mm })}
               />
               {bench.seats > 0 && (
-                <OccupancyRow id="bench-seated" seated={benchSeated} seats={bench.seats} onSeated={listed ? undefined : (v) => onBench(p.id, { seated: v })} />
+                <OccupancyRow id="bench-seated" seated={benchSeated} seats={bench.seats} onSeated={listed ? undefined : (v) => onBench(p.id, { seated: v })} guests={guestsAt?.(p.id)} />
               )}
               <Note>
                 הצד האחורי הוא הצד העליון של הבנקט כפי שהונח. כיסאות נספרים ונארזים כמו כיסאות שולחן; ספה נספרת במקומות הישיבה בלבד.
@@ -3023,6 +3028,7 @@ export function Inspector({
           seated={listed ? (listed.get(t.id) ?? 0) : (t.seated ?? 0)}
           onSeats={(v) => onSeats(t.id, v)}
           onSeated={listed ? undefined : (v) => onSeated(t.id, v)}
+          guests={guestsAt?.(t.id)}
           chair={t.chairVariantId ?? ""}
           chairLabel="סוג הכיסא"
           onChair={onChair ? (variantId) => onChair(t.id, variantId) : undefined}
@@ -3215,21 +3221,28 @@ function TableNumberFields({
 }
 
 /** How many of the places are taken: typed, or read off the event's guest list when it has one. */
-function OccupancyRow({ id, seated, seats, onSeated }: { id: string; seated: number; seats: number; onSeated?: (n: number) => void }) {
-  if (!onSeated)
-    return (
-      <PanelRow label="תפוסה">
-        <span className={"nums text-sm " + occupancyInk(seated, seats)}>
-          {seated} מתוך {seats}
-        </span>
-        <span className="text-xs text-muted">לפי רשימת האורחים</span>
-      </PanelRow>
-    );
+function OccupancyRow({ id, seated, seats, onSeated, guests }: { id: string; seated: number; seats: number; onSeated?: (n: number) => void; guests?: string }) {
   return (
-    <PanelRow label="תפוסה" htmlFor={id}>
-      <NumberField id={id} decimals={0} min={0} value={seated} onChange={onSeated} className="w-20" />
-      <span className={"text-xs " + occupancyInk(seated, seats)}>מתוך {seats}</span>
-    </PanelRow>
+    <>
+      {onSeated ? (
+        <PanelRow label="תפוסה" htmlFor={id}>
+          <NumberField id={id} decimals={0} min={0} value={seated} onChange={onSeated} className="w-20" />
+          <span className={"text-xs " + occupancyInk(seated, seats)}>מתוך {seats}</span>
+        </PanelRow>
+      ) : (
+        <PanelRow label="תפוסה">
+          <span className={"nums text-sm " + occupancyInk(seated, seats)}>
+            {seated} מתוך {seats}
+          </span>
+          <span className="text-xs text-muted">לפי רשימת האורחים</span>
+        </PanelRow>
+      )}
+      {guests && (
+        <Link href={guests} className="inline-flex min-h-8 items-center text-[13px] font-bold text-accent hover:text-accent-hover">
+          מי יושב כאן
+        </Link>
+      )}
+    </>
   );
 }
 
@@ -3242,6 +3255,7 @@ function SeatingFields({
   seated,
   onSeats,
   onSeated,
+  guests,
   chair,
   chairLabel,
   onChair,
@@ -3255,6 +3269,8 @@ function SeatingFields({
   onSeats: (n: number) => void;
   /** Absent = the event's guest list says how many. */
   onSeated?: (n: number) => void;
+  /** The seating screen, open on this table. */
+  guests?: string;
   /** The chair round it ("" = the studio's default), null when a block's tables differ. */
   chair: string | null;
   chairLabel: string;
@@ -3274,7 +3290,7 @@ function SeatingFields({
       {/* Occupancy only once there are chairs: a field reading 0/0 on a cocktail table nobody sits at
           is a question with no answer. */}
       {seats > 0 && (
-        <OccupancyRow id={`${idPrefix}-seated`} seated={seated} seats={seats} onSeated={onSeated} />
+        <OccupancyRow id={`${idPrefix}-seated`} seated={seated} seats={seats} onSeated={onSeated} guests={guests} />
       )}
       {/* Which chair stands round it. Most rooms are one chair — the default — so the plan only names
           a table's chair where it differs; this is where it is made to differ. */}

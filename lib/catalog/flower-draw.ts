@@ -125,6 +125,8 @@ export interface FlowerDrawSpec {
    *  are repeated in their own proportions until the surface is covered (the user, 2026-11-13: "the
    *  סידורי פרחים looks empty — I want it more filled"). */
   sparse?: boolean;
+  /** The stalks of its spikes and blossom branches stand straight up (ArrangementSpec.branches). The room only. */
+  branchesUp?: true;
   /** Strands hanging under a hung piece (a wisteria ceiling), this long at their longest, mm. */
   trailMm?: number;
   /** A runner that falls off its table's end to the floor: which end(s) — `end` is +x as drawn. */
@@ -290,7 +292,7 @@ export interface LineColour {
 export function lineColours(lines: readonly DrawLine[], shade?: string): LineColour[] {
   const c = isHex(shade) ? shade.trim() : DEFAULT_SHADE;
   const pale = isPale(c);
-  const heads = pale ? ["#FFFFFF", "#F3EBDD", "#E4ECDA"] : [c, lighten(c, 0.72), lighten(c, 0.38), "#FFFFFF"];
+  const heads = pale ? ["#FFFFFF", "#FAF4E6", "#F7F7EE"] : [c, lighten(c, 0.72), lighten(c, 0.38), "#FFFFFF"];
   const anyHead = lines.some((l) => FLOWER_KIND_BY_ID[l.kind].role === "head" && !isHex(l.colour) && !FLOWER_KIND_BY_ID[l.kind].natural);
   const fills = pale ? ["#FFFFFF", "#EEF2E6"] : anyHead ? [lighten(c, 0.45), "#FFFFFF", lighten(c, 0.2)] : [c, lighten(c, 0.5)];
   let h = 0;

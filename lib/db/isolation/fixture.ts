@@ -135,6 +135,10 @@ export interface Fixture {
   bareEventId: string;
   /** A venue of A's with no events on it, to delete; A's main venue as the client holds it. */
   spareVenueId: string;
+  /** Inquiries from A's public form: to set aside, to delete, to open as an event. */
+  inquiryId: string;
+  deleteInquiryId: string;
+  openInquiryId: string;
   /** A's legal entities (EVE-136): one to edit, one with no documents to delete. A's main venue is
    *  billed under the first — A's events there with an order stay under A's own details (their order
    *  was), and `entityEventId`, an event there with no order yet, is the entity's. */
@@ -318,6 +322,14 @@ export async function seed(): Promise<Fixture> {
 
   // The plain writer, last-write-wins: saveQuoteDraft takes a revision, and this draft is the first.
   await writeQuoteDraft(orgA, eventId, { ...DEFAULT_LAYOUT, paletteNote: `סימון ${marker}` });
+  step("inquiries");
+  // What three couples sent A's public form: one to set aside, one to delete, one to open as an event.
+  const [inquiryId, deleteInquiryId, openInquiryId] = [id(), id(), id()];
+  await database.insert(schema.inquiryForms).values({ organizationId: orgA, code: `a${Array.from(id().replace(/[^2-9a-f]/g, "")).slice(0, 9).join("")}`.padEnd(10, "x"), enabled: true, productIds: [product.id] });
+  await database.insert(schema.inquiries).values(
+    [inquiryId, deleteInquiryId, openInquiryId].map((i) => ({ id: i, organizationId: orgA, name: `זוג ${M}`, phone: "050-2222222", guests: 120, picks: [{ productId: product.id, name: product.name }] })),
+  );
+
   step("billing order");
   const today = ISO(new Date());
   const line = { key: "design", label: "עיצוב", quantity: 1, unit: "unit" as const, unitPrice: 11800, total: 11800 };
@@ -531,7 +543,7 @@ export async function seed(): Promise<Fixture> {
     ["event_links", linkId], ["event_links", pendingLinkId], ["event_links", declineLinkId], ["menu_dishes", dish.id], ["menu_packages", pkg.id],
     ["scene_links", sceneLinkId!], ["sketch_templates", sketchTemplateId!], ["sketch_proposals", proposalId!], ["users", pendingMemberA!],
     ["guests", guestId], ["guests", seatedGuestId], ["guests", spareGuestId], ["guest_groups", guestGroupId], ["guests", clientGuestId], ["guest_groups", clientGroupId],
-    ["library_items", libraryItemId!], ["legal_entities", entityId], ["legal_entities", spareEntityId], ["events", entityEventId],
+    ["inquiries", inquiryId], ["inquiries", deleteInquiryId], ["inquiries", openInquiryId], ["library_items", libraryItemId!], ["legal_entities", entityId], ["legal_entities", spareEntityId], ["events", entityEventId],
   ];
   for (const [table, rowId] of expectRows) {
     const found = (await database.execute(sql.raw(`select 1 from "${table}" where id = '${rowId}'`))) as unknown as unknown[];
@@ -553,7 +565,7 @@ export async function seed(): Promise<Fixture> {
     commentId, clientCommentId, proposalId!, sceneLinkId!, sketchTemplateId!, libraryItemId!, dish.id, pkg.id, ...notificationIds,
     invoiceId, paymentRequestId, copyProductId, draftEventId, discardEventId, withdrawEventId, bareEventId,
     spareVenueId, pendingLinkId, pendingBookingId, declineLinkId, declineBookingId, freeBookingId,
-    entityId, spareEntityId, entityEventId,
+    entityId, spareEntityId, entityEventId, inquiryId, deleteInquiryId, openInquiryId,
     guestId, seatedGuestId, spareGuestId, guestGroupId, clientGuestId, clientGroupId, ...linkedList.guests.map((g) => g.id), ...linkedList.groups.map((g) => g.id),
     ...proposals.map((p) => p.event_id),
   ];
@@ -569,7 +581,7 @@ export async function seed(): Promise<Fixture> {
     dish, pkg, fileKey, filePath, logoKey, logoPath,
     invoiceId, paymentRequestId, copyProductId, draftEventId, discardEventId, withdrawEventId, bareEventId,
     spareVenueId, venue, pendingLinkId, pendingBookingId, declineLinkId, freeBookingId,
-    entityId, spareEntityId, entityEventId,
+    entityId, spareEntityId, entityEventId, inquiryId, deleteInquiryId, openInquiryId,
     orgB, orgB2, orgB3, users: { studioB: ownerB, supplierB: supplierUserB, venueB: venueUserB, clientB }, eventB,
     aOrgs, aIds,
     aText: [M, ...["owner-a", "member-a", "pending-a", "supplier-s", "venue-v", "client-c"].map(mail)],

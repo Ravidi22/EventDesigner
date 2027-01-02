@@ -1129,7 +1129,7 @@
  },
  "sami/15703@s0": {
   "name": "עץ לדים 3.5 מ׳ · לבן חם (לד)",
-  "hash": "1379682a19361362114c6e737bed14fe789207eb9a33452b73e950ce82d137e8"
+  "hash": "5b07bc3e557579a0c6efd2b7d35c5e67fadc02aca07c6e2aff5bea91371de405"
  },
  "sami/15707@s0": {
   "name": "עששית עץ אותנטית 45 ס״מ · עץ מיושן",
@@ -2961,27 +2961,27 @@
  },
  "standard/bar-round-150": {
   "name": "בר עגול 150",
-  "hash": "5d636c68796049325b006065967dd5d2049185ce5362bf245798698c1de5e841"
+  "hash": "c5a655aecb568399bcc5cc9f72cdcf36ca28acb699b494d2d8d3ab34c5e2cf11"
  },
  "standard/bar-straight-200": {
   "name": "בר ישר 200×60",
-  "hash": "3fccc7e3f6c34393e8d459ffc7a278f7b2db8c1a39c82956df5bbc909bcd36b5"
+  "hash": "2319214dc4eaa2792f487ca72e94002d2807a8442b9f51638b4d585b4bf0186d"
  },
  "standard/bar-straight-300": {
   "name": "בר ישר 300×60",
-  "hash": "1f28444dfb05cf04b7b78a79c5591eee9cb5572d58a5c639b11380514df61450"
+  "hash": "f50d3634b81c018b23ac365f66eed9bebf3f023e24a9c9684de4767173c7d429"
  },
  "standard/bar-u-240": {
   "name": "בר בצורת ח 240×120",
-  "hash": "2fe6a132cfa5d23cd1cfe15f303c5468cd34fc5b11d2b24d8bc64ccdbb5afde9"
+  "hash": "272229a831508ad53bb21228a874d4798959e68edc697d7df973093514fb36d2"
  },
  "standard/bar-u-360": {
   "name": "בר בצורת ח 360×180",
-  "hash": "beaf55372dfee5f1bbdd46dcb95e282484ece9ee968276443979dc8075f5192a"
+  "hash": "4f0474ec64471c3ba684684929ac76bf0e801fdbef5af31850f09a7d0e20b670"
  },
  "standard/bar-u-480": {
   "name": "בר בצורת ח 480×180",
-  "hash": "211302f728cba96de37a3606df85636a4e6f5674f7ddafe1e37d56a384933357"
+  "hash": "bde3ff3be24232f4ae39a6c4db97454f3216b59f9728983d96db2b9f3539db98"
  },
  "standard/builtin-ceiling-drape": {
   "name": "בד תקרה",
@@ -3013,7 +3013,7 @@
  },
  "standard/builtin-rug": {
   "name": "שטיח",
-  "hash": "87b6cfd2089543bfe73ac172e3306a3325cc803d357bed521ada78a63b1ae26b"
+  "hash": "98c5f64ab35b5339800cb77a3f631c43a438b7c144ce0935383fcb2fe0027d1c"
  },
  "standard/builtin-sail": {
   "name": "מפרש",

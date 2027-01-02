@@ -79,7 +79,8 @@ interface NavItem {
 const ADMIN_ROW: NavItem = { href: "/admin", label: "ניהול Eve", icon: ShieldCheck, match: (p) => p.startsWith("/admin") };
 
 const GENERAL: NavItem[] = [
-  { href: "/dashboard", label: "לוח בקרה", icon: LayoutDashboard, for: ["studio", "venue"] },
+  // /inquiries has no row of its own (taken out 2027-01-02): it is the dashboard's card opened out.
+  { href: "/dashboard", label: "לוח בקרה", icon: LayoutDashboard, for: ["studio", "venue"], match: (p) => /^\/(dashboard|inquiries)(\/|$)/.test(p) },
   // A venue's book of evenings — its bookings, not a designer's production runway.
   { href: "/bookings", label: "אירועים", icon: CalendarHeart, for: ["venue"] },
   // הפקה, not אירועים: the screen behind it is a backward-planned deadline list, not a filing
@@ -109,6 +110,7 @@ const TITLES: { test: (p: string) => boolean; title: string }[] = [
   { test: (p) => p.startsWith("/halls"), title: "תוכנית המתחם" },
   { test: (p) => p.startsWith("/catalog"), title: "קטלוג מוצרים" },
   { test: (p) => p.startsWith("/suppliers"), title: "ספקים ורכש" },
+  { test: (p) => p.startsWith("/inquiries"), title: "פניות" },
   { test: (p) => p.startsWith("/billing"), title: "חשבונות" },
   { test: (p) => p.startsWith("/marketplace"), title: "ספקים ורכש" },
   { test: (p) => p.startsWith("/orders"), title: "הזמנות" },

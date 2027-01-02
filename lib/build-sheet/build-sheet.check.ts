@@ -15,6 +15,8 @@ import { strandWords, type CustomStone, type Strand } from "@/lib/catalog/stones
 import { itemScene } from "@/lib/scene/item-scene";
 import { itemBodies } from "./solids";
 import { parityRows } from "@/scripts/scene-parity-core";
+import { cleanPart } from "@/lib/catalog/item-model";
+import { DRUM_SHADE } from "@/lib/catalog/item-model.sample";
 
 const assert = (ok: boolean, what: string) => {
   if (!ok) throw new Error("FAIL: " + what);
@@ -511,6 +513,14 @@ assert(!!vp && vp.card.kind === "turned" && vp.card.widthD === 200 && vp.card.he
   const handles = buildSheetOf(urn).parts.find((p) => p.name === "ידיות");
   assert(!!handles && handles.qty === 2 && handles.card.kind === "rod" && handles.form === "אוזן", `a jar's handles in אוזן: one rod ×2 (${handles && `${handles.form} ×${handles.qty} ${cardWords(handles.card)}`})`);
   assert(!/₪|מחיר|עלות|unitPrice|cost[P]rice|supplier/.test(JSON.stringify(parts)) && !JSON.stringify(parts).includes("—"), "the vase says no price, cost or long dash");
+}
+// ── a design made of parts (an AI's, 2027-01-02): its own parts by name, in their own material ──
+{
+  const shade: Product = { ...table, id: "22222222-aaaa-bbbb-cccc-000000000008", name: "אהיל תוף", category: "chandeliers", layer: "ceiling", dimensions: { diameterMm: 950, heightMm: 540 }, appearance: { shape: "circle", content: "none", model: { sizeCm: { width: 95, depth: 95, height: 54 }, parts: DRUM_SHADE.map((p) => cleanPart(p)!) } } as MapAppearance };
+  const parts = buildSheetOf(shade).parts;
+  const cloth = parts.find((p) => p.name === "אהיל");
+  assert(cloth?.material === "velvet" && cloth.stock === "יריעת קטיפה / בד", `a design's wall is named and cut of its cloth (${cloth?.name}, ${cloth?.stock})`);
+  assert(parts.every((p) => /שוליים|בטנה|שלד|נורה|כבל|אהיל/.test(p.name)) && parts.filter((p) => p.name.startsWith("שלד")).every((p) => p.material === "metal"), `…and every other part by the name the editor lists it under (${parts.map((p) => p.name).join(" / ")})`);
 }
 
 console.log("build-sheet: all ok");

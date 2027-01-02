@@ -6,9 +6,10 @@ import { builtPieces, pieceLooks } from "@/lib/scene/pieces";
 import { modelTree } from "./editor-tree";
 import { patchFinish } from "./finish-edit";
 import type { Finish } from "./finish";
-import { cleanPart, modelFrom, type ItemModel } from "./item-model";
+import { cleanModel, cleanPart, modelFrom, storedModel, type ItemModel } from "./item-model";
 import { FLUTED_LAMP, UNNAMED_LAMP } from "./item-model.sample";
 import { carriedFinishes, cleanModelFinishes, designFinish, modelAsShown, modelFields, modelGroups } from "./model-groups";
+import { planDesignOf } from "./model-plan";
 import type { MapAppearance, Product } from "./types";
 
 const sizeCm = { width: 35, depth: 35, height: 73 };
@@ -50,6 +51,29 @@ const blue = modelAsShown(finished("גוף", { colour: "#4060a0" }).appearance, 
 const [groove, rib] = [blue[11].colour!, blue[12].colour!];
 assert(rib === "#4060a0" && groove < rib && groove !== "#a88c62", `a body made blue: ${rib}, its grooves ${groove}`);
 
+// ── a part in the colour of the first shade comes in the shades ──
+{
+  const parts = [
+    { name: "גוף", shape: "turned", profile: [[10, 0], [17.5, 40], [5, 70]], colour: "#30504a" },
+    { name: "ידיות", shape: "box", size: [2, 2, 3], at: [0, 0, 70], colour: "#b08d4f", material: "metal" },
+    { name: "נורה", shape: "ball", radius: 1, at: [0, 0, 20], colour: "#2f4f46", glows: true },
+  ];
+  const shades = [{ id: "a", name: "ירוק", swatch: "#2f4f46" }, { id: "b", name: "תכלת", swatch: "#9cc4dd" }];
+  const design = (shade?: string): ItemModel => ({ ...model(parts), ...(shade ? { shade } : {}) });
+  const jar = (m: ItemModel, more: Partial<MapAppearance> = {}, variants = shades): Product => ({ ...lamp, variants, appearance: { shape: "circle", content: "none", model: m, ...more } });
+  const tone = (p: Product, part: string, v?: string) => built(p, v).get(`model:${part}`)!.colour;
+  for (const m of [design("#2f4f46"), design()]) {
+    assert(tone(jar(m), "גוף", "a") === "#30504a" && tone(jar(m), "גוף", "b") === "#9cc4dd", "the body is blue in the blue shade, as designed in its own");
+    assert(tone(jar(m), "ידיות", "b") === "#b08d4f" && tone(jar(m), "נורה", "b") === "#2f4f46", "…its brass and its bulb stay");
+    assert(planDesignOf(jar(m), "b")!.marks.some((x) => x.colour === "#9cc4dd") && !planDesignOf(jar(m), "a")!.marks.some((x) => x.colour === "#9cc4dd"), "…on the plan too");
+  }
+  const red = [{ ...shades[0], swatch: "#aa2233" }, shades[1]];
+  assert(tone(jar(design("#2f4f46"), {}, red), "גוף", "a") === "#aa2233", "the first shade recoloured recolours it");
+  assert(modelAsShown(jar(design("#2f4f46")).appearance, "lamps", red)![0].colour === "#aa2233", "…and the AI reads it so");
+  assert(tone(jar(design("#2f4f46"), { finishes: { "model:גוף": { colour: "#112233" } } }), "גוף", "b") === "#112233", "what the designer chose for every shade wins");
+  assert(cleanModel(JSON.parse(JSON.stringify(design("#2F4F46"))))!.shade === "#2f4f46" && cleanModel({ ...design(), shade: "url(x)" })!.shade === undefined, "the shade is stored with the design, and only a colour");
+}
+
 // ── only what shows is offered ──
 const body = groups.find((g) => g.label === "גוף")!;
 assert.deepEqual(modelFields(body, {}), ["colour", "material", "shine", "pattern"]);
@@ -59,7 +83,7 @@ for (const material of ["glass-clear", "crystal", "mirror", "glass-tinted", "acr
   const offered = modelFields(body, { material });
   assert(offered.includes("colour") === (look({ colour: "#4060a0" }) !== look({ colour: "#a04060" })), `${material}: a colour is offered where it shows`);
 }
-assert.deepEqual(modelTree({ product: green, groups, shade: "b", open: new Set(["item"]) }).slice(1).map((r) => r.label), groups.map((g) => g.label), "the tree lists the design's parts");
+assert.deepEqual(modelTree({ product: green, model: storedModel(green.appearance)!, groups, shade: "b", open: new Set(["item"]) }).slice(1).map((r) => r.label), groups.map((g) => g.label), "the tree lists the design's parts");
 
 // ── names ──
 const named = model([

@@ -355,6 +355,10 @@ export interface ArrangementSpec {
   /** `spec` = draw exactly the stems the rows list, however bare. Absent = full: the rows say the
    *  mix, the size how many. */
   fullness?: "spec";
+  /** Where the stalks of a spike or a blossom branch (a delphinium, a stock) stand in a full round
+   *  arrangement: `up` = straight up out of the top of it, and the flowers fill its lower part. Absent =
+   *  out of it on every side. The room only. */
+  branches?: "up";
   /** A runner going over its table's end and down to the floor: which end(s), `end` = +x as drawn. */
   fall?: "start" | "end" | "both";
   /** Strands hanging under a HUNG piece (wisteria under a flower ceiling): their longest, mm. */
@@ -553,6 +557,10 @@ export interface MapAppearance {
   /** A fire trough's stones, body and guard (lib/catalog/fire.ts FireSpec) — the candlestick style
    *  "fire". Absent = its defaults (white stones round the burner, a 12 cm body). */
   fire?: Record<string, unknown>;
+  /** How a wall's or a straight bar's front is made (lib/catalog/front-style.ts FrontStyle). Absent = plain. */
+  frontStyle?: string;
+  /** What a bar's counter top is made of (lib/catalog/front-style.ts COUNTER_TONE). Absent = its own colour, darker. */
+  counterMaterial?: string;
   /** A קאנט's drop (lib/catalog/kant.ts KantSpec) — absent = 15 cm. */
   kant?: Record<string, unknown>;
   /** The PIECES of a picture in their own colour and material (lib/catalog/pieces.ts — a chair's

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { EndPanel, PanelGroupsHeader } from "./end-panel";
+import { EndPanel, PanelGroupsHeader, type PanelScreen } from "./end-panel";
 import { PanelSkeleton } from "./doc-shell";
 import { SheetDock, type SheetTab } from "./panel-sheet";
 
@@ -34,7 +34,7 @@ export function PendingEndPanel({
   foot,
   collapsedTools,
 }: {
-  screen: "studio" | "halls" | "outputs" | "scene";
+  screen: PanelScreen;
   title?: string;
   sub?: string;
   foot?: ReactNode;

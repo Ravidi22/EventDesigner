@@ -37,6 +37,7 @@ import { followsWalls } from "@/lib/venues/face-surfaces";
 import { rimOf } from "@/lib/venues/rim";
 import { RimFill } from "@/components/rim-fill";
 import type { StageEdgeKind, StageStair } from "@/lib/design-document/types";
+import { inkClassOn, STAGE_TONE } from "@/lib/studio/stage-tone";
 import type { WallDistance } from "@/lib/design-document/stage";
 import { isClimb } from "@/lib/venues/climb";
 import { doorFaces, doorInteriorHint } from "@/lib/venues/door-swing";
@@ -1112,7 +1113,7 @@ const FeatureNode = memo(function FeatureNode({
         // A pool's שפה or a surface's edging (lib/venues/rim.ts) — read once per feature object.
         const rim = rimOf(f);
         const style = resolveStyle(f.style, "screen", {
-          fill: "var(--color-canvas)",
+          fill: f.kind === "stage" ? STAGE_TONE : "var(--color-canvas)",
           stroke: selected ? "var(--color-accent)" : "var(--color-muted)",
           strokeWidth: selected ? 2.5 : 1.25,
         });
@@ -1380,7 +1381,7 @@ const FeatureNode = memo(function FeatureNode({
                 dominantBaseline="central"
                 fill={selected ? "var(--color-accent-deep)" : "var(--color-muted)"}
                 style={{ fontSize: labelPx }}
-                className="pointer-events-none"
+                className={"pointer-events-none" + (f.kind === "stage" ? ` ${inkClassOn(style.fill)}` : "")}
               >
                 {f.label}
               </text>}

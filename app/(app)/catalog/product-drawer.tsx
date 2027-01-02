@@ -94,6 +94,8 @@ import { VESSEL_HOLDERS } from "@/lib/catalog/vessel";
 import { AISLE_CATEGORY, AISLE_PIECE_FIELD, aislePatch, aisleSpecOf, aisleWords } from "@/lib/catalog/aisle";
 import { aisleViewOf } from "@/lib/studio/catalog-resolver";
 import { AisleFields, AislePiecePicker, aislePieceChoices } from "./aisle-fields";
+import { ReadyArrangementPicker } from "./ready-arrangement-picker";
+import { readyProduct } from "@/lib/catalog/ready-arrangements";
 import { VesselPicker, vesselChoices } from "./vessel-picker";
 import { ShadeNameField } from "./shade-name-field";
 import { TextField } from "@/components/text-field";
@@ -102,7 +104,9 @@ import { ImageField } from "@/components/image-field";
 import { fieldLabelClassName } from "@/components/control";
 import { Swatch, SwatchField } from "@/components/swatch-field";
 import { Segmented } from "@/components/segmented";
-import { MODEL_CATEGORIES } from "@/lib/catalog/item-model";
+import { MODEL_CATEGORIES, storedModel } from "@/lib/catalog/item-model";
+import { modelGroups } from "@/lib/catalog/model-groups";
+import { planSymbolOf } from "@/lib/catalog/model-plan";
 import { AppearancePreview, PlanPreview } from "./appearance-preview";
 import { AppearanceModal } from "./appearance-modal";
 import { CompositeDrawer } from "./composite-drawer";
@@ -634,6 +638,9 @@ const PLACE_NAME_EXAMPLE: Record<string, Partial<Record<Product["layer"], string
  *  "כיסא קרוס־בק" — so what the editor's ציור panel decided reads without opening it. Nothing for an
  *  item drawn as its outline. */
 function pictureLine(p: Product): string | null {
+  // A design made of parts is drawn as itself, never in its category's style.
+  const model = MODEL_CATEGORIES.has(p.category) ? storedModel(p.appearance) : undefined;
+  if (model) return `עיצוב משלו · ${modelGroups(model, p.category).length} חלקים`;
   const kind = symbolOf(p, resolveFootprint(p));
   if (!kind) return null;
   if (kind === "chair") return CHAIR_STYLE_LABEL[chairStyleOf(p) ?? "dining"];
@@ -754,6 +761,9 @@ export function ProductDrawer({
   );
   const exit = useDrawerExit({ dirty, onSave, onClose });
   const [submitted, setSubmitted] = useState(false);
+  // The ready arrangement this new row started from, and whether the choice of them is open.
+  const [ready, setReady] = useState<{ key: string; name: string } | null>(null);
+  const [readyOpen, setReadyOpen] = useState(false);
   const [mixNote, setMixNote] = useState<string | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   // "picker": the category tiles; "form": the form. A new row starts on the tiles.
@@ -799,6 +809,8 @@ export function ProductDrawer({
       exit.reset();
       setSubmitted(false);
       setMixNote(null);
+      setReady(null);
+      setReadyOpen(false);
       setAppearanceOpen(false);
       setStage(startsAtPicker(product) ? "picker" : "form");
       setFromForm(false);
@@ -1237,7 +1249,7 @@ export function ProductDrawer({
   const picLine = measured && !stretch ? pictureLine(draft) : null;
   // What is written inside the outline is said only for an item drawn AS an outline — a chair or an
   // arrangement is drawn as its picture, and the editor hides that question for it too.
-  const drawnAsSymbol = measured && !stretch && symbolOf(draft, resolveFootprint(draft)) !== null;
+  const drawnAsSymbol = measured && !stretch && planSymbolOf(draft, resolveFootprint(draft)) !== null;
   const roundField = ROUND_FIELD[currentShape] ?? { label: "קוטר", factor: 1 };
   const line = currentShape === "line";
   const cm = (mm?: number) => Math.round((mm ?? 0) / 10);
@@ -1310,6 +1322,24 @@ export function ProductDrawer({
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
+          {/* A new arrangement may start from a ready one, set for its place in the event. */}
+          {!isEdit && startsAtPicker(product) && draft.category === "flower-arrangements" && !areaMix && (
+            <section className="overflow-hidden rounded-lg card">
+              <FoldRow icon={Flower2} title="להתחיל מסידור מוכן" summary={ready?.name ?? "לפי המקום באירוע"} open={readyOpen} onToggle={() => setReadyOpen((o) => !o)}>
+                <ReadyArrangementPicker
+                  blank={baseline}
+                  layer={draft.layer}
+                  chosen={ready?.key ?? null}
+                  onPick={(r) => {
+                    setDraft((d) => readyProduct(r, d, uid));
+                    setReady(r);
+                    setReadyOpen(false);
+                  }}
+                />
+              </FoldRow>
+            </section>
+          )}
+
           {/* ── הבסיס: the four answers a row cannot be saved without ── */}
           <section className="rounded-lg card">
             <div className="space-y-2 border-b border-border-soft px-4 pb-2.5 pt-3">

@@ -99,6 +99,9 @@ export function ProposalReview({
   }, [changes, ticked, conflicts, merged, focused]);
   const extraOverlay = useCallback((ctx: { mm: (px: number) => number }) => <SketchDelta marks={marks} mm={ctx.mm} />, [marks]);
 
+  // A changed table is seen whole, also where a stage would be laid over it: it is what is being decided.
+  const raised = useMemo(() => marks.flatMap((m) => (m.at ? [`${"layer" in m.at ? "placement" : "table"}:${m.at.id}`] : [])), [marks]);
+
   const pins = useCallback((ctx: CanvasLayerContext) => <CommentPins comments={comments} doc={merged.doc} ctx={ctx} />, [comments, merged.doc]);
 
   const toggle = (keys: string[]) =>
@@ -159,6 +162,7 @@ export function ProposalReview({
           onPickFront={NOOP}
           showTableNumbers
           extraOverlay={extraOverlay}
+          raised={raised}
           pressOverlay={comments.on ? pins : undefined}
           stripExtras={<CommentsButton comments={comments} />}
         />

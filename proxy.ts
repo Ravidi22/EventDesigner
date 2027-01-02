@@ -50,6 +50,8 @@ const PUBLIC = [
   "/api/auth",
   "/api/google/callback",
   "/v",
+  // A studio's inquiry form (lib/inquiries): couples open it from the studio's own website.
+  "/inquiry",
   "/api/csp-report",
   "/api/health",
   // The scheduled jobs: a timer has no session, and each route checks the timer's secret itself.

@@ -6,7 +6,7 @@
 // BY KEYBOARD it is ONE Tab stop, as the studio's דפוס map is (EVE-166, lib/studio/pattern-map-keys.ts):
 // the arrows walk the tables in reading order, and Enter or Space presses the one in focus.
 import { memo, useCallback, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
-import { CanvasStage, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
+import { CanvasStage, StillPlan, type SelectionRef } from "@/app/(app)/studio/canvas-stage";
 import { blockLabelRoom, FootprintShape, placementFootprint, tableBlock, placementLabelPoint, tableFootprint, tableLabelPoint } from "@/components/footprint-shape";
 import type { CanvasLayerContext } from "@/components/plan-canvas";
 import { primeCatalogToo } from "@/lib/catalog/storage";
@@ -147,40 +147,42 @@ export const SeatPlan = memo(function SeatPlan({
   );
 
   return (
-    <CanvasStage
-      doc={doc}
-      plan={room}
-      selection={NO_SELECTION}
-      layerVisible={ALL_PLANES_VISIBLE}
-      spin="together"
-      activeLayer={null}
-      focusZoneId={zoneId}
-      onSelect={NOOP}
-      onSelectMany={NOOP}
-      onMoveTable={NOOP}
-      onMovePlacement={NOOP}
-      onMoveFeature={NOOP}
-      onMoveMany={NOOP}
-      onRotateMany={NOOP}
-      onEndDrag={NOOP}
-      onResizePlacement={NOOP}
-      onSpanPlacement={NOOP}
-      onDropProduct={NOOP}
-      clearance={NO_CLEARANCE}
-      showClearance={false}
-      onToggleClearance={NOOP}
-      onResizeTable={NOOP}
-      drawArea={false}
-      onArea={NOOP}
-      onCancelArea={NOOP}
-      areaPreview={null}
-      onPickFront={NOOP}
-      armed={null}
-      onPlaceArmed={NOOP}
-      onDisarm={NOOP}
-      showTableNumbers={!phone}
-      pressOverlay={overlay}
-    />
+    <StillPlan value>
+      <CanvasStage
+        doc={doc}
+        plan={room}
+        selection={NO_SELECTION}
+        layerVisible={ALL_PLANES_VISIBLE}
+        spin="together"
+        activeLayer={null}
+        focusZoneId={zoneId}
+        onSelect={NOOP}
+        onSelectMany={NOOP}
+        onMoveTable={NOOP}
+        onMovePlacement={NOOP}
+        onMoveFeature={NOOP}
+        onMoveMany={NOOP}
+        onRotateMany={NOOP}
+        onEndDrag={NOOP}
+        onResizePlacement={NOOP}
+        onSpanPlacement={NOOP}
+        onDropProduct={NOOP}
+        clearance={NO_CLEARANCE}
+        showClearance={false}
+        onToggleClearance={NOOP}
+        onResizeTable={NOOP}
+        drawArea={false}
+        onArea={NOOP}
+        onCancelArea={NOOP}
+        areaPreview={null}
+        onPickFront={NOOP}
+        armed={null}
+        onPlaceArmed={NOOP}
+        onDisarm={NOOP}
+        showTableNumbers={!phone}
+        pressOverlay={overlay}
+      />
+    </StillPlan>
   );
 });
 

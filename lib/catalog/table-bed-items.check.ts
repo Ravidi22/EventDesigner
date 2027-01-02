@@ -135,15 +135,15 @@ const headsOf = (bedAt: Placed | undefined, scale = 1, near?: { x: number; y: nu
     .map((h) => h.at.at.z * scale)
     .sort((a, b) => a - b);
 const median = (xs: readonly number[]) => (xs.length ? xs[Math.floor(xs.length / 2)] : NaN);
-/** An item in a bed stands AMONG its heads: its foot under the median of the heads round it (within 25
- *  cm; not floating over the flowers, the review of PR #137) and over 40% of the bed's height, above
+/** An item in a bed stands AMONG its heads: its foot under the top fifth of the heads round it (within 25
+ *  cm — the heads go down the bed's sides too, since 2027-01-02, so the median is half way down it; not floating over the flowers, the review of PR #137) and over 40% of the bed's height, above
  *  its foliage (not buried to its shoulders, as on the top). */
 function standsAmong(items: ReadonlyMap<string, Placed>, itemId: string, bedId: string, bedMm: number, label: string, scale = 1) {
   const item = items.get(itemId);
   const heads = item ? headsOf(items.get(bedId), scale, item) : [];
   const foot = (item?.z ?? NaN) - TABLE_H;
-  const head = median(heads);
-  check(heads.length > 0 && foot < head && foot > 0.4 * bedMm, `${label}: its foot ${Math.round(foot)} mm up, under the median head round it ${Math.round(head)} (of ${heads.length}) and over the foliage (${Math.round(0.4 * bedMm)})`);
+  const head = heads[Math.floor(heads.length * 0.8)] ?? NaN;
+  check(heads.length > 0 && foot < head && foot > 0.4 * bedMm, `${label}: its foot ${Math.round(foot)} mm up, under the top heads round it ${Math.round(head)} (of ${heads.length}) and over the foliage (${Math.round(0.4 * bedMm)})`);
 }
 
 console.log("the room stands it among the bed's heads");
@@ -204,7 +204,7 @@ console.log("a 25 cm bed of roses: the item's foot hides among the heads (the re
   };
   tableNodes({ doc, author: true }, new Spy(), () => 0);
   const heads = headsOf(items.get("m-bed"));
-  check(heads.length > 50 && heads[0] > 100 && heads[heads.length - 1] <= 250, `the bed's heads stand ${Math.round(heads[0])}-${Math.round(heads[heads.length - 1])} mm, median ${Math.round(median(heads))}`);
+  check(heads.length > 50 && heads[0] > -30 && heads[heads.length - 1] > 190 && heads[heads.length - 1] <= 250, `the bed's heads stand ${Math.round(heads[0])}-${Math.round(heads[heads.length - 1])} mm, median ${Math.round(median(heads))}`);
   standsAmong(items, "m-centre", "m-bed", 250, "the centrepiece");
   standsAmong(items, "m-candle", "m-bed", 250, "the candlestick");
 }

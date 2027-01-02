@@ -3,17 +3,17 @@
 // party is one row: its name as written, how many, and its table. What is ticked is the screen's
 // (./seating-screen.tsx), so the plan beside it can seat it.
 import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
-import { Armchair, ChevronDown, FolderInput, FolderPen, MessageSquareText, Pencil, Split, Trash2, UserMinus } from "lucide-react";
+import { Armchair, ChevronDown, FolderInput, FolderPen, MessageSquareText, Pencil, Split, Trash2, UserMinus, UserPlus } from "lucide-react";
 import { Menu, type MenuItem } from "@/components/menu";
 import { SearchInput } from "@/components/search-input";
 import { Select } from "@/components/select";
 import { Tooltip } from "@/components/tooltip";
 import { SPECIAL_MEAL_LABEL } from "@/lib/hosting/types";
-import { asksHowMany, foldName, matchesSearch } from "@/lib/seating/sort";
+import { asksHowMany, foldName } from "@/lib/seating/sort";
 import { people, sideName, type Guest, type GuestGroup } from "@/lib/seating/types";
 import { unitOf, type SeatingUnit } from "@/lib/seating/units";
 import type { SeatingList } from "@/lib/seating/view";
-import { Hint, Tick } from "./fields";
+import { guestFinder, Hint, PhoneLink, Tick } from "./fields";
 
 export type ListFilter = "all" | "waiting" | "side-1" | "side-2" | "shared";
 
@@ -24,6 +24,10 @@ export interface GuestActions {
   carry: (e: React.PointerEvent, g: Guest) => void;
   carryGroup: (e: React.PointerEvent, name: string, guests: readonly Guest[]) => void;
   edit: (g: Guest) => void;
+  /** A new guest, in this category. */
+  add: (group: GuestGroup) => void;
+  /** Open the table somebody sits at. */
+  open: (unit: SeatingUnit) => void;
   split: (g: Guest) => void;
   unseat: (ids: string[]) => void;
   remove: (ids: string[]) => void;
@@ -65,8 +69,9 @@ export const GuestList = memo(function GuestList({
   const sections = useMemo<Section[]>(() => {
     const byGroup = new Map<string, Guest[]>();
     const side = new Map(list.groups.map((g) => [g.id, g.side]));
+    const finds = guestFinder(query);
     const shown = (g: Guest) => {
-      if (!matchesSearch(g.name, query)) return false;
+      if (!finds(g)) return false;
       const at = g.groupId ? (side.get(g.groupId) ?? null) : null;
       if (filter === "waiting") {
         const unit = unitOf(g.seatAt, index);
@@ -106,7 +111,7 @@ export const GuestList = memo(function GuestList({
   return (
     <section aria-label="רשימת האורחים" className="flex min-h-0 flex-col rounded-lg bg-surface shadow-card">
       <div className="flex shrink-0 items-center gap-2 p-3">
-        <SearchInput value={query} onChange={setQuery} placeholder="חיפוש אורח" aria-label="חיפוש אורח" className="min-w-0 flex-1" />
+        <SearchInput value={query} onChange={setQuery} placeholder="חיפוש אורח" aria-label="חיפוש אורח, לפי שם או טלפון" className="min-w-0 flex-1" />
         <Select
           aria-label="מה להציג"
           className="w-36 shrink-0"
@@ -122,7 +127,7 @@ export const GuestList = memo(function GuestList({
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
-        {sections.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted">{query.trim() ? "אין אורח בשם הזה" : "אין אורחים להצגה"}</p>}
+        {sections.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted">{query.trim() ? "לא נמצא אורח כזה" : "אין אורחים להצגה"}</p>}
         {sections.map((s) => (
           <SectionBlock key={s.id} section={s} list={list} index={index} twice={twice} canEdit={canEdit} open={!closed.has(s.id)} onToggle={() => toggleSection(s.id)} selected={selected} onSelect={onSelect} actions={actions} />
         ))}
@@ -166,6 +171,7 @@ function SectionBlock({
   const at = group ? list.groups.findIndex((g) => g.id === group.id) : -1;
   const items: MenuItem[] = group
     ? [
+        { label: "הוספת אורח לקבוצה", icon: UserPlus, onSelect: () => actions.add(group) },
         { label: "עריכת הקבוצה", icon: FolderPen, onSelect: () => actions.editGroup(group) },
         ...(at > 0 ? [{ label: "למעלה", onSelect: () => actions.orderGroup(group, -1) }] : []),
         ...(at < list.groups.length - 1 ? [{ label: "למטה", onSelect: () => actions.orderGroup(group, 1) }] : []),
@@ -223,6 +229,8 @@ const GuestRow = memo(function GuestRow({
   onSelect: (ids: readonly string[], on: boolean) => void;
   actions: GuestActions;
 }) {
+  const where = unit === "orphan" ? "שולחן שהוסר" : unit ? unit.label : "ללא שולחן";
+  const whereClass = `nums shrink-0 text-[13px] ${unit === "orphan" ? "font-semibold text-alert-ink" : unit ? "font-semibold text-ink" : "text-muted"}`;
   const toggle = useCallback(() => onSelect([guest.id], !on), [onSelect, guest.id, on]);
   const items: MenuItem[] = [
     { label: guest.seatAt ? "מעבר לשולחן אחר" : "שיבוץ לשולחן", icon: Armchair, onSelect: () => actions.seat([guest.id]) },
@@ -236,12 +244,20 @@ const GuestRow = memo(function GuestRow({
   // a row being pointed at, or with its menu open, is an ordinary one: its menu and tooltip hang outside it.
   return (
     <li
-      onPointerDown={canEdit ? (e) => !(e.target as Element).closest("button") && actions.carry(e, guest) : undefined}
+      onPointerDown={canEdit ? (e) => !(e.target as Element).closest("button:not([data-carry]), a") && actions.carry(e, guest) : undefined}
       className={`flex min-h-11 items-center gap-1 rounded-md pe-1.5 text-sm transition-colors [contain-intrinsic-size:auto_44px] [content-visibility:auto] has-[[aria-expanded=true]]:[content-visibility:visible] hover:[content-visibility:visible] focus-within:[content-visibility:visible] ${canEdit ? "md:cursor-grab md:select-none" : ""} ${on ? "bg-accent-wash" : "hover:bg-tray"}`}
     >
       {canEdit ? <Tick on={on} label={`לסמן את ${guest.name}`} onToggle={toggle} /> : <span className="w-3" />}
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        <bdi className="truncate font-medium text-ink">{guest.name}</bdi>
+      <span className="flex min-w-0 flex-1 flex-col items-start">
+       <span className="flex max-w-full items-center gap-1.5">
+        {/* A press opens the guest; carried, it goes to a table (the click after a drag is swallowed). */}
+        {canEdit ? (
+          <button type="button" data-carry onClick={() => actions.edit(guest)} className="min-w-0 truncate py-0.5 text-start font-medium text-ink hover:text-accent-hover md:cursor-[inherit]" aria-label={`עריכת ${guest.name}`}>
+            <bdi>{guest.name}</bdi>
+          </button>
+        ) : (
+          <bdi className="truncate font-medium text-ink">{guest.name}</bdi>
+        )}
         {guest.count > 1 && <span className="nums shrink-0 text-[13px] text-ink-soft">×{guest.count}</span>}
         {canEdit && asksHowMany(guest) && (
           <button type="button" onClick={() => actions.edit(guest)} aria-label={`כמה אנשים ברשומה ${guest.name}?`}>
@@ -257,8 +273,16 @@ const GuestRow = memo(function GuestRow({
             </span>
           </Tooltip>
         )}
+       </span>
+       <PhoneLink phone={guest.phone} name={guest.name} />
       </span>
-      <span className={`nums shrink-0 text-[13px] ${unit === "orphan" ? "font-semibold text-alert-ink" : unit ? "font-semibold text-ink" : "text-muted"}`}>{unit === "orphan" ? "שולחן שהוסר" : unit ? unit.label : "ללא שולחן"}</span>
+      {canEdit ? (
+        <button type="button" onClick={() => (unit && unit !== "orphan" ? actions.open(unit) : actions.seat([guest.id]))} aria-label={`${guest.name}: ${where}. ${unit && unit !== "orphan" ? "פתיחת השולחן" : "שיבוץ לשולחן"}`} className={`${whereClass} min-h-9 rounded-md px-1.5 hover:bg-inset hover:text-accent-hover`}>
+          {where}
+        </button>
+      ) : (
+        <span className={whereClass}>{where}</span>
+      )}
       {canEdit && <Menu label={`אפשרויות ל${guest.name}`} items={items} fixed />}
     </li>
   );

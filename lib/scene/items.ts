@@ -24,6 +24,7 @@ import { standingPiece } from "./standing-pieces";
 import { crystalCandelabrum, eastCandlestick } from "./crystal-arms";
 import { crystalCandleBall } from "./lit-pieces";
 import { ricoCandelabrum } from "./rico";
+import { modelVesselOf } from "@/lib/catalog/model-vessel";
 import type { Footprint } from "@/lib/studio/footprint";
 import { footprintOutlines } from "@/lib/studio/footprint";
 import type { Point } from "@/lib/studio/hall";
@@ -665,12 +666,10 @@ const PROFILE_IS_PICTURE: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["chande
 /** The pictures laid along their own outline, whatever it is — never into a box (lib/catalog/
  *  picture-frame.ts): a bar and a banquette along their band, a pergola and a dance floor on theirs. */
 const FOLLOWS_OUTLINE: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["bar", "bench", "pergola", "dance-floor"]);
-/** The pictures whose versions (SYMBOL_STYLES — a palm, a fluted column…) the
- *  ROOM does not build yet: each is one body in 3D whatever style the plan draws (a planned catalog
- *  round). The shape editor labels their tiles "plan only" rather than promising the 3D (SH-3, QA
- *  2026-11-20); the self-check below holds this list to the recipes, so a style built later says
- *  the label is stale. */
-export const PLAN_ONLY_STYLES: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["tree", "column", "fountain"]);
+/** The pictures whose versions the ROOM does not build: one body in 3D whatever style the plan draws. None
+ *  since 2027-01-02 (./standing-forms.ts). The shape editor labels the tiles of a kind listed here "plan
+ *  only" (SH-3); the self-check holds the list to the recipes. */
+export const PLAN_ONLY_STYLES: ReadonlySet<SymbolKind> = new Set<SymbolKind>();
 
 /** A build moved by (dx, dy) in the item's frame — a picture standing in its first shape's box. */
 function shifted(b: ItemBuild, dx: number, dy: number): ItemBuild {
@@ -2168,6 +2167,8 @@ export const VESSEL_PROFILES: Record<VesselForm, { outer: [number, number][]; in
  *  (./tables.ts) and a floor arrangement (./build.ts) both raise the flowers by. */
 export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | Product | undefined, variantId?: string): number {
   if (!vessel) return 0;
+  const own = "appearance" in vessel ? modelVesselOf(vessel, variantId) : undefined;
+  if (own) return own.rim;
   const d = vessel.dimensions;
   const w = d.diameterMm ?? d.widthMm ?? 0;
   if (vesselForm(vessel.name, w, d.diameterMm ?? d.depthMm ?? w, d.heightMm ?? 0) === "plinth") return 1;
@@ -2190,6 +2191,14 @@ export function vesselRimShare(vessel: Pick<Product, "name" | "dimensions"> | Pr
 export function vesselInsideOf(vctx: ItemContext): VesselInside | undefined {
   const { widthMm: w, depthMm: d, heightMm: h } = vctx;
   if (!(h > 0) || !(w > 0)) return undefined;
+  const made = modelVesselOf(vctx.product, vctx.resolved?.variant?.id);
+  if (made) {
+    const { inner, rim, glass } = made;
+    if (!inner) return undefined;
+    const floor = inner[inner.length - 1][1];
+    const rAt = (z: number) => (inner.find((_, i) => i + 1 === inner.length || inner[i + 1][1] <= z) ?? inner[0])[0] * (w / 2);
+    return { depthMm: Math.max(0, (rim - floor) * h), floorR: rAt(Math.min(rim, floor + 0.04)), waterZ: (0.6 - rim) * h, waterR: rAt(0.6), glass };
+  }
   const form = vesselFormOf(vctx.drawStyle, vctx.product?.name, w, d, h);
   if (form === "plinth") return undefined;
   // In the shade the vase is built in, as the room cut its foot (vesselGlassOf — PR #74 review #2).
@@ -2342,6 +2351,8 @@ function smoothRadius(pts: readonly (readonly [number, number])[], steps: number
 /** How wide a vessel stands, as a share of its widest: what its contact shadow lies under (./contact.ts) — a
  *  trumpet's shadow as wide as its mouth read as a stain round a slim foot. */
 export function vesselBaseShare(product: Product | undefined, w: number, d: number, h: number): number {
+  const made = modelVesselOf(product);
+  if (made) return made.base;
   const own = product?.appearance?.revolve;
   if (own && own.length >= 2) {
     const line = revolveProfileMm(own, 1, 1);

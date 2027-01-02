@@ -91,6 +91,9 @@ export interface SupplierDef {
   profile: { phone: string; email: string; address: string; instagram: string; logo?: string };
   login: { email: string; password: string; name: string };
   products: ProductDef[];
+  /** The supplier itself agreed that its photographs stand on public pages (studio_settings.photos_on_forms).
+   *  Absent = not asked or not said: a studio's public form then shows its items without a photo. */
+  photosOnForms?: true;
 }
 
 export type { Dimensions, Layer };

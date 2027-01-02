@@ -87,7 +87,7 @@ export const SEATING_TOOLS = {
         if (parsed.refused) return refused({ error: parsed.refused });
         // Each under an id of its own, as the screen gives them: it is by id that a name the list has by now
         // comes back.
-        const rows = previewRows(parsed.rows.map((r) => ({ ...r, id: randomUUID() })), (await readList(at.actor)).guests);
+        const rows = previewRows(parsed.rows.map((r) => ({ ...r, phone: "", id: randomUUID() })), (await readList(at.actor)).guests);
         const adding = rows.filter((r) => r.act === "add");
         const inferredOf = (some: typeof rows) => some.filter((r) => r.inferred).map((r) => ({ name: r.name, count: r.count }));
         const told = {

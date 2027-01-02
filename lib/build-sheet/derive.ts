@@ -16,7 +16,9 @@
 //
 // PURE. Run: npm run check:build-sheet
 import { isMaterial, MATERIAL_LABEL, type Material } from "@/lib/catalog/material";
-import { resolveFinish } from "@/lib/catalog/finish";
+import { resolveFinish, statedFinish } from "@/lib/catalog/finish";
+import { MODEL_CATEGORIES, storedModel } from "@/lib/catalog/item-model";
+import { finishedPart, modelGroups } from "@/lib/catalog/model-groups";
 import { finishWords } from "@/lib/catalog/finish-edit";
 import { formOf, partsOf, ROOT, type PartKey } from "@/lib/catalog/part-registry";
 import { cleanForms, formWords, SECTION_LABEL, shellKeyOfPiece, type PartForm, type RodSection } from "@/lib/catalog/part-forms";
@@ -545,6 +547,8 @@ export interface BuildOptions {
   spec?: BuildSpec;
 }
 
+const CLOTHS = new Set<Material>(["velvet", "linen", "leather", "paper"]);
+
 /** The whole sheet's data for one catalog row. */
 export function buildSheetOf(product: Product, options: BuildOptions = {}): BuildSheet {
   const a = product.appearance;
@@ -563,6 +567,15 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
       labels.set(s.key, p.label);
       faceLabels.set(s.key, `${p.label} · ${s.label}`);
     }
+  }
+  // A design made of parts (lib/catalog/item-model.ts): its own parts, by the names the editor lists them
+  // under, each in the material it is made of.
+  const model = MODEL_CATEGORIES.has(product.category) ? storedModel(a) : undefined;
+  const madeOf = new Map<string, Material>();
+  for (const g of model ? modelGroups(model, product.category) : []) {
+    labels.set(g.key, g.label);
+    const m = finishedPart(g.lead, g, statedFinish(a, g.key, shade?.id)).material;
+    if (m) madeOf.set(g.key, m);
   }
   const custom = cleanCustomStones(a?.stones) ?? [];
   const forms = cleanForms(kind, a?.forms, custom);
@@ -655,7 +668,10 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
     const card: PartCard = tag && built.kind === "mass" ? { kind: "ball", d: tag.sizeMm } : role === "link" ? linkCard(first.part) : built;
     const kindWord = PART_KIND_LABEL[card.kind];
     const label = first.piece ? labelOf(first.piece) : undefined;
-    const own = card.kind === "mass" ? MASS_NAME[first.part.shape] ?? kindWord : kindWord;
+    // A design's cloth wall is a sheet round its wires, not a thing turned on a lathe.
+    const made = first.piece ? madeOf.get(first.piece) : undefined;
+    const clothWall = !!made && card.kind === "turned" && CLOTHS.has(made);
+    const own = clothWall ? "יריעה" : card.kind === "mass" ? MASS_NAME[first.part.shape] ?? kindWord : kindWord;
     const lv = tag || role ? null : levelOfGroup(g);
     const baseName = tag ? `${ROLE_LABEL.stone} · ${stoneWords(tag)}` : role === "link" ? "חוליית חיבור בין אבנים" : label ? ((pieceGroups.get(pieceKey) ?? 1) > 1 ? `${label}, ${own}` : label) : own;
     const name = lv?.no ? `${baseName} · קומה ${lv.no}` : baseName;
@@ -665,12 +681,13 @@ export function buildSheetOf(product: Product, options: BuildOptions = {}): Buil
 
     const finish = first.piece && role !== "link" ? resolveFinish(a, kind, first.piece as PartKey, shade?.id, style) : {};
     // A link is a metal pin or wire (its stock "לאישור"), never the crystal its piece is finished in.
-    const material: Material | undefined = role === "link" ? "metal" : (isMaterial(finish.material) ? finish.material : undefined) ?? materialOfLook(first.material) ?? itemMaterial;
+    const material: Material | undefined = role === "link" ? "metal" : (isMaterial(finish.material) ? finish.material : undefined) ?? made ?? materialOfLook(first.material) ?? itemMaterial;
     const materialWord = material ? MATERIAL_LABEL[material] : "לא הוגדר";
     const def = stockDefaultOf(material);
     // A stone is bought as it is; a link is a pin or a wire of its thickness, the workshop's to confirm.
     const roleStock = tag ? `אבן מוכנה: ${stoneWords(tag)}` : role === "link" ? `פין או חוט חיבור ⌀${r1(2 * STONE_LINK_MM)}` : undefined;
-    const stock = typed.stock ?? roleStock ?? (card.kind === "mass" ? "" : derivedStock(card, material ? MATERIAL_LABEL[material] : ""));
+    const cloth = clothWall && material ? `יריעת ${MATERIAL_LABEL[material]}` : undefined;
+    const stock = typed.stock ?? roleStock ?? cloth ?? (card.kind === "mass" ? "" : derivedStock(card, material ? MATERIAL_LABEL[material] : ""));
     const stockIsDefault = !typed.stock && card.kind !== "mass" && !tag;
     const colour = finish.colour ?? first.material.colour ?? itemColour;
     const finishText = [Object.keys(finish).length ? finishWords(finish) : "", typed.finishCode ?? ""].filter(Boolean).join(" · ");

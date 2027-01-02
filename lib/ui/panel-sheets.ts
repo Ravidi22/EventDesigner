@@ -8,8 +8,9 @@ import { PHONE_QUERY } from "@/lib/ui/use-phone";
 // because a panel slid up, and a verb anywhere can put a sheet away. One drawing screen is on the page
 // at a time, and its dock puts everything away when it goes.
 
-/** The start rail (what to add, which document) and the end panel (what is there, its fields). */
-export type SheetId = "rail" | "panel";
+/** The start rail (what to add, which document) and the end panel (what is there, its fields). "quote": the
+ *  end panel of the client's quote, whose sketch stays mounted behind it with a "panel" of its own. */
+export type SheetId = "rail" | "panel" | "quote";
 export interface SheetState {
   open: SheetId | null;
   /** Nearly the whole card, over the drawing, rather than the half that leaves it in view. */

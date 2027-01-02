@@ -11,6 +11,8 @@ Six flows a business lives on, and one over the main screens for accessibility, 
 | `5-invoice-to-receipt` | the order and the invoice are issued, a payment gets its receipt, the event is paid in full | a studio with an event and an issued quote |
 | `6-accessibility` | axe (WCAG 2.2 AA) on the main screens, then the skip link, a menu and a table on the sketch by keyboard alone (EVE-10) | a studio with an event and an issued quote |
 | `7-client-approves-quote` | the designer shares the event and shows its quote, the client approves it, the studio reads who did | a studio with an event and an issued quote |
+| `8-seating` | a client imports the guests from an Excel file, seats one and adds one from a table's window; the studio opens that table and reads both with their phones | a studio, a client and an event with twelve tables |
+| `9-inquiry-form` | the owner turns the public form on in the settings, a couple marks items and sends, the studio opens it off the dashboard as an event with a draft quote | a studio |
 
 ## Run them on your machine
 

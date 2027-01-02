@@ -5,10 +5,14 @@
 // and it hears no keys.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import { ReceiptText } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { SeatingPending } from "@/components/seating/seating-pending";
 import { SeatingScreen } from "@/components/seating/seating-screen";
-import { PAGE_GUTTER } from "@/components/page-gutter";
+import { CanvasPendingCard, PendingEndPanel } from "@/components/canvas-pending";
+import { PanelFoot } from "@/components/doc-shell";
+import { EmptyState } from "@/components/empty-state";
+import { PAGE_GUTTER, SURFACE_FRAME } from "@/components/page-gutter";
 import { primeCatalog } from "@/lib/catalog/storage";
 import { fetchClientQuote, fetchClientStatus } from "@/lib/client-portal/actions";
 import type { ClientQuote, ClientSketch, ClientStatus } from "@/lib/client-portal/types";
@@ -17,10 +21,11 @@ import type { SeatingPlan, SeatingView } from "@/lib/seating/view";
 import type { ClientPerson } from "../../client-shell";
 import { ClientSketchView, type SketchMode } from "./client-sketch";
 import { EventHome } from "./event-home";
+import { QUOTE_SHEETS } from "./quote-sheets";
 import { EventShell, hrefOf, tabOf, type Tab } from "./event-shell";
 
 // The quote's pages are the studio's own document: a client whose studio shows no price never loads them.
-const ClientQuoteView = dynamic(() => import("./client-quote").then((m) => m.ClientQuoteView), { loading: () => <QuoteMessage>טוען את ההצעה…</QuoteMessage> });
+const ClientQuoteView = dynamic(() => import("./client-quote").then((m) => m.ClientQuoteView), { loading: () => <QuotePending /> });
 
 const POLL_MS = 60_000;
 
@@ -73,7 +78,6 @@ export function ClientEvent({ sketch, person, others, status: first }: { sketch:
       status={status}
       here={tab}
       onOpen={open}
-      flush={tab !== "home"}
     >
       <div className={"relative flex flex-col " + (tab === "home" ? "min-h-full" : "h-full")}>
         {drawn && (
@@ -117,8 +121,22 @@ function ClientSeating({ eventId }: { eventId: string }) {
   return read ? <SeatingScreen initial={read.view} plan={read.plan} /> : <SeatingPending />;
 }
 
-function QuoteMessage({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg bg-surface px-5 py-10 text-center text-sm text-ink-soft shadow-card">{children}</p>;
+/** The quote's card with no quote in it: none was sent, or it was not read. */
+function QuoteMessage({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className={SURFACE_FRAME + " flex items-center justify-center"}>
+      <EmptyState icon={ReceiptText} title={title} body={children} />
+    </div>
+  );
+}
+
+/** …and while it is read: the card's two columns, as /outputs draws its own. */
+function QuotePending() {
+  return (
+    <div className={SURFACE_FRAME}>
+      <CanvasPendingCard label="טוען את ההצעה…" sheets={QUOTE_SHEETS} endPanel={<PendingEndPanel screen="client-quote" title="הצעת מחיר" foot={<PanelFoot info="טוען…" />} />} />
+    </div>
+  );
 }
 
 /** `issuedAt`: the newest quote known of. One sent while the page is open is read in its place. */
@@ -145,16 +163,16 @@ function ClientQuoteTab({ sketch, issuedAt, onAnswered }: { sketch: ClientSketch
   const said = (page: ReactNode) => (
     <>
       {notice && (
-        <p role="alert" className="mb-3 shrink-0 rounded-md bg-surface px-4 py-3 text-[13px] font-semibold text-warn-ink shadow-card">
+        <p role="alert" className="shrink-0 rounded-md bg-warn-tint px-4 py-3 text-[13px] font-semibold text-warn-ink md:mb-3">
           {notice}
         </p>
       )}
       {page}
     </>
   );
-  if (quote === "failed") return <QuoteMessage>הצעת המחיר לא נטענה. כדאי לרענן את העמוד.</QuoteMessage>;
-  if (quote === "none") return said(<QuoteMessage>{notice ? "אין כרגע הצעת מחיר פתוחה." : "הסטודיו עוד לא שלח הצעת מחיר. כשתישלח, היא תופיע כאן."}</QuoteMessage>);
-  if (!quote) return <QuoteMessage>טוען את ההצעה…</QuoteMessage>;
+  if (quote === "failed") return <QuoteMessage title="הצעת המחיר לא נטענה">כדאי לרענן את העמוד.</QuoteMessage>;
+  if (quote === "none") return said(<QuoteMessage title={notice ? "אין כרגע הצעת מחיר פתוחה" : "הסטודיו עוד לא שלח הצעת מחיר"}>כשתישלח, היא תופיע כאן ותקבלו הודעה.</QuoteMessage>);
+  if (!quote) return <QuotePending />;
   return said(
     // A fresh screen whenever what was read says otherwise.
     <ClientQuoteView key={`${quote.issuedAt}-${JSON.stringify(quote.answer)}`} quote={quote} sketch={sketch} onStale={again} onAnswered={onAnswered} />,

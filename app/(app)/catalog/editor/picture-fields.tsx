@@ -14,6 +14,8 @@ import { defaultFlowerForm, FLOWER_FORM_HINT, FLOWER_FORM_LABEL, FLOWER_FORMS, F
 import { BODY_WORD, LAMP_PROFILES, LAMP_SHADE_KEYS, LAMP_SHADE_LABEL, TREE_CROWN_KEYS, TREE_CROWN_LABEL, TREE_CROWNS } from "@/lib/catalog/body-profiles";
 import { REVOLVE_FORMS, REVOLVE_LABEL, REVOLVE_PRESETS } from "@/lib/element/revolve";
 import { CATEGORY_BY_ID } from "@/lib/catalog/categories";
+import { plantOfLine } from "@/lib/catalog/flower-library";
+import { STALKED } from "@/lib/scene/flowers";
 import { arrangementPatch, drawLinesOf, followsShape } from "@/lib/catalog/flower-spec";
 import { FootprintShape } from "@/components/footprint-shape";
 import { fieldLabelClassName } from "@/components/control";
@@ -75,7 +77,7 @@ function StyleTiles({ kind, product, onPick, off, lead, title }: { kind: SymbolK
   const count = symbolCount(product, kind);
   const n = set.styles.length + (lead ? 1 : 0);
   const cols = n <= 2 ? "grid-cols-2" : n === 3 ? "grid-cols-3" : "grid-cols-4";
-  // The room builds one body for every version of these yet (lib/scene/items.ts PLAN_ONLY_STYLES,
+  // A kind whose versions the room builds as one body (none now; lib/scene/items.ts PLAN_ONLY_STYLES,
   // SH-3): the tiles say so rather than promise the 3D.
   const planOnly = PLAN_ONLY_STYLES.has(kind);
   return (
@@ -707,6 +709,10 @@ export function PictureFields({
               )}
               {form !== "shape" && form !== "bud" && (
                 <SwitchRow checked={a?.fullness !== "spec"} onChange={(on) => set({ fullness: on ? undefined : "spec" })} label="סידור מלא" hint="הפרחים מכסים את כל הסידור, בתמהיל של המפרט. כבוי - מצוירים בדיוק הגבעולים שבמפרט." />
+              )}
+              {/* Spikes and blossom branches (lib/scene/flowers.ts STALKED) stand out of full flowers: where. */}
+              {(form === "dome" || form === "cushion" || form === "garden" || form === "runner") && a?.fullness !== "spec" && preview.layer !== "ceiling" && (product.flowers ?? []).some((l) => STALKED.has(plantOfLine(l)?.id ?? "")) && (
+                <SwitchRow checked={a?.branches === "up"} onChange={(on) => set({ branches: on ? "up" : undefined })} label="ענפים זקופים" hint="בתלת־ממד, ענפי הפריחה עומדים מעל הפרחים. כבוי - הם יוצאים לכל הצדדים." />
               )}
               {form === "runner" && (
                 <PanelRow label="נפילה מקצה השולחן" stack>
