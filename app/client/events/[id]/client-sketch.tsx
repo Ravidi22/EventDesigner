@@ -648,7 +648,9 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
       {editing && <AddRail tables={tableTypes} items={placeable} armed={armedShade ?? armed?.id ?? null} priceOf={priceOf} onArm={(pick) => (pick ? arm(pick.product, pick.product.category === "tables" ? null : pick.variantId) : arm(null))} />}
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           <CanvasStage
-            key={refit}
+            // The rail of things to add takes its room from the plan: the plan is fitted again when it comes or goes,
+            // or a table at the plan's edge is left under the panel.
+            key={`${refit}-${editing ? "edit" : "read"}`}
             doc={drawn}
             plan={plan}
             selection={selected}
@@ -714,7 +716,14 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
         )}
 
         <HintRow>
-          {armed && <HintPill>{hint ?? (armed.category === "tables" ? "לחצו על התוכנית כדי להניח את השולחן" : armed.layer === "table" ? `לחצו על שולחן כדי להניח: ${armed.name}` : `לחצו על התוכנית כדי להניח: ${armed.name}`)} · Esc לביטול</HintPill>}
+          {armed && (
+            <HintPill interactive>
+              <span>{hint ?? (armed.category === "tables" ? "לחצו על התוכנית כדי להניח את השולחן" : armed.layer === "table" ? `לחצו על שולחן כדי להניח: ${armed.name}` : `לחצו על התוכנית כדי להניח: ${armed.name}`)}</span>
+              <button type="button" onClick={() => arm(null)} className="ms-3 font-bold underline">
+                ביטול
+              </button>
+            </HintPill>
+          )}
           {message && (
             <HintPill tone="warn" interactive>
               <span role="alert">{message}</span>

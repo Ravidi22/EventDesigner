@@ -88,6 +88,9 @@ test("a client joins by the designer's link and sends a proposal back", async ({
     const sent = client.getByText("נשלח למעצב", { exact: true });
     await expect(send).toBeEnabled(); // saved, so the only answer lost is the sending's
     await failing(() => send.click(), /ההצעה לא נשלחה/);
+    // The question closed with the press; asked again, it still holds what was written.
+    await client.getByRole("button", { name: "שליחה למעצב" }).click();
+    await expect(client.getByRole("textbox", { name: "הודעה למעצב" })).toHaveValue(note);
     await send.click();
     await expect(sent).toBeVisible();
   });

@@ -133,7 +133,7 @@ export function ClientQuoteView({ quote, sketch, onStale, onAnswered }: { quote:
     G(
       "answer",
       BadgeCheck,
-      "אישור",
+      "התשובה שלכם",
       SHORT_ANSWER[answer.state],
       <p role="status" className={"text-[13px] leading-relaxed " + (agreed ? "font-semibold text-success-ink" : "text-ink-soft")}>
         {answered || "אחרי שעברתם על ההצעה, אפשר לאשר אותה כאן. הסטודיו יקבל על כך הודעה."}
