@@ -251,6 +251,7 @@ export const PLANTS: readonly PlantDef[] = [
   { id: "equisetum", label: "שבטבט", structure: "blade", words: ["שבטבט"], batch: 3 },
   { id: "sorghum", label: "סורגום", structure: "blade", words: ["סורגום", "דורה"], batch: 3 },
   { id: "setaria", label: "זיפן", structure: "blade", words: ["זיפן"], batch: 3 },
+  { id: "pennisetum", label: "זיף נוצה", structure: "blade", words: ["זיף נוצה", "פניסטום"], natural: "#7a5563", batch: 3 },
   { id: "pittosporum", label: "פיטוספורום", structure: "leafy", words: ["פיטוספורום"], batch: 3, varieties: [v("italian", "איטלקי מגוון", ["איטלקי"]), v("tall", "גבוה", ["גבוה"]), v("short", "קצר", ["קצר"])] },
   { id: "myrtle", label: "הדס", structure: "leafy", words: ["הדס"], batch: 3 },
   { id: "olive", label: "זית", structure: "leafy", words: ["זית"], natural: "#8a9a7e", batch: 3 },
@@ -277,6 +278,7 @@ export const PLANTS: readonly PlantDef[] = [
   { id: "yaeli", label: "יעלי", structure: "leafy", words: ["יעלי"], batch: 3, identify: true },
   { id: "yarka", label: "ירקה ירוקה", structure: "leafy", words: ["ירקה"], batch: 3, identify: true },
   { id: "ksando", label: "קסנדו", structure: "leafy", words: ["קסנדו"], batch: 3, identify: true },
+  { id: "hypericum", label: "היפריקום", structure: "ball", words: ["היפריקום", "היפריקוס"], batch: 3 },
   { id: "anan", label: "ענן", structure: "cloud", words: ["ענן"], batch: 3, identify: true },
 
   // ── batch 4 — dried ────────────────────────────────────────────────────────────────────────────

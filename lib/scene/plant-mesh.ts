@@ -19,6 +19,7 @@
 //            "ורד אוולנש 60 ס״מ") and, from step 3, every placed stem.
 import { type BloomMesh, emptyMesh, normalise, petalInto, ring, rng, wrapPetalInto } from "./petals";
 import {
+  beadInto,
   add,
   along,
   arc,
@@ -62,25 +63,29 @@ function roseSpiral(m: BloomMesh, rnd: () => number, n: number, open: number): v
   for (let i = 0; i < n; i++) {
     const s = i / (n - 1);
     const j = rnd() - 0.5;
-    const top = 0.52 - open * 0.5 * Math.pow(s, 1.7) + 0.03 * j;
-    const z0 = -0.36 - 0.1 * s;
+    // The heart stays shut, its lips nearly level and close together; from half way out they let go, and the
+    // outermost lie back. (Lips opening evenly from the axis made a cone with a hole in it.)
+    const out = Math.max(0, (s - 0.42) / 0.58);
+    const top = 0.84 - 0.17 * s - open * 0.55 * Math.pow(out, 1.5) + 0.03 * j;
+    const z0 = -0.5 - 0.06 * s;
     wrapPetalInto(m, {
       az: turn + i * GOLDEN + j * 0.12,
-      half: 1.7 - 0.95 * Math.pow(s, 0.6) + 0.08 * j,
+      half: 1.9 - 0.95 * Math.pow(s, 0.8) + 0.08 * j,
       foot: 0.1 * s,
-      rad: 0.02 + 0.68 * Math.pow(s, 0.9),
+      rad: 0.04 + 0.56 * Math.pow(s, 0.95),
       z0,
       h: top - z0,
-      roll: 0.01 + 0.34 * open * Math.pow(s, 1.4),
-      corner: 0.2 * open * Math.pow(s, 1.3),
-      belly: 0.8 - 0.32 * s,
-      tuck: 0.01 + 0.025 * s,
-      dark: 0.62 + 0.1 * s,
-      light: 0.93 + 0.07 * s,
+      sides: 0.13 + 0.14 * out,
+      roll: 0.035 + 0.4 * open * Math.pow(out, 1.3),
+      corner: 0.3 * open * Math.pow(out, 1.2),
+      belly: 0.45 - 0.1 * s,
+      tuck: 0.012 + 0.03 * s,
+      dark: 0.12 + 0.42 * s,
+      light: 0.97 + 0.03 * s,
       // The whorl's petals show a sliver each: coarse there, fine where the lip rolls — a room holds
       // thousands of roses, and this one costs what the last one did.
-      rows: s < 0.45 ? 5 : 6,
-      cols: s < 0.45 ? 5 : 7,
+      rows: s < 0.35 ? 5 : 6,
+      cols: s < 0.35 ? 5 : 7,
     });
   }
 }
@@ -88,7 +93,7 @@ function roseSpiral(m: BloomMesh, rnd: () => number, n: number, open: number): v
 /** A hybrid tea rose (ורד, "אוולנש"), open as it stands in an arrangement: a high spiralled centre, the
  *  outer petals broad and rolled back to a point at their tips. */
 function hybridTea(m: BloomMesh, rnd: () => number): void {
-  roseSpiral(m, rnd, 26, 1);
+  roseSpiral(m, rnd, 21, 1);
 }
 
 /** A spray rose's small head: fewer petals, open wider, a little bud at its heart. */
@@ -219,17 +224,28 @@ function phalaenopsis(m: BloomMesh): void {
   petalInto(m, { az: up, ...P({ base: 0.05, len: 0.62, wid: 0.26, open: 1.45, curl: 0.08, cup: 0.25, point: 0.2, dark: 0.82, light: 1 }) });
   for (const s of [1, -1]) petalInto(m, { az: up + s * 2.35, ...P({ base: 0.05, len: 0.6, wid: 0.25, open: 1.45, curl: 0.1, cup: 0.25, point: 0.2, dark: 0.8, light: 1 }) });
   for (const s of [1, -1]) petalInto(m, { az: (s > 0 ? 0 : Math.PI) + s * 0.18, ...P({ base: 0.05, z0: 0.01, len: 0.6, wid: 0.52, open: 1.38, curl: 0.12, cup: 0.18, cols: 7, dark: 0.84, light: 1 }) });
+  // Its lip and the column over it are deeper than its petals, and its petals are veined from the heart.
+  for (let i = 0; i < m.positions.length; i += 3) {
+    const [x, y] = [m.positions[i], m.positions[i + 1]];
+    const near = Math.max(0, 1 - Math.hypot(x, y) / 0.55);
+    const vein = 1 - (0.12 + 0.3 * near) * (0.5 + 0.5 * Math.cos(Math.atan2(y, x) * 22));
+    m.colours[i] *= 0.5 + 0.5 * vein;
+    m.colours[i + 1] *= vein;
+    m.colours[i + 2] *= 0.35 + 0.65 * vein;
+  }
+  const petals = m.colours.length;
   petalInto(m, { az: -up, ...P({ base: 0.03, z0: 0.04, len: 0.34, wid: 0.2, open: 1.0, curl: 0.95, cup: 1.0, rows: 4, dark: 0.55, light: 0.82 }) });
   for (const s of [1, -1]) petalInto(m, { az: -up + s * 0.7, ...P({ base: 0.03, z0: 0.05, len: 0.2, wid: 0.11, open: 0.75, curl: 0.6, cup: 0.9, rows: 3, cols: 3, dark: 0.6, light: 0.85 }) });
   // The column, standing over the lip.
   petalInto(m, { az: up, ...P({ base: 0, z0: 0.02, len: 0.14, wid: 0.06, open: 0.5, cup: 1, rows: 3, cols: 3, dark: 0.7, light: 0.85 }) });
+  for (let i = petals; i < m.colours.length; i++) m.colours[i] *= [0.8, 0.42, 0.5][i % 3];
 }
 
 /** A hydrangea's mophead (הורטנזיה): sixty-odd four-sepalled florets over a dome, a dark heart showing
  *  between them. Radius 0.5 about the origin. */
 function hydrangea(m: BloomMesh, rnd: () => number): void {
-  ballInto(m, [0, 0, -0.02], 0.4, 0.5, 0.85);
-  const N = 68;
+  ballInto(m, [0, 0, -0.02], 0.38, 0.4, 0.85);
+  const N = 84;
   // No mophead is a ball: broad swells of its own, and sepals of several sizes that lie every which way.
   const [p1, p2] = [rnd() * 6, rnd() * 6];
   const capCos = Math.cos((108 * Math.PI) / 180);
@@ -239,11 +255,30 @@ function hydrangea(m: BloomMesh, rnd: () => number): void {
     const ph = i * GOLDEN;
     const n: V3 = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th) * 0.9];
     const swell = 1 + Math.sin(th) * (0.1 * Math.sin(2 * ph + p1) + 0.08 * Math.sin(3 * ph + p2 + 2 * th));
-    const at = mul(unit(n), (0.43 + 0.07 * rnd()) * swell);
+    const at = mul(unit(n), (0.4 + 0.12 * rnd()) * swell);
     const f = emptyMesh();
-    const len = 0.125 + 0.055 * rnd();
-    ring(f, 4, rnd() * Math.PI, rnd, { base: 0.01, z0: 0, len, wid: len * 0.86, open: 1.25, curl: 0.3, cup: 0.25, twist: 0.1, rows: 3, dark: 0.8, light: 1, cols: 3 });
+    const len = 0.1 + 0.05 * rnd();
+    ring(f, 4, rnd() * Math.PI, rnd, { base: 0.01, z0: 0, len, wid: len * 0.86, open: 0.95 + 0.3 * rnd(), curl: 0.45, cup: 0.5, twist: 0.1, rows: 3, dark: 0.5, light: 1, cols: 3 });
+    // Each in a light of its own: the relief is what tells a mophead from a ball.
+    const light = 0.8 + 0.2 * rnd();
+    // …and where it is ageing, of the green a sepal goes: in patches over the head, never every other one.
+    const old = Math.max(0, Math.sin(2 * ph + p2 + 3 * th)) * (0.55 + 0.45 * rnd());
+    const tint = [1 - 0.14 * old, 1, 1 - 0.34 * old];
+    f.colours = f.colours.map((c, k) => c * light * tint[k % 3]);
     placeInto(m, f, at, unit(add(n, [(rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.3])), rnd() * 6);
+  }
+}
+
+/** Hypericum (היפריקום): a loose bunch of berries, each on its own short stalk. */
+function hypericum(m: BloomMesh, rnd: () => number): void {
+  for (let i = 0; i < 11; i++) {
+    const h = 1 - (1.25 * (i + 0.5)) / 11;
+    const th = Math.acos(h);
+    const ph = i * GOLDEN + 0.3 * rnd();
+    const d: V3 = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)];
+    const at = mul(d, 0.34 + 0.08 * rnd());
+    tubeInto(m, [[0, 0, -0.3], mul(d, 0.16), at], 0.018, 0.014, 0.4, 3);
+    beadInto(m, at, 0.105 + 0.025 * rnd(), 0.8 + 0.2 * rnd(), 1.25);
   }
 }
 
@@ -269,6 +304,7 @@ const HEADS_1: Readonly<Record<string, HeadBuilder>> = {
   calla: (m) => callaSpathe(m),
   phalaenopsis: (m) => phalaenopsis(m),
   hydrangea,
+  hypericum,
   gypsophila: (m, rnd) => gypsCloud(m, rnd),
 };
 
@@ -525,6 +561,7 @@ const STEMS: Readonly<Record<string, StemBuilder>> = {
   rose: singleHead(HEADS_1.rose, { r: 48, nod: 0.18, stemR: 3.4, leaves: "rose", calyx: 22 }),
   "english-rose": singleHead(HEADS_1["english-rose"], { r: 45, nod: 0.4, stemR: 3.2, leaves: "rose", calyx: 20 }),
   peony: singleHead(HEADS_1.peony, { r: 68, nod: 0.2, stemR: 4.5, leaves: "peony" }),
+  hypericum: singleHead(HEADS_1.hypericum, { r: 30, nod: 0.05, stemR: 2.5, leaves: "rose" }),
   hydrangea: singleHead(HEADS_1.hydrangea, { r: 92, nod: 0.12, stemR: 6, leaves: "hydrangea" }),
   "spray-rose": spray(HEADS_1["spray-rose"], { r: 22, heads: 6, buds: 2, leaf: "rose", budLen: 22, slim: 0.35 }),
   lisianthus: spray(HEADS_1.lisianthus, { r: 37, heads: 3, buds: 3, leaf: "pairs", budLen: 34, slim: 0.26, greenBuds: true }),

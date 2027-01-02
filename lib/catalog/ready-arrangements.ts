@@ -38,6 +38,8 @@ export interface ReadyArrangement {
   form?: MapAppearance["symbolStyle"];
   profile?: FlowerProfileForm | RevolvePoint[];
   arrangement?: ArrangementSpec;
+  /** A ring: how wide its band of flowers is, the middle left open. */
+  bandMm?: number;
 }
 
 const WHITE = { name: "לבן", swatch: "#FFFFFF" };
@@ -90,6 +92,17 @@ export const READY_ARRANGEMENTS: readonly ReadyArrangement[] = [
     shades: [WHITE, BLUSH],
   },
   {
+    key: "guest-wreath",
+    place: "guest",
+    name: "זר טבעת לשולחן עגול",
+    hint: "שוכב על השולחן, נרות ואגרטלים עומדים באמצע",
+    layer: "table",
+    dimensions: { diameterMm: 1500, heightMm: 200 },
+    flowers: [["ורד", 50], ["הורטנזיה", 5], ["ליזיאנטוס", 18], ["סחלב פלנופסיס", 10, "#B26BC4"], ["קיסוס", 50], ["אקליפטוס", 16, "#4E7A48"], ["ליגוסטרום", 12]],
+    shades: [BLUSH, WHITE, PEACH],
+    bandMm: 320,
+  },
+  {
     key: "long-garland",
     place: "long",
     name: "ראנר פרחים לשולחן ארוך",
@@ -101,6 +114,18 @@ export const READY_ARRANGEMENTS: readonly ReadyArrangement[] = [
     form: "runner",
   },
   {
+    key: "long-falling",
+    place: "long",
+    name: "פרחים נשפכים מקצה השולחן",
+    hint: "יורדים מקצה השולחן עד הרצפה, לקצה של שולחן אבירים",
+    layer: "table",
+    dimensions: { widthMm: 900, depthMm: 420, heightMm: 280 },
+    flowers: [["ורד", 50], ["הורטנזיה", 10], ["ליזיאנטוס", 30], ["אקליפטוס", 6]],
+    shades: [BLUSH, WHITE, PEACH],
+    form: "runner",
+    arrangement: { fall: "end" },
+  },
+  {
     key: "tall-loose",
     place: "tall",
     name: "סידור לבן רחב ופרוע",
@@ -110,6 +135,17 @@ export const READY_ARRANGEMENTS: readonly ReadyArrangement[] = [
     flowers: [["הורטנזיה", 12], ["ורד", 40], ["חרצית", 20], ["ליזיאנטוס", 20], ["לימוניום", 14, "#F4F1EC"], ["דלפיניום בלדונה", 16], ["אקליפטוס", 10]],
     shades: [WHITE, CREAM, BLUSH],
     profile: LOOSE,
+  },
+  {
+    key: "tall-grasses",
+    place: "tall",
+    name: "כדור פרחים עם עשבים ואמרנטוס",
+    hint: "בכד אבן: עשבים יוצאים מלמעלה ואמרנטוס נשפך על הכד",
+    layer: "table",
+    dimensions: { diameterMm: 750, heightMm: 720 },
+    flowers: [["ורד", 60], ["הורטנזיה", 12], ["הורטנזיה", 4, "#C9CFA0"], ["ליזיאנטוס", 20], ["קיסוס", 20], ["ליגוסטרום", 14], ["אמרנטוס נשפך", 8, "#A9B84A"], ["זיף נוצה", 16, "#7A5563"]],
+    shades: [{ name: "ורוד לילך", swatch: "#DFA9C4" }, BLUSH, WHITE],
+    profile: "ball",
   },
   {
     key: "tall-branches",
@@ -203,6 +239,7 @@ export function readyProduct(ready: ReadyArrangement, blank: Product, newId: () 
       shape: ready.dimensions.diameterMm ? "circle" : "rect",
       content: "none",
       ...(ready.form ? { symbolStyle: ready.form } : {}),
+      ...(ready.bandMm ? { hollow: { bandMm: ready.bandMm } } : {}),
       ...(profile ? { revolve: profile.map((p) => ({ ...p })) } : {}),
       ...(ready.arrangement ? { arrangement: ready.arrangement } : {}),
     },

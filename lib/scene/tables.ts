@@ -704,6 +704,13 @@ export function dressingOf(
     }
     // What stands on the table knows how far the floor is (a runner's fall hangs to it).
     ctx.standMm = tableHeightOf(table) + (z - topZ);
+    if (ctx.flowers?.fall) {
+      const box = footprintBounds(footprint);
+      const turned = transform(vec3(0, 0, 0), spot.rotation, !!p.mirrored);
+      const tops = (table.groupId ? doc.tables.filter((t) => t.groupId === table.groupId) : [table]).flatMap(topsOf);
+      const reach = (s: number) => edgeAlong(spot.at, applyTransform(turned, box.w >= box.h ? vec3(s, 0, 0) : vec3(0, s, 0)), tops) / (p.scale || 1);
+      ctx.edgesMm = { start: reach(-1), end: reach(1) };
+    }
     out.item(key, { type: kind === "flowers" ? "flowers" : "item", id: p.id, label: product?.name }, itemBody(kind, ctx), standAt(z));
   }
   return spots.length;
@@ -736,6 +743,20 @@ function edgeDistance(p: Point, polys: readonly Point[][]): number {
     }
   }
   return best;
+}
+
+/** How far `from` is, along `dir` (a unit), from where the table under it ends: a block's tables are one top,
+ *  whatever seam there is between them. */
+const EDGE_STEP_MM = 10;
+const SEAM_MM = 40;
+const EDGE_FAR_MM = 15000;
+export function edgeAlong(from: Point, dir: Point, polys: readonly Point[][]): number {
+  let last = 0;
+  for (let d = 0; d <= EDGE_FAR_MM && d - last <= SEAM_MM; d += EDGE_STEP_MM) {
+    const q = { x: from.x + dir.x * d, y: from.y + dir.y * d };
+    if (polys.some((poly) => pointInPolygon(q, poly))) last = d;
+  }
+  return last;
 }
 
 /** A block whose members stand at DIFFERENT heights (EVE-203: each keeps its own): the top under a

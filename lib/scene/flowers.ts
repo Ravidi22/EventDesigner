@@ -23,7 +23,7 @@
 // gone dark and green — the depth between flowers — not a pale ball, and two rings of the main
 // bloom dress its side, where the plan (seen from above) lays none.
 import { bumpInto, cloudInto, mopInto, roseInto } from "./area-heads";
-import { FALL_FLOOR, FORMS, type FlowerDrawSpec, type FlowerItem, composeFlowers, lineColours, lineHeadRadius, stemPoint } from "@/lib/catalog/flower-draw";
+import { FORMS, type FlowerDrawSpec, type FlowerItem, composeFlowers, lineColours, lineHeadRadius, stemPoint } from "@/lib/catalog/flower-draw";
 import { FLOWER_KIND_BY_ID, type FlowerKindId } from "@/lib/catalog/flower-kinds";
 import { profileAt, profileTop } from "@/lib/element/revolve";
 import type { InstanceRequest, ItemBuild } from "./collect";
@@ -33,7 +33,8 @@ import { type BloomMesh, discInto, emptyMesh, meanRim, normalise, petalInto, rin
 import { callaSpadix, HEADED_PLANTS, HANG_FROM_DEG, HANGING_PLANTS, PLANT_ACCENT, plantHangingMesh, plantHeadAccentMesh, plantHeadMesh, plantSprigAccentMesh, plantSprigMesh, plantStemMesh, SPRIG_PLANTS, STEM_PLANTS, type StemMesh } from "./plant-mesh";
 import { PLANT_BY_ID, PLANT_OF_KIND, PLANTS } from "@/lib/catalog/flower-library";
 import { STEMS_PIECE } from "@/lib/catalog/stem-tools";
-import { garland, packedOnce, packSurface, type PackKind, revolved, type Surface } from "./flower-pack";
+import { drapesOf, flowersShare, leavesOf, plumesOf, sprigsOver } from "./flower-green";
+import { garland, packedOnce, packSurface, type PackKind, revolved, type Surface, trailing } from "./flower-pack";
 import { leafCards } from "./plants";
 import { buildSingleSpecimen } from "./stem-models";
 import { type BloomForm, isPlantForm, type NodeTag, type Part, type PlantForm, type Transform, transform, vec3 } from "./types";
@@ -42,6 +43,8 @@ export type { BloomMesh } from "./petals";
 
 /** The foliage's colour when the spec has no green of its own (item-symbol.tsx LEAF). */
 const LEAF = "#8fae84";
+/** …and between heads packed close, where only the shaded leaves under them show. */
+const LEAF_UNDER = "#4f7443";
 /** A leaf geometry is one unit long; each sprig scales it to its length. */
 const LEAF_UNIT_MM = 100;
 /** A leaf's width over its length. */
@@ -121,9 +124,18 @@ const STALKS_UP_SHARE = 0.55;
 /** A full round arrangement holds at most this many heads, whatever its size. */
 const PACK_MAX = 700;
 /** An orchid's sprays are this many open flowers each among the rest, this wide. */
-const SPRAY_BLOOMS = 7;
+const SPRAY_BLOOMS = 4;
 /** The dark mass under packed flowers, of their own reach. */
 const PACKED_MASS = 0.7;
+/** The largest head, of the arrangement's own half width or its height. */
+const LARGEST = 0.5;
+/** What hangs from a table clears its cloth by this. */
+const CLOTH_OUT_MM = 25;
+/** At most this many plumes and hanging bunches; a plume stands about this far out of the top. */
+const PLUMES_MAX = 26;
+const PLUME_OUT_MM = 330;
+const PLUME_BENDS = [28, 46, 64];
+const DRAPES_MAX = 12;
 const SPRAY_R_MM = 40;
 
 /** `a` a share `t` of the way to `b`, then scaled by `k` (0–1 darker). */
@@ -265,7 +277,7 @@ export function bloomMesh(form: BloomForm, r: number, seed: number, opts: { peta
 /** The arrangement described by `spec` (composeFlowers' layout, in the footprint frame) as a
  *  build whose heads are instanced per (kind, colour) across the room. `heightMm` is the row's:
  *  the top of the highest head's centre. */
-export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag, opts: { /** How high above the floor it stands — how far a runner's fall hangs. */ dropMm?: number; /** The vessel it stands in, from its mouth (z = 0) down. */ vessel?: VesselInside } = {}): ItemBuild {
+export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag, opts: { /** How high above the floor it stands — how far a runner's fall hangs. */ dropMm?: number; /** …and where the table ends under it (ItemContext.edgesMm). */ edges?: { start: number; end: number }; /** The vessel it stands in, from its mouth (z = 0) down. */ vessel?: VesselInside } = {}): ItemBuild {
   if (spec.structure) return structureBuild(spec, tag, opts.vessel);
   const items = composeFlowers(spec);
   const full = !spec.sparse;
@@ -275,6 +287,11 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
   const stalks = packed && (!strip || spec.branchesUp) ? spec.lines.flatMap((l, i) => (STALKED.has(plantOfItem({ kind: l.kind, pl: l.plant }) ?? "") ? [{ plant: plantOfItem({ kind: l.kind, pl: l.plant })!, qty: l.qty, col: lineColours(spec.lines, spec.shade)[i].col }] : [])) : [];
   const up = stalks.length > 0 && spec.lines.length > stalks.length && !!spec.branchesUp;
   const H = Math.max(20, heightMm) * (up ? STALKS_UP_SHARE : 1);
+  // A tall grass stands out of the top of a round arrangement, an amaranthus hangs from its foot.
+  const plumes = packed && !strip ? plumesOf(spec) : [];
+  const drapes = packed && !strip ? drapesOf(spec) : [];
+  const apart = new Set([...plumes, ...drapes].map((l) => l.plant));
+  const fullness = packed ? flowersShare(spec) : 1;
   // A stem on its own: its plant's whole stem when the plant is modelled (`singleStem` below, step 2
   // of the flower library) — else the supplier specimen builder (./stem-models.ts), as before.
   const modelledStem = spec.form === "single" && items.some((it) => (it.t === "head" || it.t === "fill" || it.t === "green" || it.t === "trail") && STEM_PLANTS.has(plantOfItem(it.t === "trail" ? { kind: "orchid", pl: it.pl } : it) ?? ""));
@@ -292,7 +309,8 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
   const rim = F ? R * F.core * 1.1 : R;
   // Where the cascade's fall begins (flower-draw.ts:351): heads past it descend.
   const fallFrom = F?.fall ? cx + R * F.core * 0.85 : Infinity;
-  const greenCol = items.find((it): it is Green => it.t === "green")?.col ?? LEAF;
+  // Of its leaves, never of a purple grass.
+  const greenCol = leavesOf(spec)[0]?.col ?? (packed && !strip ? LEAF_UNDER : undefined) ?? items.find((it): it is Green => it.t === "green" && !apart.has(it.pl ?? ""))?.col ?? LEAF;
   const build: ItemBuild = { parts: [], material: foliageMaterial(greenCol), instanced: [], emitters: [] };
 
   // The ENVELOPE the designer drew (the base shape's "צללית", spec.profile — lib/scene/items.ts
@@ -426,20 +444,27 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     return rim * Math.min(0.96, rho) * (z >= zw ? 1 : Math.sqrt(1 - (1 - TUCK_TO * TUCK_TO) * ((zw - z) / zw) ** 2));
   };
   /** A full round arrangement's heads, packed over its surface. */
-  const pack = (surface: Surface) => {
+  const pack = (surface: Surface, part = "", salt = 0) => {
     const tally = new Map<string, PackKind<Head>>();
+    const most = Math.max(26, Math.min(R, H) * LARGEST);
     for (const it of items) {
-      const src: Head | undefined = it.t === "head" || it.t === "fill" ? it : it.t === "trail" ? { t: "head", kind: "orchid", x: 0, y: 0, rot: 0, sc: 1, r: SPRAY_R_MM, col: it.col, ...(it.pl ? { pl: it.pl } : {}) } as Head : undefined;
-      if (!src || src.fall !== undefined || (stalks.length > 0 && STALKED.has(plantOfItem(src) ?? ""))) continue;
+      const src: Head | undefined = it.t === "head" || it.t === "fill" ? { ...it } : it.t === "trail" ? { t: "head", kind: "orchid", x: 0, y: 0, rot: 0, sc: 1, r: SPRAY_R_MM, col: it.col, ...(it.pl ? { pl: it.pl } : {}) } as Head : undefined;
+      if (!src || src.fall !== undefined || (stalks.length > 0 && STALKED.has(plantOfItem(src) ?? "")) || apart.has(plantOfItem(src) ?? "")) continue;
       // The plan foreshortens a head by where it lies: one size to a flower here.
       const k = `${src.t}:${src.kind}:${src.pl ?? ""}:${src.col}`;
       const have = tally.get(k);
+      // A head never takes up half of a small piece: a florist breaks a hydrangea up for it.
+      src.r = Math.min(src.r, most);
       if (have) {
         have.share += it.t === "trail" ? SPRAY_BLOOMS : 1;
         have.r = Math.max(have.r, src.r);
       } else tally.set(k, { src, r: src.r, share: it.t === "trail" ? SPRAY_BLOOMS : 1 });
     }
-    packedOnce(spec, `${H}`, () => packSurface(surface, [...tally.values()], spec.seed, PACK_MAX)).forEach((q, i) => head({ ...q.src, r: q.r, x: cx + q.x, y: q.y, rot: i * 2.39996 + (spec.seed % 7) }, q.z, { outRad: q.outRad, tiltDeg: q.tiltDeg }));
+    packedOnce(spec, `${H}${part}`, () => packSurface(surface, [...tally.values()], spec.seed + salt, PACK_MAX, fullness)).forEach((q, i) => head({ ...q.src, r: q.r, x: cx + q.x, y: q.y, rot: i * 2.39996 + (spec.seed % 7) }, q.z, { outRad: q.outRad, tiltDeg: q.tiltDeg }));
+    for (const s of sprigsOver(spec, surface, spec.seed + salt)) {
+      const look = sprigLook(s.plant, s.col, s.turn);
+      if (look) build.instanced.push({ key: look.key, parts: look.parts, material: foliageMaterial(s.col), tag, at: { ...s.at, at: vec3(cx + s.at.at.x, s.at.at.y, s.at.at.z), scale: s.len / SPRIG_UNIT_MM }, castShadow: false });
+    }
   };
 
   /** FULL: the height under which the side's own levels carry the flowers — a head the plan laid
@@ -621,25 +646,85 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     });
   }
 
-  // A runner's FALL (FlowerDrawSpec.fall): the plan drew these heads past the runner's end; here they
-  // hang from the table's edge down to the floor, looking out, and the last of them lie on it.
-  const drop = Math.max(100, opts.dropMm ?? FALL_DROP_MM);
-  const fallen = (it: Head, t: number) => {
-    const s = alongX ? it.x : it.y;
-    const sgn = s >= 0 ? 1 : -1;
-    const lat = acrossOf(it);
-    const top = H * (MOUND_EDGE + MOUND_RISE * 0.6);
-    const onFloor = t > FALL_FLOOR;
-    // Hanging: a garland with a body — thickest down its middle, so it is round, not a ribbon.
-    const mid = Math.max(0, 1 - Math.abs(lat) / (runD * 0.32));
-    const out = onFloor ? runD * (0.1 + (t - FALL_FLOOR) * 1.9) : it.r * (0.4 + 1.1 * mid);
-    const a = sgn * (runL / 2 + out);
-    const z = onFloor ? -drop + it.r * 0.7 : top - (top + drop - it.r) * (t / FALL_FLOOR);
-    const outRad = alongX ? (sgn > 0 ? 0 : Math.PI) : sgn > 0 ? Math.PI / 2 : -Math.PI / 2;
-    // Its edges look out to the sides, its middle straight out from the table.
-    const turn = onFloor ? 0 : (1 - mid) * (lat >= 0 ? 1 : -1) * (alongX ? 1 : -1) * sgn * 1.1;
-    head({ ...it, x: alongX ? a : lat, y: alongX ? lat : a }, z, { outRad: outRad + turn, tiltDeg: onFloor ? 25 : t < 0.06 ? 55 : 88 });
-  };
+  // The grasses: a fountain of plumes out of the top, arching over on every side.
+  if (plumes.length) {
+    const n = Math.min(PLUMES_MAX, plumes.reduce((t, l) => t + l.qty, 0));
+    const total = plumes.reduce((t, l) => t + l.qty, 0);
+    for (let i = 0; i < n; i++) {
+      let pick = ((i + 0.5) / n) * total;
+      const l = plumes.find((q) => (pick -= q.qty) < 0) ?? plumes[0];
+      const a = i * 2.39996 + spec.seed;
+      const out = Math.sqrt((i + 0.5) / n);
+      const len = Math.round((H * 0.35 + PLUME_OUT_MM * (0.75 + 0.5 * ((i * 0.618034) % 1))) / STEM_LEN_STEP) * STEM_LEN_STEP;
+      const bend = PLUME_BENDS[i % PLUME_BENDS.length];
+      const seed = seedOf(`${l.plant}:${i % 2}`);
+      const base = rim * 0.4 * out;
+      build.instanced.push({
+        key: `plume:${l.plant}:${l.col}:${len}:${bend}:${seed}`,
+        parts: [{ shape: "bloom", form: "plant-stem-green", plant: l.plant, r: len, at: vec3(0, 0, 0), seed, bendDeg: bend, material: foliageMaterial(l.col) }],
+        material: foliageMaterial(l.col),
+        tag,
+        at: { ...transform(vec3(cx + Math.cos(a) * base, Math.sin(a) * base, H * 0.65), deg(a) - 90), tiltDeg: Math.round(8 + 34 * out) },
+        castShadow: false,
+      });
+    }
+  }
+  // The amaranthus: bunches of cords let down from under the flowers over the vase, one or two from higher up.
+  if (drapes.length) {
+    const total = drapes.reduce((t, l) => t + l.qty, 0);
+    const n = Math.min(DRAPES_MAX, total);
+    for (let i = 0; i < n; i++) {
+      let pick = ((i + 0.5) / n) * total;
+      const l = drapes.find((q) => (pick -= q.qty) < 0) ?? drapes[0];
+      const a = i * ((2 * Math.PI) / n) + 0.5 * Math.sin(i * 7.1 + spec.seed);
+      const high = i % 3 === 1;
+      const from = H * (high ? 0.42 : 0.14);
+      const at = (P ? profileAt(P, from / H) * rim : domeSideR(from)) + (high ? 18 : -6);
+      // A bunch is as long as four of its radii (./plant-mesh-2.ts amaranthusHead), and hangs from its top.
+      const r = Math.round(clamp(H * (0.13 + 0.05 * ((i * 0.618034) % 1)), 55, 120) / 10) * 10;
+      const look = headLook({ t: "head", kind: "filler", r, col: l.col, rot: i, pl: l.plant });
+      build.instanced.push({ key: look.key, parts: look.parts, material: petal(l.col), tag, at: transform(vec3(cx + Math.cos(a) * at, Math.sin(a) * at, from - r * 1.9), deg(a)), castShadow: false });
+    }
+  }
+
+  // A runner's FALL (FlowerDrawSpec.fall): the garland goes on over the table's edge and down to the floor,
+  // where its end lies in a heap — the same flowers, packed over it, their shade inside.
+  if (form === "runner" && spec.fall) {
+    const drop = Math.max(100, opts.dropMm ?? FALL_DROP_MM);
+    // A runner set back from the edge goes on along the table to it, never down through the top.
+    const edgeAt = (sgn: number) => Math.max(runL / 2, (sgn > 0 ? opts.edges?.end : opts.edges?.start) ?? 0) + CLOTH_OUT_MM;
+    const [w, h, heap] = [runD * 0.46, Math.min(runD * 0.38, 165), runD * 1.35];
+    const pathTo = (edge: number) => [
+      { x: Math.min(runL / 2, edge) - runD * 0.6, z: 0, w: w * 0.9, h: H * 0.72 },
+      { x: edge - runD * 0.2, z: 0, w, h: H * 0.85 },
+      { x: edge + 5, z: -5, w, h: (H * 0.8 + h) / 2 },
+      { x: edge + 20, z: -60, w: w * 0.96, h },
+      { x: edge + 20, z: -drop * 0.45, w: w * 0.84, h: h * 0.9 },
+      { x: edge + 25, z: -drop + h * 1.2, w: w * 0.95, h },
+      { x: edge + 55, z: -drop + h * 0.35, w: w * 1.1, h: h * 1.15 },
+      { x: edge + 130, z: -drop, w: w * 1.2, h: h * 1.2 },
+      { x: edge + heap * 0.6, z: -drop, w: w * 1.05, h },
+      { x: edge + heap * 0.9, z: -drop, w: w * 0.7, h: h * 0.7 },
+      { x: edge + heap, z: -drop, w: w * 0.3, h: h * 0.35 },
+    ];
+    for (const sgn of spec.fall === "both" ? [1, -1] : spec.fall === "start" ? [-1] : [1]) {
+      const phi = (alongX ? 0 : Math.PI / 2) + (sgn < 0 ? Math.PI : 0);
+      const edge = edgeAt(sgn);
+      const path = pathTo(edge);
+      pack(trailing(path, phi), `:fall:${sgn}:${Math.round(edge)}:${Math.round(drop)}`, sgn < 0 ? 7 : 5);
+      const masses = path.slice(1, -2).flatMap((p, i, all) => {
+        const q = all[i + 1] ?? p;
+        const steps = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.z - p.z) / (w * 0.55)));
+        return Array.from({ length: steps }, (_, k): Extract<Part, { shape: "blob" }> => {
+          const t = k / steps;
+          const [x, z, r] = [p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, (p.w + (q.w - p.w) * t) * 0.62];
+          // On the cloth, never through it: what hangs is as deep as it stands off.
+          return { shape: "blob", r: Math.min(r, p.h * 0.52), at: vec3(Math.cos(phi) * (x + p.h * 0.2), Math.sin(phi) * (x + p.h * 0.2), Math.max(z, -drop) + p.h * (z > -drop * 0.05 || z < -drop * 0.9 ? 0.3 : 0)), seed: spec.seed + i + k, squash: 1, lumps: 12, rough: 0.1, detail: 2, material: petal(mixHex(greenCol, MASS_DEEP, MASS_GREEN, MASS_DARK)) };
+        });
+      });
+      build.parts.push(...masses, { shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, 0), cards: leafCards(masses, 60, spec.seed + sgn), material: { colour: greenCol, kind: "leaves" } });
+    }
+  }
   /** A stem on its own (a supplier's "ורד אוולנש 60 ס״מ"): its plant's whole stem, cut to the row's
    *  height, when its plant is modelled — else its head on a stick, as before. */
   const singleStem = (it: { kind?: string; pl?: string; col: string }, x: number, y: number, rot: number): boolean => {
@@ -654,10 +739,7 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
     switch (it.t) {
       case "head":
       case "fill": {
-        if (it.fall !== undefined) {
-          fallen(it, it.fall);
-          continue;
-        }
+        if (it.fall !== undefined) continue;
         if (packed && !afterStem) continue;
         if (form === "single" && singleStem(it, it.x, it.y, it.rot)) continue;
         const z = headZ(it, afterStem);
@@ -679,11 +761,14 @@ export function flowerBuild(spec: FlowerDrawSpec, heightMm: number, tag: NodeTag
         continue;
       case "green":
         if (form === "single" && singleStem(it, 0, 0, it.ang)) break;
-        leaf(it);
+        // A leafy mix has its sprigs over the whole of it already (./flower-green.ts).
+        if (fullness >= 1) leaf(it);
         break;
       case "trail":
         // A stem row of an orchid is laid as a trail: its whole spray, when its plant is modelled.
         if (form === "single" && singleStem({ kind: "orchid", pl: it.pl, col: it.col }, 0, 0, it.ang)) break;
+        // A packed piece has its open flowers among the rest already; a spray beside them floated.
+        if (packed) break;
         trail(it, P ? Math.max(wideZ, H * 0.4) : form === "bud" ? H * BUD_HEAD : H * 0.75);
         break;
       case "bottle": {

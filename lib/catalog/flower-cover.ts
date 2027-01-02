@@ -162,6 +162,31 @@ function nearest(edges: readonly Edge[], x: number, y: number): { d: number; nx:
   return { d: best, nx: bx / best, ny: by / best };
 }
 
+export interface FieldCell {
+  x: number;
+  y: number;
+  d: number;
+  nx: number;
+  ny: number;
+}
+/** A shape's field is asked for by every table that wears it: worked out once. */
+const fields = new WeakMap<CoverShape, { cell: number; field: FieldCell[] }>();
+/** A shape's inside on a grid of `cell` mm: each cell's middle, how deep it lies and the way out from it. A
+ *  keyhole's seam is no edge. Nothing for lines. */
+export function coverField(shape: CoverShape, cell: number): readonly FieldCell[] {
+  if (shape.open || shape.poly.length < 3) return [];
+  const hit = fields.get(shape);
+  if (hit?.cell === cell) return hit.field;
+  const { edges } = edgesOf(shape);
+  const xs = shape.poly.map((p) => p.x);
+  const ys = shape.poly.map((p) => p.y);
+  const out: FieldCell[] = [];
+  for (let y = Math.min(...ys) + cell / 2; y < Math.max(...ys); y += cell)
+    for (let x = Math.min(...xs) + cell / 2; x < Math.max(...xs); x += cell) if (insidePoly(shape.poly, x, y)) out.push({ x, y, ...nearest(edges, x, y) });
+  fields.set(shape, { cell, field: out });
+  return out;
+}
+
 /** A grid of what is already placed, so "is anything within m of here" asks nine cells. */
 class Taken {
   private cells = new Map<string, CoverPoint[]>();

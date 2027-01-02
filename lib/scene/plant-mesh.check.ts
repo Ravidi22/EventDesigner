@@ -63,7 +63,7 @@ const tris = (m: BloomMesh) => m.indices.length / 3;
 // a stem, a green (a frond, a leaf, a blade, a branch, a twig, a pod, moss, hay) a sprig and a stem.
 for (const id of MODELLED) assert(STEM_PLANTS.has(id), `${id} has its whole stem`);
 for (const id of MODELLED) assert(HEADED_PLANTS.has(id) !== SPRIG_PLANTS.has(id), `${id} is a head or a sprig, never both`);
-assert(HEADED_PLANTS.size === 9 + 37 + 1 + 12 + FLOWER_VARIETIES.length && SPRIG_PLANTS.size === 3 + 4 + 52 + 20 + VARIETY_MODELS.length - FLOWER_VARIETIES.length && STEM_PLANTS.size === MODELLED.length, `59 heads and 79 greens in batches 1–4, and each variety's own model (${HEADED_PLANTS.size}, ${SPRIG_PLANTS.size})`);
+assert(HEADED_PLANTS.size === 10 + 37 + 1 + 12 + FLOWER_VARIETIES.length && SPRIG_PLANTS.size === 3 + 4 + 53 + 20 + VARIETY_MODELS.length - FLOWER_VARIETIES.length && STEM_PLANTS.size === MODELLED.length, `60 heads and 80 greens in batches 1–4, and each variety's own model (${HEADED_PLANTS.size}, ${SPRIG_PLANTS.size})`);
 for (const id of HEADED_PLANTS) assert(STRUCTURE_BLOOM(id) || FLOWER_VARIETIES.includes(id), `${id}'s head is a flower's (its structure blooms)`);
 // The plants whose head is one fixed shape, the same whatever its seed (a spathe, an orchid's face).
 const FIXED = new Set(["calla", "phalaenopsis", "anthurium", "dendrobium", "vanda", "cymbidium"]);
@@ -168,9 +168,11 @@ for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]] as V3[
 // rose stem's head ⌀96 and the lisianthus's ⌀74 with green buds, and the limonium's puffs are clumps of
 // a real size however short it is cut.
 // 2027-01-02 (photographs of real events beside the room, close up): the rose is lighter in its folds, the
-// hydrangea swells in lobes of broader sepals and the peony is a ruffled spiral.
+// hydrangea swells in lobes of broader sepals and the peony is a ruffled spiral. Later that day: the hydrangea's sepals cup
+// and differ in light, and the amaranthus hangs in knotted cords,
+// the rose keeps its heart shut and lays its outer petals back, and the orchid's lip is deeper than its petals.
 {
-  const FROZEN_1_2 = "d39495c00ad8768b76ee932f3e39a95310a0b85067e501b3d460b462d6384a88";
+  const FROZEN_1_2 = "cef6d3d33994ee19a2c42dcadebf64761a28f1f6e038a2184c94b8a0a0923c54";
   const h = createHash("sha256");
   const feed = (m: BloomMesh | null | undefined) => {
     if (!m) return void h.update("-|");

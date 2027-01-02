@@ -14,6 +14,7 @@
 // wins (DECIDE 2's 1:1): "הביסקוס" is roselle — fleshy red calyces, not an open flower; "גרין בל" is a
 // wispy spray of tiny green seed discs; "בודהה פינגרס" is the fingered citron. Pure numbers, seeded.
 import { type BloomMesh, emptyMesh, petalInto, ring } from "./petals";
+import { grainInto } from "./plant-mesh-3";
 import {
   add,
   across,
@@ -625,7 +626,7 @@ function tasselsInto(heads: BloomMesh, from: V3, L: number, n: number, rnd: () =
   for (let i = 0; i < n; i++) {
     const az = i * GOLDEN + rnd() * 0.4;
     // Out over the rim a little, then straight down, swaying.
-    const reach = L * (0.7 + 0.45 * rnd()) * (i === 0 ? 1.1 : 1);
+    const reach = L * (0.5 + 0.65 * rnd()) * (i === 0 ? 1.1 : 1);
     const out = arc(from, unit([Math.cos(az), Math.sin(az), 0.5]), Z, reach * 0.18, 0.2, 2.0, 6);
     const o = out[out.length - 1];
     const sway = rnd() * 6;
@@ -633,14 +634,23 @@ function tasselsInto(heads: BloomMesh, from: V3, L: number, n: number, rnd: () =
       const t = (j + 1) / 18;
       return [o[0] + Math.cos(az) * reach * 0.06 * t + Math.sin(t * 4 + sway) * reach * 0.02, o[1] + Math.sin(az) * reach * 0.06 * t, o[2] - reach * 0.82 * t];
     });
-    const path = [...out, ...down];
-    tubeVarInto(heads, resample(path, 60), (t) => L * 0.03 * k * (1 - 0.55 * t) * (0.7 + 0.3 * Math.abs(Math.sin(t * 40 + i))), 0.9, 5);
+    // A cord of tiny knots, not a hose: a thin core and grains all over it, thinning to its tip.
+    const cord = resample([...out, ...down], 18);
+    const thick = (t: number) => L * 0.016 * k * (1 - 0.5 * t);
+    tubeVarInto(heads, cord, (t) => thick(t) * 0.75, 0.5, 4);
+    const grains = Math.round(56 * (reach / L));
+    for (let g = 0; g < grains; g++) {
+      const t = (g + rnd()) / grains;
+      const c = cord[Math.min(cord.length - 1, Math.floor(t * cord.length))];
+      const a = g * GOLDEN;
+      const r = thick(t);
+      grainInto(heads, [c[0] + Math.cos(a) * r * 0.8, c[1] + Math.sin(a) * r * 0.8, c[2] + (rnd() - 0.5) * L * 0.02], Z, r * (0.55 + 0.6 * rnd()), 0.72 + 0.28 * rnd());
+    }
   }
 }
 
 const amaranthusHead: HeadBuilder = (m, rnd) => {
-  ballInto(m, [0, 0, 0.25], 0.1, 0.7);
-  tasselsInto(m, [0, 0, 0.3], 1, 5, rnd, 1.3);
+  tasselsInto(m, [0, 0, 0.3], 1, 6, rnd, 1.3);
 };
 
 const amaranthusStem: StemBuilder = (len, rnd) => {

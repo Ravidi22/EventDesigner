@@ -36,6 +36,11 @@ assert(along.every((h) => Math.abs(h.x) <= 950 && Math.abs(h.y) <= 190 && h.z > 
 assert(along.some((h) => h.x > 700) && along.some((h) => h.x < -700), "…and runs from end to end");
 assert(across.some((h) => h.y > 700) && across.every((h) => Math.abs(h.x) <= 190), "…turned, along the other way");
 
+// The gaps are filled by the mix: a few small berries among many roses stay a few.
+const bunch = packSurface(ball, [{ src: "mophead", r: 80, share: 4 }, { src: "rose", r: 38, share: 40 }, { src: "berry", r: 28, share: 8 }], 7, 700);
+const many = (what: string) => bunch.filter((h) => h.src === what).length;
+assert(many("rose") > 1.5 * many("berry") && many("berry") > 0, `forty roses outnumber eight berries (${many("rose")} to ${many("berry")})`);
+
 const owner = {};
 let made = 0;
 const make = () => (made++, heads);
