@@ -78,10 +78,10 @@ export const DEFAULT_CHAIR_HEIGHT_MM = 900;
 /** The cloth's hem: how far past the rim the fabric falls, and how tall the hem band is. */
 export const CLOTH_HEM_MM = 10;
 /** A cloth's folds: one every this many mm along the rim, this deep at the hem, the hem flaring out. */
-export const CLOTH_FOLD_PITCH_MM = 260;
+export const CLOTH_FOLD_PITCH_MM = 140;
 export const CLOTH_FOLD_DEPTH_MM = 34;
 /** …and a plain cloth's, falling free to the floor: deeper. */
-export const CLOTH_FALL_FOLD_MM = 50;
+export const CLOTH_FALL_FOLD_MM = 38;
 export const CLOTH_FLARE_MM = 45;
 /** How soft the bend is where a cloth turns down over its edge. */
 export const CLOTH_EDGE_MM = 16;
@@ -355,8 +355,8 @@ function clothBodies(out: SceneCollector, key: string, tag: NodeTag, view: Cloth
   const { contourMm, insetMm } = clothBuildSizes(view);
   const b = clothBuild(footprint, heightMm, contourMm, insetMm);
   out.body(`cloth:${key}`, tag, clothLookMaterial(view.top), b.top, [at]);
-  if (b.contour.length) out.body(`cloth-contour:${key}`, tag, clothLookMaterial(view.contour), b.contour, [at]);
-  if (b.skirt.length) out.body(`cloth-skirt:${key}`, tag, clothLookMaterial(view.skirt.on ? view.skirt : view.top), b.skirt, [at]);
+  if (b.contour.length) out.body(`cloth-contour:${key}`, tag, { ...clothLookMaterial(view.contour), shaded: true }, b.contour, [at]);
+  if (b.skirt.length) out.body(`cloth-skirt:${key}`, tag, { ...clothLookMaterial(view.skirt.on ? view.skirt : view.top), shaded: true }, b.skirt, [at]);
 }
 
 // --- the chairs -----------------------------------------------------------------------------------
