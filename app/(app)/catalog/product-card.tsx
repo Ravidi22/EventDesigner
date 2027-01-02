@@ -23,12 +23,31 @@ import { View3DChip } from "./view-3d-chip";
 export const PRODUCT_CARD_FRAME = "relative flex flex-col rounded-lg card p-2 text-right";
 export const PRODUCT_CARD_ROW_FRAME = "relative flex items-center gap-3 rounded-lg card p-2 text-right";
 
+/** The card's one line of what the item holds, null when it holds nothing worth a line: an arrangement's
+ *  flowers, a composite's parts, a set's pieces ("9 חלקים · 2 של האולם", EVE-147) - what tells two
+ *  "סידור נמוך" cards apart - and then the designer's own tags. */
+function detailLine(product: Product): string | null {
+  const holds = product.composition ? compositeLine(product.composition) : (setLine(product) ?? flowerSummary(product.flowers));
+  return [holds, product.styleTags.join(", ")].filter(Boolean).join(" · ") || null;
+}
+
+/** Whether a card has that line. The screen asks it of every row it shows and hands the cards one answer
+ *  (`detailRow`), so a grid keeps the line on every card or on none and its cards stay one height. */
+export const hasDetailLine = (product: Product): boolean => detailLine(product) !== null;
+
 /** A set with no typed price: one place's pieces of ours summed (settingPrice, as the quote reads it);
  *  null for any other row, or a set that has a price. */
 function setPartsPrice(product: Product): number | null {
   const setting = product.category === "place-settings" && product.unitPrice == null ? product.appearance?.setting : undefined;
   return setting ? derivedSettingPrice(setting) : null;
 }
+
+/** The grid card's parts, shared with the skeleton. The words' block: a name of two lines (40px) and the
+ *  size (20px), and 18px more for the detail line; then rows as tall as a chip. */
+const WORDS = "h-[60px] shrink-0";
+const WORDS_WITH_DETAIL = "h-[78px] shrink-0";
+const NAME = "font-display min-w-0 flex-1 text-base leading-tight text-ink";
+const META_ROW = "flex h-6 shrink-0 items-center gap-1.5 text-sm text-muted";
 
 /** A set's line: how many pieces one place holds, and how many are the venue's. */
 function setLine(product: Product): string | null {
@@ -76,6 +95,7 @@ export const ProductCard = memo(function ProductCard({
   onBuildSheet,
   editLabel = "עריכה",
   priced = true,
+  detailRow = true,
 }: {
   product: Product;
   layout?: "grid" | "list";
@@ -97,14 +117,13 @@ export const ProductCard = memo(function ProductCard({
   /** False for a role without the money: its catalog comes priceless from the server (EVE-182), and
    *  the card shows no price row at all rather than "חסר מחיר" on every card. */
   priced?: boolean;
+  /** Grid only: keep the detail line's room on a card that has none, because another card in the grid
+   *  has one (`hasDetailLine`). */
+  detailRow?: boolean;
 }) {
   const category = CATEGORY_BY_ID[product.category];
   const size = formatSize(product);
-  const tags = product.styleTags;
-  // An arrangement's spec, as one line — the thing that tells two "סידור נמוך" cards apart.
-  // …and a composite's, what it is made of — its parts are what tell two head tables apart.
-  // …and a set's, what one place holds — "9 חלקים · 2 של האולם" (EVE-147).
-  const flowers = product.composition ? compositeLine(product.composition) : (setLine(product) ?? flowerSummary(product.flowers));
+  const detail = detailLine(product);
   // A composite without a package price shows what its parts add up to, and says so.
   const parts = product.composition && product.unitPrice == null ? compositeTotal(product.composition) : null;
   const price = shownPrice(product);
@@ -192,16 +211,10 @@ export const ProductCard = memo(function ProductCard({
             )}
             <span>{category?.label}</span>
             {builtInTag}
-            {flowers && (
+            {detail && (
               <>
                 <span className="text-border" aria-hidden="true">·</span>
-                <span className="truncate">{flowers}</span>
-              </>
-            )}
-            {tags.length > 0 && (
-              <>
-                <span className="text-border" aria-hidden="true">·</span>
-                <span className="truncate">{tags.join(", ")}</span>
+                <span className="truncate">{detail}</span>
               </>
             )}
           </div>
@@ -225,9 +238,6 @@ export const ProductCard = memo(function ProductCard({
     );
   }
 
-  const shownTags = tags.slice(0, 2);
-  const extraTags = tags.length - shownTags.length;
-
   return (
     <div
       data-product-card
@@ -240,8 +250,8 @@ export const ProductCard = memo(function ProductCard({
         className="absolute inset-0 z-0 rounded-lg"
       />
 
-      <div className="pointer-events-none relative flex flex-col">
-        <div className="relative mb-2 aspect-[4/3] overflow-hidden rounded-md border border-border">
+      <div className="pointer-events-none relative flex flex-1 flex-col">
+        <div className="relative mb-2 aspect-[4/3] shrink-0 overflow-hidden rounded-md border border-border">
           <ProductImage product={product} />
           {product.variants.length > 0 && (
             <span className="absolute start-1.5 top-1.5 inline-flex items-center gap-1 rounded-pill border border-canvas/50 bg-canvas/70 px-2 py-0.5 text-xs font-medium text-ink-soft backdrop-blur-sm">
@@ -270,45 +280,39 @@ export const ProductCard = memo(function ProductCard({
         {/* The "…" sits beside the title rather than over the image: the two corners of the image
             are already spoken for by the גוונים and ציבורי badges, and a menu button that lands on
             top of a badge is a menu button that lands on top of a badge. */}
-        <div className="flex items-start justify-between gap-1">
-          <h2 className="font-display text-base leading-tight text-ink">{product.name}</h2>
-          {menu}
-        </div>
-
-        {size && <p className="nums mt-1 text-sm text-muted">{size}</p>}
-        {flowers && <p className="nums mt-0.5 truncate text-xs text-muted">{flowers}</p>}
-
-        <div className="mt-1.5 flex items-center gap-1.5 text-sm text-muted">
-          <span>{category?.label}</span>
-          {builtInTag}
-          {/* A composite stands on no one layer — its parts each have their own. */}
-          {!product.composition && (
-            <>
-              <span className="text-border" aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1">
-                <Layers className="h-3.5 w-3.5" strokeWidth={2} />
-                {LAYER_LABEL[product.layer]}
-              </span>
-            </>
-          )}
-          <SourcingChip product={product} className="ms-auto" />
-        </div>
-
-        {tags.length > 0 && (
-          <div className="mt-2.5 flex flex-wrap gap-1">
-            {shownTags.map((t) => (
-              <span key={t} className="rounded-sm border border-border px-1.5 py-0.5 text-xs text-ink-soft">
-                {t}
-              </span>
-            ))}
-            {extraTags > 0 && <span className="nums px-1 py-0.5 text-xs text-muted">+{extraTags}</span>}
+        {/* EVERY CARD IS ONE HEIGHT: the words have a block of a fixed height (two lines of name, the
+            size, and the detail line when the grid has one), each cut when it is long, and the rows
+            under it are always there. What may not be cut (the chips) is on a row with room for it
+            at the grid's narrowest card, 190px. */}
+        <div className={detailRow ? WORDS_WITH_DETAIL : WORDS}>
+          <div className="flex items-start justify-between gap-1">
+            <h2 className={`${NAME} line-clamp-2 break-words`}>{product.name}</h2>
+            {menu}
           </div>
-        )}
+          {size && <p className="nums truncate text-sm text-muted">{size}</p>}
+          {detail && <p className="nums mt-0.5 truncate text-xs text-muted">{detail}</p>}
+        </div>
+
+        <div className={`mt-1 ${META_ROW}`}>
+          <span className="truncate">{category?.label}</span>
+          {builtInTag}
+        </div>
+        <div className={`mt-1 ${META_ROW}`}>
+          {/* A composite stands on no one layer - its parts each have their own - and is no stock. */}
+          {!product.composition && (
+            <span className="inline-flex shrink-0 items-center gap-1">
+              <Layers className="h-3.5 w-3.5" strokeWidth={2} />
+              {LAYER_LABEL[product.layer]}
+            </span>
+          )}
+          <SourcingChip product={product} className="ms-auto shrink-0" />
+        </div>
 
         {priced && (
-          <div className="-mx-2 mt-3 flex items-baseline justify-between gap-1 border-t border-border px-4 pb-1 pt-2.5">
-            {priceNote && <span className="text-xs text-muted">{product.composition ? priceNote : `מחיר ${priceNote}`}</span>}
-            <span className="nums text-lg font-bold text-ink">{formatPrice(price)}</span>
+          <div className="-mx-2 mt-3 flex items-center justify-between gap-1 border-t border-border px-4 pb-1 pt-2.5">
+            {/* A long note ("לפי הרכיבים, לפחות") takes two lines inside the price's own height. */}
+            {priceNote && <span className="min-w-0 text-xs leading-[14px] text-muted">{product.composition ? priceNote : `מחיר ${priceNote}`}</span>}
+            <span className="nums shrink-0 text-lg font-bold text-ink">{formatPrice(price)}</span>
           </div>
         )}
       </div>
@@ -317,7 +321,7 @@ export const ProductCard = memo(function ProductCard({
 });
 
 /** A card before its row has arrived: the card's COMMON shape — photo, name (beside the "…"), size,
- *  category and sourcing, price — without the tag row or a flower line, which most cards do not have
+ *  category and sourcing, price — without the detail line, which most catalogs' cards do not have
  *  (spec DECIDE 2). Every line sits in an element with the real line's typography, so it is as tall. */
 export function ProductCardSkeleton({ layout = "grid" }: { layout?: "grid" | "list" }) {
   if (layout === "list") {
@@ -343,23 +347,22 @@ export function ProductCardSkeleton({ layout = "grid" }: { layout?: "grid" | "li
   return (
     <div className={PRODUCT_CARD_FRAME} aria-hidden data-card-skeleton>
       <Skeleton className="mb-2 aspect-[4/3] w-full rounded-md" />
-      <div className="flex items-start justify-between gap-1">
-        <h2 className="font-display min-w-0 flex-1 text-base leading-tight">
-          <SkeletonText width="70%" />
-        </h2>
-        <MenuSpace />
+      <div className={WORDS}>
+        <div className="flex items-start justify-between gap-1">
+          <h2 className={NAME}>
+            <SkeletonText width="70%" />
+          </h2>
+          <MenuSpace />
+        </div>
+        <p className="text-sm">
+          <SkeletonText width="45%" />
+        </p>
       </div>
-      <p className="mt-1 text-sm">
-        <SkeletonText width="45%" />
-      </p>
-      {/* Category · layer · sourcing wraps onto two lines at a card's width — on almost every card. */}
-      <div className="mt-1.5 text-sm">
-        <p>
-          <SkeletonText width="60%" />
-        </p>
-        <p>
-          <SkeletonText width="35%" />
-        </p>
+      <div className={`mt-1 ${META_ROW}`}>
+        <SkeletonText width="60%" />
+      </div>
+      <div className={`mt-1 ${META_ROW}`}>
+        <SkeletonText width="35%" />
       </div>
       <div className="-mx-2 mt-3 flex items-baseline justify-between gap-1 border-t border-border px-4 pb-1 pt-2.5">
         <span className="text-xs">

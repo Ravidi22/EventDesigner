@@ -23,6 +23,8 @@ Writes start with `catalogActor()`; crew's one is `saveStockCount` (studio only,
   - A built-in is never duplicated (`canDuplicate`), deleted or archived (`removeProduct` answers `{ error }`). Every שכפול is `productCopy` (uncounted, private; EVE-196).
   - A dance floor (`dance-floors`) is laid and billed as a rug but drawn by CATEGORY, never inside `RugPattern` (`check:dance-floor`).
 
+- **The catalog's grid cards are one height (2027-01-02).** Fixed rows in `product-card.tsx`, shared with its skeleton; a new line on the card gets a row there, never free height. Category + מובנה and layer + sourcing are two rows: together they overflow a 190px card.
+
 - **The base library is copied, not shared (`lib/catalog/standard/`).**
   - Each studio gets its OWN rows (`npm run catalog:standard` backfills); nothing crosses organisations.
   - Ids are UUIDv5 over (organisation, item key): a re-run adds only what is new and never overwrites a row.
