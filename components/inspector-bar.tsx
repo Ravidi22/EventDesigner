@@ -28,6 +28,7 @@ export function Bar({
   badge,
   facts,
   onClose,
+  actions,
   children,
 }: {
   icon: LucideIcon;
@@ -38,8 +39,13 @@ export function Bar({
   /** Left off the one bar that has nothing to dismiss — the empty-selection one, where closing would
    *  mean deselecting something that isn't selected. */
   onClose?: () => void;
+  /** The verbs on the whole thing (another one, remove it), at the end of the controls' row. Where the plan is
+   *  narrow, a phone or a tablet, they stand beside the ✕ instead: with them the row wrapped, and they were left
+   *  alone on a line of their own. */
+  actions?: ReactNode;
   children: ReactNode;
 }) {
+  const narrow = actions ? " max-[1179.98px]:gap-0.5 max-[1179.98px]:px-1 max-[1179.98px]:[&>div>button]:px-1.5" : "";
   return (
     <div className="flex w-max max-w-full flex-col rounded-md border border-border bg-surface shadow-floating">
       <div className="flex flex-wrap items-center gap-2 border-b border-border-soft px-2.5 py-1.5">
@@ -48,17 +54,21 @@ export function Bar({
         {facts && (
           // Truncated rather than wrapped, with the whole of it in the tooltip: this line is context,
           // and context that pushes the controls down a row is no longer context.
-          <span className="bar-facts min-w-0 max-w-64 shrink truncate text-xs text-muted" title={facts}>
+          <span className={"bar-facts min-w-0 max-w-64 shrink truncate text-xs text-muted" + (actions ? " max-[1179.98px]:flex-1 max-[1179.98px]:basis-0" : "")} title={facts}>
             {facts}
           </span>
         )}
         {onClose && (
-          <div className="ms-auto ps-2">
+          <div className="ms-auto flex items-center gap-1 ps-2">
+            {actions && <div className="flex items-center gap-1 min-[1180px]:hidden">{actions}</div>}
             <BarButton icon={X} label="סגירה · Esc" onClick={onClose} />
           </div>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5">{children}</div>
+      <div className={"flex flex-wrap items-center gap-1.5 px-2.5 py-1.5" + narrow}>
+        {children}
+        {actions && <div className="ms-auto hidden items-center gap-1 min-[1180px]:flex">{actions}</div>}
+      </div>
     </div>
   );
 }

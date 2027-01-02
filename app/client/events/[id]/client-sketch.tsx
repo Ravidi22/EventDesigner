@@ -744,7 +744,7 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
 
         {/* The selection's bar, bottom centre — the studio's inspector bar, a client's verbs on it. */}
         {editing && item && !armed && (
-          <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
+          <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-14 z-10 flex justify-center min-[1180px]:bottom-3 min-[1180px]:ps-[124px]">
             <ItemBar
               priceOf={priceOf}
               item={item}
@@ -762,7 +762,7 @@ export function ClientSketchView({ sketch, active = true, onMode }: { sketch: Cl
           </div>
         )}
         {(sole || block) && (
-          <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center ps-[124px]">
+          <div className="quick-dock pointer-events-none absolute inset-x-3 bottom-14 z-10 flex justify-center min-[1180px]:bottom-3 min-[1180px]:ps-[124px]">
             <TableBar
               doc={doc}
               table={sole ?? selectedTables[0]}
@@ -952,7 +952,18 @@ function TableBar({
     return <Bar icon={Table2} title={label} facts={facts} onClose={onClose}>{null}</Bar>;
   }
   return (
-    <Bar icon={Table2} title={label} facts={facts} onClose={onClose}>
+    <Bar
+      icon={Table2}
+      title={label}
+      facts={facts}
+      onClose={onClose}
+      actions={
+        <>
+          {!block && <BarButton icon={Plus} label="עוד שולחן כמו זה · Ctrl+D" onClick={onDuplicate} />}
+          <BarButton icon={Trash2} label={block ? "הסרת השולחנות" : "הסרת השולחן · Delete"} tone="danger" onClick={onDelete} />
+        </>
+      }
+    >
       {keptFree.length > 0 && <span className="text-xs font-semibold text-warn-ink">{keepOutWords(keptFree.join(", "))}</span>}
       {!block && <Rotation value={table.rotation} onChange={(deg) => act({ type: "rotateTable", id: table.id, rotation: deg })} />}
       {/* A table out of the numbering (a reserve table too, named R in the title) has no number to
@@ -1054,10 +1065,6 @@ function TableBar({
           }
         </PickPopover>
       )}
-      <div className="ms-auto flex items-center gap-1">
-        {!block && <BarButton icon={Plus} label="עוד שולחן כמו זה · Ctrl+D" onClick={onDuplicate} />}
-        <BarButton icon={Trash2} label={block ? "הסרת השולחנות" : "הסרת השולחן · Delete"} tone="danger" onClick={onDelete} />
-      </div>
     </Bar>
   );
 }

@@ -149,7 +149,7 @@ export function ItemBar({
   // One row in one shade is nothing to choose from.
   const choices = options.reduce((n, p) => n + Math.max(1, p.variants.filter((v) => !v.archived).length), 0);
   return (
-    <Bar icon={Shapes} title={row?.label ?? "פריט"} facts={where} onClose={onClose}>
+    <Bar icon={Shapes} title={row?.label ?? "פריט"} facts={where} onClose={onClose} actions={<BarButton icon={Trash2} label="הסרת הפריט · Delete" tone="danger" onClick={onDelete} />}>
       {choices > 1 && (
         <PickPopover label="החלפה" value="החלפה" options={options} chosen={item.variantId} priceOf={priceOf} onPick={onSwap} />
       )}
@@ -160,9 +160,6 @@ export function ItemBar({
           לכל השולחנות כמו זה
         </button>
       )}
-      <div className="ms-auto flex items-center gap-1">
-        <BarButton icon={Trash2} label="הסרת הפריט · Delete" tone="danger" onClick={onDelete} />
-      </div>
     </Bar>
   );
 }
