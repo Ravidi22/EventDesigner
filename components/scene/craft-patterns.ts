@@ -3,6 +3,7 @@
 // branches, a cloth's knife pleats. Each is drawn twice in the same strokes — in its colour, and as a height map in
 // grey — so a strand that goes over another also stands over it in the light.
 // Long form: docs/decisions/scene-3d.md "A surface has a craft".
+import { maskField, maskLight } from "./craft-mask";
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
 import type { ChasedStyle, CraftPattern, QuiltStyle } from "@/lib/catalog/finish";
 import { craftRepeat, isOpenWeave, openworkHoles, puffAt, QUILT_TALL, seededBy, vines, vitragePanes, type Hole } from "@/lib/scene/craft";
@@ -395,6 +396,28 @@ function drawGathers(pen: Pen, base: string): void {
   }
 }
 
+/** Carved faces and the garland between them (./craft-mask.ts), in the stone's own colour: its shadows warm, never grey. */
+function drawMasks(pen: Pen, base: string): void {
+  const { width: W, height: H } = pen.c.canvas;
+  const n = Math.min(W, 768);
+  const field = maskField(n), light = maskLight(field, n);
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [mid, dark, high] = [base, tint(base, "#2c1808", 0.82), tint(base, "#fffaf0", 0.55)].map(rgb);
+  const [colour, height] = [pen.c.createImageData(W, H), pen.h.createImageData(W, H)];
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const k = Math.floor((y * n) / H) * n + Math.floor((x * n) / W), o = (y * W + x) * 4;
+      const t = light[k];
+      for (let q = 0; q < 3; q++) {
+        colour.data[o + q] = t < 0.5 ? mid[q] + (dark[q] - mid[q]) * (1 - t * 2) : mid[q] + (high[q] - mid[q]) * (t * 2 - 1);
+        height.data[o + q] = Math.min(255, field[k] * 255);
+      }
+      colour.data[o + 3] = height.data[o + 3] = 255;
+    }
+  pen.c.putImageData(colour, 0, 0);
+  pen.h.putImageData(height, 0, 0);
+}
+
 /** A running scroll of acanthus, one repeat high: a stem waving along, in each hollow a curl that ends in a rosette,
  *  and from the stem lobed leaves that fold back over it. Stone: its ground is only a little darker than its crowns. */
 function drawAcanthus(pen: Pen, base: string): void {
@@ -562,6 +585,10 @@ function drawChased(pen: Pen, style: ChasedStyle, base: string, polished = false
   }
   if (style === "acanthus") {
     drawAcanthus(pen, base);
+    return;
+  }
+  if (style === "masks") {
+    drawMasks(pen, base);
     return;
   }
   // Scrolls: the ground sunk and dark with age; on it curls that throw leaves, each raised round like a cast one.

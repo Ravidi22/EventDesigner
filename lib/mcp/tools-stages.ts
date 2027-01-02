@@ -10,7 +10,8 @@ import { STAGE_PIECE_CATEGORIES } from "@/lib/catalog/categories";
 import type { Product } from "@/lib/catalog/types";
 import type { Action } from "@/lib/design-document/actions";
 import { isAreaMix } from "@/lib/design-document/flower-area";
-import { layStage, mergeStages, missingByShape, stageAreaMm2, stageFromArea, stageHeight, deckTypeOf, type StagePlacement } from "@/lib/design-document/stage";
+import { layStage, mergeStages, missingByShape, stageAreaMm2, stageFromArea, stageHeight, stageOutlineInRoom, deckTypeOf, type StagePlacement } from "@/lib/design-document/stage";
+import { DEFAULT_ORDER } from "@/lib/design-document/stacking";
 import { READY_PRINTS, readyPrint, type ReadyPrint } from "@/lib/studio/rug-print";
 import type { Placement, Point, StageBuild } from "@/lib/design-document/types";
 import { fetchStageRules } from "@/lib/settings/actions";
@@ -20,6 +21,7 @@ import { AREA_MAX_WORDS, areaFields, areaShapeProblem, ellipseAt, rectangleAt, s
 import { cleanOutline, ellipseArea, halfRoundArea } from "@/lib/studio/stage-draw";
 import { defaultFront, type DeckType } from "@/lib/studio/stage-fill";
 import { pieceName } from "@/lib/studio/stage-rim";
+import { pointInPolygon } from "@/lib/venues/faces";
 import { wallDistanceOf } from "@/lib/venues/stage-edges";
 import type { ZoneBox } from "./event-view";
 import type { EventScope } from "./event-read";
@@ -76,6 +78,7 @@ export interface DrawRugInput {
   zone?: string;
   shape: z.infer<typeof RUG_SHAPE>;
   print?: ReadyPrint;
+  onStage?: boolean;
 }
 /** The stairs' own step, when the studio has said one (StageRules). */
 export type StairModule = { riserMm?: number; treadMm?: number };
@@ -134,6 +137,7 @@ export const STAGE_TOOLS = {
           zone: z.string().max(120).optional().describe("A zone of the event's venue, by name (optional when the event stands in one zone)."),
           shape: RUG_SHAPE.describe("In cm from the zone's top-left corner."),
           print: z.enum(READY_PRINTS.map((p) => p.id) as [ReadyPrint, ...ReadyPrint[]]).optional().describe("A design of Eve's own printed over the whole of it."),
+          onStage: z.boolean().optional().describe("true = it lies on the stage it is drawn on. Without it a rug runs under a stage."),
         },
         annotations: WRITE,
       },
@@ -317,6 +321,13 @@ export function planDrawRug(scope: EventScope, input: DrawRugInput): Planned {
     if (product.category !== "rugs") return { error: "הדפס מונח רק על שטיח, לא על רחבת ריקודים." };
     const around = customShapeBounds(drawn.outline, drawn.edgeCurves);
     placement.print = readyPrint(input.print, { widthMm: around.w, depthMm: around.h });
+  }
+  if (input.onStage) {
+    // A new rug runs under a stage (EVE-124), and is brought over it by hand. The stage's own place in the stack, and
+    // later in it: over the deck, under what stands there.
+    const under = scope.doc.placements.filter((p): p is StagePlacement => !!p.stage && drawn.outline.every((q) => pointInPolygon({ x: q.x / scale, y: q.y / scale }, stageOutlineInRoom(p as StagePlacement))));
+    if (!under.length) return { error: `השטיח לא נמצא כולו על במה - הקטינו או הזיזו אותו, או בלי onStage.` };
+    placement.order = Math.max(...under.map((p) => p.order ?? DEFAULT_ORDER.item));
   }
   const actions = seen(scope, placement);
   const areaM2 = Math.round(shapeMm2(drawn) / 1e4) / 100;
