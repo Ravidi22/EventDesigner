@@ -35,7 +35,7 @@ import { evenInset } from "@/lib/studio/footprint";
 import { hexOf } from "./materials";
 import { flatRing, signedDistance } from "@/lib/studio/label-anchor";
 import type { ChuppahFinish, Product, RevolvePoint } from "@/lib/catalog/types";
-import type { ArchStyle, SofaStyle, SymbolKind } from "@/lib/catalog/symbols";
+import type { ArchStyle, ColumnStyle, FountainStyle, SofaStyle, SymbolKind, TreeStyle } from "@/lib/catalog/symbols";
 import { type FlowerDrawSpec, type FlowerForm, defaultMix, seedOf } from "@/lib/catalog/flower-draw";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { BOTTLE_PITCH_MM, MITRE_LIMIT, type Strip, barDrawing, bottleRadiusMm, counterShelfMm, counterTopMm } from "@/lib/catalog/bar-draw";
@@ -53,6 +53,7 @@ import { chairParts, chairRequest, darkened, pale } from "./items";
 import { flowerBuild } from "./flowers";
 import { archBuild, gateParts } from "./entrance";
 import { ledTree } from "./lit-pieces";
+import { columnOfStyle, fountainOfStyle, treeOfStyle } from "./standing-forms";
 import { treeEnvelopeParts, treeParts } from "./plants";
 import { applyTransform, compose, turn } from "./frame";
 import { turnSweep } from "./sweep";
@@ -492,18 +493,7 @@ function columnBody(ctx: ItemContext): ItemBuild {
     turnedColumn.parts.push(turnedPart(ctx, ctx.profile, stone));
     return turnedColumn;
   }
-  const reed = glossMaterial(darkened(tone, 0.08));
-  const b = make(stone);
-  const plinth = h * 0.12;
-  const capital = h * 0.88;
-  for (const outline of footprintOutlines(ctx.footprint)) b.parts.push(extrude(outline, plinth, vec3(0, 0, 0), stone));
-  b.parts.push(cyl(R * 0.74, capital - plinth, vec3(0, 0, plinth), stone));
-  for (let i = 0; i < 16; i++) {
-    const p = polar(R * 0.7, i * 22.5);
-    b.parts.push(cyl(R * 0.08, capital - plinth, vec3(p.x, p.y, plinth), reed, R * 0.08, 6));
-  }
-  b.parts.push(lathe([{ r: R * 0.74, z: capital }, { r: R * 0.8, z: h * 0.94 }, { r: R, z: h * 0.985 }, { r: R, z: h }], vec3(0, 0, 0), stone));
-  return b;
+  return { ...make(stone), parts: columnOfStyle(ctx.drawStyle as ColumnStyle | undefined, w, d, h, isRound(ctx.footprint), stone) };
 }
 
 /** How much of a profiled fountain's height its stone takes — the jet has the rest. */
@@ -556,19 +546,9 @@ function fountainBody(ctx: ItemContext): ItemBuild {
     return b;
   }
   const inset = Math.max(60, R * 0.08);
-  for (const outline of footprintOutlines(ctx.footprint)) {
-    const inner = scaleOutline(outline, (w / 2 - inset) / (w / 2), (d / 2 - inset) / (d / 2));
-    b.parts.push(extrude(outline, BASIN_MM, vec3(0, 0, 0), stone, [inner]));
-    b.parts.push(extrude(inner, 20, vec3(0, 0, 0), stone));
-    b.parts.push(plane(inner, vec3(0, 0, BASIN_WATER_MM), water));
-  }
-  const stemTop = H * 0.7;
-  b.parts.push(cyl(R * 0.1, stemTop - BASIN_WATER_MM, vec3(0, 0, BASIN_WATER_MM), stone));
-  b.parts.push(lathe([{ r: R * 0.12, z: H * 0.56 }, { r: R * 0.3, z: H * 0.585 }, { r: R * 0.42, z: H * 0.62 }, { r: R * 0.42, z: H * 0.635 }, { r: R * 0.38, z: H * 0.635 }, { r: R * 0.14, z: H * 0.6 }], vec3(0, 0, 0), stone));
-  b.parts.push(cyl(R * 0.38, 6, vec3(0, 0, H * 0.63), water));
-  b.parts.push(cyl(R * 0.03, Math.max(10, H - stemTop), vec3(0, 0, stemTop), { colour: SPOUT, kind: "water", opacity: 0.7 }));
-  b.emitters.push({ at: vec3(0, 0, H), radiusMm: R * 0.1, colour: SPOUT, strength: 0.6 });
-  return b;
+  const outline = footprintOutlines(ctx.footprint).map(flatRing);
+  const inner = outline.map((ring) => ring.map((p) => ({ x: p.x * (1 - inset / (w / 2)), y: p.y * (1 - inset / (d / 2)) })));
+  return fountainOfStyle(ctx.drawStyle as FountainStyle | undefined, { w, d, h, round: isRound(ctx.footprint), outline, inner, stone, tone: tone === DEFAULT_TONE.fountain.toLowerCase() ? undefined : tone });
 }
 
 // ── arch (item-symbol.tsx:996) ──────────────────────────────────────────────────────────────────
@@ -610,6 +590,8 @@ function treeBody(ctx: ItemContext): ItemBuild {
   const H = Math.max(h, ((rx + ry) / 2) * 1.4);
   if (ctx.lamp?.form === "led-tree") return ledTree(Math.min(rx, ry), H, tone);
   const b = make(foliageMaterial(tone));
+  const styled = ctx.profile ? null : treeOfStyle(ctx.drawStyle as TreeStyle | undefined, rx, ry, H, tone.toLowerCase() === DEFAULT_TONE.tree.toLowerCase() ? undefined : tone);
+  if (styled) return { ...b, parts: styled };
   // A crown of its OWN shape (ItemContext.profile, the editor's ״צורת הצמרת״): leaves inside the
   // envelope, trunk where it is thin — a ball on a stem, a cypress, a two-ball topiary.
   b.parts.push(...(ctx.profile && isRound(ctx.footprint) ? treeEnvelopeParts(rx, ry, H, tone, ctx.profile) : treeParts(rx, ry, H, tone)));

@@ -670,7 +670,7 @@ const FOLLOWS_OUTLINE: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["bar", "be
  *  round). The shape editor labels their tiles "plan only" rather than promising the 3D (SH-3, QA
  *  2026-11-20); the self-check below holds this list to the recipes, so a style built later says
  *  the label is stale. */
-export const PLAN_ONLY_STYLES: ReadonlySet<SymbolKind> = new Set<SymbolKind>(["tree", "column", "fountain"]);
+export const PLAN_ONLY_STYLES: ReadonlySet<SymbolKind> = new Set<SymbolKind>();
 
 /** A build moved by (dx, dy) in the item's frame — a picture standing in its first shape's box. */
 function shifted(b: ItemBuild, dx: number, dy: number): ItemBuild {

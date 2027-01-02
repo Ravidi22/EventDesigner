@@ -120,7 +120,7 @@ export const insideOf = (q: { x: number; y: number; z: number }, b: Blob) =>
  * of the crown (±35°), tips back more the higher on its clump it is (a crown's top is leaves lying
  * toward the sky, its sides leaves hanging), and is shaded lighter up the crown. Deterministic.
  */
-export function leafCards(clumps: readonly Blob[], cardMm: number, seed: number): LeafCard[] {
+export function leafCards(clumps: readonly Blob[], cardMm: number, seed: number, proud: number = CARDS.proud): LeafCard[] {
   const rnd = seeded(seed);
   const want = clumps.map((b) => (surfaceOf(b) * CARDS.cover) / (cardMm * cardMm));
   const total = want.reduce((t, n) => t + n, 0);
@@ -142,7 +142,7 @@ export function leafCards(clumps: readonly Blob[], cardMm: number, seed: number)
       const ring = Math.sqrt(Math.max(0, 1 - z * z));
       const phi = turn0 + i * golden;
       const d = { x: ring * Math.cos(phi), y: ring * Math.sin(phi), z };
-      const k = 1 + CARDS.proud * (rnd() * 1.1 - 0.1);
+      const k = 1 + proud * (rnd() * 1.1 - 0.1);
       const q = { x: b.at.x + b.r * d.x * k, y: b.at.y + b.r * d.y * k, z: b.at.z + b.r * sq * d.z * k };
       if (clumps.some((o, oi) => oi !== bi && insideOf(q, o) < 0.92)) continue;
       // Thin the underside: from below, a crown is mostly its shade.
@@ -171,11 +171,11 @@ export function leafCards(clumps: readonly Blob[], cardMm: number, seed: number)
 
 /** The core of a crown — its clumps, darker (the shade inside it) — and the leaf cards over them,
  *  in the crown's own green. */
-function crownOf(core: Blob[], R: number, colour: string, seed: number, centreZ: number): Part[] {
+export function crownOf(core: Blob[], R: number, colour: string, seed: number, centreZ: number, cardMm: number = cardSizeOf(R), proud?: number): Part[] {
   const shaded = foliageMaterial(mix(colour, "#1c2a16", 0.1));
   return [
     ...core.map((b) => ({ ...b, material: shaded })),
-    { shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, centreZ), cards: leafCards(core, cardSizeOf(R), seed), material: { colour, kind: "leaves" } },
+    { shape: "leaves", at: vec3(0, 0, 0), centre: vec3(0, 0, centreZ), cards: leafCards(core, cardMm, seed, proud), material: { colour, kind: "leaves" } },
   ];
 }
 

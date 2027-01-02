@@ -291,8 +291,12 @@ function floorPlacement(input: SceneInput, out: SceneCollector, p: Placement, el
 function contactOf(out: SceneCollector, kind: SymbolKind | null, ctx: ItemContext, footprint: Footprint, at: ReturnType<typeof transform>): void {
   if (kind === "vase" && vesselInsideOf(ctx)?.glass) return;
   if (kind === "vase") out.contactUnder(footprint, at, vesselBaseShare(ctx.product, ctx.widthMm, ctx.depthMm, ctx.heightMm), VESSEL_CONTACT_MIN_MM);
+  // A tree stands on its trunk, its crown in the air: under the whole of it the floor looked burnt. A
+  // clipped or a potted one stands on its planter, a cypress on its own leaves.
+  else if (kind === "tree") out.contactUnder(footprint, at, TREE_FOOT[ctx.drawStyle ?? ""] ?? 0.3);
   else out.contactUnder(footprint, at);
 }
+const TREE_FOOT: Record<string, number> = { topiary: 0.6, potted: 0.56, cypress: 0.8 };
 
 /** A design item standing on a banquette: where the plan spreads it along the strip, on its top. */
 function perched(input: SceneInput, out: SceneCollector, p: Placement, elevation: Elevation): void {
