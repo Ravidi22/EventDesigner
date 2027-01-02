@@ -1,17 +1,18 @@
 // THE BODY OF A DESIGN MADE OF PARTS (lib/catalog/item-model.ts `MapAppearance.model`): each of its
 // solids as one of the room's own primitives, its copies laid out, at the item's size. It stands in
-// place of the category's picture; the plan keeps the picture. A hung item keeps its chain. Each solid
+// place of the category's picture; the plan draws it from above (lib/catalog/model-plan.ts). A hung item keeps its chain. Each solid
 // wears its group's finish (lib/catalog/model-groups.ts) and names the group, so a click picks it.
 //
 // Pure. Run: npm run check:item-model
-import { workedIn, copyPlaces, modelBox, placed, ringSteps, rodSteps, roundSteps, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
-import { drawnPattern, statedFinish, type Pattern } from "@/lib/catalog/finish";
-import { finishedPart, modelGroups } from "@/lib/catalog/model-groups";
+import { workedIn, copyPlaces, FRINGE_FOLD, fringeLine, modelBox, placed, ringSteps, rodSteps, roundSteps, stoneOf, type ItemModel, type ModelPart, type P3 } from "@/lib/catalog/item-model";
+import { drawnPattern, type Pattern } from "@/lib/catalog/finish";
+import { finishedPart, modelFinish, modelGroups } from "@/lib/catalog/model-groups";
 import { PIPING_SECTION, pipingOf, softGrid } from "@/lib/catalog/soft-shapes";
 import { frontFace } from "@/lib/studio/footprint";
 import type { ItemBuild } from "./collect";
 import { make } from "./item-primitives";
 import type { ItemContext } from "./item-context";
+import { barDrop, octagonBead } from "./gems";
 import { dressedIn, ENVELOPE, materialRefOf, metalMaterial } from "./materials";
 import { type MaterialRef, type Part, type Vec3, vec3 } from "./types";
 
@@ -21,19 +22,26 @@ const isGlass = (p: ModelPart): boolean => p.material === "crystal" || p.materia
  *  light down its edges; plain glass is blown thin, and read by its outline. As one even sheet all three were milk. */
 function glassOf(p: ModelPart): MaterialRef {
   const colour = p.colour ?? "#f4f8fc";
-  if (p.material === "crystal" && ((p.shape === "box" && Math.min(...p.size) <= STONE_CM) || (p.shape === "ball" && p.radius * 2 <= STONE_CM))) return { colour, kind: "crystal", opacity: 1, cut: true };
+  if (stoneOf(p)) return { colour, kind: "crystal", opacity: 1, cut: true };
   const solid = p.material === "crystal";
   return { colour, kind: solid ? "crystal" : "glass", opacity: 0.28, glass: solid ? "clear-solid" : "clear-wall", ...(solid ? {} : { thin: true as const }) };
 }
-const STONE_CM = 4;
+/** A relief runs a whole number of times round a turned body: a leaf never meets itself cut in two. */
+function fittedRound(p: ModelPart, pattern: Pattern | undefined): Pattern | undefined {
+  if (p.shape !== "turned" || pattern?.kind !== "chased") return pattern;
+  const round = 2 * Math.PI * Math.max(...p.profile.map(([r]) => r)) * 10;
+  return { ...pattern, sizeMm: round / Math.max(1, Math.round(round / pattern.sizeMm)) };
+}
 
 /** What a part is made of: its material in its colour, else a plain matt surface; the item's shade
  *  where it names no colour. A turned body or a plate is seen from both faces (a shade is open). */
 function surfaceOf(p: ModelPart, tone: string, pattern: Pattern | undefined, kz: number): MaterialRef {
   const colour = p.colour ?? tone;
-  const ref: MaterialRef = p.glows ? { colour, kind: "lit", ...(p.flame ? { hot: { colour: p.flame.colour ?? "#ffc878", zMm: Math.round(p.flame.z * kz), mm: Math.round(p.flame.reach * kz) } } : {}) } : isGlass(p) ? glassOf(p) : p.material ? materialRefOf(p.material, p.colour ?? (p.material === "metal" ? undefined : tone)) : { colour, kind: "matte" };
+  const ref: MaterialRef = p.glows ? { colour, kind: "lit", ...(p.flame ? { hot: { colour: p.flame.colour ?? "#ffc878", zMm: Math.round(p.flame.z * kz), mm: Math.round(p.flame.reach * kz) } } : {}) } : isGlass(p) ? glassOf(p) : p.material ? materialRefOf(p.material, colour) : { colour, kind: "matte" };
+  // Strands, each ending at its own length — the room's own fringe, whatever its cloth.
+  if (p.shape === "fringe") return { colour, kind: p.glows ? "lit" : "fabric", twoSided: true, pattern: { kind: "fringe", lengthMm: Math.round(p.length * 10) } };
   // The designer's pattern, else the design's own stitching; "plain" takes that off too.
-  const worn = pattern ? drawnPattern(pattern) : workedIn(p);
+  const worn = fittedRound(p, pattern ? drawnPattern(pattern) : workedIn(p));
   const dressed = dressedIn(ref, { ...(worn ? { pattern: worn } : {}), ...(p.shine && !p.glows ? { shine: p.shine } : {}) });
   return p.shape === "turned" ? { ...dressed, twoSided: true } : dressed;
 }
@@ -51,7 +59,7 @@ export function modelBody(ctx: ModelStand, model: ItemModel): ItemBuild {
   const kr = Math.min(k, kz);
   const mm = ([x, y, z]: P3): Vec3 => vec3(x * k, y * k, z * kz);
   const groups = modelGroups(model, ctx.product?.category ?? "");
-  const worn = groups.map((g) => statedFinish(ctx.product?.appearance, g.key, ctx.resolved?.variant?.id));
+  const worn = groups.map((g) => modelFinish(ctx.product, model, g, ctx.resolved?.variant?.id));
   for (const [i, own] of model.parts.entries()) {
     const at = groups.findIndex((g) => g.parts.includes(i));
     const p = finishedPart(own, groups[at], worn[at]);
@@ -60,6 +68,14 @@ export function modelBody(ctx: ModelStand, model: ItemModel): ItemBuild {
     for (const c of copyPlaces(p)) {
       const place = mm(placed(p.at ?? [0, 0, 0], c));
       const turn = (p.turn ?? 0) + c.turn;
+      if (material.cut && p.shape === "box") {
+        b.instanced.push(barDrop(Math.max(p.size[0], p.size[1]) * k, p.size[2] * kz, { at: { ...place, z: place.z + p.size[2] * kz }, material, piece }));
+        continue;
+      }
+      if (material.cut && p.shape === "ball") {
+        b.instanced.push(octagonBead(p.radius * kr, { at: place, material, piece }));
+        continue;
+      }
       const body = solid(p, place, turn, material, { k, kz, kr });
       const border = (p.shape === "cushion" || p.shape === "shell") && material.pattern?.kind === "quilted" ? p.quilt?.border : undefined;
       if (border && body.shape === "sheet" && (p.shape === "cushion" || p.shape === "shell")) {
@@ -141,6 +157,11 @@ function solid(p: ModelPart, at: Vec3, turn: number, material: MaterialRef, scal
       const { rows, laid } = softGrid(p);
       const to = softPoint(turn, scale);
       return { shape: "sheet", closed: true, rows: rows.map((r) => r.map(to)), laid: laid.map((r) => r.map(([x, y]) => ({ x: x * k, y: y * k }))), at, material };
+    }
+    case "fringe": {
+      const [c, s] = [Math.cos((turn * Math.PI) / 180) * k, Math.sin((turn * Math.PI) / 180) * k];
+      const path = fringeLine(p).map(([x, y]) => ({ x: x * c - y * s, y: x * s + y * c }));
+      return { shape: "ribbon", path, h: p.length * kz, at: vec3(at.x, at.y, at.z - p.length * kz), pleatMm: FRINGE_FOLD * 10, amplitudeMm: 4, material };
     }
     case "plate": {
       if (!p.upright) return { shape: "extrude", outline: { outline: p.outline.map(([x, y]) => ({ x: x * k, y: y * k })) }, h: p.thickness * kz, at, ...rot, material };

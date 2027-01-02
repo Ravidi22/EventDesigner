@@ -104,3 +104,16 @@ export const QUILTED_CHAIR: readonly unknown[] = [
   },
   { name: "רוכסן", shape: "rod", points: [[0, -19.6, 38.5], [0, -22.6, 50], [0, -24.5, 62], [0, -26, 72]], thickness: 0.7, colour: "#2b2625" },
 ];
+
+/** A plain drum shade of velvet, 95 × 54 cm, hung: as Claude built Alik's on 2027-01-02. */
+export const DRUM_SHADE: readonly unknown[] = [
+  { name: "אהיל", material: "velvet", shape: "turned", profile: [[47.1, 0.4], [47.5, 0.4], [47.5, 14], [47.5, 27], [47.5, 40], [47.5, 53.6], [47.1, 53.6]] },
+  { name: "שוליים", colour: "#e6cfa0", material: "linen", shape: "turned", profile: [[46.8, 0], [47.5, 0], [47.5, 0.4], [46.8, 0.4]] },
+  { name: "שוליים", colour: "#e6cfa0", material: "linen", shape: "turned", profile: [[46.8, 53.6], [47.5, 53.6], [47.5, 54], [46.8, 54]] },
+  { name: "בטנה פנימית", colour: "#fbe3b8", material: "linen", glows: true, shape: "turned", profile: [[46.8, 0.2], [46.8, 18], [46.8, 36], [46.8, 53.8]] },
+  { name: "שלד", colour: "#b79a6a", material: "metal", repeat: [{ count: 6, around: true }], shape: "rod", points: [[46.4, 0, 0.5], [46.4, 0, 53.5]], thickness: 0.4, straight: true },
+  { name: "שלד", colour: "#b79a6a", material: "metal", repeat: [{ count: 3, around: true }], shape: "rod", points: [[1.5, 0, 50], [46.5, 0, 50]], thickness: 0.6, straight: true },
+  { name: "כבל עטוף בד", colour: "#c4976a", material: "linen", shape: "turned", profile: [[0, 38], [2, 38], [2.3, 42], [2.1, 47], [2.5, 51], [2.4, 54], [0, 54]] },
+  { name: "בית נורה", colour: "#b79a6a", material: "metal", shape: "turned", profile: [[0, 32], [2, 32], [2, 38], [0, 38]] },
+  { name: "נורה", colour: "#ffe9c0", glows: true, at: [0, 0, 28.5], shape: "ball", radius: 4 },
+];

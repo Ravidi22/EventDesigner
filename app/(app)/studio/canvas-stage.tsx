@@ -5,6 +5,7 @@ import { fireSpecOf } from "@/lib/catalog/fire";
 import { Fragment, createContext, createElement, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { chandelierDrawOf } from "@/lib/catalog/chandelier";
 import { chairDrawOf, lampDrawOf } from "@/lib/catalog/plan-draw";
+import { planDesignOf, planSymbolOf } from "@/lib/catalog/model-plan";
 import { chuppahDrawOf } from "@/lib/catalog/chuppah";
 import type { DesignDocumentContent, DesignTable, Placement, PlaceSetting, RugPrint, WallSpan } from "@/lib/design-document/types";
 import type { Plane } from "@/lib/studio/planes";
@@ -70,7 +71,7 @@ import { EdgeItemHandles } from "@/components/stage-edge-handles";
 import { ItemSurface, edgeFootprint } from "@/components/surface-fill";
 import { anySurface } from "@/lib/catalog/textures";
 import { materialLook } from "@/lib/catalog/material-look";
-import { chairStyleOf, drawStyleOf, symbolCount, symbolOf } from "@/lib/catalog/symbols";
+import { chairStyleOf, drawStyleOf, symbolCount } from "@/lib/catalog/symbols";
 import { pergolaFromStyle, pergolaGeometry, pergolaPostOf, postSquare, type Pergola } from "@/lib/venues/pergola";
 import { flowerDrawSpecOf } from "@/lib/catalog/flower-spec";
 import { climbRise } from "@/lib/studio/climb-item";
@@ -5928,7 +5929,7 @@ function PlacementNodeView({
   const aisle = block ? null : aisleOf(placement);
   // A drawn FLOWER AREA (EVE-211) is its flowers, or under the ceiling a light layer: never a picture in a box.
   const area = shape ? null : flowerAreaIn(placement);
-  const symbol = placement.stage || block || aisle || area ? null : symbolOf(product, footprint);
+  const symbol = placement.stage || block || aisle || area ? null : planSymbolOf(product, footprint);
   // A flight or a ramp on its own draws its steps from the step it covers on THIS plan, and writes
   // its slope at a screen size — passed to it alone, since a zoom-sized prop re-draws every frame.
   const rise = symbol === "stairs" || symbol === "ramp" ? climbRise(product, placement.climb) : undefined;
@@ -6047,6 +6048,7 @@ function PlacementNodeView({
           chairStyle={chairStyleOf(product)}
           chair={chairDrawOf(product, placement.variantId)}
           lamp={lampDrawOf(product, placement.variantId)}
+          design={planDesignOf(product, placement.variantId)}
           drawStyle={drawStyleOf(product)}
           chandelier={chandelierDrawOf(product.appearance, product.variants)} chuppah={chuppahDrawOf(product.appearance)} candles={candleSpecOf(product.appearance)} fire={fireSpecOf(product.appearance)}
           postMm={pergolaPostOf(product)}

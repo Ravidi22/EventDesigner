@@ -12,11 +12,13 @@
 import { workedIn, copyPlaces, modelBox, placed, storedModel, type ItemModel, type ModelPart } from "./item-model";
 import { cleanFinish, statedFinish, type Finish } from "./finish";
 import type { FinishField } from "./part-fields";
-import type { MapAppearance } from "./types";
+import type { MapAppearance, Product } from "./types";
 import type { PartKey } from "./part-registry";
 
 export interface ModelGroup {
   key: PartKey;
+  /** The part it is sewn to (model-extras.ts), by its label: the tree lists it under that one. */
+  sewnTo?: string;
   label: string;
   /** Its solids, as indices into `model.parts`. */
   parts: number[];
@@ -178,10 +180,14 @@ export function modelGroups(model: ItemModel, category: string): ModelGroup[] {
       for (let n = 2; used.has(own); n++) own = `${label} ${n}`;
       used.add(own);
       const lead = parts.map((i) => model.parts[i]).reduce((a, b) => (light(b) > light(a) ? b : a));
-      return { key: keyOf(own), label: own, parts, lead };
+      const on = lead.on?.part;
+      return { key: keyOf(own), label: own, parts, lead, ...(on ? { sewnTo: on } : {}) };
     });
-  byCategory.set(category, groups);
-  return groups;
+  // What is sewn to a part comes right after it.
+  const labels = new Set(groups.map((g) => g.label));
+  const ordered = groups.filter((g) => !g.sewnTo || !labels.has(g.sewnTo)).flatMap((g) => [g, ...groups.filter((x) => x.sewnTo === g.label && x !== g)]);
+  byCategory.set(category, ordered);
+  return ordered;
 }
 
 // ── its finish ──
@@ -195,10 +201,13 @@ export const designFinish = (g: ModelGroup): Finish => ({
 
 /** What the card offers on the group, finished as `f`: only what its surface shows. */
 export function modelFields(g: ModelGroup, f: Finish): FinishField[] {
+  // Strands are strands, whatever they are of.
+  if (g.lead.shape === "fringe") return ["colour"];
   if (g.lead.glows) return ["colour", "pattern"];
   const m = f.material;
   // Clear glass, crystal and a mirror keep their own look whatever the colour (materials.ts materialRefOf).
-  if (m === "glass-clear" || m === "crystal" || m === "mirror") return m === "crystal" ? ["material"] : ["material", "shine"];
+  if (m === "glass-clear" || m === "crystal") return ["colour", "material"];
+  if (m === "mirror") return ["material", "shine"];
   if (m === "acrylic") return ["colour", "material"];
   return m?.startsWith("glass") ? ["colour", "material", "shine"] : ["colour", "material", "shine", "pattern"];
 }
@@ -208,6 +217,34 @@ function shaded(own: string | undefined, lead: string | undefined, to: string): 
   if (!own || !lead || own === lead) return to;
   const [o, l, t] = [own, lead, to].map(rgb);
   return `#${t.map((v, i) => Math.round(Math.min(255, v * Math.min(1, o[i] / Math.max(1, l[i])))).toString(16).padStart(2, "0")).join("")}`;
+}
+
+// ── the product's shades ──
+/** How far a part's colour may be from the shade's and still be it: an AI reads the one off the photograph
+ *  and the other off the catalog. */
+const SHADE_NEAR = 20;
+const HEX = /^#[0-9a-f]{6}$/i;
+type Shaded = Pick<Product, "appearance" | "variants">;
+/** Whether part `g` comes in the product's shades: the AI left it no colour, or gave it the first shade's.
+ *  A bulb is a light, not a cloth; a contour has a colour of its own. */
+export function takesShade(g: ModelGroup, first: string | undefined): boolean {
+  if ((g.lead.glows && g.lead.shape === "ball") || (g.lead.on && g.lead.shape !== "fringe")) return false;
+  if (!g.lead.colour) return true;
+  if (!first || !HEX.test(first)) return false;
+  const [a, b] = [g.lead.colour, first].map(rgb);
+  return a.every((v, i) => Math.abs(v - b[i]) <= SHADE_NEAR);
+}
+/** The finish part `g` is shown in, in the shade `variantId` (absent = the first): what the designer said of
+ *  it, else the shade's own colour where the part comes in the shades — an AI colours every part from the
+ *  photograph, and a blue one of the same item must not stand there green. */
+export function modelFinish(row: Shaded | undefined, model: ItemModel, g: ModelGroup, variantId?: string): Finish {
+  const said = statedFinish(row?.appearance, g.key, variantId);
+  if (said.colour || !g.lead.colour || !row) return said;
+  const first = (row.variants.find((v) => !v.archived) ?? row.variants[0])?.swatch;
+  const was = model.shade ?? first;
+  const shown = (variantId ? row.variants.find((v) => v.id === variantId)?.swatch : undefined) ?? first;
+  if (!was || !shown || !HEX.test(shown) || shown.toLowerCase() === was.toLowerCase() || !takesShade(g, was)) return said;
+  return { ...said, colour: shown.toLowerCase() };
 }
 
 /** One solid of the group under finish `f`: the solid itself, recoloured and in its new material. */
@@ -229,12 +266,12 @@ export function finishedPart(p: ModelPart, g: ModelGroup, f: Finish): ModelPart 
 /** The design as the row shows it — its groups' own colours, materials and shines written into its
  *  solids, each named: what an AI app reads, so what the designer changed is not lost when it sends
  *  the design again (`carriedFinishes`). */
-export function modelAsShown(appearance: MapAppearance | undefined, category: string): ModelPart[] | undefined {
+export function modelAsShown(appearance: MapAppearance | undefined, category: string, variants: Product["variants"] = []): ModelPart[] | undefined {
   const model = storedModel(appearance);
   if (!model) return undefined;
   const out: ModelPart[] = [...model.parts];
   for (const g of modelGroups(model, category)) {
-    const f = statedFinish(appearance, g.key);
+    const f = modelFinish({ appearance, variants }, model, g);
     for (const i of g.parts) out[i] = { ...finishedPart(model.parts[i], g, f), name: g.label };
   }
   return out;
@@ -270,10 +307,10 @@ export function cleanModelFinishes(appearance: MapAppearance, category: string):
 /** `after` — the row with the design an AI has just sent — keeping what a design cannot carry: a
  *  shade's own finishes, and a pattern on a part the AI left as it was. What the designer coloured is
  *  in the design already (`modelAsShown`); kept here as well, it would hide what the AI changed. */
-export function carriedFinishes(before: MapAppearance | undefined, after: MapAppearance, category: string): MapAppearance {
+export function carriedFinishes(before: MapAppearance | undefined, after: MapAppearance, category: string, variants: Product["variants"] = []): MapAppearance {
   const [was, now] = [storedModel(before), storedModel(after)];
   const surface = (f: Finish, lead: ModelPart) => `${f.colour}|${f.material}|${JSON.stringify(workedIn(lead))}`;
-  const old = new Map(was ? modelGroups(was, category).map((g) => [g.key, surface({ ...designFinish(g), ...statedFinish(before, g.key) }, finishedPart(g.lead, g, statedFinish(before, g.key)))]) : []);
+  const old = new Map(was ? modelGroups(was, category).map((g) => [g.key, surface({ ...designFinish(g), ...modelFinish({ appearance: before, variants }, was, g) }, finishedPart(g.lead, g, statedFinish(before, g.key)))]) : []);
   const next = new Map(now ? modelGroups(now, category).map((g) => [g.key, surface(designFinish(g), g.lead)]) : []);
   return withFinishesOf(after, (key, f, shade) => {
     if (!next.has(key)) return undefined;
