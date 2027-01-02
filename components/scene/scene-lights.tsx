@@ -698,7 +698,7 @@ export function EmitterLights({
 
   const placed = useMemo<Placed[]>(
     () =>
-      emitters.map((node) => {
+      emitters.filter((node) => !node.glowOnly).map((node) => {
         const [x, y, z] = toWorld(node.at);
         const [radiusM] = toWorld({ x: node.radiusMm, y: 0, z: 0 });
         return { node, position: new Vector3(x, y, z), radiusM, lamp: node.strength >= LAMP_CLASS };

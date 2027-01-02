@@ -129,7 +129,7 @@ const flameTop = Math.max(...sleeves.emitters.map((e) => e.at.z));
 assert(glasses.some((p) => p.shape === "lathe" && p.at.z + p.profile[2].z > flameTop), "…and taller than the flame it shelters");
 const lanternRow = itemBody("candlestick", ctxOf({ kind: "rect", widthMm: 900, depthMm: 200 }, 350, { count: 3, drawStyle: "lantern" }));
 assert(lanternRow.emitters.length === 3, "three lanterns in a row");
-const trough = itemBody("candlestick", ctxOf({ kind: "rect", widthMm: 1200, depthMm: 300 }, 250, { count: 1, drawStyle: "fire" }));
+const trough = itemBody("candlestick", ctxOf({ kind: "rect", widthMm: 1200, depthMm: 300 }, 250, { count: 1, drawStyle: "fire", fire: { flame: "burner" } }));
 assert(trough.emitters.length === Math.floor((1200 - 180) / 130) && trough.emitters.every((e) => e.strength === FIRE), "a fire trough's flames follow its length, not its count");
 const bowl = itemBody("candlestick", ctxOf({ kind: "circle", diameterMm: 600 }, 300, { count: 1, drawStyle: "fire" }));
 assert(bowl.emitters.length >= 6, "a fire bowl has a ring of flames");
@@ -137,8 +137,20 @@ assert(bowl.emitters.length >= 6, "a fire bowl has a ring of flames");
 const troughTop = Math.max(...trough.parts.filter((p) => p.shape === "box").map((p) => (p as { at: { z: number }; h: number }).at.z + (p as { h: number }).h));
 assert(troughTop <= 130, `the trough is a low body, not a block the row's height (${troughTop})`);
 assert(trough.instanced.length > 50 && trough.instanced.every((r) => r.key.startsWith("pebble:#f2f0ea")), "white pebbles fill the trough round its burner");
-const framedT = itemBody("candlestick", ctxOf({ kind: "rect", widthMm: 1200, depthMm: 300 }, 250, { count: 1, drawStyle: "fire", fire: { stones: "frame", guard: true } }));
+const framedT = itemBody("candlestick", ctxOf({ kind: "rect", widthMm: 1200, depthMm: 300 }, 250, { count: 1, drawStyle: "fire", fire: { flame: "burner", stones: "frame", guard: true } }));
 assert(framedT.instanced.some((r) => r.at.at.z === 0) && framedT.parts.filter((p) => p.material?.kind === "glass").length === 4, "a frame of stones on the table round it; a glass guard of four panes");
+// A long one burns candles unless the row says burner (Alik's photograph, 2027-01-02): a white box, stones
+// shared by the room, a flame in every glass — and only a few real lights, held off the white stones.
+const candles = itemBody("candlestick", ctxOf({ kind: "rect", widthMm: 3000, depthMm: 300 }, 50, { count: 1, drawStyle: "fire" }));
+const votives = candles.instanced.filter((r) => r.key.startsWith("votive:"));
+const glows = candles.emitters.filter((e) => e.glowOnly);
+const lights = candles.emitters.filter((e) => !e.glowOnly);
+assert(votives.length > 30 && glows.length === votives.length && new Set(votives.map((r) => r.key)).size === 1, "a candle trough: one flame to a glass, every glass one shared shape");
+assert(lights.length > 5 && lights.length <= Math.ceil(votives.length / 3) && Math.min(...lights.map((e) => e.at.z)) > Math.max(...glows.map((e) => e.at.z)) + 80, "…one real light to three, over the row");
+assert(new Set(candles.instanced.map((r) => r.key)).size <= 25 && candles.instanced.every((r) => r.fine), "…its stones at most six shapes in four colours, drawn simpler far off");
+assert(candles.parts.filter((p) => p.shape === "box").every((p) => top(p) <= 90 + 1e-9), "…in a box 9 cm high");
+const turnedTrough = itemBody("candlestick", ctxOf({ kind: "rect", widthMm: 300, depthMm: 3000 }, 50, { count: 1, drawStyle: "fire" }));
+assert(turnedTrough.emitters.length === candles.emitters.length && turnedTrough.emitters.every((e) => Math.abs(e.at.x) < 1), "…and runs along its longer side");
 const crystal = itemBody("candlestick", ctxOf({ kind: "circle", diameterMm: 300 }, 600, { count: 4, drawStyle: "ring", tone: "#f7f6fc" }));
 assert(crystal.parts.some((p) => p.shape === "box" && p.material?.kind === "glass"), "a crystal piece's arms are faint glass, not white metal");
 
